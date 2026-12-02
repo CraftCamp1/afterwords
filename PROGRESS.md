@@ -42,6 +42,12 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
   remove labels, token in the Windows Credential Manager, models loaded offline after one download
   (migration 004). Reviewed, findings fixed, 929 service and 129 interface tests. Built and tested
   with a stand-in for the models only.
+- Restyle of the interface to the approved design: cobalt and orange tokens in light and dark,
+  Instrument Sans bundled, one notepad page per meeting (notes, then summary) with the transcript
+  in a drawer, the recording pill, day-grouped list, settings on one page that save on change,
+  delete with Undo for 6 seconds, Copy as Markdown, narrow layouts down to 720 px. Reviewed,
+  findings fixed, 141 interface and 34 shell tests, and a run against the real service on test data
+  (notes saved, menus, search, settings, no requests outside this PC).
 
 ## Not verified
 - The Ollama engine against a real Ollama (not installed).
@@ -56,6 +62,8 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
 - OpenVINO: the retry on the CPU when the graphics fail during a run, and an interrupted model
   download (both tested with fakes only); a 90-minute track; a real two-track meeting; the load on
   a PC that is in a call.
+- Restyle: contrast ratios were taken from the design spec, not measured; motion and keyboard use of
+  the narrow overlays were not walked through in the desktop window; screen readers.
 - Speaker labels with the real pyannote models: never run (no token yet). Speed, accuracy and
   memory on a long meeting are unknown.
 
@@ -71,8 +79,9 @@ before that check, as agreed.
 - Try the desktop app: in `ui/`, `npm ci` then `npm run tauri:dev` (see `ui/README.md`, "Desktop
   app"; the release exe also needs a `shell.json` that says how to start the service). Click the
   tray icon and Quit, and check that a notification shows.
-- Approve the look of the interface (screenshots: run `npm run screenshots` in `ui/`, or
-  `npm run dev:mock` to click through it with sample data).
+- Look at the restyled interface in the app and say what should change.
+- The restyle removed the date-range filter and "Go to date" from the list (the design has no place
+  for them): say if they should come back.
 - Speaker labels: create a free Hugging Face token (read access), accept the terms of
   `pyannote/speaker-diarization-community-1` on huggingface.co, then in `service/` run
   `uv sync --all-extras`, `uv run meetingnotes speakers set-token` and
@@ -90,6 +99,12 @@ before that check, as agreed.
   signing and an installed app id for notifications; the worker also needs another start command
   than `python -m`.
 - A second start of the app shows the window but may not bring it to the front.
+- Restyle, needs data the service does not give yet: a real input level for the pill's meter, owner
+  and due day on action items, tickable action items, "from your notes" highlights and timestamp
+  chips in the summary, live transcript while recording.
+- Search hits are not marked inside the notes editor (a textarea cannot mark text).
+- Tag colours are no longer shown; the stored column is unused.
+- An app icon is not designed.
 - No formatter is enforced (`ruff format` would change 18 files).
 
 ## Workflow
