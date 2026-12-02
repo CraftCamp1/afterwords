@@ -1,0 +1,15 @@
+[project]
+name = "phase0-bench"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+  "faster-whisper==1.2.1",
+  "openvino-genai==2026.5.0.0",
+  "huggingface-hub",
+  "soundfile",
+  "numpy",
+  "jiwer",
+]
+
+[tool.uv]
+package = false

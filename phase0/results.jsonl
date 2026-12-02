@@ -1,0 +1,17 @@
+{"label": "fw:small:int8:b1:t0", "audio": "en_10min.wav", "audio_s": 600.0, "load_s": 1.7, "run_s": 59.3, "speed_x": 10.11, "wer": 0.3241, "language": "en"}
+{"label": "fw:large-v3-turbo:int8:b1:t0", "audio": "en_10min.wav", "audio_s": 600.0, "load_s": 133.3, "run_s": 112.0, "speed_x": 5.36, "wer": 0.2908, "language": "en"}
+{"label": "fw:large-v3-turbo:int8:b8:t0", "audio": "en_10min.wav", "audio_s": 600.0, "load_s": 3.6, "run_s": 65.8, "speed_x": 9.12, "wer": 0.3025, "language": "en"}
+{"label": "fw:distil-large-v3:int8:b1:t0", "audio": "en_10min.wav", "audio_s": 600.0, "load_s": 120.8, "run_s": 84.0, "speed_x": 7.15, "wer": 0.3151, "language": "en"}
+{"label": "fw:distil-large-v3:int8:b8:t0", "audio": "en_10min.wav", "audio_s": 600.0, "load_s": 3.3, "run_s": 62.2, "speed_x": 9.65, "wer": 0.2908, "language": "en"}
+{"label": "fw:distil-whisper/distil-large-v3.5-ct2:int8:b8:t0", "audio": "en_10min.wav", "audio_s": 600.0, "load_s": 122.0, "run_s": 63.9, "speed_x": 9.38, "wer": 0.2765, "language": "en"}
+{"label": "fw:medium:int8:b1:t0", "audio": "en_10min.wav", "audio_s": 600.0, "load_s": 124.8, "run_s": 155.8, "speed_x": 3.85, "wer": 0.3214, "language": "en"}
+{"label": "fw:small:int8:b8:t0", "audio": "en_10min.wav", "audio_s": 600.0, "load_s": 2.0, "run_s": 32.0, "speed_x": 18.73, "wer": 0.3402, "language": "en"}
+{"label": "ov:OpenVINO/whisper-large-v3-turbo-int8-ov:GPU:b1:t0", "audio": "en_10min.wav", "audio_s": 600.0, "load_s": 10.0, "run_s": 18.1, "speed_x": 33.11, "wer": 0.2675, "language": "en"}
+{"label": "ov:OpenVINO/whisper-large-v3-turbo-int8-ov:NPU:b1:t0", "audio": "en_10min.wav", "audio_s": 600.0, "load_s": 545.4, "run_s": 97.2, "speed_x": 6.17, "wer": 0.289, "language": "en"}
+{"label": "ov:OpenVINO/whisper-large-v3-turbo-int8-ov:CPU:b1:t0", "audio": "en_10min.wav", "audio_s": 600.0, "load_s": 1.9, "run_s": 111.4, "speed_x": 5.38, "wer": 0.2684, "language": "en"}
+{"label": "ov:OpenVINO/distil-whisper-large-v3-int8-ov:GPU:b1:t0", "audio": "en_10min.wav", "audio_s": 600.0, "load_s": 4.6, "run_s": 10.6, "speed_x": 56.69, "wer": 0.2828, "language": "en"}
+{"label": "fw:NbAiLab/nb-whisper-large:int8:b8:t0", "audio": "nb_10min.wav", "audio_s": 613.7, "load_s": 216.8, "run_s": 238.6, "speed_x": 2.57, "wer": 0.2883, "language": "no"}
+{"label": "fw:NbAiLab/nb-whisper-large:int8:b1:t0", "audio": "nb_10min.wav", "audio_s": 613.7, "load_s": 10.5, "run_s": 588.1, "speed_x": 1.04, "wer": 0.1757, "language": "no"}
+{"label": "fw:large-v3-turbo:int8:b8:t0", "audio": "nb_10min.wav", "audio_s": 613.7, "load_s": 4.5, "run_s": 141.5, "speed_x": 4.34, "wer": 0.2019, "language": "no"}
+{"label": "ov:OpenVINO/whisper-large-v3-turbo-int8-ov:GPU:b1:t0", "audio": "nb_10min.wav", "audio_s": 613.7, "load_s": 5.0, "run_s": 17.1, "speed_x": 35.83, "wer": 0.0816, "language": "no"}
+{"label": "fw:large-v3-turbo:int8:b8:autodetect", "audio": "nb_10min.wav", "audio_s": 613.7, "load_s": 3.3, "run_s": 147.7, "speed_x": 4.15, "wer": 0.2019, "language": "no"}
