@@ -1,0 +1,378 @@
+import io
+import json
+import logging
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fakes import SECRET_SPEECH, SECRET_SUMMARY, FakeEngine, ThreadWorker, make_deps, queue_wav_meeting
+from meetingnotes import api, app, store
+from meetingnotes.app import AudioUnavailableError
+
+TOKEN = "test-token-0123456789abcdef"
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+
+ROUTES = [
+    ("GET", "/health"),
+    ("GET", "/meetings"),
+    ("GET", "/meetings/1"),
+    ("GET", "/meetings/1/transcript"),
+    ("PUT", "/meetings/1/note"),
+    ("POST", "/meetings/1/retry"),
+    ("POST", "/recording/start"),
+    ("POST", "/recording/pause"),
+    ("POST", "/recording/resume"),
+    ("POST", "/recording/stop"),
+    ("GET", "/recording/status"),
+]
+
+
+def client_for(deps, **kwargs):
+    kwargs.setdefault("run_jobs", False)
+    return TestClient(api.create_app(deps, TOKEN, **kwargs), headers=AUTH)
+
+
+def client_with_worker(deps):
+    return client_for(deps, worker=ThreadWorker(deps))
+
+
+def add_meeting(deps, *, title="Sync", space="work", processed=True, engine=None):
+    conn = deps.connect()
+    try:
+        meeting, _ = queue_wav_meeting(deps, conn, title=title, space=space)
+    finally:
+        conn.close()
+    if processed:
+        runner_deps = make_deps(deps.data_dir, engine=engine) if engine else deps
+        conn = runner_deps.connect()
+        runner_deps.job_runner(conn).run_next()
+        conn.close()
+    return meeting.id
+
+
+def wait_for_status(client, meeting_id, status, seconds=10.0):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        body = client.get(f"/meetings/{meeting_id}").json()
+        if body["meeting"]["status"] == status:
+            return body
+        time.sleep(0.05)
+    raise AssertionError(f"meeting {meeting_id} did not reach {status}")
+
+
+@pytest.mark.parametrize("method, path", ROUTES)
+def test_every_route_needs_the_token(deps, method, path):
+    with client_for(deps) as client:
+        bare = TestClient(client.app)
+        assert bare.request(method, path).status_code == 401
+        wrong = {"Authorization": "Bearer wrong-token-0123456789"}
+        assert bare.request(method, path, headers=wrong).status_code == 401
+        assert bare.request(method, path, headers={"Authorization": TOKEN}).status_code == 401
+        assert client.request(method, path, json={"body_markdown": ""}).status_code != 401
+
+
+def test_unknown_routes_answer_401_without_the_token(deps):
+    with client_for(deps) as client:
+        response = TestClient(client.app).get("/nope")
+        assert response.status_code == 401
+        assert response.headers["www-authenticate"] == "Bearer"
+        assert client.get("/nope").status_code == 404
+        assert client.get("/docs").status_code == 404
+        assert client.get("/openapi.json").status_code == 404
+
+
+def test_create_app_refuses_a_short_token_or_a_wildcard_origin(deps):
+    with pytest.raises(ValueError):
+        api.create_app(deps, "short")
+    with pytest.raises(ValueError):
+        api.create_app(deps, TOKEN, allowed_origins=["*"])
+
+
+def test_no_cross_origin_access_by_default(deps):
+    with client_for(deps) as client:
+        response = client.get("/health", headers={"Origin": "http://evil.example"})
+        assert "access-control-allow-origin" not in response.headers
+        preflight = client.options(
+            "/meetings", headers={"Origin": "http://evil.example", "Access-Control-Request-Method": "GET"}
+        )
+        assert "access-control-allow-origin" not in preflight.headers
+
+
+def test_allowed_origin_gets_cors_headers(deps):
+    origin = "http://tauri.localhost"
+    with client_for(deps, allowed_origins=[origin]) as client:
+        bare = TestClient(client.app)
+        preflight = bare.options(
+            "/meetings",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "authorization",
+            },
+        )
+        assert preflight.status_code == 200
+        assert preflight.headers["access-control-allow-origin"] == origin
+        other = bare.options(
+            "/meetings", headers={"Origin": "http://evil.example", "Access-Control-Request-Method": "GET"}
+        )
+        assert other.headers.get("access-control-allow-origin") != "http://evil.example"
+        response = client.get("/health", headers={"Origin": origin})
+        assert response.headers["access-control-allow-origin"] == origin
+
+
+def test_health(deps):
+    with client_for(deps) as client:
+        assert client.get("/health").json() == {"status": "ok", "recording": False, "worker": False}
+
+
+def test_meetings_list_and_space_filter(deps):
+    add_meeting(deps, title="Work one", space="work", processed=False)
+    add_meeting(deps, title="Home one", space="personal", processed=False)
+    with client_for(deps) as client:
+        assert {m["title"] for m in client.get("/meetings").json()} == {"Work one", "Home one"}
+        work = client.get("/meetings", params={"space": "work"}).json()
+        assert [m["title"] for m in work] == ["Work one"]
+        assert work[0]["duration_ms"] is None
+        assert client.get("/meetings", params={"space": "office"}).status_code == 422
+
+
+def test_meeting_detail_has_summary_job_and_timings(deps):
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        body = client.get(f"/meetings/{meeting_id}").json()
+    assert body["meeting"]["status"] == "done"
+    assert body["summary"]["body_markdown"] == SECRET_SUMMARY
+    assert body["job"]["state"] == "done"
+    assert [t["step"] for t in body["timings"]] == ["transcribe", "label", "merge", "summarize", "cleanup"]
+    assert body["total_seconds"] == pytest.approx(sum(t["seconds"] for t in body["timings"]))
+    assert body["note"] == ""
+
+
+def test_unknown_meeting_is_404(deps):
+    with client_for(deps) as client:
+        for method, path in [("GET", "/meetings/9"), ("GET", "/meetings/9/transcript"),
+                             ("POST", "/meetings/9/retry")]:
+            assert client.request(method, path).status_code == 404
+        assert client.put("/meetings/9/note", json={"body_markdown": "x"}).status_code == 404
+
+
+def test_transcript(deps):
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        body = client.get(f"/meetings/{meeting_id}/transcript").json()
+    assert body["segments"][0] == {
+        "start_ms": 0, "end_ms": 1000, "text": SECRET_SPEECH, "track": "mic", "speaker": "me"
+    }
+    assert body["text"].splitlines()[0] == f"[00:00:00] me: {SECRET_SPEECH}"
+
+
+def test_note_is_saved_and_returned(deps):
+    meeting_id = add_meeting(deps, processed=False)
+    with client_for(deps) as client:
+        response = client.put(f"/meetings/{meeting_id}/note", json={"body_markdown": "Ærlig talt: **ja**"})
+        assert response.json() == {"meeting_id": meeting_id, "saved": True}
+        client.put(f"/meetings/{meeting_id}/note", json={"body_markdown": "andre utkast"})
+        assert client.get(f"/meetings/{meeting_id}").json()["note"] == "andre utkast"
+        assert client.put(f"/meetings/{meeting_id}/note", json={}).status_code == 422
+
+
+def test_retry_requeues_a_failed_job_once(deps):
+    meeting_id = add_meeting(deps, engine=FakeEngine(error=RuntimeError("engine down")))
+    with client_for(deps) as client:
+        assert client.get(f"/meetings/{meeting_id}").json()["meeting"]["status"] == "failed"
+        response = client.post(f"/meetings/{meeting_id}/retry")
+        assert response.status_code == 200
+        assert response.json()["state"] == "queued" and response.json()["step"] == "summarize"
+        assert client.post(f"/meetings/{meeting_id}/retry").status_code == 409
+
+
+def test_recording_start_pause_resume_stop_is_processed_by_the_worker(deps):
+    with client_with_worker(deps) as client:
+        assert client.get("/health").json()["worker"] is True
+        started = client.post("/recording/start", json={"title": "Daily", "space": "work"})
+        assert started.status_code == 200
+        status = started.json()
+        meeting_id = status["meeting_id"]
+        assert status["active"] and status["state"] == "recording"
+        assert client.get("/recording/status").json()["mic_active"] is True
+        assert client.get(f"/meetings/{meeting_id}").json()["meeting"]["status"] == "recording"
+
+        assert client.post("/recording/start").status_code == 409
+        assert client.post("/recording/resume").status_code == 409
+        assert client.post("/recording/pause").json()["state"] == "paused"
+        assert client.post("/recording/pause").status_code == 409
+        assert client.post("/recording/resume").json()["state"] == "recording"
+
+        stopped = client.post("/recording/stop").json()
+        assert stopped["meeting"]["id"] == meeting_id and stopped["job"]["state"] == "queued"
+        assert stopped["meeting"]["duration_ms"] is not None
+        assert client.get("/recording/status").json() == {
+            "active": False, "meeting_id": None, "state": "idle", "elapsed_ms": 0,
+            "mic_active": False, "system_active": False,
+        }
+        assert client.post("/recording/stop").status_code == 409
+        assert client.post("/recording/pause").status_code == 409
+
+        body = wait_for_status(client, meeting_id, "done")
+        assert body["meeting"]["title"] == "Daily" and body["meeting"]["space"] == "work"
+        assert body["summary"]["body_markdown"] == SECRET_SUMMARY
+
+
+def test_recording_start_validates_the_body(deps):
+    with client_for(deps) as client:
+        assert client.post("/recording/start", json={"space": "office"}).status_code == 422
+        assert client.post("/recording/start", json={"engine": "gpt"}).status_code == 422
+        response = client.post("/recording/start", json={"engine": "ollama"})
+        assert response.status_code == 200
+        client.post("/recording/stop")
+
+
+def test_recording_start_without_audio_is_503(tmp_path, monkeypatch):
+    def unavailable():
+        raise AudioUnavailableError("recording needs Windows (WASAPI)")
+
+    deps = make_deps(tmp_path, monkeypatch, sources=unavailable)
+    with client_for(deps) as client:
+        response = client.post("/recording/start")
+        assert response.status_code == 503
+        assert client.get("/recording/status").json()["active"] is False
+
+
+def test_shutdown_during_a_recording_keeps_and_queues_it(deps):
+    with client_for(deps) as client:
+        meeting_id = client.post("/recording/start").json()["meeting_id"]
+    conn = deps.connect()
+    assert store.get_meeting(conn, meeting_id).status == "queued"
+    assert store.next_job(conn).meeting_id == meeting_id
+    assert (deps.audio_dir_for(meeting_id) / "mic.wav").is_file()
+    conn.close()
+
+
+def test_serve_refuses_a_non_loopback_host(deps):
+    for host in ("0.0.0.0", "192.168.1.10", "localhost", "::1"):
+        with pytest.raises(ValueError, match="127.0.0.1"):
+            api.serve(deps, host=host, run=lambda server, sock: None)
+
+
+def test_serve_prints_port_and_token_first_and_binds_loopback(deps, monkeypatch):
+    monkeypatch.setenv(api.TOKEN_ENV, TOKEN)
+    out = io.StringIO()
+    seen = {}
+
+    def fake_run(server, sock):
+        seen["address"] = sock.getsockname()
+        seen["config"] = server.config
+
+    api.serve(deps, out=out, run=fake_run)
+    first = json.loads(out.getvalue().splitlines()[0])
+    assert first == {"port": seen["address"][1], "token": TOKEN}
+    assert seen["address"][0] == "127.0.0.1" and first["port"] > 0
+    assert seen["config"].log_config is None
+
+
+def test_serve_generates_a_token_when_none_is_set(deps, monkeypatch):
+    monkeypatch.delenv(api.TOKEN_ENV, raising=False)
+    out = io.StringIO()
+    api.serve(deps, out=out, run=lambda server, sock: None)
+    token = json.loads(out.getvalue())["token"]
+    assert len(token) >= 40
+    out2 = io.StringIO()
+    api.serve(deps, out=out2, run=lambda server, sock: None)
+    assert json.loads(out2.getvalue())["token"] != token
+
+
+def test_serve_refuses_a_short_token_from_the_environment(deps, monkeypatch):
+    monkeypatch.setenv(api.TOKEN_ENV, "abc")
+    with pytest.raises(ValueError, match=api.TOKEN_ENV):
+        api.serve(deps, out=io.StringIO(), run=lambda server, sock: None)
+
+
+def test_logs_never_hold_transcript_summary_or_note_text(deps, caplog):
+    caplog.set_level(logging.DEBUG)
+    with client_with_worker(deps) as client:
+        meeting_id = client.post("/recording/start").json()["meeting_id"]
+        client.put(f"/meetings/{meeting_id}/note", json={"body_markdown": "NOTE-TEXT private"})
+        client.post("/recording/stop")
+        wait_for_status(client, meeting_id, "done")
+        client.get(f"/meetings/{meeting_id}/transcript")
+    assert caplog.records
+    logged = "\n".join(r.getMessage() for r in caplog.records)
+    for secret in (SECRET_SPEECH, SECRET_SUMMARY, "NOTE-TEXT"):
+        assert secret not in logged
+
+
+def test_a_failed_stop_keeps_the_session_so_stop_can_be_retried(deps, monkeypatch):
+    calls = {"n": 0}
+    real_enqueue = store.enqueue_job
+
+    def flaky_enqueue(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise OSError("disk full")
+        return real_enqueue(*args, **kwargs)
+
+    with client_for(deps) as client:
+        meeting_id = client.post("/recording/start").json()["meeting_id"]
+        monkeypatch.setattr(store, "enqueue_job", flaky_enqueue)
+        with pytest.raises(OSError):
+            client.post("/recording/stop")
+        status = client.get("/recording/status").json()
+        assert status["active"] is True and status["meeting_id"] == meeting_id
+        assert client.post("/recording/stop").status_code == 200
+        assert client.get("/recording/status").json()["active"] is False
+
+
+def test_recording_start_is_409_while_another_process_records(deps, monkeypatch):
+    monkeypatch.setattr(app, "RECORDER_LOCK_WAIT_S", 0.0)
+    other = deps.recorder_lock()
+    assert other.acquire()
+    try:
+        with client_for(deps) as client:
+            response = client.post("/recording/start")
+            assert response.status_code == 409
+            assert "another recording" in response.json()["detail"]
+            assert client.get("/meetings").json() == []
+    finally:
+        other.release()
+
+
+def test_shutdown_survives_a_recording_that_cannot_stop(deps, monkeypatch):
+    with client_for(deps) as client:
+        meeting_id = client.post("/recording/start").json()["meeting_id"]
+
+        def broken_stop(self):
+            self.recorder.stop()
+            raise OSError("disk full")
+
+        monkeypatch.setattr(app.RecordingSession, "stop", broken_stop)
+    conn = deps.connect()
+    assert store.get_meeting(conn, meeting_id).status == "recording"
+    conn.close()
+
+
+class RecordingWorker:
+    def __init__(self, data_dir, **kwargs):
+        self.data_dir = data_dir
+        self.kwargs = kwargs
+        self.started = self.stopped = False
+        RecordingWorker.last = self
+
+    def start(self):
+        self.started = True
+
+    def stop(self):
+        self.stopped = True
+
+    def is_alive(self):
+        return self.started and not self.stopped
+
+
+def test_jobs_run_in_a_child_worker_process_by_default(deps, monkeypatch):
+    monkeypatch.setattr(api, "WorkerProcess", RecordingWorker)
+    with client_for(deps, run_jobs=True) as client:
+        worker = RecordingWorker.last
+        assert worker.started and worker.data_dir == deps.data_dir
+        assert api.TOKEN_ENV in worker.kwargs["drop_env"]
+        assert client.get("/health").json()["worker"] is True
+    assert worker.stopped

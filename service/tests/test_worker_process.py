@@ -1,0 +1,148 @@
+import subprocess
+import sys
+import threading
+import time
+
+from meetingnotes import worker_process
+from meetingnotes.config import ENV_DATA_DIR
+from meetingnotes.worker_process import WorkerProcess, worker_command, worker_environment
+
+
+class FakeStdin:
+    def __init__(self, proc):
+        self.proc = proc
+
+    def close(self):
+        if self.proc.stops_on_eof:
+            self.proc.exit(0)
+
+
+class FakeProc:
+    """A child process that never runs: it exits when told to, or on stdin EOF if it obeys that."""
+
+    def __init__(self, pid, stops_on_eof=True):
+        self.pid = pid
+        self.stops_on_eof = stops_on_eof
+        self.returncode = None
+        self.killed = False
+        self.stdin = FakeStdin(self)
+        self._done = threading.Event()
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        if not self._done.wait(timeout):
+            raise subprocess.TimeoutExpired("worker", timeout)
+        return self.returncode
+
+    def exit(self, code):
+        self.returncode = code
+        self._done.set()
+
+    def kill(self):
+        self.killed = True
+        self.exit(-9)
+
+
+class FakePopen:
+    def __init__(self, stops_on_eof=True):
+        self.calls: list[tuple] = []
+        self.procs: list[FakeProc] = []
+        self.stops_on_eof = stops_on_eof
+
+    def __call__(self, args, **kwargs):
+        self.calls.append((args, kwargs))
+        self.procs.append(FakeProc(1000 + len(self.procs), self.stops_on_eof))
+        return self.procs[-1]
+
+
+def wait_until(condition, seconds=5.0):
+    deadline = time.monotonic() + seconds
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return condition()
+
+
+def test_the_child_is_this_python_running_the_worker_command():
+    assert worker_command() == [sys.executable, "-m", "meetingnotes.cli", "worker", "--supervised"]
+
+
+def test_the_child_gets_the_data_dir_and_not_the_api_token(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEETINGNOTES_TOKEN", "secret-token-0123456789")
+    monkeypatch.setenv(ENV_DATA_DIR, "somewhere-else")
+    monkeypatch.setenv("PATH_FOR_TEST", "kept")
+    env = worker_environment(tmp_path, drop=("MEETINGNOTES_TOKEN",))
+    assert env[ENV_DATA_DIR] == str(tmp_path)
+    assert "MEETINGNOTES_TOKEN" not in env
+    assert env["PATH_FOR_TEST"] == "kept"
+
+
+def test_start_spawns_the_worker_with_a_stdin_pipe_without_running_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEETINGNOTES_TOKEN", "secret-token-0123456789")
+    popen = FakePopen()
+    worker = WorkerProcess(tmp_path, drop_env=("MEETINGNOTES_TOKEN",), popen=popen)
+    worker.start()
+    try:
+        assert worker.is_alive()
+        (args, kwargs), = popen.calls
+        assert args == worker_command()
+        assert kwargs["env"][ENV_DATA_DIR] == str(tmp_path)
+        assert "MEETINGNOTES_TOKEN" not in kwargs["env"]
+        assert kwargs["stdin"] == subprocess.PIPE
+        assert kwargs["stdout"] == subprocess.DEVNULL
+        if sys.platform == "win32":
+            assert kwargs["creationflags"] & subprocess.CREATE_NEW_PROCESS_GROUP
+        else:
+            assert kwargs["start_new_session"] is True
+    finally:
+        worker.stop()
+    assert not worker.is_alive()
+    assert popen.procs[0].returncode == 0 and not popen.procs[0].killed
+
+
+def test_stop_kills_a_child_that_ignores_stdin(tmp_path):
+    popen = FakePopen(stops_on_eof=False)
+    worker = WorkerProcess(tmp_path, popen=popen, stop_timeout_s=0.05)
+    worker.start()
+    worker.stop()
+    assert popen.procs[0].killed
+    assert len(popen.procs) == 1
+
+
+def test_a_dead_child_is_restarted_with_backoff_up_to_the_cap(tmp_path):
+    popen = FakePopen()
+    worker = WorkerProcess(tmp_path, popen=popen, restart_first_s=0.01, max_restarts=3)
+    worker.start()
+    try:
+        for expected in range(1, 5):
+            assert wait_until(lambda n=expected: len(popen.procs) == n)
+            popen.procs[-1].exit(1)
+        time.sleep(0.2)
+        assert len(popen.procs) == 4
+        assert not worker.is_alive()
+    finally:
+        worker.stop()
+
+
+def test_a_child_that_ran_long_gets_a_fresh_restart_count(tmp_path, monkeypatch):
+    monkeypatch.setattr(worker_process, "STABLE_S", 0.0)
+    popen = FakePopen()
+    worker = WorkerProcess(tmp_path, popen=popen, restart_first_s=0.01, max_restarts=1)
+    worker.start()
+    try:
+        for expected in range(1, 4):
+            assert wait_until(lambda n=expected: len(popen.procs) == n)
+            popen.procs[-1].exit(1)
+        assert wait_until(lambda: len(popen.procs) == 4)
+    finally:
+        worker.stop()
+
+
+def test_no_restart_after_stop(tmp_path):
+    popen = FakePopen()
+    worker = WorkerProcess(tmp_path, popen=popen, restart_first_s=0.01)
+    worker.start()
+    worker.stop()
+    time.sleep(0.1)
+    assert len(popen.procs) == 1

@@ -1,0 +1,233 @@
+"""Builds the running pieces (database, pipeline, job runner, recorder) from settings and a data folder."""
+import logging
+import sqlite3
+import sys
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from meetingnotes import priority, store
+from meetingnotes.config import Settings, data_dir
+from meetingnotes.db.connection import connect
+from meetingnotes.jobqueue import JobRunner
+from meetingnotes.locks import FileLock
+from meetingnotes.models import Job, Meeting
+from meetingnotes.pipeline import PipelineContext, cleanup
+from meetingnotes.ports import SummaryEngine, Transcriber
+from meetingnotes.recorder import AudioSource, Recorder, RecorderStatus, RecordingResult
+from meetingnotes.recovery import recover_recordings
+
+log = logging.getLogger(__name__)
+
+DB_NAME = "meetingnotes.db"
+WORKER_LOCK_NAME = "worker.lock"
+RECORDER_LOCK_NAME = "recorder.lock"
+# Recovery holds the recorder lock for a moment; a recording that starts meanwhile waits this long.
+RECORDER_LOCK_WAIT_S = 2.0
+
+SourceFactory = Callable[[], tuple[AudioSource, AudioSource]]
+
+
+class AudioUnavailableError(RuntimeError):
+    pass
+
+
+class RecordingBusyError(RuntimeError):
+    pass
+
+
+@dataclass
+class Deps:
+    data_dir: Path
+    settings: Settings
+    transcriber: Transcriber
+    engine_for: Callable[[str], SummaryEngine]
+    open_sources: SourceFactory
+    list_devices: Callable[[], Any]
+    set_low_priority: Callable[[bool], None] = priority.set_low_priority
+    recorder_poll_interval: float = 0.05
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / DB_NAME
+
+    def connect(self) -> sqlite3.Connection:
+        # One per thread: the store's explicit BEGIN would otherwise mix two threads' transactions.
+        return connect(self.db_path)
+
+    def audio_dir_for(self, meeting_id: int) -> Path:
+        return self.data_dir / "audio" / str(meeting_id)
+
+    def pipeline_context(self, conn: sqlite3.Connection) -> PipelineContext:
+        return PipelineContext(
+            conn=conn, settings=self.settings, transcriber=self.transcriber, engine_for=self.engine_for
+        )
+
+    def job_runner(self, conn: sqlite3.Connection) -> JobRunner:
+        return JobRunner(self.pipeline_context(conn), set_low_priority=self.set_low_priority)
+
+    def worker_lock(self) -> FileLock:
+        """At most one process runs jobs: the queue has no per-job claim."""
+        return FileLock(self.data_dir / WORKER_LOCK_NAME)
+
+    def recorder_lock(self) -> FileLock:
+        """Held while a recording runs, so one records at a time and recovery leaves it alone."""
+        return FileLock(self.data_dir / RECORDER_LOCK_NAME)
+
+
+def build_deps(
+    directory: Path | None = None,
+    settings: Settings | None = None,
+    *,
+    transcriber: Transcriber | None = None,
+    engine_for: Callable[[str], SummaryEngine] | None = None,
+    open_sources: SourceFactory | None = None,
+    list_devices: Callable[[], Any] | None = None,
+    set_low_priority: Callable[[bool], None] | None = None,
+) -> Deps:
+    folder = Path(directory) if directory else data_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    settings = settings or Settings.load(folder)
+    if transcriber is None:
+        from meetingnotes.transcribe import WhisperTranscriber
+
+        transcriber = WhisperTranscriber(settings)
+    if engine_for is None:
+        from meetingnotes.engines import get_engine
+
+        def engine_for(name: str) -> SummaryEngine:
+            return get_engine(name, settings)
+
+    return Deps(
+        data_dir=folder,
+        settings=settings,
+        transcriber=transcriber,
+        engine_for=engine_for,
+        open_sources=open_sources or (lambda: wasapi_sources(settings)),
+        list_devices=list_devices or wasapi_devices,
+        set_low_priority=set_low_priority or priority.set_low_priority,
+    )
+
+
+def _require_audio() -> None:
+    if sys.platform != "win32":
+        raise AudioUnavailableError("recording needs Windows (WASAPI)")
+    try:
+        import pyaudiowpatch  # noqa: F401
+    except ImportError as exc:
+        raise AudioUnavailableError("audio support is not installed: run `uv sync --extra audio`") from exc
+
+
+def wasapi_sources(settings: Settings) -> tuple[AudioSource, AudioSource]:
+    # Fail here: the recorder retries a source that cannot open, which would record silence forever.
+    _require_audio()
+    from meetingnotes.recorder.wasapi import open_sources
+
+    return open_sources(settings)
+
+
+def wasapi_devices() -> Any:
+    _require_audio()
+    from meetingnotes.recorder.wasapi import list_devices
+
+    return list_devices()
+
+
+class RecordingSession:
+    """One recording: the meeting row, its audio folder and the recorder. stop() queues the job."""
+
+    def __init__(
+        self,
+        deps: Deps,
+        conn: sqlite3.Connection,
+        *,
+        title: str | None = None,
+        space: str | None = None,
+        engine: str | None = None,
+    ) -> None:
+        self.conn = conn
+        self._lock = deps.recorder_lock()
+        if not self._lock.acquire(RECORDER_LOCK_WAIT_S):
+            raise RecordingBusyError("another recording is running")
+        try:
+            mic, system = deps.open_sources()
+            meeting = store.create_meeting(
+                conn,
+                title=title or default_title(),
+                space=space or deps.settings.default_space,
+                engine=engine or deps.settings.default_engine,
+                label_speakers=deps.settings.label_speakers_default,
+            )
+            audio_dir = deps.audio_dir_for(meeting.id)
+            self.meeting = store.update_meeting(conn, meeting.id, audio_dir=str(audio_dir))
+            self.recorder = Recorder(audio_dir, mic, system, poll_interval=deps.recorder_poll_interval)
+            try:
+                self.recorder.start()
+            except Exception:
+                store.update_meeting(conn, meeting.id, status="failed", ended_at=store.now_iso())
+                raise
+        except BaseException:
+            self._lock.release()
+            raise
+        self._result: RecordingResult | None = None
+        log.info("meeting %d recording", meeting.id)
+
+    @property
+    def meeting_id(self) -> int:
+        return self.meeting.id
+
+    def pause(self) -> None:
+        self.recorder.pause()
+
+    def resume(self) -> None:
+        self.recorder.resume()
+
+    def status(self) -> RecorderStatus:
+        return self.recorder.status()
+
+    def stop(self) -> tuple[Meeting, Job]:
+        # If this raises, the lock stays held: stop can be called again, or a later process recovers it.
+        if self._result is None:
+            self._result = self.recorder.stop()
+        meeting = store.update_meeting(
+            self.conn,
+            self.meeting_id,
+            ended_at=store.now_iso(),
+            duration_ms=self._result.duration_ms,
+            status="queued",
+        )
+        job = store.enqueue_job(self.conn, self.meeting_id)
+        self._lock.release()
+        log.info("meeting %d stopped after %d ms, job %d queued", meeting.id, meeting.duration_ms, job.id)
+        return meeting, job
+
+
+def default_title() -> str:
+    return f"Meeting {datetime.now():%Y-%m-%d %H:%M}"
+
+
+def recover(deps: Deps, conn: sqlite3.Connection) -> list[int]:
+    return recover_recordings(conn, deps.recorder_lock(), deps.audio_dir_for)
+
+
+def delete_due_audio(deps: Deps, conn: sqlite3.Connection) -> None:
+    cleanup(deps.pipeline_context(conn), 0, lambda p: None)
+
+
+def run_worker(deps: Deps, stop: threading.Event, *, idle_seconds: float = 5.0) -> None:
+    """Run jobs until stop is set, on its own connection. Waits while another process holds the lock."""
+    lock = deps.worker_lock()
+    while not lock.acquire():
+        if stop.wait(idle_seconds):
+            return
+    conn = deps.connect()
+    try:
+        log.info("worker started")
+        deps.job_runner(conn).run_forever(stop, idle_seconds)
+    finally:
+        conn.close()
+        lock.release()
+        log.info("worker stopped")

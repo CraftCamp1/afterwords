@@ -1,0 +1,627 @@
+"""Command-line tool: record, import, list, show, and run the worker or the local API."""
+import _thread
+import argparse
+import json
+import logging
+import queue
+import shutil
+import sys
+import threading
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import IO
+
+from meetingnotes import app, jobqueue, store
+from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession, build_deps
+from meetingnotes.core.merge import format_timestamp, format_transcript
+from meetingnotes.engines import ENGINE_NAMES
+from meetingnotes.pipeline import TRACK_FILES, delete_audio, iso
+from meetingnotes.recorder import RecorderStatus
+
+log = logging.getLogger(__name__)
+
+SPACES = ("work", "personal")
+STATUS_INTERVAL_S = 1.0
+PROGRESS_INTERVAL_S = 0.5
+EXIT_INTERRUPTED = 130
+WAV_RATE = 16_000
+# Commands that open the database run the audio sweep first; these also finish interrupted recordings.
+RECOVER_COMMANDS = ("record", "import", "worker", "serve")
+DB_COMMANDS = (*RECOVER_COMMANDS, "list", "show", "retry", "words")
+
+
+@dataclass
+class Io:
+    deps: Deps
+    out: IO[str]
+    err: IO[str]
+    stdin: IO[str]
+
+    def say(self, text: str = "") -> None:
+        self.out.write(text + "\n")
+        self.out.flush()
+
+    def fail(self, text: str) -> None:
+        self.err.write(f"Error: {text}\n")
+        self.err.flush()
+
+
+class WavFormatError(ValueError):
+    pass
+
+
+def main(
+    argv: list[str] | None = None,
+    *,
+    deps: Deps | None = None,
+    stdin: IO[str] | None = None,
+    out: IO[str] | None = None,
+) -> int:
+    if out is None:
+        _utf8_console()
+        out = sys.stdout
+    parser = build_parser()
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        return int(exc.code or 0)
+    _configure_logging(args)
+    try:
+        io = Io(deps or build_deps(), out, sys.stderr, stdin or sys.stdin)
+        if args.command in DB_COMMANDS:
+            _maintain(io.deps, recover=args.command in RECOVER_COMMANDS)
+        return args.func(args, io)
+    except KeyboardInterrupt:
+        sys.stderr.write("Interrupted.\n")
+        return EXIT_INTERRUPTED
+
+
+def _maintain(deps: Deps, *, recover: bool) -> None:
+    conn = deps.connect()
+    try:
+        if recover:
+            app.recover(deps, conn)
+        app.delete_due_audio(deps, conn)
+    finally:
+        conn.close()
+
+
+def _utf8_console() -> None:
+    # A redirected stdout on Windows defaults to the ANSI code page, which cannot encode every name.
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
+def _configure_logging(args: argparse.Namespace) -> None:
+    chatty = args.command in ("worker", "serve")
+    level = logging.INFO if args.verbose or chatty else logging.WARNING
+    logging.basicConfig(
+        level=level, format="%(asctime)s %(levelname)s %(name)s: %(message)s", stream=sys.stderr
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="meetingnotes", description="Record meetings, transcribe and summarize them locally."
+    )
+    parser.add_argument("-v", "--verbose", action="store_true", help="log progress to stderr")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def meeting_options(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--title", help="meeting title (default: date and time)")
+        p.add_argument("--space", choices=SPACES, help="default from settings")
+        p.add_argument("--engine", choices=ENGINE_NAMES, help="summary engine; default from settings")
+        p.add_argument("--no-process", action="store_true", help="only queue the job; `worker` runs it")
+
+    p = sub.add_parser("record", help="record microphone and computer audio until Enter")
+    meeting_options(p)
+    p.set_defaults(func=cmd_record)
+
+    p = sub.add_parser("import", help="add existing 16 kHz mono WAV files as a meeting")
+    p.add_argument("mic_wav", type=Path, metavar="MIC_WAV")
+    p.add_argument("system_wav", type=Path, nargs="?", metavar="SYSTEM_WAV")
+    p.add_argument("--system-only", action="store_true", help="treat the single file as the computer audio")
+    meeting_options(p)
+    p.set_defaults(func=cmd_import)
+
+    p = sub.add_parser("list", help="list meetings, newest first")
+    p.add_argument("--space", choices=SPACES)
+    p.set_defaults(func=cmd_list)
+
+    p = sub.add_parser("show", help="show a meeting's summary")
+    p.add_argument("id", type=int)
+    p.add_argument("--transcript", action="store_true", help="print the transcript too")
+    p.add_argument("--timings", action="store_true", help="print the time per processing step")
+    p.set_defaults(func=cmd_show)
+
+    p = sub.add_parser("worker", help="process queued meetings until Ctrl+C")
+    p.add_argument("--once", action="store_true", help="exit when the queue is empty")
+    # Used by `serve`: wait for the worker lock, and stop when stdin closes.
+    p.add_argument("--supervised", action="store_true", help=argparse.SUPPRESS)
+    p.set_defaults(func=cmd_worker)
+
+    p = sub.add_parser("retry", help="process a meeting again from the step that failed")
+    p.add_argument("id", type=int)
+    p.add_argument("--no-process", action="store_true", help="only re-queue; `worker` runs it")
+    p.set_defaults(func=cmd_retry)
+
+    p = sub.add_parser("devices", help="list audio device names for the settings file")
+    p.set_defaults(func=cmd_devices)
+
+    p = sub.add_parser("words", help="show or set the custom word list used for transcription")
+    p.add_argument("--set", dest="words", metavar="W1,W2,...", help="replace the list; empty clears it")
+    p.set_defaults(func=cmd_words)
+
+    p = sub.add_parser("settings", help="show the settings file path and values")
+    p.set_defaults(func=cmd_settings)
+
+    p = sub.add_parser("serve", help="run the local API for the desktop app (127.0.0.1 only)")
+    p.add_argument("--port", type=int, default=0, help="default: a free port, printed on the first line")
+    p.set_defaults(func=cmd_serve)
+    return parser
+
+
+# record
+
+
+def cmd_record(args: argparse.Namespace, io: Io) -> int:
+    conn = io.deps.connect()
+    try:
+        try:
+            session = RecordingSession(io.deps, conn, title=args.title, space=args.space, engine=args.engine)
+        except (AudioUnavailableError, RecordingBusyError) as exc:
+            io.fail(str(exc))
+            return 1
+        io.say(f"Meeting {session.meeting_id}: {session.meeting.title}")
+        io.say("Press Enter to stop. Type p and Enter to pause or resume.")
+        interrupted = False
+        try:
+            _record_until_stopped(session, io)
+        except KeyboardInterrupt:
+            interrupted = True
+        finally:
+            meeting, job = session.stop()
+        io.say(f"Stopped. Audio saved in {meeting.audio_dir}")
+        if interrupted:
+            io.say(f"Meeting {meeting.id} is queued. Run `meetingnotes worker` to process it.")
+            return EXIT_INTERRUPTED
+        return _after_queued(args, io, conn, meeting.id, job.id)
+    finally:
+        conn.close()
+
+
+def _record_until_stopped(session: RecordingSession, io: Io) -> None:
+    lines: queue.Queue = queue.Queue()
+
+    def read_lines() -> None:
+        while True:
+            try:
+                line = io.stdin.readline()
+            except BaseException as exc:
+                lines.put(exc)
+                return
+            lines.put(line)
+            if not line:
+                return
+
+    threading.Thread(target=read_lines, name="stdin", daemon=True).start()
+    tty = io.out.isatty()
+    shown = None
+    while True:
+        status = session.status()
+        line = status_line(status)
+        if tty:
+            io.out.write("\r" + line.ljust(70))
+            io.out.flush()
+        elif _status_key(status) != shown:
+            io.say(line)
+        shown = _status_key(status)
+        try:
+            item = lines.get(timeout=STATUS_INTERVAL_S)
+        except queue.Empty:
+            continue
+        if isinstance(item, BaseException):
+            raise item
+        command = item.strip().lower()
+        if not item or not command:
+            break
+        if command == "p":
+            if status.state == "paused":
+                session.resume()
+            else:
+                session.pause()
+        else:
+            io.say("Unknown input. Enter stops, p pauses or resumes.")
+    if tty:
+        io.say()
+
+
+def _status_key(status: RecorderStatus) -> tuple:
+    return status.state, status.mic_active, status.system_active
+
+
+def status_line(status: RecorderStatus) -> str:
+    label = "PAUSED" if status.state == "paused" else "RECORDING"
+    mic = "on" if status.mic_active else "OFF"
+    system = "on" if status.system_active else "OFF"
+    return f"[{label}] {format_timestamp(status.elapsed_ms)}  mic {mic}  computer audio {system}"
+
+
+# import
+
+
+def check_wav(path: Path) -> float:
+    """Seconds of audio, or WavFormatError when the file is not a 16 kHz mono WAV."""
+    import soundfile as sf
+
+    if not path.is_file():
+        raise WavFormatError(f"{path}: file not found")
+    try:
+        info = sf.info(str(path))
+    except RuntimeError:
+        raise WavFormatError(f"{path.name}: not a readable audio file") from None
+    if info.format != "WAV" or info.samplerate != WAV_RATE or info.channels != 1:
+        raise WavFormatError(
+            f"{path.name}: expected a 16 kHz mono WAV, got {info.format} at {info.samplerate} Hz with "
+            f"{info.channels} channel(s). Convert it with: ffmpeg -i IN -ar 16000 -ac 1 OUT.wav"
+        )
+    return info.frames / info.samplerate
+
+
+def cmd_import(args: argparse.Namespace, io: Io) -> int:
+    files: list[Path] = [args.mic_wav] + ([args.system_wav] if args.system_wav else [])
+    if args.system_only and len(files) > 1:
+        io.fail("--system-only takes one file")
+        return 2
+    tracks = ["system"] if args.system_only else ["mic", "system"][: len(files)]
+    try:
+        seconds = [check_wav(f) for f in files]
+    except WavFormatError as exc:
+        io.fail(str(exc))
+        return 2
+    if len(seconds) == 2 and abs(seconds[0] - seconds[1]) > 1.0:
+        io.say("Warning: the two files differ in length; both are assumed to start at the same moment.")
+
+    ended = datetime.fromtimestamp(files[0].stat().st_mtime, UTC)
+    started = ended - timedelta(seconds=max(seconds))
+    duration_ms = round(max(seconds) * 1000)
+    settings = io.deps.settings
+    conn = io.deps.connect()
+    try:
+        meeting = store.create_meeting(
+            conn,
+            title=args.title or f"Import {files[0].stem}",
+            space=args.space or settings.default_space,
+            engine=args.engine or settings.default_engine,
+            label_speakers=settings.label_speakers_default,
+            started_at=iso(started),
+        )
+        audio_dir = io.deps.audio_dir_for(meeting.id)
+        try:
+            audio_dir.mkdir(parents=True, exist_ok=True)
+            for track, source in zip(tracks, files, strict=True):
+                shutil.copyfile(source, audio_dir / TRACK_FILES[track])
+        except OSError as exc:
+            _undo_import(conn, meeting.id, audio_dir, iso(ended))
+            io.fail(f"could not copy the audio: {exc}")
+            return 1
+        store.update_meeting(
+            conn,
+            meeting.id,
+            audio_dir=str(audio_dir),
+            ended_at=iso(ended),
+            duration_ms=duration_ms,
+            status="queued",
+        )
+        job = store.enqueue_job(conn, meeting.id)
+        what = " + ".join(tracks)
+        io.say(f"Imported as meeting {meeting.id} ({what}, {format_timestamp(duration_ms)})")
+        return _after_queued(args, io, conn, meeting.id, job.id)
+    finally:
+        conn.close()
+
+
+def _undo_import(conn, meeting_id: int, audio_dir: Path, ended_at: str) -> None:
+    try:
+        delete_audio(str(audio_dir))
+    except OSError as exc:
+        # A later meeting could reuse the id and pick up the leftover file, so keep the row as failed.
+        store.update_meeting(conn, meeting_id, status="failed", ended_at=ended_at)
+        log.warning("meeting %d: partial import not removed: %s", meeting_id, type(exc).__name__)
+        return
+    store.delete_meeting(conn, meeting_id)
+
+
+# processing
+
+
+def _after_queued(args: argparse.Namespace, io: Io, conn, meeting_id: int, job_id: int) -> int:
+    if args.no_process:
+        io.say(f"Queued. Run `meetingnotes worker` to process meeting {meeting_id}.")
+        return 0
+    return process_now(io, conn, meeting_id, job_id)
+
+
+def process_now(io: Io, conn, meeting_id: int, job_id: int) -> int:
+    lock = io.deps.worker_lock()
+    if not lock.acquire():
+        io.say(f"A worker is already running; it will process meeting {meeting_id}.")
+        return 0
+    try:
+        errors: list[BaseException] = []
+        done = threading.Event()
+
+        def work() -> None:
+            worker_conn = io.deps.connect()
+            try:
+                runner = io.deps.job_runner(worker_conn)
+                # Older queued jobs run first: the queue is first in, first out.
+                while store.get_job(worker_conn, job_id).state not in ("done", "failed"):
+                    if not runner.run_next():
+                        break
+            except BaseException as exc:
+                errors.append(exc)
+            finally:
+                worker_conn.close()
+                done.set()
+
+        threading.Thread(target=work, name="job", daemon=True).start()
+        io.say(f"Processing meeting {meeting_id}...")
+        try:
+            _watch(io, conn, job_id, done)
+        except KeyboardInterrupt:
+            io.say(f"Interrupted. Run `meetingnotes worker` to finish meeting {meeting_id}.")
+            return EXIT_INTERRUPTED
+    finally:
+        lock.release()
+
+    if errors:
+        io.fail(f"processing stopped: {type(errors[0]).__name__}")
+        return 1
+    job = store.get_job(conn, job_id)
+    if job.state != "done":
+        io.fail(f"processing failed at step {job.step}: {job.error}")
+        io.say(f"Fix the cause, then run `meetingnotes retry {meeting_id}`.")
+        return 1
+    print_timings(io, conn, meeting_id)
+    io.say(f"Done. See the summary with `meetingnotes show {meeting_id}`.")
+    return 0
+
+
+def _watch(io: Io, conn, job_id: int, done: threading.Event) -> None:
+    shown = None
+    while True:
+        finished = done.wait(PROGRESS_INTERVAL_S)
+        job = store.get_job(conn, job_id)
+        if job.state in ("queued", "running"):
+            key = (job.step, int(job.progress * 10))
+            if key != shown:
+                io.say(f"  {job.step:<10} {job.progress:4.0%}")
+                shown = key
+        if finished:
+            return
+
+
+def print_timings(io: Io, conn, meeting_id: int) -> None:
+    timings = store.step_timings(conn, meeting_id)
+    if not timings:
+        io.say("No step timings yet.")
+        return
+    io.say("Time per step:")
+    for step, seconds in timings:
+        io.say(f"  {step:<10} {seconds:8.1f} s")
+    io.say(f"  {'total':<10} {sum(s for _, s in timings):8.1f} s")
+
+
+# list, show
+
+
+def cmd_list(args: argparse.Namespace, io: Io) -> int:
+    conn = io.deps.connect()
+    try:
+        meetings = store.list_meetings(conn, space=args.space)
+    finally:
+        conn.close()
+    if not meetings:
+        io.say("No meetings.")
+        return 0
+    io.say(f"{'ID':>5}  {'Date':<16}  {'Space':<8}  {'Status':<10}  {'Length':>8}  Title")
+    for m in meetings:
+        length_text = format_timestamp(m.duration_ms) if m.duration_ms is not None else "-"
+        date = local_time(m.started_at)
+        io.say(f"{m.id:>5}  {date:<16}  {m.space:<8}  {m.status:<10}  {length_text:>8}  {m.title}")
+    return 0
+
+
+def cmd_show(args: argparse.Namespace, io: Io) -> int:
+    conn = io.deps.connect()
+    try:
+        try:
+            m = store.get_meeting(conn, args.id)
+        except KeyError:
+            io.fail(f"no meeting {args.id}")
+            return 1
+        length = format_timestamp(m.duration_ms) if m.duration_ms is not None else "-"
+        io.say(f"Meeting {m.id}: {m.title}")
+        io.say(
+            f"{local_time(m.started_at)}  length {length}"
+            f"  space {m.space}  status {m.status}  engine {m.engine}  language {m.language or '-'}"
+        )
+        job = store.latest_job(conn, m.id)
+        if job and job.state != "done":
+            error = f": {job.error}" if job.error else ""
+            io.say(f"Job {job.state} at step {job.step} ({job.progress:.0%}){error}")
+        summary = store.latest_summary(conn, m.id)
+        io.say()
+        if summary:
+            io.say(summary.body_markdown)
+        else:
+            io.say("No summary yet.")
+        if args.transcript:
+            io.say()
+            io.say("Transcript:")
+            io.say(format_transcript(store.get_segments(conn, m.id)) or "(empty)")
+        if args.timings:
+            io.say()
+            print_timings(io, conn, m.id)
+        return 0
+    finally:
+        conn.close()
+
+
+# worker, retry
+
+
+def cmd_worker(args: argparse.Namespace, io: Io) -> int:
+    if args.supervised:
+        return _run_supervised(io)
+    lock = io.deps.worker_lock()
+    if not lock.acquire():
+        io.fail("another worker is already running")
+        return 1
+    conn = io.deps.connect()
+    try:
+        runner = io.deps.job_runner(conn)
+        if args.once:
+            count = 0
+            while runner.run_next():
+                count += 1
+            io.say(f"Processed {count} job(s).")
+            return 0
+        io.say("Worker running. Press Ctrl+C to stop.")
+        try:
+            runner.run_forever(threading.Event())
+        except KeyboardInterrupt:
+            io.say("Worker stopped. An unfinished step runs again next time.")
+        return 0
+    finally:
+        conn.close()
+        lock.release()
+
+
+def _run_supervised(io: Io) -> int:
+    """Run jobs until stdin closes: the parent closed it, or the parent is gone."""
+    stop = threading.Event()
+    guard = threading.Lock()
+    running = True
+
+    def watch_stdin() -> None:
+        try:
+            while io.stdin.readline():
+                pass
+        except (OSError, ValueError):
+            pass
+        with guard:
+            if running:
+                stop.set()
+                # Interrupts a long step too; the job gives its attempt back and resumes next start.
+                _thread.interrupt_main()
+
+    try:
+        threading.Thread(target=watch_stdin, name="stdin", daemon=True).start()
+        app.run_worker(io.deps, stop)
+        with guard:
+            running = False
+    except KeyboardInterrupt:
+        with guard:
+            running = False
+    return 0
+
+
+def cmd_retry(args: argparse.Namespace, io: Io) -> int:
+    conn = io.deps.connect()
+    try:
+        try:
+            store.get_meeting(conn, args.id)
+        except KeyError:
+            io.fail(f"no meeting {args.id}")
+            return 1
+        job = store.latest_job(conn, args.id)
+        if job is None:
+            io.fail(f"meeting {args.id} has no job")
+            return 1
+        if job.state == "done":
+            io.fail(f"meeting {args.id} is already processed")
+            return 1
+        if job.state == "failed":
+            job = jobqueue.retry(conn, args.id)
+            io.say(f"Meeting {args.id} queued again at step {job.step}.")
+        else:
+            io.say(f"Meeting {args.id} is already queued at step {job.step}.")
+        if args.no_process:
+            return 0
+        return process_now(io, conn, args.id, job.id)
+    finally:
+        conn.close()
+
+
+# devices, words, settings, serve
+
+
+def cmd_devices(args: argparse.Namespace, io: Io) -> int:
+    try:
+        devices = io.deps.list_devices()
+    except AudioUnavailableError as exc:
+        io.fail(str(exc))
+        return 1
+    settings = io.deps.settings
+    io.say("Microphones (mic_device):")
+    for name in devices.mic:
+        io.say(f"  {name}")
+    io.say("Outputs to capture (system_device):")
+    for name in devices.system:
+        io.say(f"  {name}")
+    io.say(f"Configured: mic_device={settings.mic_device!r} system_device={settings.system_device!r}")
+    io.say("An empty value means the Windows default device.")
+    return 0
+
+
+def cmd_words(args: argparse.Namespace, io: Io) -> int:
+    conn = io.deps.connect()
+    try:
+        if args.words is not None:
+            store.set_words(conn, args.words.split(","))
+        words = store.get_words(conn)
+    finally:
+        conn.close()
+    if not words:
+        io.say("The word list is empty.")
+    for word in words:
+        io.say(word)
+    return 0
+
+
+def cmd_settings(args: argparse.Namespace, io: Io) -> int:
+    path = io.deps.data_dir / "settings.json"
+    if not path.exists():
+        io.deps.settings.save(io.deps.data_dir)
+        io.say("Created the settings file with the defaults.")
+    io.say(f"Settings file: {path}")
+    io.say(f"Database:      {io.deps.db_path}")
+    io.say(json.dumps(asdict(io.deps.settings), indent=2))
+    return 0
+
+
+def cmd_serve(args: argparse.Namespace, io: Io) -> int:
+    from meetingnotes.api import serve
+
+    try:
+        serve(io.deps, port=args.port, out=io.out)
+    except (ValueError, OSError) as exc:
+        io.fail(str(exc))
+        return 1
+    return 0
+
+
+# formatting
+
+
+def local_time(iso_text: str) -> str:
+    return datetime.fromisoformat(iso_text).astimezone().strftime("%Y-%m-%d %H:%M")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
