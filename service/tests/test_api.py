@@ -271,6 +271,36 @@ def test_serve_prints_port_and_token_first_and_binds_loopback(deps, monkeypatch)
     assert seen["config"].log_config is None
 
 
+def wait_for_exit(server, seconds):
+    deadline = time.monotonic() + seconds
+    while not server.should_exit and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return server.should_exit
+
+
+def test_serve_shuts_down_when_stdin_closes_with_the_flag(deps, monkeypatch):
+    monkeypatch.setenv(api.TOKEN_ENV, TOKEN)
+    seen = {}
+
+    def fake_run(server, sock):
+        seen["exit"] = wait_for_exit(server, 5)
+
+    stdin = io.StringIO("ignored\n")
+    api.serve(deps, out=io.StringIO(), stdin=stdin, exit_on_stdin_eof=True, run=fake_run)
+    assert seen["exit"] is True
+
+
+def test_serve_ignores_stdin_without_the_flag(deps, monkeypatch):
+    monkeypatch.setenv(api.TOKEN_ENV, TOKEN)
+    seen = {}
+
+    def fake_run(server, sock):
+        seen["exit"] = wait_for_exit(server, 0.3)
+
+    api.serve(deps, out=io.StringIO(), stdin=io.StringIO(""), run=fake_run)
+    assert seen["exit"] is False
+
+
 def test_serve_generates_a_token_when_none_is_set(deps, monkeypatch):
     monkeypatch.delenv(api.TOKEN_ENV, raising=False)
     out = io.StringIO()

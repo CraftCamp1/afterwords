@@ -88,6 +88,10 @@ the access token, for the program that started it:
 {"port": 51234, "token": "..."}
 ```
 
+With `--exit-on-stdin-eof` the service shuts down cleanly when its stdin closes, as on Ctrl+C: a
+running recording is stopped and queued, and the worker is stopped, which gives a cut-off step its
+attempt back unless the step does not let go within the worker's 10-second stop limit. The desktop app uses this, because a process without a console cannot be sent Ctrl+C.
+
 Every request needs `Authorization: Bearer <token>`. The token comes from the `MEETINGNOTES_TOKEN`
 environment variable (at least 16 characters), or a new random one is made at each start. Without
 `--port` a free port is chosen.

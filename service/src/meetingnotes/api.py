@@ -8,6 +8,7 @@ import secrets
 import socket
 import sqlite3
 import sys
+import threading
 from collections.abc import Callable, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
@@ -744,6 +745,8 @@ def serve(
     out: IO[str] | None = None,
     allowed_origins: Iterable[str] = TAURI_ORIGINS,
     run: Callable[[object, socket.socket], None] = _run_uvicorn,
+    stdin: IO[str] | None = None,
+    exit_on_stdin_eof: bool = False,
 ) -> None:
     """Bind, print {"port", "token"} as the first stdout line for the shell that started us, then serve."""
     import uvicorn
@@ -766,6 +769,24 @@ def serve(
             server_header=False,
             timeout_graceful_shutdown=5,
         )
-        run(uvicorn.Server(config), sock)
+        server = uvicorn.Server(config)
+        if exit_on_stdin_eof:
+            _exit_when_closed(stdin or sys.stdin, server)
+        run(server, sock)
     finally:
         sock.close()
+
+
+def _exit_when_closed(stream: IO[str], server) -> None:
+    """A clean stop for a parent without a console: it closes our stdin, we shut down as on Ctrl+C."""
+
+    def watch() -> None:
+        try:
+            while stream.readline():
+                pass
+        except (OSError, ValueError):
+            pass
+        log.info("stdin closed; shutting down")
+        server.should_exit = True
+
+    threading.Thread(target=watch, name="stdin", daemon=True).start()

@@ -170,6 +170,11 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="URL",
         help="also allow this dev server page origin, such as http://localhost:5173 (repeatable)",
     )
+    p.add_argument(
+        "--exit-on-stdin-eof",
+        action="store_true",
+        help="shut down cleanly when stdin closes (for the desktop app that starts the service)",
+    )
     p.set_defaults(func=cmd_serve)
 
     p = sub.add_parser("openapi", help="write the API's OpenAPI schema as JSON (no server is started)")
@@ -624,7 +629,14 @@ def cmd_serve(args: argparse.Namespace, io: Io) -> int:
 
     try:
         origins = [*TAURI_ORIGINS, *(check_dev_origin(o) for o in args.dev_origin)]
-        serve(io.deps, port=args.port, out=io.out, allowed_origins=origins)
+        serve(
+            io.deps,
+            port=args.port,
+            out=io.out,
+            allowed_origins=origins,
+            stdin=io.stdin,
+            exit_on_stdin_eof=args.exit_on_stdin_eof,
+        )
     except (ValueError, OSError) as exc:
         io.fail(str(exc))
         return 1

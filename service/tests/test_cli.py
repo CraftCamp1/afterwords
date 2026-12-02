@@ -1,6 +1,7 @@
 import io
 import json
 import logging
+import threading
 import time
 
 import pytest
@@ -9,6 +10,7 @@ from fakes import (
     SECRET_SPEECH,
     SECRET_SUMMARY,
     FakeEngine,
+    FakeTranscriber,
     crashed_wav,
     make_deps,
     queue_wav_meeting,
@@ -534,6 +536,32 @@ def test_supervised_worker_stops_at_once_when_stdin_is_closed(deps):
     assert time.monotonic() - started < 5
 
 
+def test_supervised_worker_stopped_mid_step_gives_the_attempt_back(tmp_path, monkeypatch):
+    started = threading.Event()
+
+    def long_step(track):
+        started.set()
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            time.sleep(0.02)
+
+    deps = make_deps(tmp_path, monkeypatch, transcriber=FakeTranscriber(hook=long_step))
+    conn = deps.connect()
+    _, job = queue_wav_meeting(deps, conn)
+    conn.close()
+
+    began = time.monotonic()
+    code, _ = run(deps, "worker", "--supervised", stdin=StdinUntil(started.is_set))
+    assert code == 0
+    assert time.monotonic() - began < 10
+    conn = deps.connect()
+    try:
+        left = store.get_job(conn, job.id)
+    finally:
+        conn.close()
+    assert (left.state, left.step, left.attempts) == ("running", "transcribe", 0)
+
+
 def test_serve_command_passes_tauri_and_dev_origins(deps, monkeypatch):
     import meetingnotes.api
 
@@ -541,6 +569,9 @@ def test_serve_command_passes_tauri_and_dev_origins(deps, monkeypatch):
     monkeypatch.setattr(meetingnotes.api, "serve", lambda deps, **kwargs: seen.update(kwargs))
     assert run(deps, "serve", "--dev-origin", "http://localhost:5173")[0] == 0
     assert seen["allowed_origins"] == [*meetingnotes.api.TAURI_ORIGINS, "http://localhost:5173"]
+    assert seen["exit_on_stdin_eof"] is False
+    assert run(deps, "serve", "--exit-on-stdin-eof")[0] == 0
+    assert seen["exit_on_stdin_eof"] is True
 
 
 def test_serve_command_refuses_a_remote_dev_origin(deps, monkeypatch, capsys):
