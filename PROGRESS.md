@@ -54,9 +54,9 @@ before that check, as agreed.
   engine and test 2.
 - A Norwegian meeting transcript for test 2, and Jamie's template text.
 - Run the recorder smoke check with a headset, then a real meeting as the final check of phase 1.
-- Try the desktop app: in `ui/`, `npm install` then `npm run tauri:build`, start
-  `src-tauri/target/release/meetingnotes.exe` (see `ui/README.md`, "Desktop app"). Click the tray
-  icon and Quit, and check that a notification shows.
+- Try the desktop app: in `ui/`, `npm ci` then `npm run tauri:dev` (see `ui/README.md`, "Desktop
+  app"; the release exe also needs a `shell.json` that says how to start the service). Click the
+  tray icon and Quit, and check that a notification shows.
 - Approve the look of the interface (screenshots: run `npm run screenshots` in `ui/`, or
   `npm run dev:mock` to click through it with sample data).
 - Open questions from the plan: employer policy, Logseq graph folder, speaker labelling default.
