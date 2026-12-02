@@ -47,7 +47,15 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
   in a drawer, the recording pill, day-grouped list, settings on one page that save on change,
   delete with Undo for 6 seconds, Copy as Markdown, narrow layouts down to 720 px. Reviewed,
   findings fixed, 141 interface and 34 shell tests, and a run against the real service on test data
-  (notes saved, menus, search, settings, no requests outside this PC).
+  (notes saved, menus, search, settings, no requests outside this PC). A UI review followed: the
+  top bar no longer wraps, menus line up, overlays under 1100 and 820 px behave, arrow keys in the
+  list (144 interface tests).
+- Phase 4, export: Copy for LLM with a choice of parts, copy summary, save as a Markdown file, send
+  to Logseq (page plus one journal line), export of several meetings by tag, dates and space, and a
+  CLI `export` command (migration 005). Files go to a folder per space; a file that was edited by
+  hand is never overwritten; meeting text cannot create Logseq properties or macros. Reviewed,
+  findings fixed, 1083 service and 166 interface tests, and a run against the real service on test
+  data with scratch folders.
 
 ## Not verified
 - The Ollama engine against a real Ollama (not installed).
@@ -64,6 +72,8 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
   a PC that is in a call.
 - Restyle: contrast ratios were taken from the design spec, not measured; motion and keyboard use of
   the narrow overlays were not walked through in the desktop window; screen readers.
+- Export: Logseq itself reading the pages and the journal line (only the file contents were
+  checked), the clipboard inside the desktop window, the default folder in the real Documents.
 - Speaker labels with the real pyannote models: never run (no token yet). Speed, accuracy and
   memory on a long meeting are unknown.
 
@@ -117,6 +127,8 @@ before that check, as agreed.
     matches and "Create <text>".
   - Meeting details as labelled rows under the title (speakers, tags, and later a calendar event).
     Lower priority.
+- The desktop shell's default start command uses `--all-extras`, which now also installs the
+  speaker label packages (large) on a first start; it should name the extras it needs.
 - No formatter is enforced (`ruff format` would change 18 files).
 
 ## Workflow
