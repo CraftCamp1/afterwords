@@ -1,0 +1,126 @@
+import { useState } from 'react'
+import { errorText } from '../../api/errors'
+import { useBatchExport, useExportFolders, useTags } from '../../api/queries'
+import type { Settings } from '../../api/types'
+import { Button } from '../../components/Button'
+import { Field } from '../../components/Field'
+import { batchRequest, batchResultText, type BatchChoice } from '../../lib/batchExport'
+import { SPACES } from '../../lib/engines'
+import controls from '../../styles/controls.module.css'
+import { SelectField, TextField } from './fields'
+import styles from './SettingsPage.module.css'
+import { SettingsSection } from './SettingsSection'
+
+export function ExportSettings({ settings }: { settings: Settings }) {
+  const folders = useExportFolders()
+  const fallback = folders.data?.default_export_dir
+  const problem = folders.data?.logseq_graph_dir ? folders.data.logseq_problem : null
+  return (
+    <SettingsSection
+      id="export"
+      title="Export"
+      settings={settings}
+      keys={['export_dir', 'logseq_graph_dir']}
+      description="Where Save as Markdown file and Send to Logseq write. A file the app did not write is never overwritten: the export gets a numbered name instead."
+    >
+      {(d) => (
+        <>
+          <div className={styles.folders}>
+            <TextField
+              label="Folder for Markdown files"
+              hint="Empty uses a Meeting notes folder in your Documents, shown in the box."
+              placeholder={fallback}
+              value={d.get('export_dir')}
+              onChange={(v) => d.set('export_dir', v)}
+              onBlur={d.commit}
+            />
+            <TextField
+              label="Logseq graph folder"
+              hint="The folder that holds pages and journals. Empty turns Send to Logseq off."
+              value={d.get('logseq_graph_dir')}
+              onChange={(v) => d.set('logseq_graph_dir', v)}
+              onBlur={d.commit}
+            />
+          </div>
+          {problem && <p className={styles.warning}>{problem}</p>}
+          <BatchExport defaultSpace={settings.default_space} logseqProblem={folders.data?.logseq_problem ?? null} />
+        </>
+      )}
+    </SettingsSection>
+  )
+}
+
+function BatchExport({ defaultSpace, logseqProblem }: { defaultSpace: Settings['default_space']; logseqProblem: string | null }) {
+  const tags = useTags()
+  const batch = useBatchExport()
+  const [choice, setChoice] = useState<BatchChoice>({ space: defaultSpace, tagId: null, from: '', to: '', target: 'file' })
+  const change = (next: Partial<BatchChoice>) => {
+    batch.reset()
+    setChoice({ ...choice, ...next })
+  }
+  const built = batchRequest(choice)
+  const blocked = 'problem' in built ? built.problem : choice.target === 'logseq' ? logseqProblem : null
+  const touched = choice.tagId != null || choice.from !== '' || choice.to !== ''
+
+  return (
+    <div className={styles.batch}>
+      <h3 className={styles.subTitle}>Export several meetings</h3>
+      <p className={styles.hint}>From one space or both, by tag, by dates or both. Meetings still being processed are left out.</p>
+      <div className={styles.batchFields}>
+        <SelectField
+          label="Space"
+          value={choice.space}
+          onChange={(v) => change({ space: v === 'all' ? 'all' : v === 'personal' ? 'personal' : 'work' })}
+          options={[...SPACES, { value: 'all', label: 'All' }]}
+        />
+        <SelectField
+          label="Tag"
+          value={choice.tagId == null ? '' : String(choice.tagId)}
+          onChange={(v) => change({ tagId: v ? Number(v) : null })}
+          options={[{ value: '', label: 'Any tag' }, ...(tags.data ?? []).map((t) => ({ value: String(t.id), label: t.name }))]}
+        />
+        <DateField label="From" value={choice.from} onChange={(from) => change({ from })} />
+        <DateField label="To" value={choice.to} onChange={(to) => change({ to })} />
+        <SelectField
+          label="Export to"
+          value={choice.target}
+          onChange={(v) => change({ target: v === 'logseq' ? 'logseq' : 'file' })}
+          options={[
+            { value: 'file', label: 'Markdown files' },
+            { value: 'logseq', label: 'Logseq' },
+          ]}
+        />
+      </div>
+      <div className={styles.formActions}>
+        <Button
+          variant="secondary"
+          disabled={blocked != null || batch.isPending}
+          onClick={() => {
+            if ('request' in built) batch.mutate(built.request)
+          }}
+        >
+          {batch.isPending ? 'Exporting…' : 'Export'}
+        </Button>
+        <span className={batch.isError ? styles.error : styles.hint} aria-live="polite">
+          {batch.isError
+            ? `Not exported: ${errorText(batch.error)}`
+            : batch.data
+              ? batchResultText(batch.data, choice.space)
+              : touched && blocked
+                ? blocked.replace(/\.$/, '')
+                : ''}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function DateField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <Field label={label}>
+      {(id) => (
+        <input id={id} type="date" className={controls.input} value={value} onChange={(e) => onChange(e.target.value)} />
+      )}
+    </Field>
+  )
+}

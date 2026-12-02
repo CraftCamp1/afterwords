@@ -4,7 +4,10 @@ import { liveLink, type LiveLink } from '../lib/status'
 import { api, timedFetch } from './client'
 import type {
   AudioDevices,
+  BatchExportRequest,
   EngineName,
+  ExportFormat,
+  ExportPart,
   MeetingDetail,
   MeetingPatch,
   MeetingsQuery,
@@ -30,6 +33,9 @@ export const keys = {
   words: ['words'] as const,
   templates: ['templates'] as const,
   speakers: ['speakers'] as const,
+  exportText: (id: number, format: ExportFormat, parts: readonly ExportPart[]) =>
+    ['export', id, format, [...parts]] as const,
+  exportFolders: ['exportFolders'] as const,
 }
 
 export const POLL_MS = 1000
@@ -37,7 +43,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'export']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -187,6 +193,27 @@ export function useWords() {
 
 export function useSpeakersStatus() {
   return useQuery({ queryKey: keys.speakers, queryFn: () => api((c) => c.GET('/speakers')), staleTime: 15_000 })
+}
+
+export function exportText(id: number, format: ExportFormat, parts: readonly ExportPart[]) {
+  return api((c) =>
+    c.GET('/meetings/{meeting_id}/export', { params: { path: { meeting_id: id }, query: { format, parts: [...parts] } } }),
+  )
+}
+
+/** The meeting as the service renders it, with its length; dropped from the cache once unused. */
+export function useExportText(id: number, format: ExportFormat, parts: readonly ExportPart[], enabled: boolean) {
+  return useQuery({
+    queryKey: keys.exportText(id, format, parts),
+    queryFn: () => exportText(id, format, parts),
+    enabled,
+    gcTime: 0,
+    placeholderData: (previous) => previous,
+  })
+}
+
+export function useExportFolders() {
+  return useQuery({ queryKey: keys.exportFolders, queryFn: () => api((c) => c.GET('/export/folders')) })
 }
 
 export function useTemplates() {
@@ -359,6 +386,7 @@ export function useRenameSpeaker(id: number) {
 }
 
 const ENGINE_SETTINGS = ['ollama_url', 'ollama_model', 'claude_model'] as const
+const EXPORT_SETTINGS = ['export_dir', 'logseq_graph_dir'] as const
 
 export function useUpdateSettings() {
   const queryClient = useQueryClient()
@@ -367,6 +395,7 @@ export function useUpdateSettings() {
     onSuccess: (settings: Settings, patch) => {
       queryClient.setQueryData(keys.settings, settings)
       if (ENGINE_SETTINGS.some((key) => key in patch)) void queryClient.invalidateQueries({ queryKey: keys.engines })
+      if (EXPORT_SETTINGS.some((key) => key in patch)) void queryClient.invalidateQueries({ queryKey: keys.exportFolders })
       // The device list itself does not change with a setting, only which device is chosen.
       queryClient.setQueryData<AudioDevices>(keys.devices, (old) =>
         old ? { ...old, mic_device: settings.mic_device, system_device: settings.system_device } : old,
@@ -417,4 +446,38 @@ export function useRecordingControls() {
   const resume = useMutation({ mutationFn: () => api((c) => c.POST('/recording/resume')), onSuccess: settle })
   const stop = useMutation({ mutationFn: () => api((c) => c.POST('/recording/stop')), onSuccess: settle })
   return { start, pause, resume, stop }
+}
+
+export function useExportFile(id: number) {
+  return useMutation({
+    mutationFn: (parts: readonly ExportPart[] | null) =>
+      api((c) =>
+        c.POST('/meetings/{meeting_id}/export/file', {
+          params: { path: { meeting_id: id } },
+          body: { parts: parts ? [...parts] : null },
+        }),
+      ),
+  })
+}
+
+export function useExportLogseq(id: number) {
+  return useMutation({
+    mutationFn: (parts: readonly ExportPart[] | null) =>
+      api((c) =>
+        c.POST('/meetings/{meeting_id}/export/logseq', {
+          params: { path: { meeting_id: id } },
+          body: { parts: parts ? [...parts] : null },
+        }),
+      ),
+  })
+}
+
+/** A batch writes one file after another, so it may take far longer than other requests. */
+export const BATCH_TIMEOUT_MS = 15 * 60_000
+
+export function useBatchExport() {
+  return useMutation({
+    mutationFn: (body: BatchExportRequest) =>
+      api((c) => c.POST('/export/batch', { body, fetch: timedFetch(BATCH_TIMEOUT_MS) })),
+  })
 }

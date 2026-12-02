@@ -72,7 +72,7 @@ set `PW_CHANNEL=chromium` to use a browser downloaded by Playwright instead.
 | Folder | What lives there |
 | --- | --- |
 | `src/api` | Connection seam (`connection.ts`), typed client (`client.ts`), generated `schema.d.ts`, type aliases, error text, and all TanStack Query hooks (`queries.ts`) |
-| `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme |
+| `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, batch export request and result text |
 | `src/components` | Small shared parts: button, dialog, tabs, Markdown view, engine picker, cloud notice, empty and error states |
 | `src/features` | The screens: `recording` (top bar, new recording), `sidebar` (with the search box), `meetings` (list and filters), `search` (results), `meeting` (header, status, tabs, notes), `settings` |
 | `src/app` | App shell, providers, hash route, theme hook |
@@ -80,6 +80,18 @@ set `PW_CHANNEL=chromium` to use a browser downloaded by Playwright instead.
 | `src-tauri` | The Tauri shell (Rust), see below |
 | `src/mocks` | Invented sample data and MSW handlers, used by mock mode and the tests |
 | `src/styles` | Design tokens (`tokens.css`), global rules, shared input styles |
+
+## Export
+
+The meeting's More menu has Copy for LLM (a popover to pick summary, notes and transcript, with the
+size, and a note when the text may be too long to paste; the choice is remembered), Copy summary,
+Save as Markdown file (the path shows in the status text next to the menu) and Send to Logseq
+(unavailable until the Logseq folder is set). Saving and sending wait until a meeting is recorded and
+processed, and nothing is copied or exported while the typed notes cannot be saved. Settings > Export
+holds both folders and exports several meetings from one space or both (the default space unless All
+is chosen), by tag, dates or both; that request may run for up to 15 minutes before the interface
+gives up on it. The service renders all text and writes all files; the interface only copies what it
+gets back. See Export in `../service/README.md`.
 
 ## Search
 

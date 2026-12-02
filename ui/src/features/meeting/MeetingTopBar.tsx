@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
-import { useRedoSummary, useRetryMeeting, useUpdateMeeting } from '../../api/queries'
+import {
+  exportText,
+  useExportFile,
+  useExportFolders,
+  useExportLogseq,
+  useRedoSummary,
+  useRetryMeeting,
+  useTranscript,
+  useUpdateMeeting,
+} from '../../api/queries'
 import type { MeetingDetail } from '../../api/types'
 import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
@@ -9,10 +18,10 @@ import { Menu, type MenuItem } from '../../components/Menu'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
 import { ENGINES, SPACES } from '../../lib/engines'
-import { meetingMarkdown } from '../../lib/meetingMarkdown'
 import type { MeetingState } from '../../lib/status'
 import { FLASH_MS, useSavedFlash } from '../../lib/useSavedFlash'
 import { SidebarButton } from '../sidebar/Sidebar'
+import { CopyForLlm } from './CopyForLlm'
 import { EngineMenu } from './EngineMenu'
 import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
 import { TagPicker } from './TagPicker'
@@ -32,7 +41,7 @@ interface Props {
 export function MeetingTopBar({ detail, state, drawerOpen, onToggleDrawer, onDelete, onError }: Props) {
   const { meeting } = detail
   const update = useUpdateMeeting(meeting.id)
-  const [flash, setFlash] = useState<string | null>(null)
+  const [flash, setFlash] = useState<Flash | null>(null)
   const cloud = ENGINES[meeting.engine].cloud
   const change = (patch: Parameters<typeof update.mutate>[0]) => {
     onError(null)
@@ -41,7 +50,7 @@ export function MeetingTopBar({ detail, state, drawerOpen, onToggleDrawer, onDel
 
   useEffect(() => {
     if (!flash) return
-    const timer = window.setTimeout(() => setFlash(null), FLASH_MS)
+    const timer = window.setTimeout(() => setFlash(null), flash.path ? PATH_FLASH_MS : FLASH_MS)
     return () => window.clearTimeout(timer)
   }, [flash])
 
@@ -89,8 +98,17 @@ export function MeetingTopBar({ detail, state, drawerOpen, onToggleDrawer, onDel
   )
 }
 
+/** A moment of status text; a file path stays longer, so it can be read. */
+interface Flash {
+  text: string
+  /** Shown after the text, cut at its start when the bar is short, so the file name stays. */
+  path?: string
+}
+
+const PATH_FLASH_MS = 8000
+
 /** "Saved" for a moment after the notes are stored; a failure stays until the next save works. */
-function SaveStatus({ meetingId, flash }: { meetingId: number; flash: string | null }) {
+function SaveStatus({ meetingId, flash }: { meetingId: number; flash: Flash | null }) {
   const drafts = useNoteDrafts()
   const draft = useNoteDraft(meetingId)
   const status = draft?.status ?? 'saved'
@@ -111,7 +129,17 @@ function SaveStatus({ meetingId, flash }: { meetingId: number; flash: string | n
       </span>
     )
   }
-  const text = flash ?? (saved.visible ? 'Saved' : null)
+  if (flash?.path) {
+    return (
+      <span className={cx(styles.saved, styles.savedPath)} title={`${flash.text} ${flash.path}`}>
+        {flash.text}
+        <span className={styles.savedPathText}>
+          <bdi>{flash.path}</bdi>
+        </span>
+      </span>
+    )
+  }
+  const text = flash?.text ?? (saved.visible ? 'Saved' : null)
   return text ? <span className={styles.saved}>{text}</span> : null
 }
 
@@ -126,38 +154,112 @@ function MoreMenu({
   state: MeetingState
   onDelete: () => void
   onError: (message: string | null) => void
-  onFlash: (text: string) => void
+  onFlash: (flash: Flash) => void
 }) {
   const { meeting } = detail
-  const [confirm, setConfirm] = useState(false)
+  const [open, setOpen] = useState<'delete' | 'copy' | null>(null)
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const drafts = useNoteDrafts()
-  const draft = useNoteDraft(meeting.id)
   const redo = useRedoSummary(meeting.id)
   const retry = useRetryMeeting(meeting.id)
+  const exportFile = useExportFile(meeting.id)
+  const exportLogseq = useExportLogseq(meeting.id)
+  const folders = useExportFolders()
+  const logseqProblem = folders.data && !folders.data.logseq_ready ? (folders.data.logseq_problem ?? '') : null
 
   const blocked =
     state.kind === 'recording' ? 'Stop the recording first'
     : state.kind === 'processing' ? 'Wait until processing is done'
     : null
   const busy = state.kind === 'processing' || state.kind === 'queued' || state.kind === 'recording'
+  // The service's own rule for exports, so the menu and the answer agree.
+  const unfinished =
+    meeting.status === 'recording' ? 'Still recording'
+    : meeting.status === 'queued' || meeting.status === 'processing' ? 'Still being processed'
+    : null
+  const draft = useNoteDraft(meeting.id)
+  const cachedTranscript = useTranscript(meeting.id, false).data
+  const nothingToCopy =
+    !detail.summary &&
+    !(draft?.text ?? detail.note).trim() &&
+    (cachedTranscript ? cachedTranscript.segments.length === 0 : meeting.status === 'recording' || meeting.status === 'queued')
 
-  const copy = () => {
-    const text = meetingMarkdown({
-      title: meeting.title,
-      startedAt: meeting.started_at,
-      durationMs: meeting.duration_ms,
-      notes: draft?.text ?? detail.note,
-      summary: detail.summary?.body_markdown ?? null,
-    })
-    navigator.clipboard.writeText(text).then(
-      () => onFlash('Copied as Markdown'),
-      () => onFlash('Copy failed'),
+  // Typed notes go to the service first: it renders what it has stored. Nothing is exported
+  // without them.
+  const saveNotes = async () => {
+    const saved = await drafts.saveNow(meeting.id)
+    if (!saved) onError(`Notes not saved, so nothing was exported: ${errorText(drafts.get(meeting.id)?.error)}`)
+    return saved
+  }
+  const failed = (e: unknown) => onError(`Export failed: ${errorText(e)}`)
+
+  const copySummary = () => {
+    onError(null)
+    exportText(meeting.id, 'markdown', ['summary']).then(
+      (result) =>
+        navigator.clipboard.writeText(result.text).then(
+          () => onFlash({ text: 'Summary copied' }),
+          () => onError('Not copied: the clipboard could not be written.'),
+        ),
+      (e: unknown) => onError(`Not copied: ${errorText(e)}`),
     )
   }
 
-  const items: MenuItem[] = [{ key: 'copy', label: 'Copy as Markdown', onSelect: copy }]
+  const saveFile = () => {
+    onError(null)
+    void saveNotes().then((saved) => {
+      if (!saved) return
+      exportFile.mutate(null, {
+        onSuccess: (result) => onFlash({ text: 'Saved to', path: result.path }),
+        onError: failed,
+      })
+    })
+  }
+
+  const sendToLogseq = () => {
+    onError(null)
+    void saveNotes().then((saved) => {
+      if (!saved) return
+      exportLogseq.mutate(null, {
+        onSuccess: (result) =>
+          onFlash({ text: `${result.replaced ? 'Updated in' : 'Sent to'} Logseq:`, path: result.page }),
+        onError: failed,
+      })
+    })
+  }
+
+  const logseqBlocked = unfinished ?? logseqProblem?.replace(/\.$/, '')
+  const items: MenuItem[] = [
+    {
+      key: 'copy-llm',
+      label: 'Copy for LLM…',
+      disabled: nothingToCopy,
+      hint: nothingToCopy ? 'Nothing to copy yet' : undefined,
+      onSelect: () => setOpen('copy'),
+    },
+    {
+      key: 'copy-summary',
+      label: 'Copy summary',
+      disabled: !detail.summary,
+      hint: detail.summary ? undefined : 'No summary yet',
+      onSelect: copySummary,
+    },
+    {
+      key: 'save-file',
+      label: 'Save as Markdown file',
+      disabled: unfinished != null,
+      hint: unfinished ?? undefined,
+      onSelect: saveFile,
+    },
+    {
+      key: 'logseq',
+      label: 'Send to Logseq',
+      disabled: logseqBlocked != null,
+      hint: logseqBlocked,
+      onSelect: sendToLogseq,
+    },
+  ]
   if (state.kind === 'failed' && state.summary) {
     items.push({
       key: 'retry',
@@ -187,7 +289,7 @@ function MoreMenu({
     danger: true,
     disabled: blocked != null,
     hint: blocked ?? undefined,
-    onSelect: () => setConfirm(true),
+    onSelect: () => setOpen('delete'),
   })
 
   return (
@@ -201,8 +303,21 @@ function MoreMenu({
         items={items}
         triggerRef={trigger}
       />
-      {confirm && (
-        <Popover label="Delete this meeting?" anchor={anchor} trigger={trigger} align="end" onClose={() => setConfirm(false)}>
+      {open === 'copy' && (
+        <CopyForLlm
+          meetingId={meeting.id}
+          anchor={anchor}
+          trigger={trigger}
+          onClose={() => setOpen(null)}
+          onCopied={() => {
+            setOpen(null)
+            onFlash({ text: 'Copied for LLM' })
+            trigger.current?.focus()
+          }}
+        />
+      )}
+      {open === 'delete' && (
+        <Popover label="Delete this meeting?" anchor={anchor} trigger={trigger} align="end" onClose={() => setOpen(null)}>
           <div className={styles.confirm}>
             <p className={styles.confirmTitle}>Delete “{meeting.title}”?</p>
             <p className={styles.confirmText}>
@@ -210,7 +325,7 @@ function MoreMenu({
             </p>
             <div className={styles.confirmActions}>
               <Button size="sm" variant="ghost" data-autofocus onClick={() => {
-                setConfirm(false)
+                setOpen(null)
                 trigger.current?.focus()
               }}>
                 Cancel
@@ -219,7 +334,7 @@ function MoreMenu({
                 size="sm"
                 variant="danger"
                 onClick={() => {
-                  setConfirm(false)
+                  setOpen(null)
                   void drafts.flush(meeting.id)
                   onDelete()
                 }}

@@ -185,10 +185,10 @@ The goal is the features Jamie does not have. Rough effort: 2 to 3 weekends. Cop
 
 **Copy for LLM and export**
 
-- [ ] Copy for LLM: one button that puts the summary, your notes, action items, and the transcript on the clipboard as one Markdown block, with a short header saying what it is.
-- [ ] Options for what to include, since a full transcript can be too long to paste.
-- [ ] Export button: save a meeting as a Markdown file, copy just the summary, or send it to Logseq. The Logseq export writes a page into your graph folder as outline bullets, with tags as page links and a link from that day's journal.
-- [ ] Export several meetings at once, by tag or date range.
+- [x] Copy for LLM: one button that puts the summary, your notes, action items, and the transcript on the clipboard as one Markdown block, with a short header saying what it is.
+- [x] Options for what to include, since a full transcript can be too long to paste.
+- [x] Export button: save a meeting as a Markdown file, copy just the summary, or send it to Logseq. The Logseq export writes a page into your graph folder as outline bullets, with tags as page links and a link from that day's journal.
+- [x] Export several meetings at once, by tag or date range.
 
 **Compare and combine notes**
 

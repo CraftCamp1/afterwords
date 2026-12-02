@@ -19,6 +19,12 @@ const THEMES = ['light', 'dark']
 
 const closeDrawer = (page) => page.getByRole('button', { name: 'Transcript', exact: true }).click()
 
+const openCopyForLlm = async (page) => {
+  await page.getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole('menuitem', { name: 'Copy for LLM…' }).click()
+  await page.getByRole('dialog', { name: 'Copy for LLM' }).getByText(/ characters$/).waitFor()
+}
+
 const SHOTS = [
   { name: 'meeting-drawer-open', path: '/#/meetings/1' },
   { name: 'meeting-drawer-closed', path: '/#/meetings/1', act: closeDrawer },
@@ -53,6 +59,49 @@ const SHOTS = [
       await page.getByRole('dialog', { name: 'Delete this meeting?' }).getByRole('button', { name: 'Delete' }).click()
     },
   },
+  {
+    name: 'more-menu-export',
+    path: '/#/meetings/1',
+    act: (page) => page.getByRole('button', { name: 'More actions' }).click(),
+  },
+  {
+    name: 'more-menu-export-busy',
+    path: '/#/meetings/7',
+    act: (page) => page.getByRole('button', { name: 'More actions' }).click(),
+  },
+  { name: 'copy-for-llm', path: '/#/meetings/1', act: openCopyForLlm },
+  {
+    name: 'copy-for-llm-long',
+    path: '/#/meetings/1',
+    act: async (page) => {
+      await openCopyForLlm(page)
+      // Notes long enough for the paste warning, typed into the mock.
+      await page.keyboard.press('Escape')
+      await page.getByRole('textbox', { name: 'Your notes' }).fill('A long line of notes. '.repeat(2400))
+      await openCopyForLlm(page)
+    },
+  },
+  {
+    name: 'saved-path',
+    path: '/#/meetings/1',
+    act: async (page) => {
+      await page.getByRole('button', { name: 'More actions' }).click()
+      await page.getByRole('menuitem', { name: 'Save as Markdown file' }).click()
+    },
+  },
+  {
+    name: 'settings-export',
+    path: '/#/settings',
+    act: async (page) => {
+      const section = page.getByRole('region', { name: 'Export' })
+      await section.getByRole('combobox', { name: 'Space' }).selectOption({ label: 'All' })
+      await section.getByRole('combobox', { name: 'Tag' }).selectOption({ label: 'Team' })
+      await section.getByRole('button', { name: 'Export' }).click()
+      await section.getByText(/^Exported /).waitFor()
+      await page.locator('#export').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    },
+  },
+  { name: 'narrow-720-copy-for-llm', path: '/#/meetings/1', size: { width: 720, height: 700 }, act: openCopyForLlm },
   { name: 'narrow-1000', path: '/#/meetings/1', size: { width: 1000, height: 760 } },
   { name: 'narrow-760', path: '/#/meetings/1', size: { width: 760, height: 760 } },
   { name: 'narrow-720', path: '/#/meetings/1', size: { width: 720, height: 700 } },

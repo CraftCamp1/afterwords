@@ -67,6 +67,27 @@ describe('NoteDrafts', () => {
     expect(drafts.hasPending()).toBe(true)
   })
 
+  it('saveNow says whether the service has the latest text, also after a save in flight', async () => {
+    const first = deferred()
+    const save = vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('down'))
+    const drafts = new NoteDrafts({ save, delayMs: 10 })
+    expect(await drafts.saveNow(1)).toBe(true)
+    drafts.edit(1, 'one')
+    await vi.advanceTimersByTimeAsync(10)
+    drafts.edit(1, 'one two')
+    const saved = drafts.saveNow(1)
+    first.resolve()
+    expect(await saved).toBe(true)
+    expect(save).toHaveBeenLastCalledWith(1, 'one two')
+    drafts.edit(1, 'three')
+    expect(await drafts.saveNow(1)).toBe(false)
+    expect(drafts.get(1)?.status).toBe('failed')
+  })
+
   it('stops saving a meeting that is gone', async () => {
     const save = vi.fn(() => Promise.reject(Object.assign(new Error('gone'), { status: 404 })))
     const drafts = new NoteDrafts({ save, delayMs: 10, retryMs: 10 })

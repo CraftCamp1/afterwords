@@ -532,6 +532,113 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meetings/{meeting_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Meeting
+         * @description The meeting as Markdown, or as a block to paste into an LLM with a short header saying what
+         *     it is. parts may repeat (parts=summary&parts=notes); missing means all.
+         */
+        get: operations["exportMeeting"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/export/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Meeting File
+         * @description Writes the meeting as a Markdown file in its space's folder (Work or Personal) in the export
+         *     folder. A re-export replaces its own earlier file while that is unchanged; any other file with
+         *     the name gets a numbered name. 409 while the meeting is recording or being processed.
+         */
+        post: operations["exportMeetingFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/export/logseq": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Meeting Logseq
+         * @description Writes pages/<name>.md in the Logseq graph as outline bullets and adds one link line to that
+         *     day's journal (journals/YYYY_MM_DD.md), unless it links the page already. 409 when the Logseq
+         *     folder is not set or is not a graph, or while the meeting is recording or being processed.
+         */
+        post: operations["exportMeetingLogseq"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/export/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Meetings
+         * @description Exports every meeting in the space, with the tag and in the date range, as files or to
+         *     Logseq. Meetings still recording or being processed are skipped. Other requests are served
+         *     between meetings.
+         */
+        post: operations["exportMeetings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/export/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Folders
+         * @description Where exports go, and whether the Logseq folder is set and looks like a graph.
+         */
+        get: operations["getExportFolders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recording/start": {
         parameters: {
             query?: never;
@@ -657,6 +764,76 @@ export interface components {
             /** System Device */
             system_device: string;
         };
+        /** BatchExportRequest */
+        BatchExportRequest: {
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "file" | "logseq";
+            /**
+             * Space
+             * @description Both spaces only when chosen as all
+             * @enum {string}
+             */
+            space: "work" | "personal" | "all";
+            /** Tag Id */
+            tag_id?: number | null;
+            /**
+             * From
+             * @description Inclusive, with a UTC offset
+             */
+            from?: string | null;
+            /**
+             * To
+             * @description Exclusive, with a UTC offset
+             */
+            to?: string | null;
+            /**
+             * Parts
+             * @description Parts to include, in any order; null or missing means all
+             */
+            parts?: ("summary" | "notes" | "transcript")[] | null;
+        };
+        /** BatchExportResult */
+        BatchExportResult: {
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "file" | "logseq";
+            /** Folder */
+            folder: string;
+            /**
+             * Matched
+             * @description Meetings with the tag and in the date range
+             */
+            matched: number;
+            /** Created */
+            created: number;
+            /**
+             * Replaced
+             * @description Earlier exports updated in place
+             */
+            replaced: number;
+            /**
+             * Skipped
+             * @description Still recording or being processed
+             */
+            skipped: number;
+            /** Failed */
+            failed: number;
+            /**
+             * Work
+             * @description Meetings written from the work space
+             */
+            work: number;
+            /**
+             * Personal
+             * @description Meetings written from the personal space
+             */
+            personal: number;
+        };
         /** EngineStatus */
         EngineStatus: {
             /**
@@ -682,6 +859,68 @@ export interface components {
             reason: string | null;
             /** Note */
             note: string | null;
+        };
+        /** ExportFolders */
+        ExportFolders: {
+            /**
+             * Export Dir
+             * @description Where Markdown files go: the setting, or the default folder
+             */
+            export_dir: string;
+            /**
+             * Default Export Dir
+             * @description Used when the export_dir setting is empty
+             */
+            default_export_dir: string;
+            /** Logseq Graph Dir */
+            logseq_graph_dir: string;
+            /** Logseq Ready */
+            logseq_ready: boolean;
+            /**
+             * Logseq Problem
+             * @description Why Send to Logseq cannot run now
+             */
+            logseq_problem: string | null;
+        };
+        /** ExportRequest */
+        ExportRequest: {
+            /**
+             * Parts
+             * @description Parts to include, in any order; null or missing means all
+             */
+            parts?: ("summary" | "notes" | "transcript")[] | null;
+        };
+        /** ExportText */
+        ExportText: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "markdown" | "llm";
+            /**
+             * Parts
+             * @description The chosen parts that have content, in document order
+             */
+            parts: ("summary" | "notes" | "transcript")[];
+            /** Text */
+            text: string;
+            /**
+             * Chars
+             * @description Length of text in characters, to warn before a long paste
+             */
+            chars: number;
+        };
+        /** ExportedFile */
+        ExportedFile: {
+            /** Path */
+            path: string;
+            /** Folder */
+            folder: string;
+            /**
+             * Replaced
+             * @description An earlier export of this meeting was updated in place
+             */
+            replaced: boolean;
         };
         /** Health */
         Health: {
@@ -743,6 +982,30 @@ export interface components {
              * @description Summary engine for this job only; null uses the meeting's
              */
             engine: ("ollama" | "claude") | null;
+        };
+        /** LogseqExport */
+        LogseqExport: {
+            /**
+             * Page
+             * @description The page name, as linked from the journal
+             */
+            page: string;
+            /** Path */
+            path: string;
+            /** Journal Path */
+            journal_path: string;
+            /** Folder */
+            folder: string;
+            /**
+             * Replaced
+             * @description An earlier export of this meeting was updated in place
+             */
+            replaced: boolean;
+            /**
+             * Journal Added
+             * @description False when the day's journal linked the page already
+             */
+            journal_added: boolean;
         };
         /** Meeting */
         Meeting: {
@@ -1071,6 +1334,16 @@ export interface components {
             mic_device: string;
             /** System Device */
             system_device: string;
+            /**
+             * Export Dir
+             * @description Empty uses a "Meeting notes" folder in Documents
+             */
+            export_dir: string;
+            /**
+             * Logseq Graph Dir
+             * @description Empty turns the Logseq export off
+             */
+            logseq_graph_dir: string;
         };
         /** SettingsPatch */
         SettingsPatch: {
@@ -1128,6 +1401,10 @@ export interface components {
             mic_device?: string;
             /** System Device */
             system_device?: string;
+            /** Export Dir */
+            export_dir?: string;
+            /** Logseq Graph Dir */
+            logseq_graph_dir?: string;
         };
         /** SnippetPart */
         SnippetPart: {
@@ -3171,6 +3448,307 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    exportMeeting: {
+        parameters: {
+            query?: {
+                format?: "markdown" | "llm";
+                parts?: ("summary" | "notes" | "transcript")[] | null;
+            };
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportText"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    exportMeetingFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportedFile"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exportMeetingLogseq: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogseqExport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exportMeetings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchExportResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getExportFolders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportFolders"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

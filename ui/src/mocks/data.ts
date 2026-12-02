@@ -65,6 +65,10 @@ export interface MockDb {
     systemSilent?: boolean
   } | null
   nextId: number
+  /** Files the mock export wrote, by meeting and target, so a re-export says it replaced one. */
+  exported: Map<string, string>
+  /** For trying a failed export: the service's answer to every write. */
+  exportFailure: { status: number; detail: string } | null
 }
 
 const MIN = 60_000
@@ -240,7 +244,12 @@ export const DEFAULT_SETTINGS: Settings = {
   claude_model: '',
   mic_device: '',
   system_device: '',
+  export_dir: '',
+  logseq_graph_dir: '',
 }
+
+/** An invented Documents folder, as the service would find it. */
+export const MOCK_EXPORT_DIR = 'C:\\Users\\you\\Documents\\Meeting notes'
 
 export const DEFAULT_SUMMARY_PROMPT = `Write notes for this meeting from its transcript, in the language of the transcript.
 Use only what was said.
@@ -305,6 +314,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
         : { ...DEVICES },
     recording: null,
     nextId: 100,
+    exported: new Map(),
+    exportFailure: null,
   }
   if (scenario === 'empty') return db
 

@@ -58,6 +58,17 @@ export class NoteDrafts {
     return this.run(meetingId)
   }
 
+  /** Saves the meeting's note now; true when the service has its latest text. Before an export. */
+  async saveNow(meetingId: number): Promise<boolean> {
+    for (let round = 0; round < 3; round++) {
+      const status = this.drafts.get(meetingId)?.status
+      if (status === undefined || status === 'saved') return true
+      await this.flush(meetingId)
+      if (this.drafts.get(meetingId)?.status === 'failed') return false
+    }
+    return (this.drafts.get(meetingId)?.status ?? 'saved') === 'saved'
+  }
+
   /** Saves every pending note; true when the service has all of them. For the window closing. */
   async flushAll(): Promise<boolean> {
     // An edit made while a save is in flight needs one more round after it.

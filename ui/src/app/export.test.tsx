@@ -1,0 +1,319 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { resetClient } from '../api/client'
+import { MOCK_CONNECTION } from '../api/connection'
+import type { Scenario } from '../mocks/data'
+import { createMockServer } from '../mocks/node'
+import { App } from './App'
+import { Providers } from './Providers'
+import { createQueryClient } from './queryClient'
+
+let stop: (() => void) | null = null
+
+afterEach(() => {
+  stop?.()
+  stop = null
+  window.location.hash = ''
+  localStorage.clear()
+  vi.restoreAllMocks()
+})
+
+function renderApp(scenario: Scenario = 'default', hash = '#/') {
+  const { server, db } = createMockServer(scenario)
+  server.listen({ onUnhandledFrame: 'error' })
+  resetClient()
+  window.location.hash = hash
+  const client = createQueryClient()
+  const view = render(
+    <Providers client={client}>
+      <App />
+    </Providers>,
+  )
+  stop = () => {
+    view.unmount()
+    client.clear()
+    server.close()
+  }
+  return { db, server, user: userEvent.setup() }
+}
+
+const url = (path: string) => `${MOCK_CONNECTION.baseUrl}${path}`
+
+const WAIT = { timeout: 4000 }
+
+async function openMore(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'More actions' }))
+  return screen.getByRole('menu', { name: 'More actions' })
+}
+
+describe('copy for LLM', () => {
+  it('copies the chosen parts with the header, and remembers the choice', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    const more = await screen.findByRole('button', { name: 'More actions' })
+    await user.click(more)
+    await user.click(screen.getByRole('menuitem', { name: 'Copy for LLM…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Copy for LLM' })
+    expect(within(dialog).getByRole('checkbox', { name: 'Summary' })).toHaveFocus()
+    await within(dialog).findByText(/^[\d,]+ characters$/)
+
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Transcript' }))
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Summary' }))
+    const copy = within(dialog).getByRole('button', { name: 'Copy' })
+    await waitFor(() => expect(copy).toBeEnabled())
+    await user.click(copy)
+
+    await screen.findByText('Copied for LLM')
+    const text = String(writeText.mock.calls[0]?.[0])
+    expect(text).toMatch(/^Below is one meeting exported/)
+    expect(text).toContain('## My notes')
+    expect(text).not.toContain('## Transcript')
+    expect(text).not.toContain('## Summary')
+    expect(screen.queryByRole('dialog', { name: 'Copy for LLM' })).not.toBeInTheDocument()
+    expect(more).toHaveFocus()
+
+    await user.click(more)
+    await user.click(screen.getByRole('menuitem', { name: 'Copy for LLM…' }))
+    const again = screen.getByRole('dialog', { name: 'Copy for LLM' })
+    expect(within(again).getByRole('checkbox', { name: 'Transcript' })).not.toBeChecked()
+    expect(within(again).getByRole('checkbox', { name: 'My notes' })).toBeChecked()
+  })
+
+  it('saves typed notes before counting, and says when a long text may be too long to paste', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    const meeting = db.meetings.find((m) => m.id === 1)
+    if (!meeting) throw new Error('no meeting')
+    meeting.segments = Array.from({ length: 900 }, (_, i) => ({
+      id: 10_000 + i,
+      start_ms: i * 4000,
+      end_ms: i * 4000 + 3000,
+      text: 'A long stretch of talk about the release plan and the open questions.',
+      track: 'system' as const,
+      speaker: 'others',
+    }))
+    const editor = await screen.findByRole('textbox', { name: 'Your notes' })
+    await user.type(editor, 'Typed just now')
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Copy for LLM…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Copy for LLM' })
+    await within(dialog).findByText(/This is long\..*Leave out the transcript/, undefined, WAIT)
+    expect(meeting.note).toContain('Typed just now')
+
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Transcript' }))
+    await waitFor(() => expect(within(dialog).queryByText(/This is long/)).not.toBeInTheDocument())
+  })
+
+  it('cannot copy with no part chosen, and marks a chosen part that is empty', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    const meeting = db.meetings.find((m) => m.id === 1)
+    if (meeting) meeting.note = ''
+    await openMore(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Copy for LLM…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Copy for LLM' })
+    await within(dialog).findByText('Nothing here yet')
+    for (const name of ['Summary', 'My notes', 'Transcript']) {
+      await user.click(within(dialog).getByRole('checkbox', { name }))
+    }
+    expect(within(dialog).getByText('Choose at least one part.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Copy' })).toBeDisabled()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More actions' })).toHaveFocus()
+  })
+
+  it('copies the summary as the service renders it', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    await openMore(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Copy summary' }))
+    await screen.findByText('Summary copied')
+    const text = String(writeText.mock.calls[0]?.[0])
+    expect(text).toMatch(/^# Weekly sync: release planning\n/)
+    expect(text).toContain('## Summary')
+    expect(text).not.toContain('## My notes')
+  })
+
+  it('says the copy failed when the clipboard refuses the summary', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'))
+    await openMore(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Copy summary' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not copied: the clipboard could not be written.')
+  })
+
+  it('copies nothing when the typed notes cannot be saved', async () => {
+    const { user, server } = renderApp('default', '#/meetings/1')
+    server.use(http.put(url('/meetings/:id/note'), () => HttpResponse.json({ detail: 'disk full' }, { status: 503 })))
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    await user.type(await screen.findByRole('textbox', { name: 'Your notes' }), ' more')
+    await openMore(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Copy for LLM…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Copy for LLM' })
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/^Notes not saved, so nothing can be copied/)
+    expect(within(dialog).getByRole('button', { name: 'Copy' })).toBeDisabled()
+    expect(writeText).not.toHaveBeenCalled()
+  })
+
+  it('offers nothing to copy for a meeting with nothing in it yet', async () => {
+    const { user, db } = renderApp('default', '#/meetings/7')
+    const meeting = db.meetings.find((m) => m.id === 7)
+    if (!meeting) throw new Error('no meeting')
+    meeting.note = ''
+    meeting.segments = []
+    const menu = await openMore(user)
+    const item = within(menu).getByRole('menuitem', { name: /Copy for LLM/ })
+    expect(item).toHaveAttribute('aria-disabled', 'true')
+    expect(item).toHaveTextContent('Nothing to copy yet')
+  })
+
+  it('offers no summary to copy before there is one', async () => {
+    const { user } = renderApp('default', '#/meetings/7')
+    const menu = await openMore(user)
+    const item = within(menu).getByRole('menuitem', { name: /Copy summary/ })
+    expect(item).toHaveAttribute('aria-disabled', 'true')
+    expect(item).toHaveTextContent('No summary yet')
+  })
+})
+
+describe('save and send', () => {
+  it('saves a Markdown file and shows its path in the status text', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    await openMore(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Save as Markdown file' }))
+    const path = await screen.findByText(/^C:\\Users\\you\\Documents\\Meeting notes\\.+ Weekly sync- release planning\.md$/)
+    const status = path.closest('[title]')
+    expect(status).toHaveTextContent(/^Saved to/)
+    expect(status).toHaveAttribute('title', `Saved to ${path.textContent}`)
+    expect(db.exported.size).toBe(1)
+    // In the bar's status text, not in a toast.
+    expect(screen.queryAllByRole('status').some((el) => el.textContent.includes('Saved to'))).toBe(false)
+  })
+
+  it('does not export a meeting that is still being processed', async () => {
+    const { user, db } = renderApp('default', '#/meetings/7')
+    db.settings.logseq_graph_dir = 'D:\\Notes\\graph'
+    const menu = await openMore(user)
+    for (const name of [/Save as Markdown file/, /Send to Logseq/]) {
+      const item = within(menu).getByRole('menuitem', { name })
+      await waitFor(() => expect(item).toHaveTextContent('Still being processed'))
+      expect(item).toHaveAttribute('aria-disabled', 'true')
+    }
+    expect(db.exported.size).toBe(0)
+  })
+
+  it('exports nothing when the typed notes cannot be saved', async () => {
+    const { user, db, server } = renderApp('default', '#/meetings/1')
+    server.use(http.put(url('/meetings/:id/note'), () => HttpResponse.json({ detail: 'disk full' }, { status: 503 })))
+    await user.type(await screen.findByRole('textbox', { name: 'Your notes' }), ' more')
+    await openMore(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Save as Markdown file' }))
+    expect(await screen.findByText(/^Notes not saved, so nothing was exported/)).toBeInTheDocument()
+    expect(db.exported.size).toBe(0)
+  })
+
+  it('shows why a file could not be saved', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    db.exportFailure = { status: 503, detail: 'The export could not be written (PermissionError).' }
+    await openMore(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Save as Markdown file' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Export failed: The export could not be written (PermissionError).',
+    )
+  })
+
+  it('keeps Send to Logseq unavailable until the folder is set', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    const menu = await openMore(user)
+    const item = await within(menu).findByRole('menuitem', { name: /Send to Logseq/ })
+    await waitFor(() => expect(item).toHaveAttribute('aria-disabled', 'true'))
+    expect(item).toHaveTextContent('Set the Logseq folder in Settings')
+    await user.click(item)
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+  })
+
+  it('sends to Logseq once the folder is set, and says when it updated the page', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    db.settings.logseq_graph_dir = 'D:\\Notes\\graph'
+    await openMore(user)
+    const item = screen.getByRole('menuitem', { name: 'Send to Logseq' })
+    await waitFor(() => expect(item).not.toHaveAttribute('aria-disabled'))
+    await user.click(item)
+    await screen.findByText(/^\d{4}-\d{2}-\d{2} Weekly sync- release planning$/)
+    expect(screen.getByText(/^Sent to Logseq:/)).toBeInTheDocument()
+    await openMore(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Send to Logseq' }))
+    await screen.findByText(/^Updated in Logseq:/)
+  })
+})
+
+describe('export settings', () => {
+  it('saves the folders and shows the default and a folder that is not a graph', async () => {
+    const { user, db } = renderApp('default', '#/settings')
+    const section = await screen.findByRole('region', { name: 'Export' })
+    const files = within(section).getByRole('textbox', { name: 'Folder for Markdown files' })
+    await waitFor(() => expect(files).toHaveAttribute('placeholder', 'C:\\Users\\you\\Documents\\Meeting notes'))
+    const logseq = within(section).getByRole('textbox', { name: 'Logseq graph folder' })
+    await user.type(logseq, 'D:\\not-a-graph')
+    await user.tab()
+    await waitFor(() => expect(db.settings.logseq_graph_dir).toBe('D:\\not-a-graph'))
+    await within(section).findByText(/does not look like a graph/)
+  })
+
+  it('exports several meetings by tag and shows the result', async () => {
+    const { user, db } = renderApp('default', '#/settings')
+    const section = await screen.findByRole('region', { name: 'Export' })
+    const button = within(section).getByRole('button', { name: 'Export' })
+    expect(button).toBeDisabled()
+    const team = db.tags.find((t) => t.name === 'Team')
+    if (!team) throw new Error('no tag')
+    await waitFor(() => expect(within(section).getByRole('option', { name: 'Team' })).toBeInTheDocument())
+    await user.selectOptions(within(section).getByRole('combobox', { name: 'Tag' }), String(team.id))
+    await user.click(button)
+    const tagged = db.meetings.filter((m) => m.tagIds.includes(team.id))
+    const busy = tagged.filter((m) => m.status !== 'done' && m.status !== 'failed').length
+    const done = tagged.length - busy
+    await within(section).findByText(
+      new RegExp(`^Exported ${done} meetings? to C:\\\\Users\\\\you\\\\Documents\\\\Meeting notes`),
+    )
+  })
+
+  it('exports from the default space unless All is chosen, and then counts each', async () => {
+    const { user, db } = renderApp('default', '#/settings')
+    const section = await screen.findByRole('region', { name: 'Export' })
+    const space = within(section).getByRole('combobox', { name: 'Space' })
+    expect(space).toHaveValue('work')
+    await user.type(within(section).getByLabelText('From'), '2000-01-01')
+    await user.click(within(section).getByRole('button', { name: 'Export' }))
+    const finished = db.meetings.filter((m) => m.status === 'done' || m.status === 'failed')
+    const work = finished.filter((m) => m.space === 'work').length
+    const personal = finished.length - work
+    await within(section).findByText(new RegExp(`^Exported ${work} meetings? to `))
+    await user.selectOptions(space, 'all')
+    await user.click(within(section).getByRole('button', { name: 'Export' }))
+    await within(section).findByText(new RegExp(`: ${work} work, ${personal} personal[;.]`))
+  })
+
+  it('checks the dates and the Logseq folder before exporting several meetings', async () => {
+    const { user } = renderApp('default', '#/settings')
+    const section = await screen.findByRole('region', { name: 'Export' })
+    const from = within(section).getByLabelText('From')
+    const to = within(section).getByLabelText('To')
+    await user.type(from, '2026-03-10')
+    await user.type(to, '2026-03-01')
+    expect(within(section).getByText('The end date is before the start date')).toBeInTheDocument()
+    await user.clear(to)
+    await user.selectOptions(within(section).getByRole('combobox', { name: 'Export to' }), 'logseq')
+    await within(section).findByText('Set the Logseq folder in Settings')
+    expect(within(section).getByRole('button', { name: 'Export' })).toBeDisabled()
+  })
+
+  it('shows why several meetings were not exported', async () => {
+    const { user, db } = renderApp('default', '#/settings')
+    db.exportFailure = { status: 503, detail: 'The export could not be written (PermissionError).' }
+    const section = await screen.findByRole('region', { name: 'Export' })
+    await user.type(within(section).getByLabelText('From'), '2020-01-01')
+    await user.click(within(section).getByRole('button', { name: 'Export' }))
+    await within(section).findByText('Not exported: The export could not be written (PermissionError).')
+  })
+})

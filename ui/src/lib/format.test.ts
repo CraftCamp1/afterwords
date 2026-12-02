@@ -1,4 +1,4 @@
-import { formatClock, formatLength, formatPercent } from './format'
+import { formatClock, formatLength, formatPercent, tagText } from './format'
 
 describe('formatClock', () => {
   it('shows minutes and seconds, and hours when there are any', () => {
@@ -31,5 +31,13 @@ describe('formatPercent', () => {
     expect(formatPercent(0.404)).toBe('40%')
     expect(formatPercent(1.3)).toBe('100%')
     expect(formatPercent(-1)).toBe('0%')
+  })
+})
+
+describe('tagText', () => {
+  it('names up to two tags and counts the rest', () => {
+    expect(tagText([])).toBe('')
+    expect(tagText([{ name: 'Team' }, { name: 'Design' }])).toBe('Team, Design')
+    expect(tagText([{ name: 'Team' }, { name: 'Design' }, { name: 'Vendor' }, { name: 'Drift' }])).toBe('Team, Design +2')
   })
 })

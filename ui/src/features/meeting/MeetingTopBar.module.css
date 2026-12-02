@@ -104,6 +104,21 @@
   white-space: nowrap;
 }
 
+/* A saved file's path gives way first when the bar is short, and shows whole on hover. Right to left
+   only for the ellipsis: it then cuts the folders at the start and keeps the file name. */
+.savedPath {
+  flex: 0 1000 auto;
+  min-width: 0;
+}
+
+.savedPathText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
+
 .transcript {
   display: inline-flex;
   align-items: center;

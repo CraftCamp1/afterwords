@@ -185,21 +185,12 @@ describe('the app against the mock service', () => {
     const more = await screen.findByRole('button', { name: 'More actions' })
     await user.click(more)
     const menu = screen.getByRole('menu', { name: 'More actions' })
-    expect(within(menu).getByRole('menuitem', { name: 'Copy as Markdown' })).toHaveFocus()
+    expect(within(menu).getByRole('menuitem', { name: 'Copy for LLM…' })).toHaveFocus()
     await user.keyboard('{ArrowDown}')
-    expect(within(menu).getByRole('menuitem', { name: /Redo summary/ })).toHaveFocus()
+    expect(within(menu).getByRole('menuitem', { name: 'Copy summary' })).toHaveFocus()
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(more).toHaveFocus()
-  })
-
-  it('copies the meeting as Markdown', async () => {
-    const { user } = renderApp('default', '#/meetings/1')
-    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
-    await user.click(await screen.findByRole('button', { name: 'More actions' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Copy as Markdown' }))
-    await screen.findByText('Copied as Markdown')
-    expect(writeText.mock.calls[0]?.[0]).toMatch(/^# Weekly sync: release planning\n/)
   })
 
   it('deletes a meeting after confirmation, with Undo before it is sent', async () => {
