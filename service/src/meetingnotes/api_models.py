@@ -15,7 +15,16 @@ from pydantic import (
 
 from meetingnotes.engines import EngineConfigError
 from meetingnotes.engines.ollama import check_loopback_url
-from meetingnotes.models import JobKind, JobState, MeetingStatus, SearchSource, TemplateKind, Track
+from meetingnotes.models import (
+    JobKind,
+    JobState,
+    LabelsState,
+    MeetingStatus,
+    SearchSource,
+    TemplateKind,
+    Track,
+)
+from meetingnotes.speakers import check_token_format
 
 SpaceName = Literal["work", "personal"]
 # "ollama" is shown as "free" and "claude" as "fast" (see EngineStatus.label).
@@ -92,7 +101,10 @@ class Job(BaseModel):
     step: str = Field(description="One of StepName; a stored unknown step is shown as it is")
     step_index: int | None = Field(description="0-based position of step in the pipeline; null if unknown")
     step_count: int
-    kind: JobKind = Field(description="redo: a summary redo of a processed meeting")
+    kind: JobKind = Field(
+        description="redo: a summary redo of a processed meeting; label: speaker labels added to one"
+    )
+    with_summary: bool = Field(description="A label job that also writes the summary again")
     state: JobState
     progress: float = Field(ge=0, le=1, description="Progress of the current step, 0 to 1")
     error: str | None
@@ -119,6 +131,14 @@ class Meeting(BaseModel):
     engine: EngineName
     label_speakers: bool
     has_audio: bool = Field(description="The audio files are still on disk")
+    labels_state: LabelsState | None = Field(
+        description="How speaker labelling went; null when it was not asked for or was removed"
+    )
+    labels_reason: str | None = Field(description="Why labelling was skipped or failed")
+    label_speakers_editable: bool = Field(
+        description="label_speakers can still be changed with updateMeeting; after processing use"
+        " addSpeakerLabels or removeSpeakerLabels"
+    )
     audio_delete_after: datetime | None
     audio_deleted_at: datetime | None
     tags: list[Tag]
@@ -188,6 +208,9 @@ class MeetingPatch(Request):
     )
     space: SpaceName | MISSING = MISSING
     engine: EngineName | MISSING = MISSING
+    label_speakers: bool | MISSING = Field(
+        default=MISSING, description="Only until processing reaches the label step (label_speakers_editable)"
+    )
 
 
 class NoteBody(Request):
@@ -203,6 +226,10 @@ class RedoSummary(Request):
     engine: EngineName | None = Field(
         default=None, description="Engine for this redo only; null uses the meeting's"
     )
+
+
+class AddSpeakerLabels(Request):
+    with_summary: bool = Field(default=False, description="Also write the summary again, with the names")
 
 
 class SpeakerRename(Request):
@@ -229,6 +256,7 @@ class StartRecording(Request):
     title: Title | None = None
     space: SpaceName | None = None
     engine: EngineName | None = None
+    label_speakers: bool | None = Field(default=None, description="null uses label_speakers_default")
 
 
 class RecordingStatus(BaseModel):
@@ -317,6 +345,8 @@ class SearchResults(BaseModel):
 class SettingsOut(BaseModel):
     default_space: SpaceName
     default_engine: EngineName
+    label_speakers_default: bool
+    speaker_labels_max_minutes: int
     audio_retention_hours: int
     default_language: str
     transcriber: TranscriberName
@@ -338,6 +368,8 @@ class SettingsOut(BaseModel):
 class SettingsPatch(Request):
     default_space: SpaceName | MISSING = MISSING
     default_engine: EngineName | MISSING = MISSING
+    label_speakers_default: bool | MISSING = MISSING
+    speaker_labels_max_minutes: Annotated[int, Field(ge=1, le=600)] | MISSING = MISSING
     audio_retention_hours: Annotated[int, Field(ge=0, le=24)] | MISSING = MISSING
     default_language: LanguageCode | MISSING = MISSING
     transcriber: TranscriberName | MISSING = MISSING
@@ -399,3 +431,26 @@ class EngineStatus(BaseModel):
     usable: bool
     reason: str | None = Field(description="Why the engine cannot be used now")
     note: str | None
+
+
+class SpeakersStatus(BaseModel):
+    usable: bool = Field(description="Labelling can run now (the models may still be downloaded first)")
+    reason: str | None = Field(description="Why labelling cannot run")
+    installed: bool = Field(description="The speakers extra is installed")
+    token_set: bool = Field(description="A Hugging Face token is stored; the token itself is never shown")
+    models_present: bool = Field(description="The models are on this PC, so no network is needed")
+    model: str
+    model_pages: list[str] = Field(description="Pages whose terms the Hugging Face account must accept")
+    token_page: str = Field(description="Where to create a read token")
+    note: str | None
+
+
+class SpeakersToken(Request):
+    token: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)] = Field(
+        description="Write-only: stored in the Windows Credential Manager and never returned"
+    )
+
+    @field_validator("token")
+    @classmethod
+    def _format(cls, value: str) -> str:
+        return check_token_format(value)

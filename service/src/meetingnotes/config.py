@@ -33,6 +33,12 @@ class Settings:
     default_space: str = "personal"
     default_engine: str = "claude"
     label_speakers_default: bool = False
+    # Longer computer audio is not labelled (the meeting is still processed), to bound the CPU time.
+    speaker_labels_max_minutes: int = 180
+    # Hugging Face repo id of the pyannote pipeline, or a local folder with its config.yaml.
+    speaker_model: str = "pyannote/speaker-diarization-community-1"
+    # Commit of the Hugging Face pipeline; empty takes the latest. Change it together with speaker_model.
+    speaker_model_revision: str = "3533c8cf8e369892e6b79ff1bf80f7b0286a54ee"
     audio_retention_hours: int = 24
     # Meeting language when no speech is found to detect it from.
     default_language: str = "en"
@@ -158,6 +164,7 @@ _CHECKS: dict[str, Callable[[Any], Any]] = {
     "transcriber": _choice(TRANSCRIBERS),
     "default_language": _language,
     "audio_retention_hours": _int_at_least(0),
+    "speaker_labels_max_minutes": _int_at_least(1),
     "whisper_batch_size": _int_at_least(1),
     "ollama_num_ctx": _int_at_least(1),
     "ollama_timeout_s": _positive_number,

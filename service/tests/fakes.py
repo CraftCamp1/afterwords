@@ -13,7 +13,7 @@ from meetingnotes.app import build_deps
 from meetingnotes.config import ENV_DATA_DIR, Settings
 from meetingnotes.models import Segment
 from meetingnotes.pipeline import PipelineContext
-from meetingnotes.ports import TrackTranscript
+from meetingnotes.ports import SpeakerTurn, TrackTranscript
 from meetingnotes.recorder import DeviceLost
 from meetingnotes.recorder.core import TARGET_RATE
 
@@ -51,6 +51,26 @@ class FakeTranscriber:
             for i in range(1, self.progress_steps + 1):
                 on_progress(i / self.progress_steps)
         return TrackTranscript(track, language or "", list(self.segments.get(track, [])))
+
+
+class FakeDiarizer:
+    """Speaker turns without a model. turns may be a list or a function of the call number."""
+
+    def __init__(self, turns=None, *, error: BaseException | None = None, progress_steps: int = 2):
+        self.turns = turns if turns is not None else [SpeakerTurn(1500, 3000, "SPEAKER_00")]
+        self.error = error
+        self.progress_steps = progress_steps
+        self.calls: list[str] = []
+
+    def diarize(self, audio_path, *, on_progress=None):
+        self.calls.append(audio_path.name)
+        if self.error:
+            raise self.error
+        if on_progress:
+            for i in range(1, self.progress_steps + 1):
+                on_progress(i / self.progress_steps)
+        turns = self.turns(len(self.calls)) if callable(self.turns) else self.turns
+        return list(turns)
 
 
 class FakeEngine:
@@ -172,7 +192,9 @@ class ThreadWorker:
         return self.thread is not None and self.thread.is_alive()
 
 
-def make_deps(tmp_path, monkeypatch=None, *, engine=None, sources=None, settings=None, transcriber=None):
+def make_deps(
+    tmp_path, monkeypatch=None, *, engine=None, sources=None, settings=None, transcriber=None, diarizer=None
+):
     if monkeypatch is not None:
         monkeypatch.setenv(ENV_DATA_DIR, str(tmp_path))
     engine = engine or FakeEngine()
@@ -184,18 +206,20 @@ def make_deps(tmp_path, monkeypatch=None, *, engine=None, sources=None, settings
         open_sources=sources or (lambda: (FakeSource(), FakeSource())),
         list_devices=lambda: FakeDevices(),
         set_low_priority=lambda low: None,
+        diarizer=diarizer or FakeDiarizer(),
     )
     deps.recorder_poll_interval = 0.01
     return deps
 
 
-def make_ctx(conn, transcriber=None, engine=None, retention=24, clock=None, **settings):
+def make_ctx(conn, transcriber=None, engine=None, retention=24, clock=None, diarizer=None, **settings):
     engine = engine or FakeEngine()
     return PipelineContext(
         conn=conn,
         settings=Settings(audio_retention_hours=retention, **settings),
         transcriber=transcriber or FakeTranscriber(),
         engine_for=lambda name: engine,
+        diarizer=diarizer or FakeDiarizer(),
         now=clock or Clock(),
     )
 

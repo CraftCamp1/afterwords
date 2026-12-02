@@ -15,9 +15,10 @@ uv sync --all-extras
 ```
 
 The extras are `audio` (recording, Windows only), `openvino` (the default transcriber),
-`transcribe` (faster-whisper, the other transcriber), `claude` (the Claude engine) and `secrets`
-(Windows Credential Manager). Without them the rest still installs and the tests run. Only the
-transcriber you choose needs its extra, for example `uv sync --extra audio --extra openvino`.
+`transcribe` (faster-whisper, the other transcriber), `claude` (the Claude engine), `secrets`
+(Windows Credential Manager) and `speakers` (speaker labels, about 0.9 GB with a CPU-only torch).
+Without them the rest still installs and the tests run. Only the transcriber you choose needs its
+extra, for example `uv sync --extra audio --extra openvino`.
 
 ## Transcription
 
@@ -47,6 +48,70 @@ product names or acronyms, 25 Norwegian compound words or ids. With OpenVINO, a 
 listed word in a loop; such a part is transcribed again without the list, and a list the model
 refuses is left out for the rest of that track. Both are logged.
 
+## Speaker labels
+
+Optional. With labelling on, the computer-audio track is split by voice with
+[pyannote.audio](https://github.com/pyannote/pyannote-audio) on the CPU, and each of its transcript
+lines gets "Speaker 1", "Speaker 2" and so on; the microphone track is always "me". With it off, the
+computer audio stays "others". Rename a speaker once (`PUT /meetings/{id}/speakers/{label}`, or the
+transcript tab) and the name shows on every line, in search hits and in the next summary, where it is
+also used for action-item owners.
+
+Set up once:
+
+1. `uv sync --extra speakers --extra secrets` (torch comes from PyTorch's CPU-only index).
+2. Sign in at Hugging Face and accept the terms of
+   [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1).
+   That one repo holds the whole pipeline (segmentation, embedding and clustering models).
+3. Create a token with read access at https://huggingface.co/settings/tokens and store it with
+   `meetingnotes speakers set-token` (it asks with hidden input, or reads one line from stdin; never
+   as an argument), or in the app's Settings. It goes to the Windows Credential Manager only, is
+   never shown again, and is needed only for the download.
+4. `meetingnotes speakers download`, or let the first labelling do it (about 35 MB, a pinned commit
+   set by `speaker_model_revision`). `meetingnotes speakers status` shows what is missing without
+   using the network; `--online` also asks Hugging Face whether the token may download.
+
+After the download the pipeline is loaded from `speaker-models` in the data folder by its path, so
+the hub is not contacted again and the token is no longer used. The audio goes to the model in
+memory as 16 kHz mono. pyannote's own usage statistics (sent to pyannote.ai by default) are turned
+off before it is imported. Nothing about a meeting is sent anywhere.
+
+When it runs:
+
+- A meeting has its own switch (`label_speakers`), from the `label_speakers_default` setting or
+  chosen when recording (`--label-speakers`, or the new-recording dialog). It can be changed until
+  processing reaches the label step.
+- In a meeting's first processing, the label step runs after transcription and before the merge, so
+  the transcript and the summary have the names at once. If labelling fails (no token, terms not
+  accepted, model error) or is skipped (no computer audio, longer than
+  `speaker_labels_max_minutes`), the meeting is still transcribed and summarized and the reason is
+  shown on it (`labels_state`, `labels_reason`).
+- Labels can be added afterwards while the audio is kept (`audio_retention_hours`, at most 24):
+  `meetingnotes speakers label ID [--summary]` or `POST /meetings/{id}/speaker-labels`. This is its
+  own job (`kind: "label"`): it labels the lines in place (their ids and the search index stay as
+  they are) and writes a new summary version only when asked. Once the audio is deleted, labels
+  can no longer be added. A failed label job leaves the meeting `done`; `retry` runs it again.
+- Labelling again keeps renames: a voice that said most of what an earlier "Speaker N" said keeps
+  that label and so its name, even when the model numbers the voices differently. A voice that is
+  not found again loses its label and name, and a new voice never takes an earlier label.
+- `DELETE /meetings/{id}/speaker-labels` puts the lines back under "others" (renames of the removed
+  speakers are lost; the summary stays).
+
+Expect labelling to add CPU time and to make mistakes when people talk over each other; a line where
+two people speak goes to the one who spoke most of it.
+
+`scripts/speakers_check.py` is the real check, to run once the token and terms are in place. It
+downloads the models into the data folder's `speaker-models`, runs them on one WAV and prints the
+number of speakers found, the time taken and the real-time factor (never any text):
+
+```
+uv run --extra speakers --extra secrets python scripts/speakers_check.py ../phase0/data/en_10min.wav
+```
+
+`en_10min.wav` is a four-person meeting, so it should find 4 speakers (exit code 2 otherwise). If
+the real-time factor times the usual meeting length pushes processing past about half an hour, add
+labels afterwards (or turn the default off) so the summary is not delayed.
+
 ## Commands
 
 Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all options.
@@ -61,10 +126,14 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `retry` | Runs a failed meeting again from the step that failed. | `meetingnotes retry 12` |
 | `devices` | Names of the microphones and outputs, for the settings file. | `meetingnotes devices` |
 | `words` | Shows or replaces the custom word list that helps transcription with names and terms. | `meetingnotes words --set "Kubernetes,Grafana"` |
+| `speakers` | Speaker labels: `status [--online]`, `set-token`, `remove-token`, `download`, and `label ID [--summary]` to label a processed meeting while its audio is kept (see Speaker labels). | `meetingnotes speakers label 12 --summary` |
 | `reindex` | Checks the search index against the meetings and rebuilds it; `--check` only checks (exit 1 when it is out of step). For repair only: the index follows every change by itself. | `meetingnotes reindex --check` |
 | `settings` | Prints the settings file path and values; creates the file with defaults if missing. | `meetingnotes settings` |
 | `serve` | Starts the local API (below) and a worker process for the queue. | `meetingnotes serve --port 8765` |
 | `openapi` | Writes the API schema as JSON; starts nothing and needs no data folder. | `meetingnotes openapi --out openapi.json` |
+
+`record` and `import` take `--label-speakers` or `--no-label-speakers` to override
+`label_speakers_default` for that meeting.
 
 `record`, `import` and `retry` process the meeting right away unless you add `--no-process`; then a
 running `meetingnotes worker` (or the API) picks it up. Only one process runs jobs at a time.
@@ -105,13 +174,14 @@ The running service does not serve the schema.
 | Area | Routes |
 | --- | --- |
 | Service | `GET /health`; `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries or tags change) |
-| Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=` (newest first, with tags and latest job), `GET`, `PATCH` (title, started_at, space, engine), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
+| Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=` (newest first, with tags and latest job), `GET`, `PATCH` (title, started_at, space, engine; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
 | Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine`; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
 | Search | `POST /search` (body: `q` and the same filters as `GET /meetings`, `limit`, `offset`; see Search below) |
-| Transcript | `GET /meetings/{id}/transcript`, `GET /meetings/{id}/speakers`, `PUT /meetings/{id}/speakers/{label}` (display name) |
+| Transcript | `GET /meetings/{id}/transcript`, `GET /meetings/{id}/speakers`, `PUT /meetings/{id}/speakers/{label}` (display name), `POST /meetings/{id}/speaker-labels` (add labels afterwards, optional `with_summary`; 409 once the audio is deleted), `DELETE /meetings/{id}/speaker-labels` |
+| Speakers | `GET /speakers` (whether labelling can run and why not; this PC only, no network), `PUT /speakers/token` (write-only), `DELETE /speakers/token` |
 | Tags | `GET`, `POST /tags`; `PATCH`, `DELETE /tags/{id}`; `PUT`, `DELETE /meetings/{id}/tags/{tag_id}` |
 | Settings | `GET`, `PATCH /settings`; `GET /settings/devices`; `GET /engines`; `GET`, `PUT /words`; `GET /templates`, `GET`, `PATCH /templates/{id}`, `POST /templates/{id}/reset` |
-| Recording | `POST /recording/start` (title, space, engine, all optional), `/pause`, `/resume`, `/stop`; `GET /recording/status` |
+| Recording | `POST /recording/start` (title, space, engine, label_speakers, all optional), `/pause`, `/resume`, `/stop`; `GET /recording/status` |
 
 Times are ISO 8601 in UTC (`2026-03-02T09:00:00Z`). The `from` and `to` filters and a new
 `started_at` must carry a UTC offset; `from` is inclusive, `to` exclusive. Engines are `ollama` (shown
@@ -164,7 +234,8 @@ Everything is in one folder: the database `meetingnotes.db`, `settings.json`, au
 `recorder.lock` that keep two processes from running jobs or recording at once. By default the
 folder is the user's app data folder (`%LOCALAPPDATA%\MeetingNotes` on Windows; `meetingnotes
 settings` prints it). The folder also holds `openvino-cache`, compiled speech models that can be
-deleted at any time. To use another folder, or to move your data, stop the service, move the folder
+deleted at any time, and `speaker-models`, the downloaded speaker-label models (deleting it means
+downloading them again, with the token). To use another folder, or to move your data, stop the service, move the folder
 and set `MEETINGNOTES_DATA_DIR` to the new path.
 
 ## Settings file
@@ -176,7 +247,10 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | --- | --- | --- |
 | `default_space` | `personal` | `work` or `personal` for new meetings |
 | `default_engine` | `claude` | `claude` or `ollama` |
-| `label_speakers_default` | `false` | Speaker labels for new meetings (arrives in a later phase) |
+| `label_speakers_default` | `false` | Speaker labels for new meetings (see Speaker labels) |
+| `speaker_labels_max_minutes` | `180` | Computer audio longer than this is not labelled; the meeting is processed without labels and says why |
+| `speaker_model` | `pyannote/speaker-diarization-community-1` | Hugging Face repo id of the pyannote pipeline, or a local folder with its `config.yaml` and models |
+| `speaker_model_revision` | a fixed commit | Commit of the Hugging Face pipeline; empty takes the latest. Change it together with `speaker_model` |
 | `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once. The app accepts 0 to 24 |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
 | `transcriber` | `openvino` | `openvino` or `faster-whisper` (see Transcription) |
@@ -219,5 +293,9 @@ no service and download no model.
   disk when the process died is lost.
 - Nothing about transcripts, notes or summaries is written to the logs; they hold ids, counts and
   durations only.
+- Speaker labels run on the CPU and can take a long time on long meetings; see Speaker labels.
+- A database opened by this version is upgraded in place (schema version 4) and is not supported by
+  older versions of the app, which do not know label jobs or the new columns; copy `meetingnotes.db`
+  first if you may need to go back.
 - OpenVINO's usage statistics come from its model conversion tools, which the app does not use; the
   speech runtime has none, and the app sets `OPENVINO_TELEMETRY_OPTOUT=1` anyway.

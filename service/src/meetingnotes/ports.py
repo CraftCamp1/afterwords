@@ -30,6 +30,21 @@ class Transcriber(Protocol):
     ) -> TrackTranscript: ...
 
 
+@dataclass(frozen=True)
+class SpeakerTurn:
+    """A stretch of audio where one speaker talks. label is the diarizer's own name for the speaker."""
+
+    start_ms: int
+    end_ms: int
+    label: str
+
+
+class Diarizer(Protocol):
+    """Finds who spoke when in one 16 kHz mono track. Runs on this PC; nothing is sent anywhere."""
+
+    def diarize(self, audio_path: Path, *, on_progress: Progress | None = None) -> list[SpeakerTurn]: ...
+
+
 class SummaryEngine(Protocol):
     """A text-in, text-out model. It gets no tools: transcripts and code are untrusted text."""
 

@@ -19,21 +19,43 @@ def migrate(conn: sqlite3.Connection) -> int:
         (f for f in resources.files("meetingnotes.db.migrations").iterdir() if f.name.endswith(".sql")),
         key=lambda f: f.name,
     )
-    for f in files:
-        version = int(f.name.split("_")[0])
-        if version <= current:
-            continue
-        conn.execute("BEGIN")
-        try:
-            for statement in _split(f.read_text(encoding="utf-8")):
-                conn.execute(statement)
-            conn.execute(f"PRAGMA user_version = {version}")
-            conn.execute("COMMIT")
-        except Exception:
-            conn.execute("ROLLBACK")
-            raise
-        current = version
+    pending = [f for f in files if int(f.name.split("_")[0]) > current]
+    if not pending:
+        return current
+    # Off while migrating, so a table rebuild does not cascade; checked before each commit instead.
+    # The pragma has no effect inside a transaction, hence outside the loop's BEGIN.
+    foreign_keys = conn.execute("PRAGMA foreign_keys").fetchone()[0]
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        for f in pending:
+            version = int(f.name.split("_")[0])
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                # Re-read under the write lock: another process opening the same old database may
+                # have applied this file since the read above.
+                current = conn.execute("PRAGMA user_version").fetchone()[0]
+                if version <= current:
+                    conn.execute("COMMIT")
+                    continue
+                # Only new breaks count: an old database may hold some already.
+                broken = _foreign_key_breaks(conn)
+                for statement in _split(f.read_text(encoding="utf-8")):
+                    conn.execute(statement)
+                if _foreign_key_breaks(conn) > broken:
+                    raise sqlite3.IntegrityError(f"migration {version} breaks a foreign key")
+                conn.execute(f"PRAGMA user_version = {version}")
+                conn.execute("COMMIT")
+            except Exception:
+                conn.execute("ROLLBACK")
+                raise
+            current = version
+    finally:
+        conn.execute(f"PRAGMA foreign_keys = {'ON' if foreign_keys else 'OFF'}")
     return current
+
+
+def _foreign_key_breaks(conn: sqlite3.Connection) -> int:
+    return len(conn.execute("PRAGMA foreign_key_check").fetchall())
 
 
 def _split(sql: str) -> list[str]:

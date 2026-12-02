@@ -303,6 +303,7 @@
           "meetings"
         ],
         "summary": "Update Meeting",
+        "description": "Change title, start, space, engine, or the speaker-label switch until processing labels.",
         "operationId": "updateMeeting",
         "parameters": [
           {
@@ -367,6 +368,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         }
       },
@@ -1236,6 +1247,171 @@
         }
       }
     },
+    "/meetings/{meeting_id}/speaker-labels": {
+      "post": {
+        "tags": [
+          "transcript"
+        ],
+        "summary": "Add Speaker Labels",
+        "description": "Queue speaker labels for a processed meeting whose audio is still kept (409 once it is\ndeleted). Renames stay with the same voice; the summary is redone only with with_summary.",
+        "operationId": "addSpeakerLabels",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AddSpeakerLabels"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "transcript"
+        ],
+        "summary": "Remove Speaker Labels",
+        "description": "Put the computer-audio lines back under \"others\" and turn labelling off for the meeting.\nRenames of the removed speakers are lost; the summary is not changed.",
+        "operationId": "removeSpeakerLabels",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meeting"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/meetings/{meeting_id}/speakers/{label}": {
       "put": {
         "tags": [
@@ -1748,6 +1924,160 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/speakers": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Speakers Status",
+        "description": "Whether speaker labelling can run, and why not. Checks this PC only, without the network.",
+        "operationId": "getSpeakersStatus",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeakersStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/speakers/token": {
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Set Speakers Token",
+        "description": "Store the Hugging Face read token in the Windows Credential Manager. It is never returned.",
+        "operationId": "setSpeakersToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeakersToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeakersStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Remove Speakers Token",
+        "description": "Remove the stored token. Models already downloaded stay and keep working.",
+        "operationId": "removeSpeakersToken",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeakersStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -2379,6 +2709,19 @@
   },
   "components": {
     "schemas": {
+      "AddSpeakerLabels": {
+        "properties": {
+          "with_summary": {
+            "type": "boolean",
+            "title": "With Summary",
+            "description": "Also write the summary again, with the names",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AddSpeakerLabels"
+      },
       "AudioDevices": {
         "properties": {
           "available": {
@@ -2557,10 +2900,16 @@
             "type": "string",
             "enum": [
               "process",
-              "redo"
+              "redo",
+              "label"
             ],
             "title": "Kind",
-            "description": "redo: a summary redo of a processed meeting"
+            "description": "redo: a summary redo of a processed meeting; label: speaker labels added to one"
+          },
+          "with_summary": {
+            "type": "boolean",
+            "title": "With Summary",
+            "description": "A label job that also writes the summary again"
           },
           "state": {
             "type": "string",
@@ -2619,6 +2968,7 @@
           "step_index",
           "step_count",
           "kind",
+          "with_summary",
           "state",
           "progress",
           "error",
@@ -2712,6 +3062,40 @@
             "title": "Has Audio",
             "description": "The audio files are still on disk"
           },
+          "labels_state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "done",
+                  "skipped",
+                  "failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Labels State",
+            "description": "How speaker labelling went; null when it was not asked for or was removed"
+          },
+          "labels_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Labels Reason",
+            "description": "Why labelling was skipped or failed"
+          },
+          "label_speakers_editable": {
+            "type": "boolean",
+            "title": "Label Speakers Editable",
+            "description": "label_speakers can still be changed with updateMeeting; after processing use addSpeakerLabels or removeSpeakerLabels"
+          },
           "audio_delete_after": {
             "anyOf": [
               {
@@ -2768,6 +3152,9 @@
           "engine",
           "label_speakers",
           "has_audio",
+          "labels_state",
+          "labels_reason",
+          "label_speakers_editable",
           "audio_delete_after",
           "audio_deleted_at",
           "tags",
@@ -2853,6 +3240,11 @@
               "claude"
             ],
             "title": "Engine"
+          },
+          "label_speakers": {
+            "type": "boolean",
+            "title": "Label Speakers",
+            "description": "Only until processing reaches the label step (label_speakers_editable)"
           }
         },
         "additionalProperties": false,
@@ -3305,6 +3697,14 @@
             ],
             "title": "Default Engine"
           },
+          "label_speakers_default": {
+            "type": "boolean",
+            "title": "Label Speakers Default"
+          },
+          "speaker_labels_max_minutes": {
+            "type": "integer",
+            "title": "Speaker Labels Max Minutes"
+          },
           "audio_retention_hours": {
             "type": "integer",
             "title": "Audio Retention Hours"
@@ -3381,6 +3781,8 @@
         "required": [
           "default_space",
           "default_engine",
+          "label_speakers_default",
+          "speaker_labels_max_minutes",
           "audio_retention_hours",
           "default_language",
           "transcriber",
@@ -3417,6 +3819,16 @@
               "claude"
             ],
             "title": "Default Engine"
+          },
+          "label_speakers_default": {
+            "type": "boolean",
+            "title": "Label Speakers Default"
+          },
+          "speaker_labels_max_minutes": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 1.0,
+            "title": "Speaker Labels Max Minutes"
           },
           "audio_retention_hours": {
             "type": "integer",
@@ -3601,6 +4013,100 @@
         ],
         "title": "SpeakerRename"
       },
+      "SpeakersStatus": {
+        "properties": {
+          "usable": {
+            "type": "boolean",
+            "title": "Usable",
+            "description": "Labelling can run now (the models may still be downloaded first)"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why labelling cannot run"
+          },
+          "installed": {
+            "type": "boolean",
+            "title": "Installed",
+            "description": "The speakers extra is installed"
+          },
+          "token_set": {
+            "type": "boolean",
+            "title": "Token Set",
+            "description": "A Hugging Face token is stored; the token itself is never shown"
+          },
+          "models_present": {
+            "type": "boolean",
+            "title": "Models Present",
+            "description": "The models are on this PC, so no network is needed"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "model_pages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Model Pages",
+            "description": "Pages whose terms the Hugging Face account must accept"
+          },
+          "token_page": {
+            "type": "string",
+            "title": "Token Page",
+            "description": "Where to create a read token"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "usable",
+          "reason",
+          "installed",
+          "token_set",
+          "models_present",
+          "model",
+          "model_pages",
+          "token_page",
+          "note"
+        ],
+        "title": "SpeakersStatus"
+      },
+      "SpeakersToken": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Token",
+            "description": "Write-only: stored in the Windows Credential Manager and never returned"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "SpeakersToken"
+      },
       "StartRecording": {
         "properties": {
           "title": {
@@ -3645,6 +4151,18 @@
               }
             ],
             "title": "Engine"
+          },
+          "label_speakers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Speakers",
+            "description": "null uses label_speakers_default"
           }
         },
         "additionalProperties": false,

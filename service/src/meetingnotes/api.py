@@ -24,7 +24,7 @@ from pydantic import AwareDatetime
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from meetingnotes import api_models as m
-from meetingnotes import jobqueue, models, store
+from meetingnotes import jobqueue, models, speakers, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.config import Settings
 from meetingnotes.core import search as search_text
@@ -123,8 +123,18 @@ def check_dev_origin(origin: str) -> str:
 
 def _job(job: models.Job) -> m.Job:
     # The runner stores whatever step a job names and fails it at an unknown one, so show it as it is.
-    index = models.STEPS.index(job.step) if job.step in models.STEPS else None
-    return m.Job.model_validate(asdict(job) | {"step_index": index, "step_count": len(models.STEPS)})
+    steps = job.steps
+    index = steps.index(job.step) if job.step in steps else None
+    return m.Job.model_validate(asdict(job) | {"step_index": index, "step_count": len(steps)})
+
+
+def labels_editable(meeting: models.Meeting, job: models.Job | None) -> bool:
+    """The per-meeting switch still decides, because processing has not labelled yet."""
+    if meeting.status == "recording" or job is None:
+        return meeting.status != "done"
+    if job.kind != "process" or job.state == "done":
+        return False
+    return job.step == "transcribe" or (job.step == "label" and job.state != "running")
 
 
 def _has_audio(meeting: models.Meeting) -> bool:
@@ -142,6 +152,7 @@ def _meetings(conn: sqlite3.Connection, found: list[models.Meeting]) -> list[m.M
             asdict(x)
             | {
                 "has_audio": _has_audio(x),
+                "label_speakers_editable": labels_editable(x, jobs.get(x.id)),
                 "tags": [asdict(t) for t in tags[x.id]],
                 "job": _job(jobs[x.id]) if x.id in jobs else None,
             }
@@ -174,6 +185,11 @@ def _template(t: models.Template) -> m.Template:
     return m.Template.model_validate(
         asdict(t) | {"is_default": default == t.prompt, "has_default": default is not None}
     )
+
+
+def _speakers_status(deps: Deps) -> m.SpeakersStatus:
+    status = speakers.speakers_status(deps.settings, deps.data_dir)
+    return m.SpeakersStatus.model_validate(asdict(status))
 
 
 def _settings(settings: Settings) -> m.SettingsOut:
@@ -346,19 +362,38 @@ def create_app(
         )
 
     @app.patch(
-        "/meetings/{meeting_id}", operation_id="updateMeeting", tags=["meetings"], responses=NOT_FOUND
+        "/meetings/{meeting_id}",
+        operation_id="updateMeeting",
+        tags=["meetings"],
+        responses=NOT_FOUND_OR_CONFLICT,
     )
     async def update_meeting(meeting_id: m.DbId, body: m.MeetingPatch) -> m.Meeting:
+        """Change title, start, space, engine, or the speaker-label switch until processing labels."""
         found = meeting_or_404(meeting_id)
         changes: dict[str, Any] = body.model_dump()
+        label_speakers = changes.pop("label_speakers", None)
         if "started_at" in changes:
             started: datetime = changes["started_at"]
             changes["started_at"] = iso(started)
             if found.ended_at:
                 shift = started - datetime.fromisoformat(found.started_at)
                 changes["ended_at"] = iso(datetime.fromisoformat(found.ended_at) + shift)
-        store.update_meeting(conn(), meeting_id, **changes)
-        log.info("meeting %d updated: %s", meeting_id, ", ".join(sorted(changes)))
+        db = conn()
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            if label_speakers is not None and not store.set_label_speakers(db, meeting_id, label_speakers):
+                raise HTTPException(
+                    409,
+                    f"meeting {meeting_id} is past the label step; "
+                    "use addSpeakerLabels or removeSpeakerLabels",
+                )
+            store.update_meeting(db, meeting_id, **changes)
+            db.execute("COMMIT")
+        except BaseException:
+            db.execute("ROLLBACK")
+            raise
+        names = sorted(changes) + (["label_speakers"] if label_speakers is not None else [])
+        log.info("meeting %d updated: %s", meeting_id, ", ".join(names))
         return one_meeting(meeting_id)
 
     @app.delete(
@@ -565,6 +600,47 @@ def create_app(
         meeting_or_404(meeting_id)
         return _speakers(conn(), meeting_id)
 
+    @app.post(
+        "/meetings/{meeting_id}/speaker-labels",
+        operation_id="addSpeakerLabels",
+        tags=["transcript"],
+        status_code=202,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def add_speaker_labels(meeting_id: m.DbId, body: m.AddSpeakerLabels | None = None) -> m.Job:
+        """Queue speaker labels for a processed meeting whose audio is still kept (409 once it is
+        deleted). Renames stay with the same voice; the summary is redone only with with_summary."""
+        meeting_or_404(meeting_id)
+        with_summary = body.with_summary if body else False
+        try:
+            job = jobqueue.add_speaker_labels(
+                conn(),
+                meeting_id,
+                with_summary=with_summary,
+                max_minutes=deps.settings.speaker_labels_max_minutes,
+            )
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d speaker labels queued as job %d", meeting_id, job.id)
+        return _job(job)
+
+    @app.delete(
+        "/meetings/{meeting_id}/speaker-labels",
+        operation_id="removeSpeakerLabels",
+        tags=["transcript"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def remove_speaker_labels(meeting_id: m.DbId) -> m.Meeting:
+        """Put the computer-audio lines back under "others" and turn labelling off for the meeting.
+        Renames of the removed speakers are lost; the summary is not changed."""
+        meeting_or_404(meeting_id)
+        try:
+            changed = jobqueue.remove_speaker_labels(conn(), meeting_id)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d speaker labels removed from %d lines", meeting_id, changed)
+        return one_meeting(meeting_id)
+
     @app.put(
         "/meetings/{meeting_id}/speakers/{label}",
         operation_id="renameSpeaker",
@@ -666,6 +742,31 @@ def create_app(
         statuses = engine_status.engine_statuses(deps.settings)
         return [m.EngineStatus.model_validate(asdict(s)) for s in statuses]
 
+    @app.get("/speakers", operation_id="getSpeakersStatus", tags=["settings"])
+    def speakers_status() -> m.SpeakersStatus:
+        """Whether speaker labelling can run, and why not. Checks this PC only, without the network."""
+        return _speakers_status(deps)
+
+    @app.put("/speakers/token", operation_id="setSpeakersToken", tags=["settings"], responses={503: _PROBLEM})
+    def set_speakers_token(body: m.SpeakersToken) -> m.SpeakersStatus:
+        """Store the Hugging Face read token in the Windows Credential Manager. It is never returned."""
+        try:
+            speakers.save_token(body.token)
+        except speakers.TokenStoreError as exc:
+            raise HTTPException(503, str(exc)) from None
+        return _speakers_status(deps)
+
+    @app.delete(
+        "/speakers/token", operation_id="removeSpeakersToken", tags=["settings"], responses={503: _PROBLEM}
+    )
+    def remove_speakers_token() -> m.SpeakersStatus:
+        """Remove the stored token. Models already downloaded stay and keep working."""
+        try:
+            speakers.remove_token()
+        except speakers.TokenStoreError as exc:
+            raise HTTPException(503, str(exc)) from None
+        return _speakers_status(deps)
+
     @app.get("/words", operation_id="getWords", tags=["settings"])
     async def get_words() -> m.WordList:
         """The custom words that help transcription."""
@@ -717,7 +818,12 @@ def create_app(
         body = body or m.StartRecording()
         try:
             state.session = RecordingSession(
-                deps, conn(), title=body.title, space=body.space, engine=body.engine
+                deps,
+                conn(),
+                title=body.title,
+                space=body.space,
+                engine=body.engine,
+                label_speakers=body.label_speakers,
             )
         except AudioUnavailableError as exc:
             raise HTTPException(503, str(exc)) from None

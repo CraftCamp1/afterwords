@@ -384,7 +384,7 @@ def test_migration_3_indexes_an_existing_version_2_database(tmp_path):
     old.close()
 
     conn = connect(tmp_path / "a.db")
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
+    assert conn.execute("PRAGMA user_version").fetchone()[0] >= 3
     assert "search_index" not in {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
     assert store.check_search_index(conn) == []
     assert found_ids(conn, "ørland") == found_ids(conn, "siste") == found_ids(conn, "kart") == [7]

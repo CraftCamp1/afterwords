@@ -1,5 +1,6 @@
 import ctypes
 import logging
+import sqlite3
 import threading
 import time
 from datetime import timedelta
@@ -539,3 +540,38 @@ def test_before_job_runs_only_when_there_is_a_job(conn, tmp_path):
     queue_meeting(conn, tmp_path / "a")
     assert runner(ctx, before_job=lambda: calls.append(1)).run_next() is True
     assert calls == [1]
+
+
+def test_a_failed_job_and_its_meeting_status_are_written_together(conn, tmp_path):
+    engines = {"ollama": FakeEngine(reply="first"), "claude": FakeEngine(error=EngineError("down"))}
+    ctx = make_ctx(conn)
+    ctx.engine_for = lambda name: engines[name]
+    meeting, _ = queue_meeting(conn, tmp_path / "a")
+    runner(ctx).run_next()
+    redo = jobqueue.redo_summary(conn, meeting.id, "claude")
+
+    other = connect(tmp_path / "test.db")
+    other.execute("PRAGMA busy_timeout = 0")
+    seen = []
+    update_meeting = store.update_meeting
+
+    def between(c, meeting_id, **fields):
+        if fields.get("status") == "processing":
+            return update_meeting(c, meeting_id, **fields)
+        # Between the job write and the meeting write: another request sees neither and cannot write.
+        seen.append(store.get_job(other, redo.id).state)
+        with pytest.raises(ValueError, match="it is running"):
+            jobqueue.redo_summary(other, meeting_id)
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            other.execute("UPDATE meetings SET status = 'queued' WHERE id = ?", (meeting_id,))
+        update_meeting(c, meeting_id, **fields)
+
+    jobqueue.store.update_meeting = between
+    try:
+        runner(ctx).run_next()
+    finally:
+        jobqueue.store.update_meeting = update_meeting
+    other.close()
+    assert seen == ["running"]
+    assert store.get_job(conn, redo.id).state == "failed"
+    assert store.get_meeting(conn, meeting.id).status == "done"

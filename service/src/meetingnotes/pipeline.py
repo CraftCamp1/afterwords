@@ -10,9 +10,10 @@ from meetingnotes import store
 from meetingnotes.config import Settings
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import merge_tracks
+from meetingnotes.core.speakers import assign_speakers, final_labels
 from meetingnotes.core.summarize import summarize as summarize_segments
-from meetingnotes.models import Track
-from meetingnotes.ports import Progress, SummaryEngine, TrackTranscript, Transcriber
+from meetingnotes.models import OTHERS_LABEL, Meeting, Track
+from meetingnotes.ports import Diarizer, Progress, SummaryEngine, TrackTranscript, Transcriber
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +35,8 @@ class PipelineContext:
     settings: Settings
     transcriber: Transcriber
     engine_for: Callable[[str], SummaryEngine]
+    # None when speaker labelling is not set up; a meeting that asks for it then gets the reason.
+    diarizer: Diarizer | None = None
     now: Callable[[], datetime] = field(default=utc_now)
 
 
@@ -43,6 +46,10 @@ class PipelineError(RuntimeError):
 
 class NoAudioError(PipelineError):
     pass
+
+
+class LabelsSkipped(PipelineError):
+    """Labelling was not run for a reason that is not a fault, such as a very long meeting."""
 
 
 def track_paths(audio_dir: str | None) -> dict[Track, Path]:
@@ -82,8 +89,73 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
 
 
 def label(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
-    # Speaker labelling arrives in phase 3; the step stays so stored step names stay stable.
+    """Speakers for the computer-audio lines. In a meeting's first processing a failure only notes the
+    reason on the meeting, so the transcript and summary still come; a label job fails with it."""
+    meeting = store.get_meeting(ctx.conn, meeting_id)
+    job = store.latest_job(ctx.conn, meeting_id)
+    asked = job is not None and job.kind == "label"
+    if not (meeting.label_speakers or asked):
+        on_progress(1.0)
+        return
+    try:
+        count = label_speakers(ctx, meeting, on_progress)
+    except Exception as exc:
+        if asked:
+            raise
+        # Imported here: jobqueue imports this module.
+        from meetingnotes.jobqueue import error_text
+
+        state = "skipped" if isinstance(exc, LabelsSkipped) else "failed"
+        reason = str(exc) if isinstance(exc, LabelsSkipped) else error_text(exc)
+        store.update_meeting(ctx.conn, meeting_id, labels_state=state, labels_reason=reason)
+        log.warning("meeting %d speaker labels %s: %s", meeting_id, state, type(exc).__name__)
+    else:
+        store.update_meeting(
+            ctx.conn, meeting_id, labels_state="done", labels_reason=None, label_speakers=True
+        )
+        log.info("meeting %d speaker labels: %d speakers", meeting_id, count)
     on_progress(1.0)
+
+
+def label_speakers(ctx: PipelineContext, meeting: Meeting, on_progress: Progress) -> int:
+    """Label the computer-audio segments in place. Returns the number of speakers found."""
+    path = track_paths(meeting.audio_dir).get("system")
+    if meeting.audio_deleted_at:
+        raise NoAudioError("the audio was deleted, so speaker labels can no longer be added")
+    if path is None or not path.is_file():
+        raise LabelsSkipped("the meeting has no computer-audio track")
+    minutes = audio_minutes(path)
+    limit = ctx.settings.speaker_labels_max_minutes
+    if minutes > limit:
+        raise LabelsSkipped(
+            f"the computer audio is {minutes:.0f} minutes long, more than the {limit}-minute limit "
+            "(speaker_labels_max_minutes)"
+        )
+    segments = store.get_segments(ctx.conn, meeting.id, track="system", raw_labels=True)
+    if not segments:
+        return 0
+    if ctx.diarizer is None:
+        raise PipelineError("speaker labelling is not set up in this service")
+    turns = ctx.diarizer.diarize(path, on_progress=lambda p: on_progress(min(max(p, 0.0), 1.0) * 0.95))
+    found = assign_speakers(segments, turns)
+    labels = final_labels(
+        [s.speaker for s in segments], found, [s.end_ms - s.start_ms for s in segments]
+    )
+    store.set_segment_speakers(
+        ctx.conn,
+        meeting.id,
+        {s.id: label or OTHERS_LABEL for s, label in zip(segments, labels, strict=True) if s.id is not None},
+    )
+    return len({label for label in labels if label})
+
+
+def audio_minutes(path: Path) -> float:
+    import soundfile as sf
+
+    try:
+        return sf.info(str(path)).duration / 60
+    except RuntimeError:
+        raise PipelineError(f"{path.name} is not a readable audio file") from None
 
 
 def merge(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:

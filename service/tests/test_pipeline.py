@@ -104,8 +104,8 @@ def test_transcribe_twice_gives_the_same_rows(conn, tmp_path):
     assert store.get_segments(conn, meeting.id) == first
 
 
-def test_label_is_a_no_op_even_when_asked(conn, tmp_path):
-    meeting = make_meeting(conn, tmp_path / "a", label_speakers=True)
+def test_label_is_a_no_op_when_labelling_is_off(conn, tmp_path):
+    meeting = make_meeting(conn, tmp_path / "a")
     ctx = make_ctx(conn)
     pipeline.transcribe(ctx, meeting.id, lambda p: None)
     before = store.get_segments(conn, meeting.id)

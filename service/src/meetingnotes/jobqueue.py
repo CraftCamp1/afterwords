@@ -9,8 +9,16 @@ from collections.abc import Callable
 from meetingnotes import priority, store
 from meetingnotes.core.summarize import SummarizeError
 from meetingnotes.engines import EngineError
-from meetingnotes.models import STEPS, Job
-from meetingnotes.pipeline import STEP_FUNCTIONS, PipelineContext, PipelineError, cleanup, iso
+from meetingnotes.models import Job
+from meetingnotes.pipeline import (
+    STEP_FUNCTIONS,
+    PipelineContext,
+    PipelineError,
+    audio_minutes,
+    cleanup,
+    iso,
+    track_paths,
+)
 from meetingnotes.recorder import DeviceLost, RecorderStateError
 from meetingnotes.transcribe import AudioFormatError
 
@@ -98,12 +106,13 @@ class JobRunner:
         job = store.start_job_attempt(conn, job.id)
         store.update_meeting(conn, job.meeting_id, status="processing")
         step = job.step
+        steps = job.steps
         try:
-            if step not in STEPS:
+            if step not in steps:
                 raise PipelineError(f"unknown step {step!r}")
-            for index in range(STEPS.index(step), len(STEPS)):
-                step = STEPS[index]
-                self._run_step(job, step, index)
+            for index in range(steps.index(step), len(steps)):
+                step = steps[index]
+                self._run_step(job, step, steps, index)
         except Exception as exc:
             self._rollback()
             self._fail(job, step, error_text(exc))
@@ -118,13 +127,22 @@ class JobRunner:
             self.ctx.conn.execute("ROLLBACK")
 
     def _fail(self, job: Job, step: str, error: str) -> None:
-        store.update_job(self.ctx.conn, job.id, state="failed", error=error)
-        # A failed redo leaves the transcript and the earlier summaries usable; the job shows the error.
-        status = "done" if job.kind == "redo" else "failed"
-        store.update_meeting(self.ctx.conn, job.meeting_id, status=status)
+        conn = self.ctx.conn
+        # A failed redo or label job leaves the transcript and the earlier summaries usable; the job
+        # shows the error.
+        status = "failed" if job.kind == "process" else "done"
+        # One transaction: a redo accepted between the two writes would have its "queued" overwritten.
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            store.update_job(conn, job.id, state="failed", error=error)
+            store.update_meeting(conn, job.meeting_id, status=status)
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
         log.warning("job %d meeting %d failed at %s: %s", job.id, job.meeting_id, step, error.split(":")[0])
 
-    def _run_step(self, job: Job, step: str, index: int) -> None:
+    def _run_step(self, job: Job, step: str, steps: tuple[str, ...], index: int) -> None:
         conn = self.ctx.conn
         self.check_priority()
         last_written = 0.0
@@ -145,8 +163,8 @@ class JobRunner:
         # Timing and resume point in one transaction, so a crash between them cannot log a step twice.
         conn.execute("BEGIN")
         store.record_step_run(conn, job.id, step, started_at, seconds)
-        if index + 1 < len(STEPS):
-            store.update_job(conn, job.id, step=STEPS[index + 1], progress=0.0)
+        if index + 1 < len(steps):
+            store.update_job(conn, job.id, step=steps[index + 1], progress=0.0)
         else:
             store.update_job(conn, job.id, state="done", progress=1.0)
             store.update_meeting(conn, job.meeting_id, status="done")
@@ -170,16 +188,63 @@ def redo_summary(conn: sqlite3.Connection, meeting_id: int, engine: str | None =
     failed first run is retried instead, so a redo cannot hide it.
     """
     store.get_meeting(conn, meeting_id)
-    latest = store.latest_job(conn, meeting_id)
-    failed_redo = latest is not None and latest.state == "failed" and latest.kind == "redo"
-    if latest is None or (latest.state != "done" and not failed_redo):
-        state = latest.state if latest else "not started"
-        hint = "; retry it first" if state == "failed" else ""
-        raise ValueError(
-            f"meeting {meeting_id} can be summarized again once processing is done (it is {state}{hint})"
-        )
+    _check_processed(conn, meeting_id, "can be summarized again")
     if not store.has_transcript(conn, meeting_id):
         raise ValueError(f"meeting {meeting_id} has no transcript to summarize")
     job = store.enqueue_job(conn, meeting_id, step="summarize", engine=engine, kind="redo")
     store.update_meeting(conn, meeting_id, status="queued")
     return job
+
+
+def _check_processed(conn: sqlite3.Connection, meeting_id: int, what: str) -> None:
+    latest = store.latest_job(conn, meeting_id)
+    failed_rework = latest is not None and latest.state == "failed" and latest.kind != "process"
+    if latest is None or (latest.state != "done" and not failed_rework):
+        state = latest.state if latest else "not started"
+        hint = "; retry it first" if state == "failed" else ""
+        raise ValueError(f"meeting {meeting_id} {what} once processing is done (it is {state}{hint})")
+
+
+def add_speaker_labels(
+    conn: sqlite3.Connection, meeting_id: int, *, with_summary: bool = False, max_minutes: int | None = None
+) -> Job:
+    """Queue labelling of a processed meeting's computer audio, while that audio is still kept.
+
+    Labels and renames already there are kept where the same voice is found again. The summary is
+    written again only with with_summary; earlier versions stay.
+    """
+    meeting = store.get_meeting(conn, meeting_id)
+    _check_processed(conn, meeting_id, "can get speaker labels")
+    system = track_paths(meeting.audio_dir).get("system")
+    if meeting.audio_deleted_at:
+        raise ValueError(
+            f"meeting {meeting_id}: the audio was deleted, so speaker labels can no longer be added"
+        )
+    if system is None or not system.is_file():
+        raise ValueError(f"meeting {meeting_id} has no computer audio to label")
+    try:
+        minutes = audio_minutes(system)
+    except PipelineError as exc:
+        raise ValueError(f"meeting {meeting_id}: {exc}") from None
+    if max_minutes is not None and minutes > max_minutes:
+        raise ValueError(
+            f"meeting {meeting_id}: the computer audio is longer than the {max_minutes}-minute limit"
+            " (speaker_labels_max_minutes)"
+        )
+    if with_summary and not store.has_transcript(conn, meeting_id):
+        raise ValueError(f"meeting {meeting_id} has no transcript to summarize")
+    job = store.enqueue_job(conn, meeting_id, step="label", kind="label", with_summary=with_summary)
+    store.update_meeting(conn, meeting_id, status="queued")
+    return job
+
+
+def remove_speaker_labels(conn: sqlite3.Connection, meeting_id: int) -> int:
+    """Put the computer-audio lines back under "others" and turn the meeting's labelling off. Needs no
+    audio. Returns the number of lines changed."""
+    store.get_meeting(conn, meeting_id)
+    latest = store.latest_job(conn, meeting_id)
+    if latest is not None and latest.state in ("queued", "running"):
+        raise ValueError(f"meeting {meeting_id} is being processed; try again when it is done")
+    changed = store.clear_speaker_labels(conn, meeting_id)
+    store.update_meeting(conn, meeting_id, label_speakers=False, labels_state=None, labels_reason=None)
+    return changed

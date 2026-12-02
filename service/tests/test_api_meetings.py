@@ -589,10 +589,13 @@ def test_a_failed_redo_shows_on_the_meetings_job_and_the_meeting_stays_done(tmp_
         engine.error = RuntimeError("down")
         client.post(f"/meetings/{meeting_id}/summaries")
         deadline = time.monotonic() + 10
-        while client.get(f"/meetings/{meeting_id}").json()["meeting"]["job"]["state"] != "failed":
+        # The worker writes the job's failure and the meeting's status one after the other.
+        while True:
+            meeting = client.get(f"/meetings/{meeting_id}").json()["meeting"]
+            if meeting["job"]["state"] == "failed" and meeting["status"] != "processing":
+                break
             assert time.monotonic() < deadline
             time.sleep(0.05)
-        meeting = client.get(f"/meetings/{meeting_id}").json()["meeting"]
         assert meeting["status"] == "done"
         assert meeting["job"]["kind"] == "redo" and meeting["job"]["error"] == "RuntimeError"
         assert client.get(f"/meetings/{meeting_id}/summary").json()["body_markdown"] == SECRET_SUMMARY

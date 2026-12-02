@@ -1,0 +1,134 @@
+import pytest
+
+from meetingnotes.core.speakers import MAX_GAP_MS, MIN_TURN_MS, assign_speakers, final_labels
+from meetingnotes.models import Segment
+from meetingnotes.ports import SpeakerTurn
+
+
+def seg(start, end):
+    return Segment(start, end, "x", "system")
+
+
+def turn(start, end, label):
+    return SpeakerTurn(start, end, label)
+
+
+# assign_speakers
+
+
+def test_segment_inside_one_turn_gets_that_speaker():
+    assert assign_speakers([seg(1000, 2000)], [turn(0, 5000, "A")]) == ["A"]
+
+
+def test_segment_spanning_two_speakers_goes_to_the_one_who_spoke_most_of_it():
+    turns = [turn(0, 1400, "A"), turn(1400, 3000, "B")]
+    assert assign_speakers([seg(1000, 3000)], turns) == ["B"]
+
+
+def test_overlap_is_summed_over_all_turns_of_a_speaker():
+    turns = [turn(0, 600, "A"), turn(600, 1300, "B"), turn(1300, 1900, "A")]
+    assert assign_speakers([seg(0, 1900)], turns) == ["A"]
+
+
+def test_equal_overlap_goes_to_the_speaker_who_started_first():
+    turns = [turn(1000, 2000, "B"), turn(0, 1000, "A")]
+    assert assign_speakers([seg(500, 1500)], turns) == ["A"]
+
+
+def test_short_turn_does_not_win_against_a_longer_one():
+    short = MIN_TURN_MS - 1
+    turns = [turn(0, 2000, "A"), turn(2000, 2000 + short, "B")]
+    # B overlaps more of this segment, but only with a cough-length turn.
+    assert assign_speakers([seg(1900, 2000 + short)], turns) == ["A"]
+
+
+def test_short_turn_decides_when_nothing_longer_overlaps():
+    assert assign_speakers([seg(100, 200)], [turn(100, 250, "B"), turn(5000, 9000, "A")]) == ["B"]
+
+
+def test_no_overlap_takes_the_nearest_turn_within_the_gap():
+    turns = [turn(0, 1000, "A"), turn(1700, 3000, "B")]
+    assert assign_speakers([seg(1100, 1500)], turns) == ["A"]
+    assert assign_speakers([seg(1300, 1600)], turns) == ["B"]
+
+
+def test_no_turn_near_enough_gives_no_speaker():
+    turns = [turn(0, 1000, "A")]
+    assert assign_speakers([seg(1000 + MAX_GAP_MS + 1, 9000)], turns) == [None]
+    assert assign_speakers([seg(1000 + MAX_GAP_MS, 9000)], turns) == ["A"]
+
+
+def test_zero_length_segment_takes_the_turn_around_it():
+    assert assign_speakers([seg(1500, 1500)], [turn(0, 1000, "A"), turn(1000, 2000, "B")]) == ["B"]
+
+
+def test_no_turns_gives_no_speakers():
+    assert assign_speakers([seg(0, 1000), seg(2000, 3000)], []) == [None, None]
+
+
+def test_empty_and_backwards_turns_are_ignored():
+    turns = [turn(0, 5000, "A"), turn(1000, 1000, "B"), turn(3000, 2000, "C")]
+    assert assign_speakers([seg(900, 3100)], turns) == ["A"]
+
+
+def test_no_segments_gives_an_empty_list():
+    assert assign_speakers([], [turn(0, 1000, "A")]) == []
+
+
+def test_turn_order_does_not_matter():
+    turns = [turn(2000, 4000, "B"), turn(0, 2000, "A"), turn(4000, 6000, "A")]
+    segments = [seg(0, 1500), seg(2100, 3900), seg(4200, 5000)]
+    assert assign_speakers(segments, turns) == assign_speakers(
+        segments, sorted(turns, key=lambda t: t.start_ms)
+    )
+    assert assign_speakers(segments, turns) == ["A", "B", "A"]
+
+
+# final_labels
+
+
+def test_first_labelling_numbers_speakers_by_first_appearance():
+    found = ["SPEAKER_01", "SPEAKER_00", "SPEAKER_01", None]
+    assert final_labels([None] * 4, found, [1000] * 4) == ["Speaker 1", "Speaker 2", "Speaker 1", None]
+
+
+def test_others_and_me_are_never_reused():
+    previous = ["others", "others", "me"]
+    assert final_labels(previous, ["X", "Y", "X"], [10, 10, 10]) == ["Speaker 1", "Speaker 2", "Speaker 1"]
+
+
+def test_relabel_keeps_the_label_of_the_same_voice_even_when_the_diarizer_renumbers():
+    previous = ["Speaker 1", "Speaker 2", "Speaker 1", "Speaker 2"]
+    found = ["SPEAKER_01", "SPEAKER_00", "SPEAKER_01", "SPEAKER_00"]
+    assert final_labels(previous, found, [1000] * 4) == previous
+
+
+def test_relabel_matches_by_shared_time_not_by_count_of_lines():
+    previous = ["Speaker 1", "Speaker 1", "Speaker 2"]
+    # B shares one long line with Speaker 2 and A shares two short ones with Speaker 1.
+    found = ["A", "A", "B"]
+    assert final_labels(previous, found, [100, 100, 5000]) == ["Speaker 1", "Speaker 1", "Speaker 2"]
+
+
+def test_each_earlier_label_goes_to_one_found_speaker_only():
+    previous = ["Speaker 1", "Speaker 1", "Speaker 1"]
+    found = ["A", "B", "A"]
+    labels = final_labels(previous, found, [1000, 500, 1000])
+    assert labels == ["Speaker 1", "Speaker 2", "Speaker 1"]
+
+
+def test_a_new_speaker_never_takes_an_earlier_label_that_lost_its_voice():
+    # Speaker 2 (maybe renamed) is not found again; the new voice must not inherit that name.
+    previous = ["Speaker 1", "Speaker 2", None]
+    found = ["A", None, "C"]
+    assert final_labels(previous, found, [1000, 1000, 1000]) == ["Speaker 1", None, "Speaker 3"]
+
+
+def test_two_voices_merged_into_one_keep_the_label_they_share_most():
+    previous = ["Speaker 1", "Speaker 2", "Speaker 2"]
+    assert final_labels(previous, ["A", "A", "A"], [1000] * 3) == ["Speaker 2"] * 3
+
+
+def test_final_labels_needs_equal_lengths():
+    with pytest.raises(ValueError):
+        final_labels(["Speaker 1"], ["A", "B"], [1, 1])

@@ -1,6 +1,7 @@
 """Command-line tool: record, import, list, show, and run the worker or the local API."""
 import _thread
 import argparse
+import getpass
 import json
 import logging
 import queue
@@ -12,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import IO
 
-from meetingnotes import app, jobqueue, store
+from meetingnotes import app, jobqueue, speakers, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession, build_deps
 from meetingnotes.core.merge import format_timestamp, format_transcript
 from meetingnotes.models import ENGINE_NAMES, SPACES
@@ -117,6 +118,12 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--title", help="meeting title (default: date and time)")
         p.add_argument("--space", choices=SPACES, help="default from settings")
         p.add_argument("--engine", choices=ENGINE_NAMES, help="summary engine; default from settings")
+        p.add_argument(
+            "--label-speakers",
+            action=argparse.BooleanOptionalAction,
+            default=None,
+            help="label who speaks on the computer audio; default from settings (label_speakers_default)",
+        )
         p.add_argument("--no-process", action="store_true", help="only queue the job; `worker` runs it")
 
     p = sub.add_parser("record", help="record microphone and computer audio until Enter")
@@ -165,6 +172,25 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("settings", help="show the settings file path and values")
     p.set_defaults(func=cmd_settings)
 
+    p = sub.add_parser("speakers", help="speaker labels: token, models, and labelling a processed meeting")
+    speaker_sub = p.add_subparsers(dest="speakers_command", required=True)
+    q = speaker_sub.add_parser("status", help="whether labelling can run; no network unless --online")
+    q.add_argument("--online", action="store_true", help="also ask Hugging Face if the token may download")
+    q.set_defaults(func=cmd_speakers_status)
+    q = speaker_sub.add_parser(
+        "set-token", help="store the Hugging Face read token (asked for hidden, or read from stdin)"
+    )
+    q.set_defaults(func=cmd_speakers_set_token)
+    q = speaker_sub.add_parser("remove-token", help="remove the stored token; downloaded models keep working")
+    q.set_defaults(func=cmd_speakers_remove_token)
+    q = speaker_sub.add_parser("download", help="download the speaker models now (needs the token once)")
+    q.set_defaults(func=cmd_speakers_download)
+    q = speaker_sub.add_parser("label", help="label a processed meeting while its audio is kept")
+    q.add_argument("id", type=int)
+    q.add_argument("--summary", action="store_true", help="also write the summary again, with the names")
+    q.add_argument("--no-process", action="store_true", help="only queue the job; `worker` runs it")
+    q.set_defaults(func=cmd_speakers_label)
+
     p = sub.add_parser("serve", help="run the local API for the desktop app (127.0.0.1 only)")
     p.add_argument("--port", type=int, default=0, help="default: a free port, printed on the first line")
     p.add_argument(
@@ -194,7 +220,14 @@ def cmd_record(args: argparse.Namespace, io: Io) -> int:
     conn = io.deps.connect()
     try:
         try:
-            session = RecordingSession(io.deps, conn, title=args.title, space=args.space, engine=args.engine)
+            session = RecordingSession(
+                io.deps,
+                conn,
+                title=args.title,
+                space=args.space,
+                engine=args.engine,
+                label_speakers=args.label_speakers,
+            )
         except (AudioUnavailableError, RecordingBusyError) as exc:
             io.fail(str(exc))
             return 1
@@ -319,7 +352,9 @@ def cmd_import(args: argparse.Namespace, io: Io) -> int:
             title=args.title or f"Import {files[0].stem}",
             space=args.space or settings.default_space,
             engine=args.engine or settings.default_engine,
-            label_speakers=settings.label_speakers_default,
+            label_speakers=(
+                settings.label_speakers_default if args.label_speakers is None else args.label_speakers
+            ),
             started_at=iso(started),
         )
         audio_dir = io.deps.audio_dir_for(meeting.id)
@@ -651,6 +686,95 @@ def cmd_settings(args: argparse.Namespace, io: Io) -> int:
     io.say(f"Database:      {io.deps.db_path}")
     io.say(json.dumps(asdict(io.deps.settings), indent=2))
     return 0
+
+
+def cmd_speakers_status(args: argparse.Namespace, io: Io) -> int:
+    status = speakers.speakers_status(io.deps.settings, io.deps.data_dir)
+    yes = {True: "yes", False: "no"}
+    io.say(f"Usable:         {yes[status.usable]}")
+    if status.reason:
+        io.say(f"Why not:        {status.reason}")
+    io.say(f"Installed:      {yes[status.installed]}")
+    io.say(f"Token set:      {yes[status.token_set]}")
+    io.say(f"Models on PC:   {yes[status.models_present]}")
+    io.say(f"Model:          {status.model}")
+    for page in status.model_pages:
+        io.say(f"Accept terms:   {page}")
+    io.say(f"Create a token: {status.token_page} (read access is enough)")
+    if status.note:
+        io.say(status.note)
+    if args.online:
+        io.say("Online check:   " + speakers.check_online(io.deps.settings, speakers.read_token()))
+    return 0 if status.usable else 1
+
+
+def cmd_speakers_set_token(args: argparse.Namespace, io: Io) -> int:
+    # Never an argument: it would end up in the shell history and the process list.
+    if io.stdin.isatty():
+        token = getpass.getpass("Hugging Face token (input hidden): ")
+    else:
+        token = io.stdin.readline()
+    try:
+        speakers.save_token(token)
+    except (ValueError, speakers.TokenStoreError) as exc:
+        io.fail(str(exc))
+        return 1
+    io.say("Token saved in the Windows Credential Manager.")
+    return 0
+
+
+def cmd_speakers_remove_token(args: argparse.Namespace, io: Io) -> int:
+    try:
+        speakers.remove_token()
+    except speakers.TokenStoreError as exc:
+        io.fail(str(exc))
+        return 1
+    io.say("Token removed. Models already downloaded keep working.")
+    return 0
+
+
+def cmd_speakers_download(args: argparse.Namespace, io: Io) -> int:
+    settings = io.deps.settings
+    cache_dir = speakers.models_dir(io.deps.data_dir)
+    if speakers.local_model_path(settings, cache_dir) is not None:
+        io.say("The speaker models are already on this PC.")
+        return 0
+    token = speakers.read_token()
+    if not token:
+        io.fail("no token is set: run `meetingnotes speakers set-token` first")
+        return 1
+    try:
+        speakers.download_model(settings, cache_dir, token)
+    except speakers.SpeakersUnavailableError as exc:
+        io.fail(str(exc))
+        return 1
+    io.say("Speaker models downloaded; labelling now runs without the internet.")
+    return 0
+
+
+def cmd_speakers_label(args: argparse.Namespace, io: Io) -> int:
+    _maintain(io.deps, recover=False)
+    conn = io.deps.connect()
+    try:
+        try:
+            job = jobqueue.add_speaker_labels(
+                conn,
+                args.id,
+                with_summary=args.summary,
+                max_minutes=io.deps.settings.speaker_labels_max_minutes,
+            )
+        except KeyError:
+            io.fail(f"no meeting {args.id}")
+            return 1
+        except ValueError as exc:
+            io.fail(str(exc))
+            return 1
+        io.say(f"Speaker labels for meeting {args.id} queued.")
+        if args.no_process:
+            return 0
+        return process_now(io, conn, args.id, job.id)
+    finally:
+        conn.close()
 
 
 def cmd_serve(args: argparse.Namespace, io: Io) -> int:

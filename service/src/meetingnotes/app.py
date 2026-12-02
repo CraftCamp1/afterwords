@@ -16,7 +16,7 @@ from meetingnotes.jobqueue import JobRunner
 from meetingnotes.locks import FileLock
 from meetingnotes.models import Job, Meeting
 from meetingnotes.pipeline import PipelineContext, cleanup, delete_audio
-from meetingnotes.ports import SummaryEngine, Transcriber
+from meetingnotes.ports import Diarizer, SummaryEngine, Transcriber
 from meetingnotes.recorder import AudioSource, Recorder, RecorderStatus, RecordingResult
 from meetingnotes.recovery import recover_recordings
 from meetingnotes.transcribe import TranscriberUnavailableError
@@ -59,6 +59,7 @@ class Deps:
     recorder_poll_interval: float = 0.05
     # None when the transcriber was passed in (tests): it is then kept when settings change.
     transcriber_factory: TranscriberFactory | None = None
+    diarizer: Diarizer | None = None
 
     @property
     def db_path(self) -> Path:
@@ -73,7 +74,11 @@ class Deps:
 
     def pipeline_context(self, conn: sqlite3.Connection) -> PipelineContext:
         return PipelineContext(
-            conn=conn, settings=self.settings, transcriber=self.transcriber, engine_for=self.engine_for
+            conn=conn,
+            settings=self.settings,
+            transcriber=self.transcriber,
+            engine_for=self.engine_for,
+            diarizer=self.diarizer,
         )
 
     def job_runner(self, conn: sqlite3.Connection) -> JobRunner:
@@ -121,6 +126,7 @@ def build_deps(
     open_sources: SourceFactory | None = None,
     list_devices: Callable[[], Any] | None = None,
     set_low_priority: Callable[[bool], None] | None = None,
+    diarizer: Diarizer | None = None,
 ) -> Deps:
     folder = Path(directory) if directory else data_dir()
     folder.mkdir(parents=True, exist_ok=True)
@@ -144,7 +150,16 @@ def build_deps(
         list_devices=list_devices or wasapi_devices,
         set_low_priority=set_low_priority or priority.set_low_priority,
         transcriber_factory=transcriber_factory,
+        diarizer=diarizer or make_diarizer(settings, folder),
     )
+
+
+def make_diarizer(settings: Settings, folder: Path) -> Diarizer:
+    # Cheap: torch and pyannote load at the first labelling, and a missing extra shows there.
+    from meetingnotes.diarize_pyannote import PyannoteDiarizer
+    from meetingnotes.speakers import models_dir
+
+    return PyannoteDiarizer(settings, models_dir(folder))
 
 
 def make_transcriber(settings: Settings, folder: Path) -> Transcriber:
@@ -216,6 +231,7 @@ class RecordingSession:
         title: str | None = None,
         space: str | None = None,
         engine: str | None = None,
+        label_speakers: bool | None = None,
     ) -> None:
         self.conn = conn
         self._lock = deps.recorder_lock()
@@ -228,7 +244,9 @@ class RecordingSession:
                 title=title or default_title(),
                 space=space or deps.settings.default_space,
                 engine=engine or deps.settings.default_engine,
-                label_speakers=deps.settings.label_speakers_default,
+                label_speakers=(
+                    deps.settings.label_speakers_default if label_speakers is None else label_speakers
+                ),
             )
             audio_dir = deps.audio_dir_for(meeting.id)
             self.meeting = store.update_meeting(conn, meeting.id, audio_dir=str(audio_dir))

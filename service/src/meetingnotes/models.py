@@ -8,8 +8,11 @@ ENGINE_NAMES = ("ollama", "claude")
 Track = Literal["mic", "system"]
 MeetingStatus = Literal["recording", "queued", "processing", "done", "failed"]
 JobState = Literal["queued", "running", "done", "failed"]
-# "redo" runs from the summarize step for a meeting that is already processed.
-JobKind = Literal["process", "redo"]
+# "redo" runs from the summarize step for a meeting that is already processed; "label" adds speaker
+# labels to one, and summarizes again only when asked.
+JobKind = Literal["process", "redo", "label"]
+# How speaker labelling went for a meeting; None when it was not asked for.
+LabelsState = Literal["done", "skipped", "failed"]
 TemplateKind = Literal["summary", "code"]
 SearchSource = Literal["transcript", "summary", "note"]
 
@@ -18,6 +21,13 @@ STEPS = ("transcribe", "label", "merge", "summarize", "cleanup")
 
 ME_LABEL = "me"
 OTHERS_LABEL = "others"
+
+
+def job_steps(kind: str, with_summary: bool = False) -> tuple[str, ...]:
+    """The steps a job of this kind runs, in order. A label job keeps the merged transcript as it is."""
+    if kind == "label":
+        return ("label", "summarize", "cleanup") if with_summary else ("label", "cleanup")
+    return STEPS
 
 
 @dataclass(frozen=True)
@@ -35,6 +45,9 @@ class Meeting:
     audio_delete_after: str | None
     audio_deleted_at: str | None
     duration_ms: int | None = None
+    labels_state: LabelsState | None = None
+    # Why labelling was skipped or failed; safe to show (no text, no paths).
+    labels_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -62,6 +75,12 @@ class Job:
     # Summary engine for this job only; None uses the meeting's engine.
     engine: str | None = None
     kind: JobKind = "process"
+    # A label job summarizes again only when this is set.
+    with_summary: bool = False
+
+    @property
+    def steps(self) -> tuple[str, ...]:
+        return job_steps(self.kind, self.with_summary)
 
 
 @dataclass(frozen=True)

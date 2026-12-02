@@ -7,6 +7,7 @@ from meetingnotes.core.prompts import DEFAULT_TEMPLATES
 from meetingnotes.models import (
     ENGINE_NAMES,
     ME_LABEL,
+    OTHERS_LABEL,
     STEPS,
     Job,
     Meeting,
@@ -30,7 +31,9 @@ def _meeting(row: sqlite3.Row) -> Meeting:
     return Meeting(**data)
 
 
-_JOB_COLUMNS = ("id", "meeting_id", "step", "state", "progress", "error", "attempts", "engine", "kind")
+_JOB_COLUMNS = (
+    "id", "meeting_id", "step", "state", "progress", "error", "attempts", "engine", "kind", "with_summary",
+)
 
 
 def _check_engine(engine: str | None) -> None:
@@ -39,7 +42,9 @@ def _check_engine(engine: str | None) -> None:
 
 
 def _job(row: sqlite3.Row) -> Job:
-    return Job(**{k: row[k] for k in _JOB_COLUMNS})
+    data = {k: row[k] for k in _JOB_COLUMNS}
+    data["with_summary"] = bool(data["with_summary"])
+    return Job(**data)
 
 
 # Meetings
@@ -127,7 +132,32 @@ _MEETING_FIELDS = {
     "audio_delete_after",
     "audio_deleted_at",
     "duration_ms",
+    "labels_state",
+    "labels_reason",
 }
+
+
+# The same rule as api.labels_editable, in SQL: until the latest job is running its label step.
+_LABELS_EDITABLE = """
+    status = 'recording'
+    OR (status != 'done' AND NOT EXISTS (SELECT 1 FROM jobs WHERE meeting_id = meetings.id))
+    OR EXISTS (
+        SELECT 1 FROM jobs j
+        WHERE j.id = (SELECT MAX(id) FROM jobs WHERE meeting_id = meetings.id)
+          AND j.kind = 'process' AND j.state != 'done'
+          AND (j.step = 'transcribe' OR (j.step = 'label' AND j.state != 'running'))
+    )
+"""
+
+
+def set_label_speakers(conn: sqlite3.Connection, meeting_id: int, on: bool) -> bool:
+    """Set the switch only while it still decides, in one statement, so the worker cannot pass the
+    label step between the check and the write. False when it was too late."""
+    cursor = conn.execute(
+        f"UPDATE meetings SET label_speakers = ? WHERE id = ? AND ({_LABELS_EDITABLE})",
+        (int(on), meeting_id),
+    )
+    return cursor.rowcount == 1
 
 
 def update_meeting(conn: sqlite3.Connection, meeting_id: int, **fields) -> Meeting:
@@ -241,6 +271,57 @@ def rename_speaker(
     if cur.rowcount == 0:
         raise KeyError(f"speaker {label!r}")
     return next(s for s in list_speakers(conn, meeting_id) if s.label == label)
+
+
+def set_segment_speakers(conn: sqlite3.Connection, meeting_id: int, labels: dict[int, str]) -> None:
+    """Give segments (by id) a speaker label in place, creating speakers for new labels. Speakers no
+    segment uses any more are removed, except the user's own. Text and ids stay, so the search index
+    and links to lines are untouched."""
+    conn.execute("BEGIN")
+    try:
+        speaker_ids = {
+            r["label"]: r["id"]
+            for r in conn.execute("SELECT id, label FROM speakers WHERE meeting_id = ?", (meeting_id,))
+        }
+        for segment_id, label in labels.items():
+            if label not in speaker_ids:
+                cur = conn.execute(
+                    "INSERT INTO speakers (meeting_id, label, is_me) VALUES (?, ?, ?)",
+                    (meeting_id, label, int(label == ME_LABEL)),
+                )
+                speaker_ids[label] = cur.lastrowid
+            conn.execute(
+                "UPDATE segments SET speaker_id = ? WHERE id = ? AND meeting_id = ?",
+                (speaker_ids[label], segment_id, meeting_id),
+            )
+        _delete_unused_speakers(conn, meeting_id)
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+
+
+def clear_speaker_labels(conn: sqlite3.Connection, meeting_id: int, track: str = "system") -> int:
+    """Put the track's lines back under "others" and remove the speakers that leaves unused. Returns
+    the number of lines changed."""
+    segment_ids = [
+        r[0]
+        for r in conn.execute(
+            "SELECT s.id FROM segments s LEFT JOIN speakers p ON p.id = s.speaker_id"
+            " WHERE s.meeting_id = ? AND s.track = ? AND (p.label IS NULL OR p.label != ?)",
+            (meeting_id, track, OTHERS_LABEL),
+        )
+    ]
+    set_segment_speakers(conn, meeting_id, dict.fromkeys(segment_ids, OTHERS_LABEL))
+    return len(segment_ids)
+
+
+def _delete_unused_speakers(conn: sqlite3.Connection, meeting_id: int) -> None:
+    conn.execute(
+        "DELETE FROM speakers WHERE meeting_id = ? AND is_me = 0 AND id NOT IN"
+        " (SELECT speaker_id FROM segments WHERE meeting_id = ? AND speaker_id IS NOT NULL)",
+        (meeting_id, meeting_id),
+    )
 
 
 def has_transcript(conn: sqlite3.Connection, meeting_id: int) -> bool:
@@ -440,12 +521,13 @@ def enqueue_job(
     step: str = STEPS[0],
     engine: str | None = None,
     kind: str = "process",
+    with_summary: bool = False,
 ) -> Job:
     _check_engine(engine)
     cur = conn.execute(
-        "INSERT INTO jobs (meeting_id, step, state, created_at, engine, kind)"
-        " VALUES (?, ?, 'queued', ?, ?, ?)",
-        (meeting_id, step, now_iso(), engine, kind),
+        "INSERT INTO jobs (meeting_id, step, state, created_at, engine, kind, with_summary)"
+        " VALUES (?, ?, 'queued', ?, ?, ?, ?)",
+        (meeting_id, step, now_iso(), engine, kind, int(with_summary)),
     )
     return get_job(conn, cur.lastrowid)
 

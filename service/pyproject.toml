@@ -26,6 +26,24 @@ openvino = [
 ]
 claude = ["claude-agent-sdk==0.2.189"]
 secrets = ["keyring==25.7.0"]
+# Speaker labels with pyannote on the CPU. torch and torchaudio come from PyTorch's CPU-only index
+# (tool.uv.sources below), so no CUDA build is pulled on any platform.
+speakers = [
+  "pyannote-audio==4.1.1",
+  "torch==2.15.0",
+  "torchaudio==2.11.1",
+  "torchcodec==0.17.0",
+  "huggingface-hub==2.5.0",
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchaudio = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [project.scripts]
 meetingnotes = "meetingnotes.cli:main"
