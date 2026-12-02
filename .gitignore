@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+target/
+.claude/
+
+# phase 0: downloaded audio, model output and private meeting material stay local
+phase0/data/
+phase0/out/
+phase0/*.log
+fixtures/private/

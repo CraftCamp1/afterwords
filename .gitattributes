@@ -1,0 +1,13 @@
+* text=auto eol=lf
+
+*.wav binary
+*.flac binary
+*.mp3 binary
+*.m4a binary
+*.ogg binary
+*.zip binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.db binary
+*.sqlite binary
