@@ -446,7 +446,7 @@ def test_commands_that_open_the_database_delete_due_audio_first(deps):
 def left_recording(deps):
     conn = deps.connect()
     try:
-        meeting = store.create_meeting(conn, title="Crashed", space="work", engine="fake")
+        meeting = store.create_meeting(conn, title="Crashed", space="work", engine="ollama")
         folder = deps.audio_dir_for(meeting.id)
         folder.mkdir(parents=True)
         crashed_wav(folder / "mic.wav", seconds=1.0)
@@ -532,3 +532,20 @@ def test_supervised_worker_stops_at_once_when_stdin_is_closed(deps):
     code, _ = run(deps, "worker", "--supervised", stdin=FakeStdin([]))
     assert code == 0
     assert time.monotonic() - started < 5
+
+
+def test_serve_command_passes_tauri_and_dev_origins(deps, monkeypatch):
+    import meetingnotes.api
+
+    seen = {}
+    monkeypatch.setattr(meetingnotes.api, "serve", lambda deps, **kwargs: seen.update(kwargs))
+    assert run(deps, "serve", "--dev-origin", "http://localhost:5173")[0] == 0
+    assert seen["allowed_origins"] == [*meetingnotes.api.TAURI_ORIGINS, "http://localhost:5173"]
+
+
+def test_serve_command_refuses_a_remote_dev_origin(deps, monkeypatch, capsys):
+    import meetingnotes.api
+
+    monkeypatch.setattr(meetingnotes.api, "serve", lambda deps, **kwargs: None)
+    assert run(deps, "serve", "--dev-origin", "http://evil.example:5173")[0] == 1
+    assert "dev origin" in capsys.readouterr().err

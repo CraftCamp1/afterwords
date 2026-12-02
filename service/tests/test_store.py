@@ -1,9 +1,10 @@
 import sqlite3
+from importlib import resources
 
 import pytest
 
 from meetingnotes import store
-from meetingnotes.db.connection import connect, migrate
+from meetingnotes.db.connection import _split, connect, migrate
 from meetingnotes.models import Segment
 
 
@@ -42,7 +43,7 @@ def test_update_meeting_rejects_unknown_fields(conn):
     meeting = new_meeting(conn)
     assert store.update_meeting(conn, meeting.id, status="queued").status == "queued"
     with pytest.raises(ValueError):
-        store.update_meeting(conn, meeting.id, space="personal")
+        store.update_meeting(conn, meeting.id, id=99)
 
 
 def test_segments_round_trip_with_speakers(conn):
@@ -189,3 +190,203 @@ def test_delete_meeting(conn):
     store.delete_meeting(conn, meeting.id)
     with pytest.raises(KeyError):
         store.get_meeting(conn, meeting.id)
+
+
+def test_list_meetings_filters_by_status_tag_and_start(conn):
+    a = new_meeting(conn, title="a", started_at="2026-03-01T09:00:00+00:00")
+    b = new_meeting(conn, title="b", started_at="2026-03-02T09:00:00+00:00")
+    store.update_meeting(conn, b.id, status="done")
+    tag = store.create_tag(conn, "kunde")
+    store.add_meeting_tag(conn, a.id, tag.id)
+    assert [m.title for m in store.list_meetings(conn, status="done")] == ["b"]
+    assert [m.title for m in store.list_meetings(conn, tag_id=tag.id)] == ["a"]
+    titles = [m.title for m in store.list_meetings(conn, started_from="2026-03-02T09:00:00+00:00")]
+    assert titles == ["b"]
+    titles = [m.title for m in store.list_meetings(conn, started_before="2026-03-02T09:00:00+00:00")]
+    assert titles == ["a"]
+
+
+def test_space_can_be_updated(conn):
+    meeting = new_meeting(conn)
+    assert store.update_meeting(conn, meeting.id, space="personal").space == "personal"
+
+
+def test_tags_count_meetings_and_cascade(conn):
+    a, b = new_meeting(conn), new_meeting(conn)
+    tag = store.create_tag(conn, "Kunde", "#aabbcc")
+    other = store.create_tag(conn, "admin")
+    for meeting in (a, b):
+        store.add_meeting_tag(conn, meeting.id, tag.id)
+    store.add_meeting_tag(conn, a.id, tag.id)
+    assert [(t.name, t.meeting_count) for t in store.list_tags(conn)] == [("admin", 0), ("Kunde", 2)]
+    assert store.tags_by_meeting(conn, [a.id, b.id, 99]) == {
+        a.id: [store.get_tag(conn, tag.id)], b.id: [store.get_tag(conn, tag.id)], 99: []
+    }
+    with pytest.raises(sqlite3.IntegrityError):
+        store.create_tag(conn, "KUNDE")
+    assert store.update_tag(conn, tag.id, color=None).color is None
+    store.remove_meeting_tag(conn, a.id, tag.id)
+    assert store.get_tag(conn, tag.id).meeting_count == 1
+    store.delete_meeting(conn, b.id)
+    assert store.get_tag(conn, tag.id).meeting_count == 0
+    assert store.delete_tag(conn, other.id) is True
+    assert store.delete_tag(conn, other.id) is False
+    with pytest.raises(KeyError):
+        store.update_tag(conn, other.id, name="x")
+    with pytest.raises(ValueError):
+        store.update_tag(conn, tag.id, id=5)
+
+
+def test_speakers_can_be_renamed_and_reset(conn):
+    meeting = new_meeting(conn)
+    segments = [Segment(0, 1, "hei", "mic", "me"), Segment(2, 3, "ja", "system", "S1")]
+    store.replace_segments(conn, meeting.id, segments)
+    assert [s.label for s in store.list_speakers(conn, meeting.id)] == ["me", "S1"]
+    assert store.rename_speaker(conn, meeting.id, "S1", "Kari").display_name == "Kari"
+    assert [s.speaker for s in store.get_segments(conn, meeting.id)] == ["me", "Kari"]
+    assert [s.speaker for s in store.get_segments(conn, meeting.id, raw_labels=True)] == ["me", "S1"]
+    store.rename_speaker(conn, meeting.id, "S1", None)
+    assert store.get_segments(conn, meeting.id)[1].speaker == "S1"
+    with pytest.raises(KeyError):
+        store.rename_speaker(conn, meeting.id, "S9", "x")
+    assert store.has_transcript(conn, meeting.id) and not store.has_transcript(conn, 99)
+    other = new_meeting(conn)
+    store.replace_segments(conn, other.id, [Segment(0, 1, " \n\t", "mic", "me")])
+    assert not store.has_transcript(conn, other.id)
+
+
+def test_summary_versions_newest_first_and_per_meeting(conn):
+    a, b = new_meeting(conn), new_meeting(conn)
+    first = store.add_summary(conn, a.id, engine="ollama", model="m", template_id=None, body_markdown="1")
+    second = store.add_summary(conn, a.id, engine="claude", model="m", template_id=None, body_markdown="2")
+    assert [s.id for s in store.list_summaries(conn, a.id)] == [second.id, first.id]
+    assert store.get_summary(conn, a.id, first.id) == first
+    with pytest.raises(KeyError):
+        store.get_summary(conn, b.id, first.id)
+
+
+def test_templates_are_seeded_editable_and_have_defaults(conn):
+    # Reading does not write: seeding is done once, at service start or by the summarize step.
+    assert store.list_templates(conn) == []
+    store.seed_templates(conn)
+    store.seed_templates(conn)
+    templates = store.list_templates(conn)
+    assert [t.kind for t in templates] == ["summary", "code"]
+    summary = templates[0]
+    assert store.default_prompt(summary.name) == summary.prompt
+    assert store.set_template_prompt(conn, summary.id, "p").prompt == "p"
+    assert store.default_prompt("Mine") is None
+    with pytest.raises(KeyError):
+        store.set_template_prompt(conn, 99, "p")
+    with pytest.raises(KeyError):
+        store.get_template_by_id(conn, 99)
+
+
+def test_job_engine_latest_and_active_jobs(conn):
+    a, b = new_meeting(conn), new_meeting(conn)
+    first = store.enqueue_job(conn, a.id)
+    store.update_job(conn, first.id, state="done")
+    redo = store.enqueue_job(conn, a.id, step="summarize", engine="claude")
+    other = store.enqueue_job(conn, b.id)
+    store.update_job(conn, other.id, state="running")
+    assert redo.engine == "claude" and first.engine is None
+    latest = store.latest_jobs(conn, [a.id, b.id])
+    assert {k: j.id for k, j in latest.items()} == {a.id: redo.id, b.id: other.id}
+    assert store.latest_jobs(conn, []) == {}
+    assert [j.id for j in store.active_jobs(conn)] == [other.id, redo.id]
+
+
+def test_revision_counts_list_changes_but_not_progress_or_notes(conn):
+    start = store.revision(conn)
+    meeting = new_meeting(conn)
+    job = store.enqueue_job(conn, meeting.id)
+    after_insert = store.revision(conn)
+    assert after_insert == start + 2
+    store.update_job(conn, job.id, progress=0.5)
+    store.save_note(conn, meeting.id, "x")
+    assert store.revision(conn) == after_insert
+    store.update_job(conn, job.id, step="label")
+    tag = store.create_tag(conn, "t")
+    store.add_meeting_tag(conn, meeting.id, tag.id)
+    store.add_summary(conn, meeting.id, engine="e", model="m", template_id=None, body_markdown="s")
+    assert store.revision(conn) == after_insert + 4
+
+
+def test_delete_meeting_removes_its_search_rows(conn):
+    meeting = new_meeting(conn)
+    conn.execute("INSERT INTO search_index (meeting_id, source, text) VALUES (?, 'note', 'x')", (meeting.id,))
+    store.delete_meeting(conn, meeting.id)
+    assert conn.execute("SELECT COUNT(*) FROM search_index").fetchone()[0] == 0
+
+
+def test_split_keeps_trigger_bodies_whole():
+    sql = """-- a comment; with a semicolon
+CREATE TABLE a (x INTEGER);
+CREATE TRIGGER t AFTER INSERT ON a BEGIN UPDATE a SET x = 1; DELETE FROM a WHERE x = 2; END;
+INSERT INTO a VALUES (';')"""
+    parts = _split(sql)
+    assert len(parts) == 3
+    assert parts[1].startswith("CREATE TRIGGER") and parts[1].endswith("END;")
+    assert parts[2] == "INSERT INTO a VALUES (';');"
+
+
+def test_database_is_at_the_latest_migration(conn):
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert "engine" in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
+
+
+def test_migration_2_keeps_the_data_of_a_version_1_database(tmp_path):
+    old = sqlite3.connect(tmp_path / "a.db", isolation_level=None)
+    first = resources.files("meetingnotes.db.migrations").joinpath("001_initial.sql")
+    old.executescript(first.read_text(encoding="utf-8"))
+    old.execute("PRAGMA user_version = 1")
+    old.execute(
+        "INSERT INTO meetings (title, started_at, space, status, engine)"
+        " VALUES ('Sync', '2026-01-01T09:00:00+00:00', 'work', 'done', 'claude')"
+    )
+    old.execute("INSERT INTO jobs (meeting_id, step, state, created_at) VALUES (1, 'cleanup', 'done', 'x')")
+    old.close()
+    conn = connect(tmp_path / "a.db")
+    assert store.get_meeting(conn, 1).title == "Sync"
+    assert store.latest_job(conn, 1).engine is None
+    before = store.revision(conn)
+    store.update_meeting(conn, 1, title="Standup")
+    assert store.revision(conn) == before + 1
+
+
+def test_meetings_and_jobs_take_only_known_engines(conn):
+    with pytest.raises(ValueError, match="unknown summary engine"):
+        new_meeting(conn, engine="Claude")
+    meeting = new_meeting(conn)
+    with pytest.raises(ValueError):
+        store.update_meeting(conn, meeting.id, engine="gpt")
+    with pytest.raises(ValueError):
+        store.enqueue_job(conn, meeting.id, engine="gpt")
+    # The database refuses it too, whatever writes it.
+    with pytest.raises(sqlite3.DatabaseError, match="unknown summary engine"):
+        conn.execute("UPDATE meetings SET engine = 'gpt' WHERE id = ?", (meeting.id,))
+    assert store.get_meeting(conn, meeting.id).engine == "claude"
+
+
+def test_migration_2_repairs_engine_names_from_a_hand_edited_settings_file(tmp_path):
+    old = sqlite3.connect(tmp_path / "a.db", isolation_level=None)
+    first = resources.files("meetingnotes.db.migrations").joinpath("001_initial.sql")
+    old.executescript(first.read_text(encoding="utf-8"))
+    old.execute("PRAGMA user_version = 1")
+    for engine in ("Claude", " ollama ", "gpt", "ollama"):
+        old.execute(
+            "INSERT INTO meetings (title, started_at, space, status, engine)"
+            " VALUES ('x', '2026-01-01T09:00:00+00:00', 'work', 'done', ?)",
+            (engine,),
+        )
+    old.close()
+    conn = connect(tmp_path / "a.db")
+    assert [m.engine for m in sorted(store.list_meetings(conn), key=lambda m: m.id)] == [
+        "claude", "ollama", "claude", "ollama"
+    ]
+    conn.close()
+
+
+def test_meeting_ids(conn):
+    a, b = new_meeting(conn), new_meeting(conn)
+    assert store.meeting_ids(conn) == {a.id, b.id}

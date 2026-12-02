@@ -1,0 +1,347 @@
+"""Request and response bodies of the local API. The app's TypeScript types are generated from these."""
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import (
+    MISSING,
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+)
+
+from meetingnotes.engines import EngineConfigError
+from meetingnotes.engines.ollama import check_loopback_url
+from meetingnotes.models import JobKind, JobState, MeetingStatus, TemplateKind, Track
+
+SpaceName = Literal["work", "personal"]
+# "ollama" is shown as "free" and "claude" as "fast" (see EngineStatus.label).
+EngineName = Literal["ollama", "claude"]
+EngineLabel = Literal["free", "fast"]
+StepName = Literal["transcribe", "label", "merge", "summarize", "cleanup"]
+RecorderState = Literal["idle", "recording", "paused", "stopped"]
+TranscriberName = Literal["openvino", "faster-whisper"]
+ComputeType = Literal[
+    "default", "auto", "int8", "int8_float32", "int8_float16", "int8_bfloat16", "int16", "float16",
+    "bfloat16", "float32",
+]
+
+MAX_NOTE_CHARS = 1_000_000
+MAX_PROMPT_CHARS = 50_000
+
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+TagName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+Color = Annotated[str, StringConstraints(to_lower=True, pattern=r"^#[0-9a-fA-F]{6}$")]
+SpeakerName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+Word = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+LanguageCode = Annotated[str, StringConstraints(pattern=r"^[a-z]{2,3}$")]
+SettingText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+
+
+def _not_a_network_path(value: str) -> str:
+    # A model on a share would be read over the network at every load, and could be swapped there.
+    if value.startswith(("\\\\", "//")):
+        raise ValueError("network paths are not allowed for models")
+    return value
+
+
+ModelRef = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=300),
+    AfterValidator(_not_a_network_path),
+]
+OptionalModelRef = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=300), AfterValidator(_not_a_network_path)
+]
+ModelsByLanguage = Annotated[dict[LanguageCode, ModelRef], Field(max_length=20)]
+DeviceName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9.:,_()-]{0,60}$")]
+
+
+class Request(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# Errors
+
+
+class Problem(BaseModel):
+    detail: str
+
+
+class ValidationIssue(BaseModel):
+    loc: list[str | int]
+    msg: str
+    type: str
+
+
+class ValidationProblem(BaseModel):
+    detail: list[ValidationIssue]
+
+
+# Meetings and jobs
+
+
+class Job(BaseModel):
+    id: int
+    meeting_id: int
+    step: str = Field(description="One of StepName; a stored unknown step is shown as it is")
+    step_index: int | None = Field(description="0-based position of step in the pipeline; null if unknown")
+    step_count: int
+    kind: JobKind = Field(description="redo: a summary redo of a processed meeting")
+    state: JobState
+    progress: float = Field(ge=0, le=1, description="Progress of the current step, 0 to 1")
+    error: str | None
+    attempts: int
+    engine: EngineName | None = Field(description="Summary engine for this job only; null uses the meeting's")
+
+
+class Tag(BaseModel):
+    id: int
+    name: str
+    color: str | None
+    meeting_count: int
+
+
+class Meeting(BaseModel):
+    id: int
+    title: str
+    started_at: datetime
+    ended_at: datetime | None
+    duration_ms: int | None
+    language: str | None
+    space: SpaceName
+    status: MeetingStatus
+    engine: EngineName
+    label_speakers: bool
+    has_audio: bool = Field(description="The audio files are still on disk")
+    audio_delete_after: datetime | None
+    audio_deleted_at: datetime | None
+    tags: list[Tag]
+    job: Job | None = Field(description="The meeting's latest job, whatever its state")
+
+
+class Summary(BaseModel):
+    id: int
+    meeting_id: int
+    engine: str
+    model: str
+    template_id: int | None
+    job_id: int | None
+    created_at: datetime
+    body_markdown: str
+
+
+class SummaryVersion(BaseModel):
+    id: int
+    meeting_id: int
+    engine: str
+    model: str
+    template_id: int | None
+    job_id: int | None
+    created_at: datetime
+
+
+class StepTiming(BaseModel):
+    step: str
+    seconds: float
+
+
+class Speaker(BaseModel):
+    label: str
+    display_name: str | None
+    is_me: bool
+
+
+class MeetingDetail(BaseModel):
+    meeting: Meeting
+    summary: Summary | None
+    note: str
+    timings: list[StepTiming]
+    total_seconds: float
+    speakers: list[Speaker]
+
+
+class Segment(BaseModel):
+    start_ms: int
+    end_ms: int
+    text: str
+    track: Track
+    speaker: str | None = Field(description="Display name when renamed, else the label")
+
+
+class Transcript(BaseModel):
+    segments: list[Segment]
+    text: str
+    speakers: list[Speaker]
+
+
+class MeetingPatch(Request):
+    title: Title | MISSING = MISSING
+    started_at: AwareDatetime | MISSING = Field(
+        default=MISSING, description="With a UTC offset; ended_at moves by the same amount"
+    )
+    space: SpaceName | MISSING = MISSING
+    engine: EngineName | MISSING = MISSING
+
+
+class NoteBody(Request):
+    body_markdown: str = Field(max_length=MAX_NOTE_CHARS)
+
+
+class NoteSaved(BaseModel):
+    meeting_id: int
+    saved: bool
+
+
+class RedoSummary(Request):
+    engine: EngineName | None = Field(
+        default=None, description="Engine for this redo only; null uses the meeting's"
+    )
+
+
+class SpeakerRename(Request):
+    display_name: SpeakerName | None = Field(description="null goes back to the label")
+
+
+# Tags
+
+
+class TagCreate(Request):
+    name: TagName
+    color: Color | None = None
+
+
+class TagPatch(Request):
+    name: TagName | MISSING = MISSING
+    color: Color | None | MISSING = Field(default=MISSING, description="null removes the color")
+
+
+# Recording and live state
+
+
+class StartRecording(Request):
+    title: Title | None = None
+    space: SpaceName | None = None
+    engine: EngineName | None = None
+
+
+class RecordingStatus(BaseModel):
+    active: bool
+    meeting_id: int | None
+    state: RecorderState
+    elapsed_ms: int
+    mic_active: bool
+    system_active: bool
+
+
+class RecordingStopped(BaseModel):
+    meeting: Meeting
+    job: Job
+
+
+class Health(BaseModel):
+    status: Literal["ok"]
+    recording: bool
+    worker: bool
+
+
+class StateSnapshot(BaseModel):
+    revision: int = Field(
+        description="Changes whenever meetings, jobs, summaries or tags change; refetch lists then"
+    )
+    recording: RecordingStatus
+    jobs: list[Job] = Field(description="Queued and running jobs, running first")
+    worker: bool
+
+
+# Settings
+
+
+class SettingsOut(BaseModel):
+    default_space: SpaceName
+    default_engine: EngineName
+    audio_retention_hours: int
+    default_language: str
+    transcriber: TranscriberName
+    openvino_model: str
+    openvino_model_revision: str
+    openvino_device: str
+    whisper_model: str
+    whisper_detect_model: str
+    whisper_models_by_language: dict[str, str]
+    whisper_compute_type: str
+    whisper_batch_size: int
+    ollama_url: str
+    ollama_model: str
+    claude_model: str
+    mic_device: str
+    system_device: str
+
+
+class SettingsPatch(Request):
+    default_space: SpaceName | MISSING = MISSING
+    default_engine: EngineName | MISSING = MISSING
+    audio_retention_hours: Annotated[int, Field(ge=0, le=24)] | MISSING = MISSING
+    default_language: LanguageCode | MISSING = MISSING
+    transcriber: TranscriberName | MISSING = MISSING
+    openvino_model: ModelRef | MISSING = MISSING
+    openvino_model_revision: SettingText | MISSING = MISSING
+    openvino_device: DeviceName | MISSING = MISSING
+    whisper_model: ModelRef | MISSING = MISSING
+    whisper_detect_model: OptionalModelRef | MISSING = MISSING
+    whisper_models_by_language: ModelsByLanguage | MISSING = MISSING
+    whisper_compute_type: ComputeType | MISSING = MISSING
+    whisper_batch_size: Annotated[int, Field(ge=1, le=64)] | MISSING = MISSING
+    ollama_url: SettingText | MISSING = MISSING
+    ollama_model: SettingText | MISSING = MISSING
+    claude_model: SettingText | MISSING = MISSING
+    mic_device: SettingText | MISSING = MISSING
+    system_device: SettingText | MISSING = MISSING
+
+    @field_validator("ollama_url")
+    @classmethod
+    def _loopback(cls, value: str) -> str:
+        try:
+            check_loopback_url(value)
+        except EngineConfigError as exc:
+            raise ValueError(str(exc)) from None
+        return value
+
+
+class AudioDevices(BaseModel):
+    available: bool
+    reason: str | None = Field(description="Why the list is empty, when available is false")
+    mic: list[str]
+    system: list[str]
+    mic_device: str = Field(description="The configured microphone; empty is the Windows default")
+    system_device: str
+
+
+class WordList(Request):
+    words: Annotated[list[Word], Field(max_length=2000)]
+
+
+class Template(BaseModel):
+    id: int
+    name: str
+    kind: TemplateKind
+    prompt: str
+    is_default: bool = Field(description="The prompt equals the built-in default")
+    has_default: bool = Field(description="Reset to default is possible")
+
+
+class TemplatePatch(Request):
+    prompt: Annotated[str, StringConstraints(min_length=1, max_length=MAX_PROMPT_CHARS)]
+
+
+class EngineStatus(BaseModel):
+    name: EngineName
+    label: EngineLabel
+    is_local: bool
+    model: str
+    usable: bool
+    reason: str | None = Field(description="Why the engine cannot be used now")
+    note: str | None

@@ -63,6 +63,7 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `words` | Shows or replaces the custom word list that helps transcription with names and terms. | `meetingnotes words --set "Kubernetes,Grafana"` |
 | `settings` | Prints the settings file path and values; creates the file with defaults if missing. | `meetingnotes settings` |
 | `serve` | Starts the local API (below) and a worker process for the queue. | `meetingnotes serve --port 8765` |
+| `openapi` | Writes the API schema as JSON; starts nothing and needs no data folder. | `meetingnotes openapi --out openapi.json` |
 
 `record`, `import` and `retry` process the meeting right away unless you add `--no-process`; then a
 running `meetingnotes worker` (or the API) picks it up. Only one process runs jobs at a time.
@@ -91,17 +92,33 @@ Every request needs `Authorization: Bearer <token>`. The token comes from the `M
 environment variable (at least 16 characters), or a new random one is made at each start. Without
 `--port` a free port is chosen.
 
-| Method and path | Purpose |
+The full contract is `openapi.json` (OpenAPI 3.1, one `operationId` per route, such as
+`listMeetings`). The desktop app generates its TypeScript types from it. After changing a route or a
+model, run `uv run meetingnotes openapi --out openapi.json`; a test fails while the file is out of date.
+The running service does not serve the schema.
+
+| Area | Routes |
 | --- | --- |
-| `GET /health` | Service and worker state |
-| `GET /meetings?space=work` | Meetings, newest first |
-| `GET /meetings/{id}` | Meeting, latest summary, note, job state and progress, time per step |
-| `GET /meetings/{id}/transcript` | Segments and the formatted transcript |
-| `PUT /meetings/{id}/note` | Save your note: `{"body_markdown": "..."}` |
-| `POST /meetings/{id}/retry` | Re-queue a failed meeting |
-| `POST /recording/start` | Start recording: `{"title": ..., "space": ..., "engine": ...}`, all optional |
-| `POST /recording/pause`, `/resume`, `/stop` | Control the running recording |
-| `GET /recording/status` | State, elapsed time and which sources are active |
+| Service | `GET /health`; `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries or tags change) |
+| Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=` (newest first, with tags and latest job), `GET`, `PATCH` (title, started_at, space, engine), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
+| Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine`; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
+| Transcript | `GET /meetings/{id}/transcript`, `GET /meetings/{id}/speakers`, `PUT /meetings/{id}/speakers/{label}` (display name) |
+| Tags | `GET`, `POST /tags`; `PATCH`, `DELETE /tags/{id}`; `PUT`, `DELETE /meetings/{id}/tags/{tag_id}` |
+| Settings | `GET`, `PATCH /settings`; `GET /settings/devices`; `GET /engines`; `GET`, `PUT /words`; `GET /templates`, `GET`, `PATCH /templates/{id}`, `POST /templates/{id}/reset` |
+| Recording | `POST /recording/start` (title, space, engine, all optional), `/pause`, `/resume`, `/stop`; `GET /recording/status` |
+
+Times are ISO 8601 in UTC (`2026-03-02T09:00:00Z`). The `from` and `to` filters and a new
+`started_at` must carry a UTC offset; `from` is inclusive, `to` exclusive. Engines are `ollama` (shown
+as "free") and `claude` ("fast"). Errors are `{"detail": ...}` and never hold transcript, note or
+summary text, or file paths; a 422 lists the fields that failed, without the values sent.
+
+`PATCH /settings` takes only the fields `GET /settings` returns and saves `settings.json`; the job
+worker reads the file again before each job. `GET /engines` contacts only Ollama on this PC; the
+Claude sign-in is checked at the first summary.
+
+Cross-origin requests are allowed only from the Tauri app (`tauri://localhost`,
+`http(s)://tauri.localhost`) and from dev servers named with `serve --dev-origin
+http://localhost:5173` (repeatable, loopback http only).
 
 One recording runs at a time on this PC (409 otherwise, also when `meetingnotes record` is running).
 
@@ -122,14 +139,15 @@ and set `MEETINGNOTES_DATA_DIR` to the new path.
 
 ## Settings file
 
-`settings.json` in the data folder. Missing fields use the default.
+`settings.json` in the data folder. Missing fields use the default. Choices are read without regard to case
+or surrounding spaces; an invalid value is replaced by the default and its key is logged.
 
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `default_space` | `personal` | `work` or `personal` for new meetings |
 | `default_engine` | `claude` | `claude` or `ollama` |
 | `label_speakers_default` | `false` | Speaker labels for new meetings (arrives in a later phase) |
-| `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once |
+| `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once. The app accepts 0 to 24 |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
 | `transcriber` | `openvino` | `openvino` or `faster-whisper` (see Transcription) |
 | `openvino_model` | `OpenVINO/whisper-large-v3-turbo-int8-ov` | Hugging Face repo id (`owner/name`) or a local folder with an OpenVINO Whisper model |

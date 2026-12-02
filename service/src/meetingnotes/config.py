@@ -1,13 +1,25 @@
 """Settings. Nothing here may assume one machine or one account: every path and model is a setting."""
 import json
+import logging
 import os
-from dataclasses import asdict, dataclass, field
+import re
+import time
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
+from typing import Any
 
 from platformdirs import user_data_dir
 
+from meetingnotes.models import ENGINE_NAMES, SPACES
+
+log = logging.getLogger(__name__)
+
 APP_NAME = "MeetingNotes"
 ENV_DATA_DIR = "MEETINGNOTES_DATA_DIR"
+TRANSCRIBERS = ("openvino", "faster-whisper")
+REPLACE_TRIES = 5
+REPLACE_WAIT_S = 0.05
 
 
 def data_dir() -> Path:
@@ -52,12 +64,113 @@ class Settings:
 
     @classmethod
     def load(cls, directory: Path | None = None) -> "Settings":
+        """Read settings.json. A field with an invalid value takes its default; a broken file raises."""
         path = (directory or data_dir()) / "settings.json"
         if not path.exists():
             return cls()
         raw = json.loads(path.read_text(encoding="utf-8"))
-        return cls(**{k: v for k, v in raw.items() if k in cls.__dataclass_fields__})
+        if not isinstance(raw, dict):
+            raise ValueError("settings.json must hold a JSON object")
+        defaults = cls()
+        values = {}
+        for f in fields(cls):
+            if f.name not in raw:
+                continue
+            value = _clean(f.name, raw[f.name], getattr(defaults, f.name))
+            if value is _INVALID:
+                # The key only: a value can be a path or a device name.
+                log.warning("settings.json: invalid %s, using the default", f.name)
+                continue
+            values[f.name] = value
+        return cls(**values)
 
     def save(self, directory: Path | None = None) -> None:
         path = (directory or data_dir()) / "settings.json"
-        path.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
+        # Replace in one step: the worker process may read the file at any moment.
+        scratch = path.with_name(path.name + ".tmp")
+        try:
+            scratch.write_bytes(json.dumps(asdict(self), indent=2).encode("utf-8"))
+            _replace(scratch, path)
+        finally:
+            scratch.unlink(missing_ok=True)
+
+
+def _replace(source: Path, target: Path) -> None:
+    # On Windows a reader (antivirus, the worker) holding the file open makes os.replace fail briefly.
+    for attempt in range(REPLACE_TRIES):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if attempt == REPLACE_TRIES - 1:
+                raise
+            time.sleep(REPLACE_WAIT_S)
+
+
+_INVALID = object()
+_LANGUAGE = re.compile(r"^[a-z]{2,3}$")
+
+
+def _choice(options: tuple[str, ...]) -> Callable[[Any], Any]:
+    def check(value: Any) -> Any:
+        if not isinstance(value, str):
+            return _INVALID
+        value = value.strip().lower()
+        return value if value in options else _INVALID
+
+    return check
+
+
+def _language(value: Any) -> Any:
+    if not isinstance(value, str):
+        return _INVALID
+    value = value.strip().lower()
+    return value if _LANGUAGE.match(value) else _INVALID
+
+
+def _int_at_least(minimum: int) -> Callable[[Any], Any]:
+    def check(value: Any) -> Any:
+        # bool is an int in Python; true in a number field is a mistake.
+        if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+            return _INVALID
+        return value
+
+    return check
+
+
+def _positive_number(value: Any) -> Any:
+    if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
+        return _INVALID
+    return float(value)
+
+
+def _models_by_language(value: Any) -> Any:
+    if not isinstance(value, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in value.items()
+    ):
+        return _INVALID
+    return {k.strip().lower(): v.strip() for k, v in value.items()}
+
+
+_CHECKS: dict[str, Callable[[Any], Any]] = {
+    "default_space": _choice(SPACES),
+    "default_engine": _choice(ENGINE_NAMES),
+    "transcriber": _choice(TRANSCRIBERS),
+    "default_language": _language,
+    "audio_retention_hours": _int_at_least(0),
+    "whisper_batch_size": _int_at_least(1),
+    "ollama_num_ctx": _int_at_least(1),
+    "ollama_timeout_s": _positive_number,
+    "whisper_models_by_language": _models_by_language,
+}
+
+
+def _clean(name: str, value: Any, default: Any) -> Any:
+    check = _CHECKS.get(name)
+    if check is not None:
+        return check(value)
+    if isinstance(default, bool):
+        return value if isinstance(value, bool) else _INVALID
+    if isinstance(default, str):
+        return value.strip() if isinstance(value, str) else _INVALID
+    return value

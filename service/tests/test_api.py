@@ -143,7 +143,7 @@ def test_meeting_detail_has_summary_job_and_timings(deps):
         body = client.get(f"/meetings/{meeting_id}").json()
     assert body["meeting"]["status"] == "done"
     assert body["summary"]["body_markdown"] == SECRET_SUMMARY
-    assert body["job"]["state"] == "done"
+    assert body["meeting"]["job"]["state"] == "done" and "job" not in body
     assert [t["step"] for t in body["timings"]] == ["transcribe", "label", "merge", "summarize", "cleanup"]
     assert body["total_seconds"] == pytest.approx(sum(t["seconds"] for t in body["timings"]))
     assert body["note"] == ""
@@ -376,3 +376,31 @@ def test_jobs_run_in_a_child_worker_process_by_default(deps, monkeypatch):
         assert api.TOKEN_ENV in worker.kwargs["drop_env"]
         assert client.get("/health").json()["worker"] is True
     assert worker.stopped
+
+
+def test_serve_allows_the_tauri_origins_by_default(deps, monkeypatch):
+    seen = {}
+    real = api.create_app
+
+    def spy(deps, token, **kwargs):
+        seen.update(kwargs)
+        return real(deps, token, **kwargs)
+
+    monkeypatch.setattr(api, "create_app", spy)
+    api.serve(deps, out=io.StringIO(), run=lambda server, sock: None)
+    assert tuple(seen["allowed_origins"]) == api.TAURI_ORIGINS
+
+
+@pytest.mark.parametrize("origin", ["http://localhost:5173", "http://127.0.0.1:1420/"])
+def test_dev_origin_accepts_a_loopback_dev_server(origin):
+    assert api.check_dev_origin(origin) == origin.rstrip("/")
+
+
+@pytest.mark.parametrize(
+    "origin",
+    ["*", "http://localhost", "https://localhost:5173", "http://evil.example:5173", "http://0.0.0.0:80",
+     "http://localhost:5173/app", "http://user@localhost:5173", "http://localhost:99999"],
+)
+def test_dev_origin_refuses_anything_else(origin):
+    with pytest.raises(ValueError):
+        api.check_dev_origin(origin)

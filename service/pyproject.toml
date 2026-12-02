@@ -5,6 +5,8 @@ description = "Local service for the meeting notes app: recording, transcription
 requires-python = ">=3.11"
 dependencies = [
   "fastapi==0.165.0",
+  # Imported directly; the MISSING sentinel is stable (not experimental) from 2.14.
+  "pydantic==2.14.4",
   "uvicorn==0.55.0",
   "platformdirs==4.14.9",
   "httpx==0.29.0",

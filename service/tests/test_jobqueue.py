@@ -20,7 +20,7 @@ from meetingnotes import jobqueue, pipeline, priority, store
 from meetingnotes.core.summarize import SummarizeError
 from meetingnotes.db.connection import connect
 from meetingnotes.engines import EngineError
-from meetingnotes.models import STEPS
+from meetingnotes.models import STEPS, Segment
 from meetingnotes.pipeline import NoAudioError
 from meetingnotes.transcribe import AudioFormatError
 
@@ -212,7 +212,7 @@ def test_retry_refuses_a_job_that_did_not_fail(conn, tmp_path):
     meeting, _ = queue_meeting(conn, tmp_path / "a")
     with pytest.raises(ValueError):
         jobqueue.retry(conn, meeting.id)
-    other = store.create_meeting(conn, title="none", space="work", engine="fake")
+    other = store.create_meeting(conn, title="none", space="work", engine="ollama")
     with pytest.raises(ValueError):
         jobqueue.retry(conn, other.id)
 
@@ -273,7 +273,7 @@ def test_default_recording_check_reads_meeting_status(conn, tmp_path):
     calls: list[bool] = []
     ctx = make_ctx(conn)
     queue_meeting(conn, tmp_path / "a")
-    store.create_meeting(conn, title="live", space="work", engine="fake")
+    store.create_meeting(conn, title="live", space="work", engine="ollama")
     jobqueue.JobRunner(ctx, set_low_priority=calls.append).run_next()
     assert calls == [True]
 
@@ -425,3 +425,97 @@ def test_run_forever_deletes_due_audio_while_the_queue_is_empty(conn, tmp_path):
     worker.join(timeout=5)
     assert not folder.exists()
     assert store.get_meeting(conn, meeting.id).audio_deleted_at is not None
+
+
+def test_redo_summary_queues_from_summarize_and_keeps_the_first_version(conn, tmp_path):
+    claude = FakeEngine(reply="second")
+    engines = {"ollama": FakeEngine(reply="first"), "claude": claude}
+    ctx = make_ctx(conn)
+    ctx.engine_for = lambda name: engines[name]
+    meeting, _ = queue_meeting(conn, tmp_path / "a")
+    runner(ctx).run_next()
+    store.save_note(conn, meeting.id, "NOTE-POINT")
+
+    job = jobqueue.redo_summary(conn, meeting.id, "claude")
+    assert (job.step, job.state, job.engine) == ("summarize", "queued", "claude")
+    assert store.get_meeting(conn, meeting.id).status == "queued"
+    runner(ctx).run_next()
+
+    assert [s.body_markdown for s in store.list_summaries(conn, meeting.id)] == ["second", "first"]
+    assert store.get_meeting(conn, meeting.id).engine == "ollama"
+    assert store.get_meeting(conn, meeting.id).status == "done"
+    assert "NOTE-POINT" in claude.users[-1]
+    assert [step for step, _ in store.step_timings(conn, meeting.id)][-2:] == ["summarize", "cleanup"]
+
+
+def test_redo_summary_needs_a_done_job_and_a_transcript(conn, tmp_path):
+    ctx = make_ctx(conn)
+    meeting, _ = queue_meeting(conn, tmp_path / "a")
+    with pytest.raises(ValueError, match="it is queued"):
+        jobqueue.redo_summary(conn, meeting.id)
+    ctx.transcriber = FakeTranscriber(segments={})
+    runner(ctx).run_next()
+    with pytest.raises(ValueError, match="no transcript"):
+        jobqueue.redo_summary(conn, meeting.id)
+    with pytest.raises(KeyError):
+        jobqueue.redo_summary(conn, 99)
+    unstarted = store.create_meeting(conn, title="x", space="work", engine="ollama")
+    with pytest.raises(ValueError, match="not started"):
+        jobqueue.redo_summary(conn, unstarted.id)
+
+
+def test_redo_summary_is_refused_after_a_failed_job(conn, tmp_path):
+    ctx = make_ctx(conn, engine=FakeEngine(error=EngineError("engine down")))
+    meeting, _ = queue_meeting(conn, tmp_path / "a")
+    runner(ctx).run_next()
+    with pytest.raises(ValueError, match="failed; retry it first"):
+        jobqueue.redo_summary(conn, meeting.id)
+
+
+def test_redo_summary_treats_whitespace_only_text_as_no_transcript(conn, tmp_path):
+    ctx = make_ctx(conn, transcriber=FakeTranscriber(segments={"mic": [Segment(0, 1000, "  \n ", "mic")]}))
+    meeting, _ = queue_meeting(conn, tmp_path / "a", tracks=("mic",))
+    runner(ctx).run_next()
+    assert store.latest_job(conn, meeting.id).state == "done"
+    with pytest.raises(ValueError, match="no transcript"):
+        jobqueue.redo_summary(conn, meeting.id)
+
+
+def test_a_failed_redo_keeps_the_meeting_done_and_retry_runs_it_again(conn, tmp_path):
+    engine = FakeEngine(reply="first")
+    ctx = make_ctx(conn, engine=engine)
+    meeting, _ = queue_meeting(conn, tmp_path / "a")
+    runner(ctx).run_next()
+
+    engine.error = EngineError("Ollama is not running")
+    redo = jobqueue.redo_summary(conn, meeting.id)
+    runner(ctx).run_next()
+    failed = store.get_job(conn, redo.id)
+    assert (failed.state, failed.kind, failed.step) == ("failed", "redo", "summarize")
+    assert failed.error == "EngineError: Ollama is not running"
+    assert store.get_meeting(conn, meeting.id).status == "done"
+    assert [s.body_markdown for s in store.list_summaries(conn, meeting.id)] == ["first"]
+
+    engine.error = None
+    engine.reply = "second"
+    again = jobqueue.retry(conn, meeting.id)
+    assert (again.id, again.state, again.kind) == (redo.id, "queued", "redo")
+    runner(ctx).run_next()
+    assert [s.body_markdown for s in store.list_summaries(conn, meeting.id)] == ["second", "first"]
+    assert store.get_meeting(conn, meeting.id).status == "done"
+
+
+def test_a_failed_first_run_still_fails_the_meeting(conn, tmp_path):
+    ctx = make_ctx(conn, engine=FakeEngine(error=EngineError("down")))
+    meeting, _ = queue_meeting(conn, tmp_path / "a")
+    runner(ctx).run_next()
+    assert store.get_meeting(conn, meeting.id).status == "failed"
+
+
+def test_before_job_runs_only_when_there_is_a_job(conn, tmp_path):
+    calls = []
+    ctx = make_ctx(conn)
+    assert runner(ctx, before_job=lambda: calls.append(1)).run_next() is False
+    queue_meeting(conn, tmp_path / "a")
+    assert runner(ctx, before_job=lambda: calls.append(1)).run_next() is True
+    assert calls == [1]

@@ -15,13 +15,12 @@ from typing import IO
 from meetingnotes import app, jobqueue, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession, build_deps
 from meetingnotes.core.merge import format_timestamp, format_transcript
-from meetingnotes.engines import ENGINE_NAMES
+from meetingnotes.models import ENGINE_NAMES, SPACES
 from meetingnotes.pipeline import TRACK_FILES, delete_audio, iso
 from meetingnotes.recorder import RecorderStatus
 
 log = logging.getLogger(__name__)
 
-SPACES = ("work", "personal")
 STATUS_INTERVAL_S = 1.0
 PROGRESS_INTERVAL_S = 0.5
 EXIT_INTERRUPTED = 130
@@ -67,6 +66,9 @@ def main(
     except SystemExit as exc:
         return int(exc.code or 0)
     _configure_logging(args)
+    if args.command == "openapi":
+        # Needs no data folder or settings, so it runs on a build machine too.
+        return cmd_openapi(args, out)
     try:
         io = Io(deps or build_deps(), out, sys.stderr, stdin or sys.stdin)
         if args.command in DB_COMMANDS:
@@ -83,6 +85,7 @@ def _maintain(deps: Deps, *, recover: bool) -> None:
         if recover:
             app.recover(deps, conn)
         app.delete_due_audio(deps, conn)
+        app.delete_orphan_audio(deps, conn)
     finally:
         conn.close()
 
@@ -160,7 +163,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("serve", help="run the local API for the desktop app (127.0.0.1 only)")
     p.add_argument("--port", type=int, default=0, help="default: a free port, printed on the first line")
+    p.add_argument(
+        "--dev-origin",
+        action="append",
+        default=[],
+        metavar="URL",
+        help="also allow this dev server page origin, such as http://localhost:5173 (repeatable)",
+    )
     p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("openapi", help="write the API's OpenAPI schema as JSON (no server is started)")
+    p.add_argument("--out", type=Path, metavar="FILE", help="default: stdout")
+    p.set_defaults(func=cmd_openapi)
     return parser
 
 
@@ -606,12 +620,30 @@ def cmd_settings(args: argparse.Namespace, io: Io) -> int:
 
 
 def cmd_serve(args: argparse.Namespace, io: Io) -> int:
-    from meetingnotes.api import serve
+    from meetingnotes.api import TAURI_ORIGINS, check_dev_origin, serve
 
     try:
-        serve(io.deps, port=args.port, out=io.out)
+        origins = [*TAURI_ORIGINS, *(check_dev_origin(o) for o in args.dev_origin)]
+        serve(io.deps, port=args.port, out=io.out, allowed_origins=origins)
     except (ValueError, OSError) as exc:
         io.fail(str(exc))
+        return 1
+    return 0
+
+
+def cmd_openapi(args: argparse.Namespace, out: IO[str]) -> int:
+    from meetingnotes.api import openapi_json
+
+    text = openapi_json()
+    if args.out is None:
+        out.write(text)
+        out.flush()
+        return 0
+    try:
+        # Bytes, so the file has LF line ends on Windows too.
+        args.out.write_bytes(text.encode("utf-8"))
+    except OSError as exc:
+        sys.stderr.write(f"Error: could not write the schema: {type(exc).__name__}\n")
         return 1
     return 0
 

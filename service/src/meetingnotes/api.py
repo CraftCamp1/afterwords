@@ -1,4 +1,5 @@
 """Local HTTP API for the desktop interface. Loopback only, every request needs the bearer token."""
+import dataclasses
 import hmac
 import json
 import logging
@@ -10,18 +11,24 @@ import sys
 from collections.abc import Callable, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
-from typing import IO, Literal, Protocol
+from datetime import datetime
+from typing import IO, Annotated, Any, Protocol, cast
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from meetingnotes import jobqueue, store
+from meetingnotes import api_models as m
+from meetingnotes import jobqueue, models, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
+from meetingnotes.config import Settings
 from meetingnotes.core.merge import format_transcript
-from meetingnotes.engines import ENGINE_NAMES
+from meetingnotes.engines import status as engine_status
+from meetingnotes.pipeline import delete_audio, iso, track_paths
 from meetingnotes.recorder import RecorderStateError
 from meetingnotes.worker_process import WorkerProcess
 
@@ -30,10 +37,10 @@ log = logging.getLogger(__name__)
 TOKEN_ENV = "MEETINGNOTES_TOKEN"
 LOOPBACK = "127.0.0.1"
 MIN_TOKEN_CHARS = 16
-MAX_NOTE_CHARS = 1_000_000
+API_VERSION = "0.2.0"
 
-SpaceName = Literal["work", "personal"]
-EngineName = Literal[ENGINE_NAMES]  # type: ignore[valid-type]
+# The page origins of the Tauri webview in a built app (Windows uses http(s)://tauri.localhost).
+TAURI_ORIGINS = ("tauri://localhost", "http://tauri.localhost", "https://tauri.localhost")
 
 # FastAPI's built-in OpenTelemetry hooks: off, so nothing about requests is recorded or exported.
 _NO_TELEMETRY = {
@@ -43,6 +50,14 @@ _NO_TELEMETRY = {
     "operation_spans": False,
     "auto_configure": False,
 }
+
+_PROBLEM = {"model": m.Problem}
+NOT_FOUND = {404: _PROBLEM}
+CONFLICT = {409: _PROBLEM}
+NOT_FOUND_OR_CONFLICT = {404: _PROBLEM, 409: _PROBLEM}
+
+# Editable through the API; the others stay in settings.json for people who know what they change.
+EDITABLE_SETTINGS = tuple(m.SettingsOut.model_fields)
 
 
 class BearerAuth:
@@ -70,16 +85,6 @@ class BearerAuth:
         await self.app(scope, receive, send)
 
 
-class StartRecording(BaseModel):
-    title: str | None = Field(default=None, max_length=300)
-    space: SpaceName | None = None
-    engine: EngineName | None = None
-
-
-class NoteBody(BaseModel):
-    body_markdown: str = Field(max_length=MAX_NOTE_CHARS)
-
-
 class Worker(Protocol):
     def start(self) -> None: ...
 
@@ -93,6 +98,69 @@ class _State:
     conn: sqlite3.Connection | None = None
     session: RecordingSession | None = None
     worker: Worker | None = None
+
+
+def check_dev_origin(origin: str) -> str:
+    """A dev server origin: http on localhost or 127.0.0.1 with a port, nothing else."""
+    parts = urlsplit(origin)
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    if (
+        parts.scheme != "http"
+        or parts.hostname not in ("localhost", "127.0.0.1")
+        or port is None
+        or parts.path not in ("", "/")
+        or parts.query
+        or parts.username
+    ):
+        raise ValueError(f"a dev origin must look like http://localhost:5173, not {origin!r}")
+    return f"http://{parts.hostname}:{port}"
+
+
+def _job(job: models.Job) -> m.Job:
+    # The runner stores whatever step a job names and fails it at an unknown one, so show it as it is.
+    index = models.STEPS.index(job.step) if job.step in models.STEPS else None
+    return m.Job.model_validate(asdict(job) | {"step_index": index, "step_count": len(models.STEPS)})
+
+
+def _has_audio(meeting: models.Meeting) -> bool:
+    if meeting.audio_deleted_at or not meeting.audio_dir:
+        return False
+    return any(path.is_file() for path in track_paths(meeting.audio_dir).values())
+
+
+def _meetings(conn: sqlite3.Connection, found: list[models.Meeting]) -> list[m.Meeting]:
+    ids = [x.id for x in found]
+    tags = store.tags_by_meeting(conn, ids)
+    jobs = store.latest_jobs(conn, ids)
+    return [
+        m.Meeting.model_validate(
+            asdict(x)
+            | {
+                "has_audio": _has_audio(x),
+                "tags": [asdict(t) for t in tags[x.id]],
+                "job": _job(jobs[x.id]) if x.id in jobs else None,
+            }
+        )
+        for x in found
+    ]
+
+
+def _speakers(conn: sqlite3.Connection, meeting_id: int) -> list[m.Speaker]:
+    return [m.Speaker.model_validate(asdict(s)) for s in store.list_speakers(conn, meeting_id)]
+
+
+def _template(t: models.Template) -> m.Template:
+    default = store.default_prompt(t.name)
+    return m.Template.model_validate(
+        asdict(t) | {"is_default": default == t.prompt, "has_default": default is not None}
+    )
+
+
+def _settings(settings: Settings) -> m.SettingsOut:
+    return m.SettingsOut.model_validate({k: getattr(settings, k) for k in EDITABLE_SETTINGS})
 
 
 def create_app(
@@ -113,9 +181,10 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        # Handlers are async and never await, so they run one at a time on the loop thread and can
-        # share this connection.
+        # Handlers that use the connection are async and never await, so they run one at a time on
+        # the loop thread and can share it. Sync handlers (run in a thread) must not touch it.
         state.conn = deps.connect()
+        store.seed_templates(state.conn)
         if worker is not None or run_jobs:
             state.worker = worker or WorkerProcess(deps.data_dir, drop_env=(TOKEN_ENV,))
             state.worker.start()
@@ -135,11 +204,13 @@ def create_app(
 
     app = FastAPI(
         title="meetingnotes",
+        version=API_VERSION,
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
         lifespan=lifespan,
         telemetry=_NO_TELEMETRY,
+        responses={401: _PROBLEM, 422: {"model": m.ValidationProblem}},
     )
     app.add_middleware(BearerAuth, token=token)
     if origins:
@@ -147,81 +218,448 @@ def create_app(
         app.add_middleware(
             CORSMiddleware,
             allow_origins=origins,
-            allow_methods=["GET", "POST", "PUT"],
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
             allow_headers=["Authorization", "Content-Type"],
         )
 
-    def meeting_or_404(meeting_id: int):
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Any, exc: RequestValidationError) -> JSONResponse:
+        # FastAPI's default echoes the rejected input, which can be note or prompt text.
+        issues = [{"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
+        return JSONResponse({"detail": issues}, status_code=422)
+
+    def conn() -> sqlite3.Connection:
+        assert state.conn is not None
+        return state.conn
+
+    def meeting_or_404(meeting_id: int) -> models.Meeting:
         try:
-            return store.get_meeting(state.conn, meeting_id)
+            return store.get_meeting(conn(), meeting_id)
         except KeyError:
             raise HTTPException(404, f"meeting {meeting_id} not found") from None
+
+    def tag_or_404(tag_id: int) -> models.Tag:
+        try:
+            return store.get_tag(conn(), tag_id)
+        except KeyError:
+            raise HTTPException(404, f"tag {tag_id} not found") from None
+
+    def template_or_404(template_id: int) -> models.Template:
+        try:
+            return store.get_template_by_id(conn(), template_id)
+        except KeyError:
+            raise HTTPException(404, f"template {template_id} not found") from None
+
+    def one_meeting(meeting_id: int) -> m.Meeting:
+        return _meetings(conn(), [meeting_or_404(meeting_id)])[0]
+
+    def meeting_tags(meeting_id: int) -> list[m.Tag]:
+        return one_meeting(meeting_id).tags
 
     def session_or_409() -> RecordingSession:
         if state.session is None:
             raise HTTPException(409, "no recording is running")
         return state.session
 
-    def recording_status() -> dict:
+    def recording_status() -> m.RecordingStatus:
         session = state.session
         if session is None:
-            idle = {"state": "idle", "elapsed_ms": 0, "mic_active": False, "system_active": False}
-            return {"active": False, "meeting_id": None} | idle
-        return {"active": True, "meeting_id": session.meeting_id} | asdict(session.status())
+            return m.RecordingStatus(
+                active=False, meeting_id=None, state="idle", elapsed_ms=0,
+                mic_active=False, system_active=False,
+            )
+        return m.RecordingStatus(active=True, meeting_id=session.meeting_id, **asdict(session.status()))
 
-    @app.get("/health")
-    async def health() -> dict:
-        worker = state.worker is not None and state.worker.is_alive()
-        return {"status": "ok", "recording": state.session is not None, "worker": worker}
+    def worker_alive() -> bool:
+        return state.worker is not None and state.worker.is_alive()
 
-    @app.get("/meetings")
-    async def meetings(space: SpaceName | None = None) -> list[dict]:
-        return [asdict(m) for m in store.list_meetings(state.conn, space=space)]
+    # Service
 
-    @app.get("/meetings/{meeting_id}")
-    async def meeting(meeting_id: int) -> dict:
+    @app.get("/health", operation_id="getHealth", tags=["service"])
+    async def health() -> m.Health:
+        return m.Health(status="ok", recording=state.session is not None, worker=worker_alive())
+
+    @app.get("/events/state", operation_id="getState", tags=["service"])
+    async def live_state() -> m.StateSnapshot:
+        """Cheap snapshot to poll about once a second: recording, active jobs and the change counter."""
+        return m.StateSnapshot(
+            revision=store.revision(conn()),
+            recording=recording_status(),
+            jobs=[_job(j) for j in store.active_jobs(conn())],
+            worker=worker_alive(),
+        )
+
+    # Meetings
+
+    @app.get("/meetings", operation_id="listMeetings", tags=["meetings"])
+    async def list_meetings(
+        space: m.SpaceName | None = None,
+        tag_id: int | None = None,
+        status: models.MeetingStatus | None = None,
+        started_from: Annotated[
+            AwareDatetime | None, Query(alias="from", description="Inclusive, with a UTC offset")
+        ] = None,
+        started_before: Annotated[
+            AwareDatetime | None, Query(alias="to", description="Exclusive, with a UTC offset")
+        ] = None,
+    ) -> list[m.Meeting]:
+        """Meetings, newest first."""
+        found = store.list_meetings(
+            conn(),
+            space=space,
+            tag_id=tag_id,
+            status=status,
+            started_from=iso(started_from) if started_from else None,
+            started_before=iso(started_before) if started_before else None,
+        )
+        return _meetings(conn(), found)
+
+    @app.get("/meetings/{meeting_id}", operation_id="getMeeting", tags=["meetings"], responses=NOT_FOUND)
+    async def get_meeting(meeting_id: int) -> m.MeetingDetail:
+        meeting = one_meeting(meeting_id)
+        summary = store.latest_summary(conn(), meeting_id)
+        timings = store.step_timings(conn(), meeting_id)
+        return m.MeetingDetail(
+            meeting=meeting,
+            summary=m.Summary.model_validate(asdict(summary)) if summary else None,
+            note=store.get_note(conn(), meeting_id),
+            timings=[m.StepTiming(step=step, seconds=seconds) for step, seconds in timings],
+            total_seconds=sum(seconds for _, seconds in timings),
+            speakers=_speakers(conn(), meeting_id),
+        )
+
+    @app.patch(
+        "/meetings/{meeting_id}", operation_id="updateMeeting", tags=["meetings"], responses=NOT_FOUND
+    )
+    async def update_meeting(meeting_id: int, body: m.MeetingPatch) -> m.Meeting:
         found = meeting_or_404(meeting_id)
-        summary = store.latest_summary(state.conn, meeting_id)
-        job = store.latest_job(state.conn, meeting_id)
-        timings = store.step_timings(state.conn, meeting_id)
-        return {
-            "meeting": asdict(found),
-            "summary": asdict(summary) if summary else None,
-            "note": store.get_note(state.conn, meeting_id),
-            "job": asdict(job) if job else None,
-            "timings": [{"step": step, "seconds": seconds} for step, seconds in timings],
-            "total_seconds": sum(seconds for _, seconds in timings),
-        }
+        changes: dict[str, Any] = body.model_dump()
+        if "started_at" in changes:
+            started: datetime = changes["started_at"]
+            changes["started_at"] = iso(started)
+            if found.ended_at:
+                shift = started - datetime.fromisoformat(found.started_at)
+                changes["ended_at"] = iso(datetime.fromisoformat(found.ended_at) + shift)
+        store.update_meeting(conn(), meeting_id, **changes)
+        log.info("meeting %d updated: %s", meeting_id, ", ".join(sorted(changes)))
+        return one_meeting(meeting_id)
 
-    @app.get("/meetings/{meeting_id}/transcript")
-    async def transcript(meeting_id: int) -> dict:
-        meeting_or_404(meeting_id)
-        segments = store.get_segments(state.conn, meeting_id)
-        return {"segments": [asdict(s) for s in segments], "text": format_transcript(segments)}
+    @app.delete(
+        "/meetings/{meeting_id}",
+        operation_id="deleteMeeting",
+        tags=["meetings"],
+        status_code=204,
+        response_class=Response,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def delete_meeting(meeting_id: int) -> Response:
+        """Deletes the meeting, its transcript, notes, summaries and audio files."""
+        found = meeting_or_404(meeting_id)
+        recording = state.session is not None and state.session.meeting_id == meeting_id
+        if recording or found.status == "recording":
+            raise HTTPException(409, f"meeting {meeting_id} is recording; stop it first")
+        job = store.latest_job(conn(), meeting_id)
+        if job is not None and job.state == "running":
+            raise HTTPException(409, f"meeting {meeting_id} is being processed; try again when it is done")
+        # Row first: a failed database write must not leave a meeting without its audio. Files that
+        # cannot go now are removed at the next start (app.delete_orphan_audio).
+        store.delete_meeting(conn(), meeting_id)
+        try:
+            delete_audio(found.audio_dir or str(deps.audio_dir_for(meeting_id)))
+        except OSError as exc:
+            log.warning("meeting %d audio left behind: %s", meeting_id, type(exc).__name__)
+        log.info("meeting %d deleted", meeting_id)
+        return Response(status_code=204)
 
-    @app.put("/meetings/{meeting_id}/note")
-    async def save_note(meeting_id: int, body: NoteBody) -> dict:
-        meeting_or_404(meeting_id)
-        store.save_note(state.conn, meeting_id, body.body_markdown)
-        return {"meeting_id": meeting_id, "saved": True}
-
-    @app.post("/meetings/{meeting_id}/retry")
-    async def retry(meeting_id: int) -> dict:
+    @app.post(
+        "/meetings/{meeting_id}/retry",
+        operation_id="retryMeeting",
+        tags=["meetings"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def retry(meeting_id: int) -> m.Job:
+        """Re-queue a failed meeting at the step that failed."""
         meeting_or_404(meeting_id)
         try:
-            job = jobqueue.retry(state.conn, meeting_id)
+            job = jobqueue.retry(conn(), meeting_id)
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
-        return asdict(job)
+        return _job(job)
 
-    @app.post("/recording/start")
-    async def start(body: StartRecording | None = None) -> dict:
+    @app.put(
+        "/meetings/{meeting_id}/note", operation_id="saveNote", tags=["meetings"], responses=NOT_FOUND
+    )
+    async def save_note(meeting_id: int, body: m.NoteBody) -> m.NoteSaved:
+        meeting_or_404(meeting_id)
+        store.save_note(conn(), meeting_id, body.body_markdown)
+        return m.NoteSaved(meeting_id=meeting_id, saved=True)
+
+    # Tags on a meeting
+
+    @app.put(
+        "/meetings/{meeting_id}/tags/{tag_id}",
+        operation_id="addMeetingTag",
+        tags=["tags"],
+        responses=NOT_FOUND,
+    )
+    async def add_meeting_tag(meeting_id: int, tag_id: int) -> list[m.Tag]:
+        """Adds the tag to the meeting (no change when it has it). Returns the meeting's tags."""
+        meeting_or_404(meeting_id)
+        tag_or_404(tag_id)
+        store.add_meeting_tag(conn(), meeting_id, tag_id)
+        return meeting_tags(meeting_id)
+
+    @app.delete(
+        "/meetings/{meeting_id}/tags/{tag_id}",
+        operation_id="removeMeetingTag",
+        tags=["tags"],
+        responses=NOT_FOUND,
+    )
+    async def remove_meeting_tag(meeting_id: int, tag_id: int) -> list[m.Tag]:
+        """Removes the tag from the meeting (no change when it lacks it). Returns the meeting's tags."""
+        meeting_or_404(meeting_id)
+        tag_or_404(tag_id)
+        store.remove_meeting_tag(conn(), meeting_id, tag_id)
+        return meeting_tags(meeting_id)
+
+    # Summaries
+
+    @app.get(
+        "/meetings/{meeting_id}/summary",
+        operation_id="getLatestSummary",
+        tags=["summaries"],
+        responses=NOT_FOUND,
+    )
+    async def latest_summary(meeting_id: int) -> m.Summary:
+        meeting_or_404(meeting_id)
+        summary = store.latest_summary(conn(), meeting_id)
+        if summary is None:
+            raise HTTPException(404, f"meeting {meeting_id} has no summary yet")
+        return m.Summary.model_validate(asdict(summary))
+
+    @app.get(
+        "/meetings/{meeting_id}/summaries",
+        operation_id="listSummaries",
+        tags=["summaries"],
+        responses=NOT_FOUND,
+    )
+    async def list_summaries(meeting_id: int) -> list[m.SummaryVersion]:
+        """Every summary version, newest first, without the text."""
+        meeting_or_404(meeting_id)
+        return [m.SummaryVersion.model_validate(asdict(s)) for s in store.list_summaries(conn(), meeting_id)]
+
+    @app.get(
+        "/meetings/{meeting_id}/summaries/{summary_id}",
+        operation_id="getSummary",
+        tags=["summaries"],
+        responses=NOT_FOUND,
+    )
+    async def get_summary(meeting_id: int, summary_id: int) -> m.Summary:
+        meeting_or_404(meeting_id)
+        try:
+            summary = store.get_summary(conn(), meeting_id, summary_id)
+        except KeyError:
+            raise HTTPException(404, f"summary {summary_id} not found") from None
+        return m.Summary.model_validate(asdict(summary))
+
+    @app.post(
+        "/meetings/{meeting_id}/summaries",
+        operation_id="redoSummary",
+        tags=["summaries"],
+        status_code=202,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def redo_summary(meeting_id: int, body: m.RedoSummary | None = None) -> m.Job:
+        """Queue a new summary (with the current notes and template); earlier versions are kept."""
+        meeting_or_404(meeting_id)
+        engine = body.engine if body else None
+        try:
+            job = jobqueue.redo_summary(conn(), meeting_id, engine)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d summary redo queued as job %d", meeting_id, job.id)
+        return _job(job)
+
+    # Transcript and speakers
+
+    @app.get(
+        "/meetings/{meeting_id}/transcript",
+        operation_id="getTranscript",
+        tags=["transcript"],
+        responses=NOT_FOUND,
+    )
+    async def transcript(meeting_id: int) -> m.Transcript:
+        meeting_or_404(meeting_id)
+        segments = store.get_segments(conn(), meeting_id)
+        return m.Transcript(
+            segments=[m.Segment.model_validate(asdict(s)) for s in segments],
+            text=format_transcript(segments),
+            speakers=_speakers(conn(), meeting_id),
+        )
+
+    @app.get(
+        "/meetings/{meeting_id}/speakers",
+        operation_id="listSpeakers",
+        tags=["transcript"],
+        responses=NOT_FOUND,
+    )
+    async def list_speakers(meeting_id: int) -> list[m.Speaker]:
+        meeting_or_404(meeting_id)
+        return _speakers(conn(), meeting_id)
+
+    @app.put(
+        "/meetings/{meeting_id}/speakers/{label}",
+        operation_id="renameSpeaker",
+        tags=["transcript"],
+        responses=NOT_FOUND,
+    )
+    async def rename_speaker(meeting_id: int, label: str, body: m.SpeakerRename) -> m.Speaker:
+        """Sets the display name shown for a speaker label in this meeting; null resets it."""
+        meeting_or_404(meeting_id)
+        try:
+            speaker = store.rename_speaker(conn(), meeting_id, label, body.display_name)
+        except KeyError:
+            raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
+        return m.Speaker.model_validate(asdict(speaker))
+
+    # Tags
+
+    @app.get("/tags", operation_id="listTags", tags=["tags"])
+    async def list_tags() -> list[m.Tag]:
+        """All tags by name, with how many meetings have each."""
+        return [m.Tag.model_validate(asdict(t)) for t in store.list_tags(conn())]
+
+    @app.post("/tags", operation_id="createTag", tags=["tags"], status_code=201, responses=CONFLICT)
+    async def create_tag(body: m.TagCreate) -> m.Tag:
+        try:
+            tag = store.create_tag(conn(), body.name, body.color)
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "a tag with that name exists already") from None
+        return m.Tag.model_validate(asdict(tag))
+
+    @app.patch("/tags/{tag_id}", operation_id="updateTag", tags=["tags"], responses=NOT_FOUND_OR_CONFLICT)
+    async def update_tag(tag_id: int, body: m.TagPatch) -> m.Tag:
+        """Rename or recolor; null color removes it."""
+        tag_or_404(tag_id)
+        try:
+            tag = store.update_tag(conn(), tag_id, **body.model_dump())
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "a tag with that name exists already") from None
+        return m.Tag.model_validate(asdict(tag))
+
+    @app.delete(
+        "/tags/{tag_id}",
+        operation_id="deleteTag",
+        tags=["tags"],
+        status_code=204,
+        response_class=Response,
+        responses=NOT_FOUND,
+    )
+    async def delete_tag(tag_id: int) -> Response:
+        """Deletes the tag and removes it from every meeting."""
+        if not store.delete_tag(conn(), tag_id):
+            raise HTTPException(404, f"tag {tag_id} not found")
+        return Response(status_code=204)
+
+    # Settings
+
+    @app.get("/settings", operation_id="getSettings", tags=["settings"])
+    async def get_settings() -> m.SettingsOut:
+        return _settings(deps.settings)
+
+    @app.patch("/settings", operation_id="updateSettings", tags=["settings"], responses={503: _PROBLEM})
+    async def update_settings(body: m.SettingsPatch) -> m.SettingsOut:
+        """Change some settings. Unknown or non-editable keys are refused (422)."""
+        changes = body.model_dump()
+        try:
+            # From the file, not this process's copy: an edit made to it meanwhile is kept.
+            updated = dataclasses.replace(Settings.load(deps.data_dir), **changes)
+            updated.save(deps.data_dir)
+        except (OSError, ValueError) as exc:
+            log.error("settings not saved: %s", type(exc).__name__)
+            raise HTTPException(503, "the settings file could not be read or saved") from None
+        # In place: the recorder's source factory and engine_for hold this object. The worker
+        # process reads the saved file before its next job.
+        for f in dataclasses.fields(Settings):
+            setattr(deps.settings, f.name, getattr(updated, f.name))
+        log.info("settings updated: %s", ", ".join(sorted(changes)))
+        return _settings(deps.settings)
+
+    @app.get("/settings/devices", operation_id="listAudioDevices", tags=["settings"])
+    def list_devices() -> m.AudioDevices:
+        """Microphones and outputs to capture. Empty, with a reason, when audio support is missing."""
+        settings = deps.settings
+        configured = {"mic_device": settings.mic_device, "system_device": settings.system_device}
+        try:
+            devices = deps.list_devices()
+        except AudioUnavailableError as exc:
+            return m.AudioDevices(available=False, reason=str(exc), mic=[], system=[], **configured)
+        except Exception as exc:
+            log.warning("audio devices not listed: %s", type(exc).__name__)
+            reason = f"audio devices could not be listed ({type(exc).__name__})"
+            return m.AudioDevices(available=False, reason=reason, mic=[], system=[], **configured)
+        return m.AudioDevices(
+            available=True, reason=None, mic=list(devices.mic), system=list(devices.system), **configured
+        )
+
+    @app.get("/engines", operation_id="listEngines", tags=["settings"])
+    def list_engines() -> list[m.EngineStatus]:
+        """Each summary engine and whether it can run now. Contacts only Ollama on this PC."""
+        statuses = engine_status.engine_statuses(deps.settings)
+        return [m.EngineStatus.model_validate(asdict(s)) for s in statuses]
+
+    @app.get("/words", operation_id="getWords", tags=["settings"])
+    async def get_words() -> m.WordList:
+        """The custom words that help transcription."""
+        return m.WordList(words=store.get_words(conn()))
+
+    @app.put("/words", operation_id="replaceWords", tags=["settings"])
+    async def replace_words(body: m.WordList) -> m.WordList:
+        store.set_words(conn(), body.words)
+        return m.WordList(words=store.get_words(conn()))
+
+    @app.get("/templates", operation_id="listTemplates", tags=["settings"])
+    async def list_templates() -> list[m.Template]:
+        return [_template(t) for t in store.list_templates(conn())]
+
+    @app.get("/templates/{template_id}", operation_id="getTemplate", tags=["settings"], responses=NOT_FOUND)
+    async def get_template(template_id: int) -> m.Template:
+        return _template(template_or_404(template_id))
+
+    @app.patch(
+        "/templates/{template_id}", operation_id="updateTemplate", tags=["settings"], responses=NOT_FOUND
+    )
+    async def update_template(template_id: int, body: m.TemplatePatch) -> m.Template:
+        template_or_404(template_id)
+        return _template(store.set_template_prompt(conn(), template_id, body.prompt))
+
+    @app.post(
+        "/templates/{template_id}/reset",
+        operation_id="resetTemplate",
+        tags=["settings"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def reset_template(template_id: int) -> m.Template:
+        """Puts the built-in prompt back."""
+        template = template_or_404(template_id)
+        default = store.default_prompt(template.name)
+        if default is None:
+            raise HTTPException(409, f"template {template_id} has no built-in default")
+        return _template(store.set_template_prompt(conn(), template_id, default))
+
+    # Recording
+
+    @app.post("/recording/start", operation_id="startRecording", tags=["recording"], responses={
+        409: _PROBLEM, 503: _PROBLEM,
+    })
+    async def start(body: m.StartRecording | None = None) -> m.RecordingStatus:
+        """Title, space and engine are optional; the defaults come from the settings."""
         if state.session is not None:
             raise HTTPException(409, f"meeting {state.session.meeting_id} is already recording")
-        body = body or StartRecording()
+        body = body or m.StartRecording()
         try:
             state.session = RecordingSession(
-                deps, state.conn, title=body.title, space=body.space, engine=body.engine
+                deps, conn(), title=body.title, space=body.space, engine=body.engine
             )
         except AudioUnavailableError as exc:
             raise HTTPException(503, str(exc)) from None
@@ -229,25 +667,26 @@ def create_app(
             raise HTTPException(409, str(exc)) from None
         return recording_status()
 
-    @app.post("/recording/pause")
-    async def pause() -> dict:
+    @app.post("/recording/pause", operation_id="pauseRecording", tags=["recording"], responses=CONFLICT)
+    async def pause() -> m.RecordingStatus:
         _transition(session_or_409().pause)
         return recording_status()
 
-    @app.post("/recording/resume")
-    async def resume() -> dict:
+    @app.post("/recording/resume", operation_id="resumeRecording", tags=["recording"], responses=CONFLICT)
+    async def resume() -> m.RecordingStatus:
         _transition(session_or_409().resume)
         return recording_status()
 
-    @app.post("/recording/stop")
-    async def stop() -> dict:
+    @app.post("/recording/stop", operation_id="stopRecording", tags=["recording"], responses=CONFLICT)
+    async def stop() -> m.RecordingStopped:
+        """Stops and queues the meeting for processing."""
         session = session_or_409()
         stopped, job = session.stop()
         state.session = None
-        return {"meeting": asdict(stopped), "job": asdict(job)}
+        return m.RecordingStopped(meeting=one_meeting(stopped.id), job=_job(job))
 
-    @app.get("/recording/status")
-    async def status() -> dict:
+    @app.get("/recording/status", operation_id="getRecordingStatus", tags=["recording"])
+    async def status() -> m.RecordingStatus:
         return recording_status()
 
     return app
@@ -258,6 +697,17 @@ def _transition(action: Callable[[], None]) -> None:
         action()
     except RecorderStateError as exc:
         raise HTTPException(409, str(exc)) from None
+
+
+def openapi_schema() -> dict:
+    """The API's OpenAPI document, built without a database, worker or real token."""
+    # deps and the token are only used while serving, so placeholders do for the schema.
+    app = create_app(cast(Deps, None), "x" * MIN_TOKEN_CHARS, run_jobs=False)
+    return app.openapi()
+
+
+def openapi_json() -> str:
+    return json.dumps(openapi_schema(), indent=2, ensure_ascii=False) + "\n"
 
 
 def resolve_token() -> str:
@@ -292,7 +742,7 @@ def serve(
     host: str = LOOPBACK,
     port: int = 0,
     out: IO[str] | None = None,
-    allowed_origins: Iterable[str] = (),
+    allowed_origins: Iterable[str] = TAURI_ORIGINS,
     run: Callable[[object, socket.socket], None] = _run_uvicorn,
 ) -> None:
     """Bind, print {"port", "token"} as the first stdout line for the shell that started us, then serve."""

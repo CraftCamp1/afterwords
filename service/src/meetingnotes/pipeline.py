@@ -45,7 +45,7 @@ class NoAudioError(PipelineError):
     pass
 
 
-def _track_paths(audio_dir: str | None) -> dict[Track, Path]:
+def track_paths(audio_dir: str | None) -> dict[Track, Path]:
     if not audio_dir:
         return {}
     folder = Path(audio_dir)
@@ -54,7 +54,7 @@ def _track_paths(audio_dir: str | None) -> dict[Track, Path]:
 
 def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     meeting = store.get_meeting(ctx.conn, meeting_id)
-    existing = {t: p for t, p in _track_paths(meeting.audio_dir).items() if p.is_file()}
+    existing = {t: p for t, p in track_paths(meeting.audio_dir).items() if p.is_file()}
     if not existing:
         raise NoAudioError(f"meeting {meeting_id} has no audio tracks")
 
@@ -103,8 +103,7 @@ def merge(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
 
 
 def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
-    segments = store.get_segments(ctx.conn, meeting_id)
-    if not any(s.text.strip() for s in segments):
+    if not store.has_transcript(ctx.conn, meeting_id):
         log.info("meeting %d has no speech, no summary", meeting_id)
         on_progress(1.0)
         return
@@ -118,8 +117,8 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     meeting = store.get_meeting(ctx.conn, meeting_id)
     template_id, template = store.get_template(ctx.conn, "summary")
     notes = store.get_note(ctx.conn, meeting_id)
-    engine = ctx.engine_for(meeting.engine)
-    body = summarize_segments(engine, template, segments, notes)
+    engine = ctx.engine_for((job.engine if job else None) or meeting.engine)
+    body = summarize_segments(engine, template, store.get_segments(ctx.conn, meeting_id), notes)
     store.add_summary(
         ctx.conn,
         meeting_id,
@@ -136,7 +135,7 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
 def delete_audio(audio_dir: str | None) -> int:
     """Delete only the two track files, then the folder if it is empty. Returns files deleted."""
     deleted = 0
-    for path in _track_paths(audio_dir).values():
+    for path in track_paths(audio_dir).values():
         if path.is_file():
             path.unlink(missing_ok=True)
             deleted += 1

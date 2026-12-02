@@ -4,7 +4,7 @@ import sqlite3
 import sys
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -15,7 +15,7 @@ from meetingnotes.db.connection import connect
 from meetingnotes.jobqueue import JobRunner
 from meetingnotes.locks import FileLock
 from meetingnotes.models import Job, Meeting
-from meetingnotes.pipeline import PipelineContext, cleanup
+from meetingnotes.pipeline import PipelineContext, cleanup, delete_audio
 from meetingnotes.ports import SummaryEngine, Transcriber
 from meetingnotes.recorder import AudioSource, Recorder, RecorderStatus, RecordingResult
 from meetingnotes.recovery import recover_recordings
@@ -31,6 +31,12 @@ OPENVINO_CACHE_NAME = "openvino-cache"
 RECORDER_LOCK_WAIT_S = 2.0
 
 SourceFactory = Callable[[], tuple[AudioSource, AudioSource]]
+TranscriberFactory = Callable[[Settings, Path], Transcriber]
+
+# A change to any of these needs a new transcriber; other settings are read when used.
+TRANSCRIBER_SETTINGS = frozenset(
+    name for name in Settings.__dataclass_fields__ if name.startswith(("openvino_", "whisper_"))
+) | {"transcriber", "default_language"}
 
 
 class AudioUnavailableError(RuntimeError):
@@ -51,6 +57,8 @@ class Deps:
     list_devices: Callable[[], Any]
     set_low_priority: Callable[[bool], None] = priority.set_low_priority
     recorder_poll_interval: float = 0.05
+    # None when the transcriber was passed in (tests): it is then kept when settings change.
+    transcriber_factory: TranscriberFactory | None = None
 
     @property
     def db_path(self) -> Path:
@@ -69,7 +77,31 @@ class Deps:
         )
 
     def job_runner(self, conn: sqlite3.Connection) -> JobRunner:
-        return JobRunner(self.pipeline_context(conn), set_low_priority=self.set_low_priority)
+        ctx = self.pipeline_context(conn)
+        return JobRunner(
+            ctx, set_low_priority=self.set_low_priority, before_job=lambda: self.reload_settings(ctx)
+        )
+
+    def reload_settings(self, ctx: PipelineContext | None = None) -> bool:
+        """Take up settings.json changes saved by another process (the API). True when any changed."""
+        try:
+            fresh = Settings.load(self.data_dir)
+        except (OSError, ValueError, TypeError) as exc:
+            log.warning("settings not reloaded: %s", type(exc).__name__)
+            return False
+        names = [f.name for f in fields(Settings)]
+        changed = {n for n in names if getattr(fresh, n) != getattr(self.settings, n)}
+        if not changed:
+            return False
+        # In place: engine_for and the audio sources hold this same object.
+        for name in changed:
+            setattr(self.settings, name, getattr(fresh, name))
+        if changed & TRANSCRIBER_SETTINGS and self.transcriber_factory is not None:
+            self.transcriber = self.transcriber_factory(self.settings, self.data_dir)
+            if ctx is not None:
+                ctx.transcriber = self.transcriber
+        log.info("settings reloaded: %d changed", len(changed))
+        return True
 
     def worker_lock(self) -> FileLock:
         """At most one process runs jobs: the queue has no per-job claim."""
@@ -93,7 +125,9 @@ def build_deps(
     folder = Path(directory) if directory else data_dir()
     folder.mkdir(parents=True, exist_ok=True)
     settings = settings or Settings.load(folder)
+    transcriber_factory = None
     if transcriber is None:
+        transcriber_factory = make_transcriber
         transcriber = make_transcriber(settings, folder)
     if engine_for is None:
         from meetingnotes.engines import get_engine
@@ -109,6 +143,7 @@ def build_deps(
         open_sources=open_sources or (lambda: wasapi_sources(settings)),
         list_devices=list_devices or wasapi_devices,
         set_low_priority=set_low_priority or priority.set_low_priority,
+        transcriber_factory=transcriber_factory,
     )
 
 
@@ -244,6 +279,26 @@ def recover(deps: Deps, conn: sqlite3.Connection) -> list[int]:
 
 def delete_due_audio(deps: Deps, conn: sqlite3.Connection) -> None:
     cleanup(deps.pipeline_context(conn), 0, lambda p: None)
+
+
+def delete_orphan_audio(deps: Deps, conn: sqlite3.Connection) -> int:
+    """Remove track files left by a meeting delete that could not remove them. Returns folders cleaned."""
+    root = deps.data_dir / "audio"
+    if not root.is_dir():
+        return 0
+    known = store.meeting_ids(conn)
+    cleaned = 0
+    for folder in root.iterdir():
+        if not (folder.is_dir() and folder.name.isdigit()) or int(folder.name) in known:
+            continue
+        try:
+            delete_audio(str(folder))
+        except OSError as exc:
+            log.warning("audio of deleted meeting %s not removed yet: %s", folder.name, type(exc).__name__)
+            continue
+        log.info("audio of deleted meeting %s removed", folder.name)
+        cleaned += 1
+    return cleaned
 
 
 def run_worker(deps: Deps, stop: threading.Event, *, idle_seconds: float = 5.0) -> None:

@@ -1,8 +1,9 @@
 """Summary engines. Each provider is one small module; add a new one to get_engine."""
 from meetingnotes.config import Settings
+from meetingnotes.models import ENGINE_NAMES
 from meetingnotes.ports import SummaryEngine
 
-ENGINE_NAMES = ("ollama", "claude")
+__all__ = ["ENGINE_NAMES", "EngineConfigError", "EngineError", "get_engine"]
 
 
 class EngineError(RuntimeError):

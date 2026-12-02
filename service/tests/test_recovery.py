@@ -82,7 +82,7 @@ def test_repair_refuses_an_implausible_length(tmp_path, monkeypatch):
 
 
 def left_recording(deps, conn, tracks=("mic", "system"), seconds=1.0):
-    meeting = store.create_meeting(conn, title="Crashed", space="work", engine="fake")
+    meeting = store.create_meeting(conn, title="Crashed", space="work", engine="ollama")
     folder = deps.audio_dir_for(meeting.id)
     folder.mkdir(parents=True)
     for track in tracks:
@@ -132,7 +132,7 @@ def test_a_live_recording_in_another_process_is_left_alone(deps):
 
 def test_a_meeting_left_recording_without_audio_is_failed(deps):
     conn = deps.connect()
-    no_folder = store.create_meeting(conn, title="x", space="work", engine="fake")
+    no_folder = store.create_meeting(conn, title="x", space="work", engine="ollama")
     silent = left_recording(deps, conn, seconds=0)
     recover(deps, conn)
     for meeting_id in (no_folder.id, silent.id):
@@ -172,7 +172,7 @@ def test_audio_outside_the_meetings_own_folder_is_never_touched(deps, tmp_path):
     elsewhere.mkdir()
     outside = crashed_wav(elsewhere / "mic.wav")
     before = outside.read_bytes()
-    meeting = store.create_meeting(conn, title="x", space="work", engine="fake", audio_dir=str(elsewhere))
+    meeting = store.create_meeting(conn, title="x", space="work", engine="ollama", audio_dir=str(elsewhere))
     recover(deps, conn)
     assert outside.read_bytes() == before
     assert store.get_meeting(conn, meeting.id).status == "failed"

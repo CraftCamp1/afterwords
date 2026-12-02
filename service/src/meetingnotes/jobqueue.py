@@ -50,8 +50,10 @@ class JobRunner:
         *,
         is_recording: Callable[[], bool] | None = None,
         set_low_priority: Callable[[bool], None] | None = None,
+        before_job: Callable[[], None] | None = None,
     ) -> None:
         self.ctx = ctx
+        self._before_job = before_job
         self._is_recording = is_recording or (lambda: store.any_meeting_recording(ctx.conn))
         self._set_low_priority = set_low_priority or priority.set_low_priority
         self._low = False
@@ -67,6 +69,8 @@ class JobRunner:
         job = store.next_job(self.ctx.conn)
         if job is None:
             return False
+        if self._before_job:
+            self._before_job()
         self._run(job)
         return True
 
@@ -115,7 +119,9 @@ class JobRunner:
 
     def _fail(self, job: Job, step: str, error: str) -> None:
         store.update_job(self.ctx.conn, job.id, state="failed", error=error)
-        store.update_meeting(self.ctx.conn, job.meeting_id, status="failed")
+        # A failed redo leaves the transcript and the earlier summaries usable; the job shows the error.
+        status = "done" if job.kind == "redo" else "failed"
+        store.update_meeting(self.ctx.conn, job.meeting_id, status=status)
         log.warning("job %d meeting %d failed at %s: %s", job.id, job.meeting_id, step, error.split(":")[0])
 
     def _run_step(self, job: Job, step: str, index: int) -> None:
@@ -153,5 +159,25 @@ def retry(conn: sqlite3.Connection, meeting_id: int) -> Job:
     if latest is None or latest.state != "failed":
         raise ValueError(f"meeting {meeting_id} has no failed job")
     job = store.update_job(conn, latest.id, state="queued", progress=0.0, error=None, attempts=0)
+    store.update_meeting(conn, meeting_id, status="queued")
+    return job
+
+
+def redo_summary(conn: sqlite3.Connection, meeting_id: int, engine: str | None = None) -> Job:
+    """Queue a job that runs from the summarize step; earlier summaries stay as versions.
+
+    Only after processing finished: a failed job is retried instead, so a redo cannot hide it.
+    """
+    store.get_meeting(conn, meeting_id)
+    latest = store.latest_job(conn, meeting_id)
+    if latest is None or latest.state != "done":
+        state = latest.state if latest else "not started"
+        hint = "; retry it first" if state == "failed" else ""
+        raise ValueError(
+            f"meeting {meeting_id} can be summarized again once processing is done (it is {state}{hint})"
+        )
+    if not store.has_transcript(conn, meeting_id):
+        raise ValueError(f"meeting {meeting_id} has no transcript to summarize")
+    job = store.enqueue_job(conn, meeting_id, step="summarize", engine=engine, kind="redo")
     store.update_meeting(conn, meeting_id, status="queued")
     return job

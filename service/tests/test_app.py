@@ -247,3 +247,61 @@ def test_delete_due_audio_removes_expired_tracks(deps):
     assert not deps.audio_dir_for(meeting.id).exists()
     assert store.get_meeting(conn, meeting.id).audio_deleted_at is not None
     conn.close()
+
+
+def test_reload_settings_takes_up_a_file_saved_by_another_process(deps):
+    settings = deps.settings
+    assert deps.reload_settings() is False
+    Settings(default_engine="ollama", ollama_model="qwen3").save(deps.data_dir)
+    assert deps.reload_settings() is True
+    # Same object, so closures that captured it see the change.
+    assert deps.settings is settings and settings.ollama_model == "qwen3"
+    assert deps.reload_settings() is False
+
+
+def test_reload_settings_rebuilds_the_transcriber_only_for_its_settings(tmp_path):
+    built = []
+
+    def factory(settings, folder):
+        built.append(settings.whisper_model)
+        return object()
+
+    deps = build_deps(tmp_path, transcriber=object())
+    deps.transcriber_factory = factory
+    ctx = deps.pipeline_context(deps.connect())
+    Settings(ollama_model="qwen3").save(tmp_path)
+    deps.reload_settings(ctx)
+    assert built == []
+    Settings(ollama_model="qwen3", whisper_model="small").save(tmp_path)
+    deps.reload_settings(ctx)
+    assert built == ["small"] and ctx.transcriber is deps.transcriber
+    ctx.conn.close()
+
+
+def test_reload_settings_keeps_the_old_values_when_the_file_is_broken(deps):
+    (deps.data_dir / "settings.json").write_text("{broken", encoding="utf-8")
+    assert deps.reload_settings() is False
+    assert deps.settings.default_engine == "claude"
+
+
+def test_build_deps_keeps_a_passed_transcriber(tmp_path):
+    assert build_deps(tmp_path, transcriber=object()).transcriber_factory is None
+    assert build_deps(tmp_path).transcriber_factory is app.make_transcriber
+
+
+def test_worker_uses_settings_saved_after_it_started(tmp_path, monkeypatch):
+    names = []
+    deps = make_deps(tmp_path, monkeypatch)
+    real = deps.engine_for
+
+    def engine_for(name):
+        names.append((name, deps.settings.ollama_model))
+        return real(name)
+
+    deps.engine_for = engine_for
+    conn = deps.connect()
+    queue_wav_meeting(deps, conn)
+    Settings(ollama_model="qwen3").save(tmp_path)
+    deps.job_runner(conn).run_next()
+    conn.close()
+    assert names == [("ollama", "qwen3")]

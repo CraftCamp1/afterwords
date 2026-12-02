@@ -1,9 +1,21 @@
 """All SQL lives here. Functions take a connection and return plain dataclasses."""
+import json
 import sqlite3
 from datetime import UTC, datetime
 
 from meetingnotes.core.prompts import DEFAULT_TEMPLATES
-from meetingnotes.models import ME_LABEL, STEPS, Job, Meeting, Segment, Summary
+from meetingnotes.models import (
+    ENGINE_NAMES,
+    ME_LABEL,
+    STEPS,
+    Job,
+    Meeting,
+    Segment,
+    Speaker,
+    Summary,
+    Tag,
+    Template,
+)
 
 
 def now_iso() -> str:
@@ -16,7 +28,12 @@ def _meeting(row: sqlite3.Row) -> Meeting:
     return Meeting(**data)
 
 
-_JOB_COLUMNS = ("id", "meeting_id", "step", "state", "progress", "error", "attempts")
+_JOB_COLUMNS = ("id", "meeting_id", "step", "state", "progress", "error", "attempts", "engine", "kind")
+
+
+def _check_engine(engine: str | None) -> None:
+    if engine is not None and engine not in ENGINE_NAMES:
+        raise ValueError(f"unknown summary engine {engine[:40]!r}; valid names: {', '.join(ENGINE_NAMES)}")
 
 
 def _job(row: sqlite3.Row) -> Job:
@@ -36,6 +53,7 @@ def create_meeting(
     started_at: str | None = None,
     audio_dir: str | None = None,
 ) -> Meeting:
+    _check_engine(engine)
     cur = conn.execute(
         "INSERT INTO meetings (title, started_at, space, status, engine, label_speakers, audio_dir)"
         " VALUES (?, ?, ?, 'recording', ?, ?, ?)",
@@ -51,16 +69,41 @@ def get_meeting(conn: sqlite3.Connection, meeting_id: int) -> Meeting:
     return _meeting(row)
 
 
-def list_meetings(conn: sqlite3.Connection, *, space: str | None = None) -> list[Meeting]:
-    sql, args = "SELECT * FROM meetings", ()
+def list_meetings(
+    conn: sqlite3.Connection,
+    *,
+    space: str | None = None,
+    tag_id: int | None = None,
+    status: str | None = None,
+    started_from: str | None = None,
+    started_before: str | None = None,
+) -> list[Meeting]:
+    """Newest first. started_from is inclusive, started_before exclusive; both in now_iso's format."""
+    where: list[str] = []
+    args: list = []
     if space:
-        sql, args = sql + " WHERE space = ?", (space,)
+        where.append("space = ?")
+        args.append(space)
+    if status:
+        where.append("status = ?")
+        args.append(status)
+    if tag_id is not None:
+        where.append("id IN (SELECT meeting_id FROM meeting_tags WHERE tag_id = ?)")
+        args.append(tag_id)
+    if started_from:
+        where.append("started_at >= ?")
+        args.append(started_from)
+    if started_before:
+        where.append("started_at < ?")
+        args.append(started_before)
+    sql = "SELECT * FROM meetings" + (" WHERE " + " AND ".join(where) if where else "")
     return [_meeting(r) for r in conn.execute(sql + " ORDER BY started_at DESC, id DESC", args)]
 
 
 _MEETING_FIELDS = {
     "title",
     "started_at",
+    "space",
     "ended_at",
     "language",
     "status",
@@ -77,6 +120,8 @@ def update_meeting(conn: sqlite3.Connection, meeting_id: int, **fields) -> Meeti
     unknown = set(fields) - _MEETING_FIELDS
     if unknown:
         raise ValueError(f"cannot update {sorted(unknown)}")
+    if "engine" in fields:
+        _check_engine(fields["engine"])
     if fields:
         sets = ", ".join(f"{k} = ?" for k in fields)
         conn.execute(f"UPDATE meetings SET {sets} WHERE id = ?", (*fields.values(), meeting_id))
@@ -84,7 +129,23 @@ def update_meeting(conn: sqlite3.Connection, meeting_id: int, **fields) -> Meeti
 
 
 def delete_meeting(conn: sqlite3.Connection, meeting_id: int) -> None:
-    conn.execute("DELETE FROM meetings WHERE id = ?", (meeting_id,))
+    conn.execute("BEGIN")
+    try:
+        # The search index has no foreign key, so its rows go by hand.
+        conn.execute("DELETE FROM search_index WHERE meeting_id = ?", (meeting_id,))
+        conn.execute("DELETE FROM meetings WHERE id = ?", (meeting_id,))
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+
+
+def revision(conn: sqlite3.Connection) -> int:
+    return conn.execute("SELECT value FROM revision WHERE id = 1").fetchone()[0]
+
+
+def meeting_ids(conn: sqlite3.Connection) -> set[int]:
+    return {r[0] for r in conn.execute("SELECT id FROM meetings")}
 
 
 def meetings_recording(conn: sqlite3.Connection) -> list[Meeting]:
@@ -155,6 +216,104 @@ def get_segments(
     return [Segment(**dict(r)) for r in conn.execute(sql + " ORDER BY s.start_ms, s.id", args)]
 
 
+def list_speakers(conn: sqlite3.Connection, meeting_id: int) -> list[Speaker]:
+    rows = conn.execute(
+        "SELECT label, display_name, is_me FROM speakers WHERE meeting_id = ? ORDER BY is_me DESC, label",
+        (meeting_id,),
+    )
+    return [Speaker(r["label"], r["display_name"], bool(r["is_me"])) for r in rows]
+
+
+def rename_speaker(
+    conn: sqlite3.Connection, meeting_id: int, label: str, display_name: str | None
+) -> Speaker:
+    cur = conn.execute(
+        "UPDATE speakers SET display_name = ? WHERE meeting_id = ? AND label = ?",
+        (display_name, meeting_id, label),
+    )
+    if cur.rowcount == 0:
+        raise KeyError(f"speaker {label!r}")
+    return next(s for s in list_speakers(conn, meeting_id) if s.label == label)
+
+
+def has_transcript(conn: sqlite3.Connection, meeting_id: int) -> bool:
+    """True when any segment holds text; the summarize step skips a meeting without."""
+    rows = conn.execute("SELECT text FROM segments WHERE meeting_id = ?", (meeting_id,))
+    return any(r[0].strip() for r in rows)
+
+
+# Tags
+
+
+def _tag(row: sqlite3.Row) -> Tag:
+    return Tag(row["id"], row["name"], row["color"], row["meeting_count"])
+
+
+_TAG_SELECT = (
+    "SELECT t.id, t.name, t.color, (SELECT COUNT(*) FROM meeting_tags m WHERE m.tag_id = t.id)"
+    " AS meeting_count FROM tags t"
+)
+
+
+def create_tag(conn: sqlite3.Connection, name: str, color: str | None = None) -> Tag:
+    """Raises sqlite3.IntegrityError when the name exists already, in any letter case."""
+    cur = conn.execute("INSERT INTO tags (name, color) VALUES (?, ?)", (name, color))
+    return get_tag(conn, cur.lastrowid)
+
+
+def get_tag(conn: sqlite3.Connection, tag_id: int) -> Tag:
+    row = conn.execute(_TAG_SELECT + " WHERE t.id = ?", (tag_id,)).fetchone()
+    if row is None:
+        raise KeyError(f"tag {tag_id}")
+    return _tag(row)
+
+
+def list_tags(conn: sqlite3.Connection) -> list[Tag]:
+    return [_tag(r) for r in conn.execute(_TAG_SELECT + " ORDER BY t.name COLLATE NOCASE, t.id")]
+
+
+def update_tag(conn: sqlite3.Connection, tag_id: int, **fields) -> Tag:
+    unknown = set(fields) - {"name", "color"}
+    if unknown:
+        raise ValueError(f"cannot update {sorted(unknown)}")
+    get_tag(conn, tag_id)
+    if fields:
+        sets = ", ".join(f"{k} = ?" for k in fields)
+        conn.execute(f"UPDATE tags SET {sets} WHERE id = ?", (*fields.values(), tag_id))
+    return get_tag(conn, tag_id)
+
+
+def delete_tag(conn: sqlite3.Connection, tag_id: int) -> bool:
+    return conn.execute("DELETE FROM tags WHERE id = ?", (tag_id,)).rowcount > 0
+
+
+def add_meeting_tag(conn: sqlite3.Connection, meeting_id: int, tag_id: int) -> None:
+    conn.execute(
+        "INSERT OR IGNORE INTO meeting_tags (meeting_id, tag_id) VALUES (?, ?)", (meeting_id, tag_id)
+    )
+
+
+def remove_meeting_tag(conn: sqlite3.Connection, meeting_id: int, tag_id: int) -> None:
+    conn.execute("DELETE FROM meeting_tags WHERE meeting_id = ? AND tag_id = ?", (meeting_id, tag_id))
+
+
+def tags_by_meeting(conn: sqlite3.Connection, meeting_ids: list[int]) -> dict[int, list[Tag]]:
+    found: dict[int, list[Tag]] = {i: [] for i in meeting_ids}
+    if not meeting_ids:
+        return found
+    # json_each takes any number of ids, so a long list needs no placeholder string.
+    rows = conn.execute(
+        "SELECT m.meeting_id, t.id, t.name, t.color,"
+        " (SELECT COUNT(*) FROM meeting_tags c WHERE c.tag_id = t.id) AS meeting_count"
+        " FROM meeting_tags m JOIN tags t ON t.id = m.tag_id"
+        " WHERE m.meeting_id IN (SELECT value FROM json_each(?)) ORDER BY t.name COLLATE NOCASE, t.id",
+        (json.dumps(meeting_ids),),
+    )
+    for r in rows:
+        found[r["meeting_id"]].append(_tag(r))
+    return found
+
+
 # Notes, words, templates, summaries
 
 
@@ -183,15 +342,41 @@ def set_words(conn: sqlite3.Connection, words: list[str]) -> None:
     )
 
 
-def get_template(conn: sqlite3.Connection, kind: str) -> tuple[int, str]:
-    """The first template of a kind, as (id, prompt). Seeds the defaults on first use."""
+def seed_templates(conn: sqlite3.Connection) -> None:
     conn.executemany(
         "INSERT OR IGNORE INTO templates (name, kind, prompt) VALUES (?, ?, ?)", DEFAULT_TEMPLATES
     )
+
+
+def get_template(conn: sqlite3.Connection, kind: str) -> tuple[int, str]:
+    """The first template of a kind, as (id, prompt). Seeds the defaults on first use."""
+    seed_templates(conn)
     row = conn.execute(
         "SELECT id, prompt FROM templates WHERE kind = ? ORDER BY id LIMIT 1", (kind,)
     ).fetchone()
     return row["id"], row["prompt"]
+
+
+def list_templates(conn: sqlite3.Connection) -> list[Template]:
+    rows = conn.execute("SELECT id, name, kind, prompt FROM templates ORDER BY id")
+    return [Template(**dict(r)) for r in rows]
+
+
+def get_template_by_id(conn: sqlite3.Connection, template_id: int) -> Template:
+    row = conn.execute("SELECT id, name, kind, prompt FROM templates WHERE id = ?", (template_id,)).fetchone()
+    if row is None:
+        raise KeyError(f"template {template_id}")
+    return Template(**dict(row))
+
+
+def set_template_prompt(conn: sqlite3.Connection, template_id: int, prompt: str) -> Template:
+    if conn.execute("UPDATE templates SET prompt = ? WHERE id = ?", (prompt, template_id)).rowcount == 0:
+        raise KeyError(f"template {template_id}")
+    return get_template_by_id(conn, template_id)
+
+
+def default_prompt(name: str) -> str | None:
+    return next((prompt for n, _, prompt in DEFAULT_TEMPLATES if n == name), None)
 
 
 def add_summary(
@@ -220,6 +405,20 @@ def latest_summary(conn: sqlite3.Connection, meeting_id: int) -> Summary | None:
     return Summary(**dict(row)) if row else None
 
 
+def list_summaries(conn: sqlite3.Connection, meeting_id: int) -> list[Summary]:
+    rows = conn.execute("SELECT * FROM summaries WHERE meeting_id = ? ORDER BY id DESC", (meeting_id,))
+    return [Summary(**dict(r)) for r in rows]
+
+
+def get_summary(conn: sqlite3.Connection, meeting_id: int, summary_id: int) -> Summary:
+    row = conn.execute(
+        "SELECT * FROM summaries WHERE id = ? AND meeting_id = ?", (summary_id, meeting_id)
+    ).fetchone()
+    if row is None:
+        raise KeyError(f"summary {summary_id}")
+    return Summary(**dict(row))
+
+
 def job_has_summary(conn: sqlite3.Connection, job_id: int) -> bool:
     return conn.execute("SELECT 1 FROM summaries WHERE job_id = ? LIMIT 1", (job_id,)).fetchone() is not None
 
@@ -227,10 +426,19 @@ def job_has_summary(conn: sqlite3.Connection, job_id: int) -> bool:
 # Jobs
 
 
-def enqueue_job(conn: sqlite3.Connection, meeting_id: int, *, step: str = STEPS[0]) -> Job:
+def enqueue_job(
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    *,
+    step: str = STEPS[0],
+    engine: str | None = None,
+    kind: str = "process",
+) -> Job:
+    _check_engine(engine)
     cur = conn.execute(
-        "INSERT INTO jobs (meeting_id, step, state, created_at) VALUES (?, ?, 'queued', ?)",
-        (meeting_id, step, now_iso()),
+        "INSERT INTO jobs (meeting_id, step, state, created_at, engine, kind)"
+        " VALUES (?, ?, 'queued', ?, ?, ?)",
+        (meeting_id, step, now_iso(), engine, kind),
     )
     return get_job(conn, cur.lastrowid)
 
@@ -247,6 +455,25 @@ def latest_job(conn: sqlite3.Connection, meeting_id: int) -> Job | None:
         "SELECT * FROM jobs WHERE meeting_id = ? ORDER BY id DESC LIMIT 1", (meeting_id,)
     ).fetchone()
     return _job(row) if row else None
+
+
+def latest_jobs(conn: sqlite3.Connection, meeting_ids: list[int]) -> dict[int, Job]:
+    if not meeting_ids:
+        return {}
+    rows = conn.execute(
+        "SELECT * FROM jobs WHERE id IN (SELECT MAX(id) FROM jobs"
+        " WHERE meeting_id IN (SELECT value FROM json_each(?)) GROUP BY meeting_id)",
+        (json.dumps(meeting_ids),),
+    )
+    return {r["meeting_id"]: _job(r) for r in rows}
+
+
+def active_jobs(conn: sqlite3.Connection) -> list[Job]:
+    """Queued and running jobs, in the order the worker takes them."""
+    rows = conn.execute(
+        "SELECT * FROM jobs WHERE state IN ('running', 'queued') ORDER BY state = 'running' DESC, id"
+    )
+    return [_job(r) for r in rows]
 
 
 def next_job(conn: sqlite3.Connection) -> Job | None:

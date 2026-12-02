@@ -223,7 +223,7 @@ def make_meeting(conn, folder: Path, tracks=("mic", "system"), **fields):
     folder.mkdir(parents=True, exist_ok=True)
     for track in tracks:
         (folder / f"{track}.wav").write_bytes(b"")
-    meeting = store.create_meeting(conn, title="Sync", space="work", engine="fake", audio_dir=str(folder))
+    meeting = store.create_meeting(conn, title="Sync", space="work", engine="ollama", audio_dir=str(folder))
     return store.update_meeting(conn, meeting.id, status="queued", **fields)
 
 
@@ -234,7 +234,8 @@ def queue_meeting(conn, folder: Path, tracks=("mic", "system")):
 
 def queue_wav_meeting(deps, conn, *, title="Sync", space="work", seconds=0.1):
     """A queued mic-only meeting with a real WAV in its audio folder."""
-    meeting = store.create_meeting(conn, title=title, space=space, engine="fake")
+    # A real engine name, as the API's models allow only those; engine_for ignores it in the fakes.
+    meeting = store.create_meeting(conn, title=title, space=space, engine="ollama")
     folder = deps.audio_dir_for(meeting.id)
     folder.mkdir(parents=True)
     write_wav(folder / "mic.wav", seconds)

@@ -548,8 +548,7 @@ def test_transcriber_setting_ignores_case_and_spaces(tmp_path, name):
 
 
 def test_unknown_transcriber_fails_only_when_transcribing(tmp_path, wav):
-    Settings(transcriber="whisper.cpp").save(tmp_path)
-    transcriber = app.build_deps(tmp_path).transcriber
+    transcriber = app.build_deps(tmp_path, Settings(transcriber="whisper.cpp")).transcriber
     with pytest.raises(TranscriberUnavailableError, match='"openvino" or "faster-whisper"'):
         transcriber.transcribe(wav(), "mic", language="en")
     with pytest.raises(TranscriberUnavailableError, match="whisper.cpp"):

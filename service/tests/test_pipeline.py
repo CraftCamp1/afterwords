@@ -83,7 +83,7 @@ def test_transcribe_without_any_track_fails(conn, tmp_path):
 
 
 def test_transcribe_without_audio_dir_fails(conn):
-    meeting = store.create_meeting(conn, title="Sync", space="work", engine="fake")
+    meeting = store.create_meeting(conn, title="Sync", space="work", engine="ollama")
     with pytest.raises(pipeline.NoAudioError):
         pipeline.transcribe(make_ctx(conn), meeting.id, lambda p: None)
 
@@ -278,7 +278,7 @@ def test_cleanup_leaves_a_folder_named_like_a_track(conn, tmp_path):
 
 def test_cleanup_marks_meeting_without_audio_dir(conn):
     ctx = make_ctx(conn, retention=0)
-    meeting = store.create_meeting(conn, title="Sync", space="work", engine="fake")
+    meeting = store.create_meeting(conn, title="Sync", space="work", engine="ollama")
     store.update_meeting(conn, meeting.id, audio_delete_after=T0.isoformat(timespec="seconds"))
     pipeline.cleanup(ctx, meeting.id, lambda p: None)
     assert store.get_meeting(conn, meeting.id).audio_deleted_at is not None

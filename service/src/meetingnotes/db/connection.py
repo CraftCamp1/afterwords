@@ -37,4 +37,13 @@ def migrate(conn: sqlite3.Connection) -> int:
 
 
 def _split(sql: str) -> list[str]:
-    return [s.strip() for s in sql.split(";") if s.strip()]
+    # complete_statement keeps a trigger's BEGIN ... ; ... END in one piece.
+    statements: list[str] = []
+    current = ""
+    for part in sql.split(";"):
+        current += part + ";"
+        if sqlite3.complete_statement(current):
+            if current.strip(" \t\r\n;"):
+                statements.append(current.strip())
+            current = ""
+    return statements
