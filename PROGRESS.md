@@ -39,10 +39,8 @@ been started.
 - Open questions from the plan: employer policy, Logseq graph folder, speaker labelling default.
 
 ## Known follow-ups
-- With no notes, the Claude summary ends with a remark that no notes were included. Adjust the
-  template or the message.
-- A one-track transcript joins consecutive lines from the same speaker without a length cap, so the
-  lines get very long. Cap the joined length.
+- A database created before the summary template was reworded keeps the old default template
+  (it is only written when missing).
 - NB-Whisper needs an OpenVINO conversion to be fast enough; not tested.
 - A packaged desktop build needs another way to start the worker than `python -m`.
 - No formatter is enforced (`ruff format` would change 18 files).
