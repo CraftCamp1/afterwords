@@ -12,6 +12,7 @@ import { formatLength } from '../../lib/format'
 import type { MeetingState } from '../../lib/status'
 import controls from '../../styles/controls.module.css'
 import styles from './MeetingHeader.module.css'
+import { SpeakerLabels } from './SpeakerLabels'
 import { StartTimeEditor } from './StartTimeEditor'
 import { TagPicker } from './TagPicker'
 import { TitleEditor } from './TitleEditor'
@@ -64,6 +65,10 @@ export function MeetingHeader({ meeting, state, onDeleted }: { meeting: Meeting;
             Tags
           </span>
           <TagPicker meeting={meeting} labelledBy="tags-label" />
+        </div>
+        <div className={styles.property}>
+          <span className={styles.propertyLabel}>Speakers</span>
+          <SpeakerLabels meeting={meeting} state={state} />
         </div>
       </div>
       <CloudNotice engine={meeting.engine} compact />

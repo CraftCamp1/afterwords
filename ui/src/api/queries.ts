@@ -29,6 +29,7 @@ export const keys = {
   devices: ['devices'] as const,
   words: ['words'] as const,
   templates: ['templates'] as const,
+  speakers: ['speakers'] as const,
 }
 
 export const POLL_MS = 1000
@@ -184,6 +185,10 @@ export function useWords() {
   return useQuery({ queryKey: keys.words, queryFn: () => api((c) => c.GET('/words')) })
 }
 
+export function useSpeakersStatus() {
+  return useQuery({ queryKey: keys.speakers, queryFn: () => api((c) => c.GET('/speakers')), staleTime: 15_000 })
+}
+
 export function useTemplates() {
   return useQuery({ queryKey: keys.templates, queryFn: () => api((c) => c.GET('/templates')) })
 }
@@ -231,6 +236,45 @@ export function useRedoSummary(id: number) {
         c.POST('/meetings/{meeting_id}/summaries', { params: { path: { meeting_id: id } }, body: { engine } }),
       ),
     onSuccess: () => invalidateAfterJob(queryClient, id),
+  })
+}
+
+export function useAddSpeakerLabels(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (withSummary: boolean) =>
+      api((c) =>
+        c.POST('/meetings/{meeting_id}/speaker-labels', {
+          params: { path: { meeting_id: id } },
+          body: { with_summary: withSummary },
+        }),
+      ),
+    onSuccess: () => invalidateAfterJob(queryClient, id),
+  })
+}
+
+export function useRemoveSpeakerLabels(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api((c) => c.DELETE('/meetings/{meeting_id}/speaker-labels', { params: { path: { meeting_id: id } } })),
+    onSuccess: () => {
+      invalidateAfterJob(queryClient, id)
+      void queryClient.invalidateQueries({ queryKey: keys.transcript(id) })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
+    },
+  })
+}
+
+/** The token is write-only: the answer is the status, which only says whether one is set. */
+export function useSpeakersToken() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    // The token is the mutation's variables: drop it from the cache as soon as nothing shows it.
+    gcTime: 0,
+    mutationFn: (token: string | null) =>
+      api((c) => (token == null ? c.DELETE('/speakers/token') : c.PUT('/speakers/token', { body: { token } }))),
+    onSuccess: (status) => queryClient.setQueryData(keys.speakers, status),
   })
 }
 
@@ -358,6 +402,7 @@ export interface StartRecordingInput {
   title: string | null
   space: Space
   engine: EngineName
+  label_speakers: boolean
 }
 
 export function useRecordingControls() {

@@ -32,6 +32,8 @@ export interface MockMeeting {
   status: 'recording' | 'queued' | 'processing' | 'done' | 'failed'
   engine: EngineName
   label_speakers: boolean
+  labels_state: 'done' | 'skipped' | 'failed' | null
+  labels_reason: string | null
   has_audio: boolean
   tagIds: number[]
   note: string
@@ -48,6 +50,8 @@ export interface MockDb {
   /** When a job started running, for the moving progress in mock mode. */
   jobStarted: Map<number, number>
   settings: Settings
+  /** Whether a Hugging Face token is set; the mock never keeps the value. */
+  speakersToken: boolean
   words: string[]
   templates: Template[]
   recording: {
@@ -215,6 +219,8 @@ function speakers(labels: string[]): Speaker[] {
 export const DEFAULT_SETTINGS: Settings = {
   default_space: 'work',
   default_engine: 'claude',
+  label_speakers_default: false,
+  speaker_labels_max_minutes: 180,
   audio_retention_hours: 24,
   default_language: 'en',
   transcriber: 'openvino',
@@ -284,6 +290,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     jobs: [],
     jobStarted: new Map(),
     settings: { ...DEFAULT_SETTINGS },
+    speakersToken: false,
     words: ['Kubernetes', 'Grafana', 'OpenVINO', 'Logseq'],
     templates: [
       { id: 1, name: 'summary', kind: 'summary', prompt: DEFAULT_SUMMARY_PROMPT, is_default: true, has_default: true },
@@ -298,7 +305,10 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
   let summaryId = 1
   let segmentId = 1
   const add = (
-    m: Omit<MockMeeting, 'ended_at' | 'has_audio' | 'label_speakers' | 'note' | 'speakers' | 'segments' | 'started_at'> & {
+    m: Omit<
+      MockMeeting,
+      'ended_at' | 'has_audio' | 'label_speakers' | 'labels_state' | 'labels_reason' | 'note' | 'speakers' | 'segments' | 'started_at'
+    > & {
       start: Date
       note?: string
       speakers?: Speaker[]
@@ -307,11 +317,14 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     },
   ) => {
     const { start, ...rest } = m
+    const labelled = (m.speakers ?? []).some((s) => s.label.startsWith('Speaker'))
     const meeting: MockMeeting = {
       ...rest,
       started_at: iso(start),
       ended_at: m.duration_ms != null ? iso(new Date(start.getTime() + m.duration_ms)) : null,
-      label_speakers: (m.speakers ?? []).some((s) => s.label.startsWith('Speaker')),
+      label_speakers: labelled,
+      labels_state: labelled ? 'done' : null,
+      labels_reason: null,
       has_audio: m.has_audio ?? false,
       note: m.note ?? '',
       speakers: m.speakers ?? [],
@@ -329,6 +342,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       step_index: 4,
       step_count: 5,
       kind: 'process',
+      with_summary: false,
       state: 'done',
       progress: 1,
       error: null,

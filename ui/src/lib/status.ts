@@ -23,9 +23,9 @@ const clamp = (n: number) => Math.min(1, Math.max(0, Number.isFinite(n) ? n : 0)
 
 export type MeetingState =
   | { kind: 'recording' }
-  | { kind: 'queued'; redo: boolean }
-  | { kind: 'processing'; redo: boolean; step: string; detail: string; progress: number }
-  | { kind: 'failed'; redo: boolean; step: string; error: string; engine: EngineName }
+  | { kind: 'queued'; redo: boolean; labels: boolean }
+  | { kind: 'processing'; redo: boolean; labels: boolean; step: string; detail: string; progress: number }
+  | { kind: 'failed'; redo: boolean; labels: boolean; step: string; error: string; engine: EngineName }
   | { kind: 'done' }
 
 /**
@@ -36,27 +36,30 @@ export function meetingState(meeting: Meeting, live?: Job): MeetingState {
   if (meeting.status === 'recording') return { kind: 'recording' }
   const job = live ?? meeting.job
   const redo = job?.kind === 'redo'
+  // Speaker labels added to a processed meeting: its transcript and summary stay usable meanwhile.
+  const labels = job?.kind === 'label'
   if (job?.state === 'running') {
     const detail =
       redo || job.step_index == null
         ? formatPercent(job.progress)
         : `Step ${job.step_index + 1} of ${job.step_count}, ${formatPercent(job.progress)}`
-    return { kind: 'processing', redo, step: stepLabel(job.step), detail, progress: overallProgress(job) }
+    return { kind: 'processing', redo, labels, step: stepLabel(job.step), detail, progress: overallProgress(job) }
   }
-  if (job?.state === 'queued') return { kind: 'queued', redo }
+  if (job?.state === 'queued') return { kind: 'queued', redo, labels }
   if (meeting.status === 'failed' || job?.state === 'failed') {
     return {
       kind: 'failed',
       redo,
+      labels,
       step: job ? stepLabel(job.step) : '',
       error: job?.error?.trim() ? job.error.trim() : 'No reason was given.',
       // The engine a retry would use: the job's own, or the meeting's.
       engine: job?.engine ?? meeting.engine,
     }
   }
-  if (meeting.status === 'queued') return { kind: 'queued', redo: false }
+  if (meeting.status === 'queued') return { kind: 'queued', redo: false, labels: false }
   if (meeting.status === 'processing') {
-    return { kind: 'processing', redo: false, step: 'Processing', detail: '', progress: 0 }
+    return { kind: 'processing', redo: false, labels: false, step: 'Processing', detail: '', progress: 0 }
   }
   return { kind: 'done' }
 }

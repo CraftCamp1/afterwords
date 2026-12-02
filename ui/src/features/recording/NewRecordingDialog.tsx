@@ -3,6 +3,7 @@ import { useRecordingControls, useSettings } from '../../api/queries'
 import { errorText } from '../../api/errors'
 import type { EngineName, Space } from '../../api/types'
 import { Button } from '../../components/Button'
+import { Checkbox } from '../../components/Checkbox'
 import { CloudNotice } from '../../components/CloudNotice'
 import { Dialog } from '../../components/Dialog'
 import { EngineSelect } from '../../components/EngineSelect'
@@ -36,17 +37,19 @@ function StartForm({ onCancel, onStarted }: { onCancel: () => void; onStarted: P
   const [title, setTitle] = useState('')
   const [space, setSpace] = useState<Space | null>(null)
   const [engine, setEngine] = useState<EngineName | null>(null)
+  const [labelSpeakers, setLabelSpeakers] = useState<boolean | null>(null)
   // The defaults come from the settings; until they are here nothing can start, so a missing answer
   // can never pick the cloud engine.
   const ready = settings.data != null
   const chosenSpace = space ?? settings.data?.default_space ?? 'work'
   const chosenEngine = engine ?? settings.data?.default_engine ?? 'ollama'
+  const chosenLabels = labelSpeakers ?? settings.data?.label_speakers_default ?? false
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault()
     if (!ready) return
     start.mutate(
-      { title: title.trim() || null, space: chosenSpace, engine: chosenEngine },
+      { title: title.trim() || null, space: chosenSpace, engine: chosenEngine, label_speakers: chosenLabels },
       { onSuccess: (status) => onStarted(status.meeting_id) },
     )
   }
@@ -97,6 +100,13 @@ function StartForm({ onCancel, onStarted }: { onCancel: () => void; onStarted: P
           </>
         )}
       </Field>
+      <Checkbox
+        label="Label speakers"
+        checked={chosenLabels}
+        onChange={setLabelSpeakers}
+        disabled={!ready}
+        hint="Tells the other participants apart on the computer audio. Takes extra time after the meeting."
+      />
       <p className={styles.consent}>Tell the other participants that the meeting is recorded.</p>
       {settings.isPending && <p className={styles.consent}>Loading your default space and engine…</p>}
       {settings.isError && (

@@ -7,6 +7,7 @@ const STEPS = ['transcribe', 'label', 'merge', 'summarize', 'cleanup']
 /** How long a mock step takes, so progress visibly moves. */
 const STEP_MS = 20_000
 const REDO_MS = 4_000
+const SPEAKER_MODEL = 'pyannote/speaker-diarization-community-1'
 
 const problem = (status: number, detail: string) => HttpResponse.json({ detail }, { status })
 const json = (body: JsonBodyType, status = 200) => HttpResponse.json(body, { status })
@@ -100,6 +101,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     status: m.status,
     engine: m.engine,
     label_speakers: m.label_speakers,
+    labels_state: m.labels_state,
+    labels_reason: m.labels_reason,
+    label_speakers_editable: labelsEditable(m),
     has_audio: m.has_audio,
     audio_delete_after: null,
     audio_deleted_at: null,
@@ -108,6 +112,27 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       .sort((a, b) => a.name.localeCompare(b.name))
       .map(tagOut),
     job: latestJob(m.id),
+  })
+
+  // The service's rule: until processing reaches the label step.
+  const labelsEditable = (m: MockMeeting) => {
+    if (m.status === 'recording') return true
+    const job = latestJob(m.id)
+    if (!job) return m.status !== 'done'
+    if (job.kind !== 'process' || job.state === 'done') return false
+    return job.step === 'transcribe' || (job.step === 'label' && job.state !== 'running')
+  }
+
+  const speakersStatus = () => ({
+    usable: db.speakersToken,
+    reason: db.speakersToken ? null : 'No Hugging Face token is set. Set one in Settings or with `meetingnotes speakers set-token`.',
+    installed: true,
+    token_set: db.speakersToken,
+    models_present: false,
+    model: SPEAKER_MODEL,
+    model_pages: [`https://huggingface.co/${SPEAKER_MODEL}`],
+    token_page: 'https://huggingface.co/settings/tokens',
+    note: null,
   })
 
   const find = (id: unknown) => db.meetings.find((m) => m.id === Number(id))
@@ -139,9 +164,12 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const started = db.jobStarted.get(job.id) ?? Date.now()
       db.jobStarted.set(job.id, started)
       const elapsed = Date.now() - started
-      if (job.kind === 'redo') {
+      if (job.kind === 'redo' || job.kind === 'label') {
         job.progress = Math.min(0.95, elapsed / REDO_MS)
-        if (elapsed >= REDO_MS) finishRedo(job)
+        if (elapsed >= REDO_MS) {
+          if (job.kind === 'label') finishLabels(job)
+          else finishRedo(job)
+        }
         continue
       }
       // Keeps a processing meeting processing, so mock mode always has one to look at.
@@ -177,6 +205,31 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     bump()
   }
 
+  /** Mock labelling: computer-audio lines take turns between two voices. */
+  const finishLabels = (job: Job) => {
+    const meeting = find(job.meeting_id)
+    if (!meeting) return
+    let turn = 0
+    for (const segment of meeting.segments) {
+      if (segment.track !== 'system') continue
+      segment.speaker = `Speaker ${(turn++ % 2) + 1}`
+    }
+    for (const label of ['Speaker 1', 'Speaker 2']) {
+      if (!meeting.speakers.some((s) => s.label === label)) meeting.speakers.push({ label, display_name: null, is_me: false })
+    }
+    meeting.status = 'done'
+    meeting.label_speakers = true
+    meeting.labels_state = 'done'
+    meeting.labels_reason = null
+    if (job.with_summary) {
+      finishRedo(job)
+      return
+    }
+    job.state = 'done'
+    job.progress = 1
+    bump()
+  }
+
   const newJob = (meetingId: number, partial: Partial<Job>): Job => {
     const job: Job = {
       id: Math.max(0, ...db.jobs.map((j) => j.id)) + 1,
@@ -185,6 +238,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       step_index: 0,
       step_count: STEPS.length,
       kind: 'process',
+      with_summary: false,
       state: 'running',
       progress: 0,
       error: null,
@@ -282,7 +336,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.patch(url('/meetings/:id'), async ({ params, request }) => {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
-      const body = (await request.json()) as Partial<Pick<MockMeeting, 'title' | 'space' | 'engine' | 'started_at'>>
+      const body = (await request.json()) as Partial<Pick<MockMeeting, 'title' | 'space' | 'engine' | 'started_at' | 'label_speakers'>>
+      if (body.label_speakers !== undefined) {
+        if (!labelsEditable(m)) return problem(409, `meeting ${m.id} is past the label step; add speaker labels instead`)
+        m.label_speakers = body.label_speakers
+      }
       if (body.title !== undefined) {
         if (!body.title.trim()) return json({ detail: [{ loc: ['body', 'title'], msg: 'String should have at least 1 character', type: 'string_too_short' }] }, 422)
         m.title = body.title.trim()
@@ -313,7 +371,14 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
       const last = latestJob(m.id)
       if (last?.state !== 'failed') return problem(409, `meeting ${m.id} has no failed job`)
-      const job = newJob(m.id, { kind: last.kind, step: last.step, step_index: last.step_index, engine: last.engine })
+      const job = newJob(m.id, {
+        kind: last.kind,
+        with_summary: last.with_summary,
+        step: last.step,
+        step_index: last.step_index,
+        step_count: last.step_count,
+        engine: last.engine,
+      })
       if (last.kind === 'process') m.status = 'processing'
       bump()
       return json(job)
@@ -407,6 +472,53 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json(speaker)
     }),
 
+    http.post(url('/meetings/:id/speaker-labels'), async ({ params, request }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const body = (await request.json().catch(() => null)) as { with_summary?: boolean } | null
+      const last = latestJob(m.id)
+      if (m.status !== 'done' || last?.state === 'running' || last?.state === 'queued')
+        return problem(409, `meeting ${m.id} is not processed yet`)
+      if (!m.has_audio) return problem(409, `meeting ${m.id}: the audio was deleted, so speaker labels can no longer be added`)
+      const withSummary = body?.with_summary ?? false
+      const job = newJob(m.id, { kind: 'label', step: 'label', with_summary: withSummary, step_count: withSummary ? 3 : 2 })
+      m.status = 'queued'
+      bump()
+      return json(job, 202)
+    }),
+
+    http.delete(url('/meetings/:id/speaker-labels'), ({ params }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const last = latestJob(m.id)
+      if (last?.state === 'running' || last?.state === 'queued') return problem(409, `meeting ${m.id} has a job running`)
+      for (const segment of m.segments) {
+        if (segment.track === 'system') segment.speaker = 'others'
+      }
+      m.speakers = m.speakers.filter((s) => !s.label.startsWith('Speaker'))
+      if (!m.speakers.some((s) => s.label === 'others')) m.speakers.push({ label: 'others', display_name: null, is_me: false })
+      m.label_speakers = false
+      m.labels_state = null
+      m.labels_reason = null
+      bump()
+      return json(meetingOut(m))
+    }),
+
+    http.get(url('/speakers'), () => json(speakersStatus())),
+
+    http.put(url('/speakers/token'), async ({ request }) => {
+      const body = (await request.json()) as { token?: string }
+      if (!/^hf_[A-Za-z0-9]{8,250}$/.test(body.token ?? ''))
+        return json({ detail: [{ loc: ['body', 'token'], msg: 'Value error, a Hugging Face token starts with hf_', type: 'value_error' }] }, 422)
+      db.speakersToken = true
+      return json(speakersStatus())
+    }),
+
+    http.delete(url('/speakers/token'), () => {
+      db.speakersToken = false
+      return json(speakersStatus())
+    }),
+
     http.get(url('/tags'), () => json([...db.tags].sort((a, b) => a.name.localeCompare(b.name)).map(tagOut))),
 
     http.post(url('/tags'), async ({ request }) => {
@@ -481,7 +593,12 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
 
     http.post(url('/recording/start'), async ({ request }) => {
       if (db.recording) return problem(409, `meeting ${db.recording.meetingId} is already recording`)
-      const body = (await request.json().catch(() => null)) as { title?: string | null; space?: 'work' | 'personal' | null; engine?: 'ollama' | 'claude' | null } | null
+      const body = (await request.json().catch(() => null)) as {
+        title?: string | null
+        space?: 'work' | 'personal' | null
+        engine?: 'ollama' | 'claude' | null
+        label_speakers?: boolean | null
+      } | null
       const id = db.nextId++
       const now = new Date()
       db.meetings.push({
@@ -494,7 +611,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         space: body?.space ?? db.settings.default_space,
         status: 'recording',
         engine: body?.engine ?? db.settings.default_engine,
-        label_speakers: false,
+        label_speakers: body?.label_speakers ?? db.settings.label_speakers_default,
+        labels_state: null,
+        labels_reason: null,
         has_audio: true,
         tagIds: [],
         note: '',

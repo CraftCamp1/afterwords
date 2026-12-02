@@ -39,7 +39,9 @@ export function StatusPanel({ meeting, state, recording }: Props) {
       return (
         <section className={styles.panel} aria-label="Status">
           <div>
-            <p className={styles.heading}>{state.redo ? 'Summary redo queued' : 'Queued for processing'}</p>
+            <p className={styles.heading}>
+              {state.redo ? 'Summary redo queued' : state.labels ? 'Speaker labels queued' : 'Queued for processing'}
+            </p>
             <p className={styles.text}>It starts when the meeting ahead of it is done.</p>
           </div>
         </section>
@@ -49,14 +51,16 @@ export function StatusPanel({ meeting, state, recording }: Props) {
         <section className={styles.panel} aria-label="Status">
           <div className={styles.grow}>
             <p className={styles.heading}>
-              {state.redo ? 'Redoing the summary' : state.step}
+              {state.redo ? 'Redoing the summary' : state.labels ? `Adding speaker labels: ${state.step.toLowerCase()}` : state.step}
               <span className={cx(styles.detail, 'num')}>{state.detail}</span>
             </p>
             <ProgressBar value={state.progress} label="Processing progress" />
             <p className={styles.text}>
               {state.redo
                 ? 'The current summary stays until the new one is ready.'
-                : 'The transcript appears when transcription is done, the summary after that.'}
+                : state.labels
+                  ? 'The transcript and summary stay readable meanwhile. Speaker labels run on this PC and take a while.'
+                  : 'The transcript appears when transcription is done, the summary after that.'}
             </p>
           </div>
         </section>
@@ -71,7 +75,11 @@ function Failed({ meetingId, state }: { meetingId: number; state: Extract<Meetin
     <section className={cx(styles.panel, styles.failed)} aria-label="Status">
       <div className={styles.grow}>
         <p className={styles.heading}>
-          {state.redo ? 'The summary redo failed' : `Processing stopped${state.step ? ` at ${state.step.toLowerCase()}` : ''}`}
+          {state.redo
+            ? 'The summary redo failed'
+            : state.labels
+              ? 'Adding speaker labels failed'
+              : `Processing stopped${state.step ? ` at ${state.step.toLowerCase()}` : ''}`}
         </p>
         <p className={styles.error}>{state.error}</p>
         {state.redo ? <TryRedoAgain meetingId={meetingId} failedEngine={state.engine} /> : <Retry meetingId={meetingId} engine={state.engine} />}

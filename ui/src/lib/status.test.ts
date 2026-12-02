@@ -13,6 +13,7 @@ const job = (partial: Partial<Job> = {}): Job => ({
   error: null,
   attempts: 1,
   engine: null,
+  with_summary: false,
   ...partial,
 })
 
@@ -28,6 +29,9 @@ const meeting = (partial: Partial<Meeting> = {}): Meeting => ({
   engine: 'claude',
   label_speakers: false,
   has_audio: false,
+  labels_state: null,
+  labels_reason: null,
+  label_speakers_editable: false,
   audio_delete_after: null,
   audio_deleted_at: null,
   tags: [],
@@ -66,6 +70,7 @@ describe('meetingState', () => {
     expect(meetingState(failed)).toEqual({
       kind: 'failed',
       redo: false,
+      labels: false,
       step: 'Writing summary',
       error: 'Ollama is not running.',
       engine: 'claude',
@@ -80,6 +85,25 @@ describe('meetingState', () => {
   it('shows a failed redo on a meeting that is still done', () => {
     const done = meeting({ status: 'done', job: job({ state: 'failed', kind: 'redo', step: 'summarize', error: null }) })
     expect(meetingState(done)).toMatchObject({ kind: 'failed', redo: true, error: 'No reason was given.' })
+  })
+
+  it('tells a speaker-label job apart and counts only its own steps', () => {
+    const running = job({ kind: 'label', step: 'label', step_index: 0, step_count: 2, progress: 0.5 })
+    expect(meetingState(meeting({ status: 'processing' }), running)).toMatchObject({
+      kind: 'processing',
+      labels: true,
+      redo: false,
+      step: 'Labelling speakers',
+      detail: 'Step 1 of 2, 50%',
+      progress: 0.25,
+    })
+    const failed = meeting({ status: 'done', job: job({ kind: 'label', state: 'failed', step: 'label', error: 'No token.' }) })
+    expect(meetingState(failed)).toMatchObject({ kind: 'failed', labels: true, error: 'No token.' })
+    expect(meetingState(meeting({ status: 'queued', job: job({ kind: 'label', state: 'queued' }) }))).toEqual({
+      kind: 'queued',
+      redo: false,
+      labels: true,
+    })
   })
 
   it('shows recording before anything else', () => {

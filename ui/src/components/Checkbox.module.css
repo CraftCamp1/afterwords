@@ -1,0 +1,23 @@
+.field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+
+.label input {
+  accent-color: var(--accent);
+  margin: 0;
+}
+
+.hint {
+  padding-left: 22px;
+  font-size: var(--fs-sm);
+  color: var(--text-faint);
+}

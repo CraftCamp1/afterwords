@@ -10,6 +10,7 @@ import type { ThemePreference } from '../../lib/theme'
 import { NumberField, SelectField, TextField, type Option } from './fields'
 import styles from './SettingsPage.module.css'
 import { SettingsSection } from './SettingsSection'
+import { SpeakersSettings } from './SpeakersSettings'
 import { TagsSettings } from './TagsSettings'
 import { TemplatesSettings } from './TemplatesSettings'
 import { WordsSettings } from './WordsSettings'
@@ -18,6 +19,7 @@ const NAV = [
   { id: 'recording', label: 'Recording' },
   { id: 'engines', label: 'Summary engines' },
   { id: 'transcription', label: 'Transcription' },
+  { id: 'speakers', label: 'Speaker labels' },
   { id: 'retention', label: 'Audio retention' },
   { id: 'words', label: 'Word list' },
   { id: 'templates', label: 'Templates' },
@@ -247,6 +249,8 @@ function Sections({ settings, theme }: { settings: Settings } & Props) {
           </div>
         )}
       </SettingsSection>
+
+      <SpeakersSettings settings={settings} />
 
       <SettingsSection
         id="retention"

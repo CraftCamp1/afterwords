@@ -79,7 +79,10 @@ export interface paths {
         delete: operations["deleteMeeting"];
         options?: never;
         head?: never;
-        /** Update Meeting */
+        /**
+         * Update Meeting
+         * @description Change title, start, space, engine, or the speaker-label switch until processing labels.
+         */
         patch: operations["updateMeeting"];
         trace?: never;
     };
@@ -257,6 +260,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meetings/{meeting_id}/speaker-labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Speaker Labels
+         * @description Queue speaker labels for a processed meeting whose audio is still kept (409 once it is
+         *     deleted). Renames stay with the same voice; the summary is redone only with with_summary.
+         */
+        post: operations["addSpeakerLabels"];
+        /**
+         * Remove Speaker Labels
+         * @description Put the computer-audio lines back under "others" and turn labelling off for the meeting.
+         *     Renames of the removed speakers are lost; the summary is not changed.
+         */
+        delete: operations["removeSpeakerLabels"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/{meeting_id}/speakers/{label}": {
         parameters: {
             query?: never;
@@ -378,6 +407,50 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/speakers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Speakers Status
+         * @description Whether speaker labelling can run, and why not. Checks this PC only, without the network.
+         */
+        get: operations["getSpeakersStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/speakers/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Speakers Token
+         * @description Store the Hugging Face read token in the Windows Credential Manager. It is never returned.
+         */
+        put: operations["setSpeakersToken"];
+        post?: never;
+        /**
+         * Remove Speakers Token
+         * @description Remove the stored token. Models already downloaded stay and keep working.
+         */
+        delete: operations["removeSpeakersToken"];
         options?: never;
         head?: never;
         patch?: never;
@@ -554,6 +627,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AddSpeakerLabels */
+        AddSpeakerLabels: {
+            /**
+             * With Summary
+             * @description Also write the summary again, with the names
+             * @default false
+             */
+            with_summary: boolean;
+        };
         /** AudioDevices */
         AudioDevices: {
             /** Available */
@@ -633,10 +715,15 @@ export interface components {
             step_count: number;
             /**
              * Kind
-             * @description redo: a summary redo of a processed meeting
+             * @description redo: a summary redo of a processed meeting; label: speaker labels added to one
              * @enum {string}
              */
-            kind: "process" | "redo";
+            kind: "process" | "redo" | "label";
+            /**
+             * With Summary
+             * @description A label job that also writes the summary again
+             */
+            with_summary: boolean;
             /**
              * State
              * @enum {string}
@@ -696,6 +783,21 @@ export interface components {
              * @description The audio files are still on disk
              */
             has_audio: boolean;
+            /**
+             * Labels State
+             * @description How speaker labelling went; null when it was not asked for or was removed
+             */
+            labels_state: ("done" | "skipped" | "failed") | null;
+            /**
+             * Labels Reason
+             * @description Why labelling was skipped or failed
+             */
+            labels_reason: string | null;
+            /**
+             * Label Speakers Editable
+             * @description label_speakers can still be changed with updateMeeting; after processing use addSpeakerLabels or removeSpeakerLabels
+             */
+            label_speakers_editable: boolean;
             /** Audio Delete After */
             audio_delete_after: string | null;
             /** Audio Deleted At */
@@ -738,6 +840,11 @@ export interface components {
              * @enum {string}
              */
             engine?: "ollama" | "claude";
+            /**
+             * Label Speakers
+             * @description Only until processing reaches the label step (label_speakers_editable)
+             */
+            label_speakers?: boolean;
         };
         /** NoteBody */
         NoteBody: {
@@ -923,6 +1030,10 @@ export interface components {
              * @enum {string}
              */
             default_engine: "ollama" | "claude";
+            /** Label Speakers Default */
+            label_speakers_default: boolean;
+            /** Speaker Labels Max Minutes */
+            speaker_labels_max_minutes: number;
             /** Audio Retention Hours */
             audio_retention_hours: number;
             /** Default Language */
@@ -973,6 +1084,10 @@ export interface components {
              * @enum {string}
              */
             default_engine?: "ollama" | "claude";
+            /** Label Speakers Default */
+            label_speakers_default?: boolean;
+            /** Speaker Labels Max Minutes */
+            speaker_labels_max_minutes?: number;
             /** Audio Retention Hours */
             audio_retention_hours?: number;
             /** Default Language */
@@ -1041,6 +1156,56 @@ export interface components {
              */
             display_name: string | null;
         };
+        /** SpeakersStatus */
+        SpeakersStatus: {
+            /**
+             * Usable
+             * @description Labelling can run now (the models may still be downloaded first)
+             */
+            usable: boolean;
+            /**
+             * Reason
+             * @description Why labelling cannot run
+             */
+            reason: string | null;
+            /**
+             * Installed
+             * @description The speakers extra is installed
+             */
+            installed: boolean;
+            /**
+             * Token Set
+             * @description A Hugging Face token is stored; the token itself is never shown
+             */
+            token_set: boolean;
+            /**
+             * Models Present
+             * @description The models are on this PC, so no network is needed
+             */
+            models_present: boolean;
+            /** Model */
+            model: string;
+            /**
+             * Model Pages
+             * @description Pages whose terms the Hugging Face account must accept
+             */
+            model_pages: string[];
+            /**
+             * Token Page
+             * @description Where to create a read token
+             */
+            token_page: string;
+            /** Note */
+            note: string | null;
+        };
+        /** SpeakersToken */
+        SpeakersToken: {
+            /**
+             * Token
+             * @description Write-only: stored in the Windows Credential Manager and never returned
+             */
+            token: string;
+        };
         /** StartRecording */
         StartRecording: {
             /** Title */
@@ -1049,6 +1214,11 @@ export interface components {
             space?: ("work" | "personal") | null;
             /** Engine */
             engine?: ("ollama" | "claude") | null;
+            /**
+             * Label Speakers
+             * @description null uses label_speakers_default
+             */
+            label_speakers?: boolean | null;
         };
         /** StateSnapshot */
         StateSnapshot: {
@@ -1471,6 +1641,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2059,6 +2238,126 @@ export interface operations {
             };
         };
     };
+    addSpeakerLabels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AddSpeakerLabels"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    removeSpeakerLabels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meeting"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
     renameSpeaker: {
         parameters: {
             query?: never;
@@ -2472,6 +2771,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getSpeakersStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeakersStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    setSpeakersToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeakersToken"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeakersStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeSpeakersToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeakersStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

@@ -1,0 +1,132 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { QueryClient } from '@tanstack/react-query'
+import { resetClient } from '../api/client'
+import type { Scenario } from '../mocks/data'
+import { createMockServer } from '../mocks/node'
+import { App } from './App'
+import { Providers } from './Providers'
+import { createQueryClient } from './queryClient'
+
+let stop: (() => void) | null = null
+
+afterEach(() => {
+  stop?.()
+  stop = null
+  window.location.hash = ''
+})
+
+function renderApp(scenario: Scenario = 'default', hash = '#/') {
+  const { server, db } = createMockServer(scenario)
+  server.listen({ onUnhandledFrame: 'error' })
+  resetClient()
+  window.location.hash = hash
+  const client = createQueryClient()
+  const view = render(
+    <Providers client={client}>
+      <App />
+    </Providers>,
+  )
+  stop = () => {
+    view.unmount()
+    client.clear()
+    server.close()
+  }
+  return { db, client, user: userEvent.setup() }
+}
+
+const TOKEN = 'hf_testtokenvalue123'
+
+const cachedMutations = (client: QueryClient) =>
+  JSON.stringify(client.getMutationCache().getAll().map((m) => m.state))
+
+describe('speaker labels', () => {
+  it('turns labels on for a queued meeting from its header', async () => {
+    const { user, db } = renderApp('default', '#/meetings/7')
+    await user.click(await screen.findByRole('checkbox', { name: 'Label speakers' }))
+    await waitFor(() => expect(db.meetings.find((m) => m.id === 7)?.label_speakers).toBe(true))
+  })
+
+  it('adds labels to a processed meeting while its audio is kept, with a new summary', async () => {
+    const { user, db } = renderApp('default', '#/meetings/5')
+    const meeting = db.meetings.find((m) => m.id === 5)
+    if (!meeting) throw new Error('no meeting')
+    meeting.has_audio = true
+    await user.click(await screen.findByRole('button', { name: 'Add speaker labels' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add speaker labels?' })
+    expect(within(dialog).getByRole('checkbox', { name: /Also write the summary again/ })).toBeChecked()
+    await user.click(within(dialog).getByRole('button', { name: 'Add labels' }))
+    await waitFor(() => expect(db.jobs.filter((j) => j.meeting_id === 5).at(-1)).toMatchObject({ kind: 'label', with_summary: true }))
+    expect(meeting.status).toBe('queued')
+  })
+
+  it('says labels can no longer be added once the audio is deleted', async () => {
+    renderApp('default', '#/meetings/5')
+    expect(await screen.findByText('Labels can no longer be added: the audio was deleted.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add speaker labels' })).not.toBeInTheDocument()
+  })
+
+  it('removes labels only after confirmation', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    expect(await screen.findByText('Speakers labelled')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Label speakers again' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove labels' }))
+    const dialog = screen.getByRole('dialog', { name: 'Remove the speaker labels?' })
+    expect(db.meetings.find((m) => m.id === 1)?.labels_state).toBe('done')
+    await user.click(within(dialog).getByRole('button', { name: 'Remove labels' }))
+    await waitFor(() => {
+      const meeting = db.meetings.find((m) => m.id === 1)
+      expect(meeting?.labels_state).toBeNull()
+      expect(meeting?.segments.filter((s) => s.track === 'system').every((s) => s.speaker === 'others')).toBe(true)
+    })
+  })
+
+  it('starts a recording with labels on', async () => {
+    const { user, db } = renderApp('empty')
+    await user.click(await screen.findByRole('button', { name: 'New recording' }))
+    const dialog = screen.getByRole('dialog', { name: 'New recording' })
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Label speakers' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Start recording' }))
+    await waitFor(() => expect(db.recording).not.toBeNull())
+    expect(db.meetings.at(-1)?.label_speakers).toBe(true)
+  })
+
+  it('saves the token write-only and never shows it again', async () => {
+    const { user, db, client } = renderApp('default', '#/settings')
+    const section = await screen.findByRole('region', { name: 'Speaker labels' })
+    await within(section).findByText(/No Hugging Face token is set/)
+    expect(within(section).getByText(/huggingface\.co\/pyannote\/speaker-diarization-community-1/)).toBeInTheDocument()
+    const input = within(section).getByLabelText('Hugging Face token')
+    expect(input).toHaveAttribute('type', 'password')
+    await user.type(input, TOKEN)
+    await user.click(within(section).getByRole('button', { name: 'Save token' }))
+    await within(section).findByText(/A token is set/)
+    expect(db.speakersToken).toBe(true)
+    expect(input).toHaveValue('')
+    expect(document.body.innerHTML).not.toContain(TOKEN)
+    await waitFor(() => expect(cachedMutations(client)).not.toContain(TOKEN))
+    await user.click(within(section).getByRole('button', { name: 'Remove token' }))
+    await within(section).findByText(/No token set/)
+    expect(db.speakersToken).toBe(false)
+  })
+
+  it('shows why a token was refused', async () => {
+    const { user, db, client } = renderApp('default', '#/settings')
+    const section = await screen.findByRole('region', { name: 'Speaker labels' })
+    await user.type(await within(section).findByLabelText('Hugging Face token'), 'hf_bad-token')
+    await user.click(within(section).getByRole('button', { name: 'Save token' }))
+    expect(await within(section).findByRole('alert')).toBeInTheDocument()
+    expect(db.speakersToken).toBe(false)
+    await waitFor(() => expect(cachedMutations(client)).not.toContain('hf_bad-token'))
+    expect(within(section).getByRole('alert')).toBeInTheDocument()
+  })
+
+  it('saves the default for new meetings', async () => {
+    const { user, db } = renderApp('default', '#/settings')
+    const section = await screen.findByRole('region', { name: 'Speaker labels' })
+    await user.click(within(section).getByRole('checkbox', { name: 'Label speakers in new meetings' }))
+    await user.click(within(section).getByRole('button', { name: 'Save' }))
+    await within(section).findByText('Saved')
+    expect(db.settings.label_speakers_default).toBe(true)
+  })
+})
