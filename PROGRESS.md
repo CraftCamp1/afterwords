@@ -17,19 +17,24 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
 - OpenVINO transcriber on the integrated graphics, with voice detection in front, as the default
   (faster-whisper stays as the other choice). Reviewed, 9 findings fixed, 497 tests pass, ruff clean.
   Same sample end to end: transcribe 30.5 s, summarize 13.8 s.
+- Phase 2, service API for the desktop app (tags, filters, summary versions and redo, speaker
+  names, settings, devices, engine status, templates, polled state snapshot, `service/openapi.json`).
+  Reviewed, 10 findings fixed, 674 tests pass. Real run: a summary redone through the running
+  service on a phase 1 database, by the worker child process.
 
 ## Not verified
 - The Ollama engine against a real Ollama (not installed).
 - Recording on real devices (`service/scripts/record_smoke.py` is the manual check), device changes
-  such as plugging in a headset, and the worker child process that `serve` starts.
+  such as plugging in a headset, also with a Bluetooth headset in hands-free mode.
+- The Tauri webview's origin against the service's allowed origins.
 
 - OpenVINO: the retry on the CPU when the graphics fail during a run, and an interrupted model
   download (both tested with fakes only); a 90-minute track; a real two-track meeting; the load on
   a PC that is in a call.
 
 ## Phase 1 "done when"
-Not met yet: it needs a real one-hour meeting from recording to stored summary. Phase 2 has not
-been started.
+Not met yet: it needs a real one-hour meeting from recording to stored summary. Phase 2 was started
+before that check, as agreed.
 
 ## Waiting for you
 - Install Ollama and pull two or three models in the 8 to 14 billion parameter range, for the free
@@ -41,6 +46,7 @@ been started.
 ## Known follow-ups
 - A database created before the summary template was reworded keeps the old default template
   (it is only written when missing).
+- Meeting ids can be reused after a delete; an import should clear leftover audio in its folder.
 - NB-Whisper needs an OpenVINO conversion to be fast enough; not tested.
 - A packaged desktop build needs another way to start the worker than `python -m`.
 - No formatter is enforced (`ruff format` would change 18 files).
