@@ -107,6 +107,16 @@ before that check, as agreed.
   fingerprint per person, so decide it with the employer policy question and after speaker labels
   have run for real.
 - The date-range filter and "Go to date" stay out; bring a date search back if the list gets long.
+- Asked for by the owner, to look at later:
+  - Spaces that can be added, renamed and removed, not only Work and Personal (today a fixed pair
+    in the data model, the filter pills, settings and the export folders).
+  - A "new" button that starts more than a recording: a meeting without a recording (planned with
+    compare notes), and importing an audio file from the interface.
+  - Sort or group the meeting list by tag, with tags visible in the sidebar again.
+  - Tag picker on the meeting page as pills with a plus button that opens a search field offering
+    matches and "Create <text>".
+  - Meeting details as labelled rows under the title (speakers, tags, and later a calendar event).
+    Lower priority.
 - No formatter is enforced (`ruff format` would change 18 files).
 
 ## Workflow
