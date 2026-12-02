@@ -1,0 +1,246 @@
+"""Fakes and helpers shared by the tests: no audio device, model or service is ever touched."""
+import shutil
+import threading
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+
+from meetingnotes import app, store
+from meetingnotes.app import build_deps
+from meetingnotes.config import ENV_DATA_DIR, Settings
+from meetingnotes.models import Segment
+from meetingnotes.pipeline import PipelineContext
+from meetingnotes.ports import TrackTranscript
+from meetingnotes.recorder import DeviceLost
+from meetingnotes.recorder.core import TARGET_RATE
+
+T0 = datetime(2026, 3, 2, 9, 0, tzinfo=UTC)
+
+# Text that must never reach a log line.
+SECRET_SPEECH = "hemmelig plan for Ærøskøbing"
+SECRET_SUMMARY = "SUMMARY-TEXT budget cut"
+
+SPEECH = {
+    "mic": [Segment(0, 1000, SECRET_SPEECH, "mic"), Segment(5000, 6000, "see you", "mic")],
+    "system": [Segment(1500, 3000, SECRET_SPEECH, "system")],
+}
+
+
+class FakeTranscriber:
+    def __init__(self, segments=None, *, language="nb", progress_steps=2, hook=None):
+        self.segments = SPEECH if segments is None else segments
+        self.language = language
+        self.progress_steps = progress_steps
+        self.hook = hook
+        self.detect_calls: list[list[str]] = []
+        self.calls: list[dict] = []
+
+    def detect_meeting_language(self, paths):
+        self.detect_calls.append([p.name for p in paths])
+        return self.language
+
+    def transcribe(self, audio_path, track, *, language=None, hotwords=None, on_progress=None):
+        call = {"file": audio_path.name, "track": track, "language": language, "hotwords": hotwords}
+        self.calls.append(call)
+        if self.hook:
+            self.hook(track)
+        if on_progress:
+            for i in range(1, self.progress_steps + 1):
+                on_progress(i / self.progress_steps)
+        return TrackTranscript(track, language or "", list(self.segments.get(track, [])))
+
+
+class FakeEngine:
+    name = "fake"
+    model = "fake-1"
+    is_local = True
+
+    def __init__(
+        self,
+        *,
+        reply: str | Callable[[str, str], str] = f" {SECRET_SUMMARY} ",
+        error: BaseException | None = None,
+        hook: Callable[[], None] | None = None,
+        max_input_chars: int = 100_000,
+    ):
+        self.reply = reply
+        self.error = error
+        self.hook = hook
+        self.max_input_chars = max_input_chars
+        self.calls: list[tuple[str, str]] = []
+
+    @property
+    def users(self) -> list[str]:
+        return [user for _, user in self.calls]
+
+    def complete(self, system, user):
+        self.calls.append((system, user))
+        if self.hook:
+            self.hook()
+        if self.error:
+            raise self.error
+        return self.reply(system, user) if callable(self.reply) else self.reply
+
+
+class FakeClock:
+    def __init__(self, t: float = 100.0) -> None:
+        self.t = t
+
+    def __call__(self) -> float:
+        return self.t
+
+
+class Clock:
+    def __init__(self, moment=T0):
+        self.moment = moment
+
+    def __call__(self):
+        return self.moment
+
+
+class FakeSource:
+    """A capture device. Without feed() it delivers nothing, and the recorder pads with silence."""
+
+    def __init__(self, rate: int = TARGET_RATE, channels: int = 1, value: float = 0.5):
+        self.rate = rate
+        self.channels = channels
+        self.value = value
+        self.pending: list[np.ndarray] = []
+        self.failing_opens = 0
+        self.lost = False
+        self.opens = 0
+        self.closes = 0
+        self.is_open = False
+
+    def open(self) -> int:
+        if self.failing_opens:
+            self.failing_opens -= 1
+            raise OSError("no device")
+        self.opens += 1
+        self.is_open = True
+        self.lost = False
+        return self.rate
+
+    def read(self) -> np.ndarray:
+        if self.lost:
+            raise DeviceLost("unplugged")
+        if not self.pending:
+            return np.zeros((0, self.channels), dtype=np.float32)
+        out = np.concatenate(self.pending)
+        self.pending.clear()
+        return out
+
+    def close(self) -> None:
+        self.closes += 1
+        self.is_open = False
+        self.pending.clear()
+
+    def feed(self, seconds: float) -> None:
+        if self.is_open and not self.lost:
+            frames = round(seconds * self.rate)
+            self.pending.append(np.full((frames, self.channels), self.value, dtype=np.float32))
+
+
+class FakeDevices:
+    mic = ["Headset Microphone"]
+    system = ["Headset Earphone"]
+
+
+class ThreadWorker:
+    """The API's job worker as a thread in the test process, instead of a child process."""
+
+    def __init__(self, deps, idle_seconds: float = 0.02):
+        self.deps = deps
+        self.idle_seconds = idle_seconds
+        self.stop_event = threading.Event()
+        self.thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        args = (self.deps, self.stop_event)
+        kwargs = {"idle_seconds": self.idle_seconds}
+        self.thread = threading.Thread(target=app.run_worker, args=args, kwargs=kwargs)
+        self.thread.start()
+
+    def stop(self) -> None:
+        self.stop_event.set()
+        self.thread.join(10)
+
+    def is_alive(self) -> bool:
+        return self.thread is not None and self.thread.is_alive()
+
+
+def make_deps(tmp_path, monkeypatch=None, *, engine=None, sources=None, settings=None, transcriber=None):
+    if monkeypatch is not None:
+        monkeypatch.setenv(ENV_DATA_DIR, str(tmp_path))
+    engine = engine or FakeEngine()
+    deps = build_deps(
+        tmp_path,
+        settings,
+        transcriber=transcriber or FakeTranscriber(),
+        engine_for=lambda name: engine,
+        open_sources=sources or (lambda: (FakeSource(), FakeSource())),
+        list_devices=lambda: FakeDevices(),
+        set_low_priority=lambda low: None,
+    )
+    deps.recorder_poll_interval = 0.01
+    return deps
+
+
+def make_ctx(conn, transcriber=None, engine=None, retention=24, clock=None, **settings):
+    engine = engine or FakeEngine()
+    return PipelineContext(
+        conn=conn,
+        settings=Settings(audio_retention_hours=retention, **settings),
+        transcriber=transcriber or FakeTranscriber(),
+        engine_for=lambda name: engine,
+        now=clock or Clock(),
+    )
+
+
+def write_wav(path, seconds=1.0, rate=16_000, channels=1, fmt="WAV"):
+    frames = int(seconds * rate)
+    data = np.full((frames, channels), 0.1, dtype=np.float32)
+    sf.write(str(path), data, rate, format=fmt)
+    return path
+
+
+def crashed_wav(path, seconds=1.0):
+    """A track as a killed recorder leaves it: samples written, header sizes never finalised."""
+    scratch = path.with_name("writing-" + path.name)
+    f = sf.SoundFile(scratch, "w", samplerate=TARGET_RATE, channels=1, subtype="PCM_16")
+    f.write(np.full(int(seconds * TARGET_RATE), 0.25, dtype=np.float32))
+    shutil.copyfile(scratch, path)
+    f.close()
+    scratch.unlink()
+    return path
+
+
+def make_meeting(conn, folder: Path, tracks=("mic", "system"), **fields):
+    """A queued meeting with empty track files (the fake transcriber does not read them)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for track in tracks:
+        (folder / f"{track}.wav").write_bytes(b"")
+    meeting = store.create_meeting(conn, title="Sync", space="work", engine="fake", audio_dir=str(folder))
+    return store.update_meeting(conn, meeting.id, status="queued", **fields)
+
+
+def queue_meeting(conn, folder: Path, tracks=("mic", "system")):
+    meeting = make_meeting(conn, folder, tracks, ended_at="2026-03-02T08:59:00+00:00")
+    return meeting, store.enqueue_job(conn, meeting.id)
+
+
+def queue_wav_meeting(deps, conn, *, title="Sync", space="work", seconds=0.1):
+    """A queued mic-only meeting with a real WAV in its audio folder."""
+    meeting = store.create_meeting(conn, title=title, space=space, engine="fake")
+    folder = deps.audio_dir_for(meeting.id)
+    folder.mkdir(parents=True)
+    write_wav(folder / "mic.wav", seconds)
+    meeting = store.update_meeting(conn, meeting.id, audio_dir=str(folder), status="queued")
+    return meeting, store.enqueue_job(conn, meeting.id)
+
+
+def summary_count(conn, meeting_id):
+    return conn.execute("SELECT COUNT(*) FROM summaries WHERE meeting_id = ?", (meeting_id,)).fetchone()[0]
