@@ -193,11 +193,16 @@ def wasapi_sources(settings: Settings) -> tuple[AudioSource, AudioSource]:
     return open_sources(settings)
 
 
+# Two device listings at the same time crash the audio library.
+_devices_lock = threading.Lock()
+
+
 def wasapi_devices() -> Any:
     _require_audio()
     from meetingnotes.recorder.wasapi import list_devices
 
-    return list_devices()
+    with _devices_lock:
+        return list_devices()
 
 
 class RecordingSession:
