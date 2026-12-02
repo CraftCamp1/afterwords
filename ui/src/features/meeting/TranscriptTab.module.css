@@ -95,3 +95,21 @@
   color: var(--danger);
   font-size: var(--fs-sm);
 }
+
+/* The line a search hit opened. The negative margin keeps the text where the other lines have it. */
+.focused {
+  margin-inline: calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+  scroll-margin: var(--space-7);
+}
+
+.focused mark {
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 3px;
+}

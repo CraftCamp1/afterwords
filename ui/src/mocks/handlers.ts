@@ -1,5 +1,6 @@
 import { http, HttpResponse, type JsonBodyType } from 'msw'
-import type { Job, Meeting, MeetingDetail, RecordingStatus, Settings, Tag } from '../api/types'
+import type { Job, Meeting, MeetingDetail, RecordingStatus, SearchHit, SearchMeeting, SearchRequest, Settings, Tag } from '../api/types'
+import { matchSpans, parsePhrases, type Phrase, type TextPart } from '../lib/search'
 import { DEVICES, engineStatuses, type MockDb, type MockMeeting } from './data'
 
 const STEPS = ['transcribe', 'label', 'merge', 'summarize', 'cleanup']
@@ -10,6 +11,71 @@ const REDO_MS = 4_000
 const problem = (status: number, detail: string) => HttpResponse.json({ detail }, { status })
 const json = (body: JsonBodyType, status = 200) => HttpResponse.json(body, { status })
 const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z')
+
+const HITS_PER_MEETING = 5
+
+const SNIPPET_CHARS = 180
+
+/** Every phrase is in the text: the service's FTS5 query. */
+function matches(text: string, phrases: readonly Phrase[]): boolean {
+  return phrases.every((phrase) => matchSpans(text, [phrase]).length > 0)
+}
+
+/** The service's snippet line: the first matching line without Markdown marks, links keeping their
+ * address, or all lines in one when none matches by itself. */
+function plainLine(markdown: string, phrases: readonly Phrase[]): string {
+  const lines = markdown
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .replace(/\[([^\]]*)\]\(([^)]*)\)/g, '$1 ($2)')
+        .replace(/^\s*(?:#+|>|[-*+]|\d+[.)])\s+/, '')
+        .replace(/[*`]+/g, '')
+        .split(/\s+/)
+        .filter(Boolean)
+        .join(' '),
+    )
+    .filter(Boolean)
+  return lines.find((line) => matchSpans(line, phrases).length > 0) ?? lines.join(' ')
+}
+
+/** The service's snippet: a window around the first match, cut at spaces. */
+function snippet(raw: string, phrases: readonly Phrase[]): TextPart[] {
+  const text = raw.split(/\s+/).filter(Boolean).join(' ')
+  const spans = matchSpans(text, phrases)
+  const first = spans[0]
+  let start = 0
+  let end = text.length
+  if (text.length > SNIPPET_CHARS) {
+    const from = first?.[0] ?? 0
+    start = Math.max(0, from - Math.floor(SNIPPET_CHARS / 3))
+    if (start > 0) {
+      const space = text.indexOf(' ', start)
+      if (space >= 0 && space < from) start = space + 1
+    }
+    end = Math.min(text.length, start + SNIPPET_CHARS)
+    if (end < text.length) {
+      const space = text.lastIndexOf(' ', end - 1)
+      if (space >= start && space > (first?.[1] ?? start)) end = space
+    }
+  }
+  const parts: TextPart[] = start > 0 ? [{ text: '…', match: false }] : []
+  let position = start
+  for (const [a, b] of spans) {
+    if (b <= start || a >= end) continue
+    if (a > position) parts.push({ text: text.slice(position, a), match: false })
+    parts.push({ text: text.slice(Math.max(a, start), Math.min(b, end)), match: true })
+    position = Math.min(b, end)
+  }
+  if (position < end) parts.push({ text: text.slice(position, end), match: false })
+  if (end < text.length) parts.push({ text: '…', match: false })
+  return parts.reduce<TextPart[]>((merged, part) => {
+    const last = merged.at(-1)
+    if (last && !last.match && !part.match) last.text += part.text
+    else merged.push({ ...part })
+    return merged
+  }, [])
+}
 
 export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   const url = (path: string) => `${baseUrl}${path}`
@@ -160,6 +226,42 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         .filter((m) => !to || Date.parse(m.started_at) < Date.parse(to))
         .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))
       return json(found.map(meetingOut))
+    }),
+
+    http.post(url('/search'), async ({ request }) => {
+      const body = (await request.json()) as SearchRequest
+      const phrases = parsePhrases(body.q)
+      const terms = [...new Set(phrases.flat())]
+      const { limit, offset } = body
+      if (phrases.length === 0) return json({ terms, meetings: [], total: 0, next_offset: null })
+      const found: SearchMeeting[] = []
+      const ordered = db.meetings
+        .filter((m) => !body.space || m.space === body.space)
+        .filter((m) => body.tag_id == null || m.tagIds.includes(body.tag_id))
+        .filter((m) => !body.status || m.status === body.status)
+        .filter((m) => !body.from || Date.parse(m.started_at) >= Date.parse(body.from))
+        .filter((m) => !body.to || Date.parse(m.started_at) < Date.parse(body.to))
+        .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))
+      for (const m of ordered) {
+        const hits: SearchHit[] = []
+        const none = { segment_id: null, start_ms: null, speaker: null }
+        if (matches(m.note, phrases)) {
+          hits.push({ source: 'note', snippet: snippet(plainLine(m.note, phrases), phrases), ...none })
+        }
+        const summary = db.summaries.filter((x) => x.meeting_id === m.id).at(-1)
+        if (summary && matches(summary.body_markdown, phrases)) {
+          hits.push({ source: 'summary', snippet: snippet(plainLine(summary.body_markdown, phrases), phrases), ...none })
+        }
+        for (const segment of m.segments) {
+          if (!matches(segment.text, phrases)) continue
+          const speaker = m.speakers.find((x) => x.label === segment.speaker)?.display_name ?? segment.speaker
+          hits.push({ source: 'transcript', snippet: snippet(segment.text, phrases), segment_id: segment.id, start_ms: segment.start_ms, speaker })
+        }
+        if (hits.length > 0) found.push({ meeting: meetingOut(m), hits: hits.slice(0, HITS_PER_MEETING), hit_count: hits.length })
+      }
+      const page = found.slice(offset, offset + limit)
+      const end = offset + page.length
+      return json({ terms, meetings: page, total: found.length, next_offset: end < found.length ? end : null })
     }),
 
     http.get(url('/meetings/:id'), ({ params }) => {

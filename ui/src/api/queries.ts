@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { liveLink, type LiveLink } from '../lib/status'
 import { api, timedFetch } from './client'
 import type {
@@ -8,6 +8,7 @@ import type {
   MeetingDetail,
   MeetingPatch,
   MeetingsQuery,
+  SearchResults,
   Settings,
   SettingsPatch,
   Space,
@@ -17,6 +18,7 @@ import type {
 export const keys = {
   state: ['state'] as const,
   meetings: (query?: MeetingsQuery) => (query ? (['meetings', query] as const) : (['meetings'] as const)),
+  search: (q: string, query: MeetingsQuery) => ['search', q, query] as const,
   meeting: (id: number) => ['meeting', id] as const,
   summaries: (id: number) => ['summaries', id] as const,
   summary: (id: number, summaryId: number) => ['summary', id, summaryId] as const,
@@ -34,7 +36,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'meeting', 'summaries', 'summary', 'transcript', 'tags']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -102,6 +104,26 @@ export function useMeetings(query: MeetingsQuery) {
     queryKey: keys.meetings(query),
     queryFn: () => api((c) => c.GET('/meetings', { params: { query } })),
     placeholderData: (previous) => previous,
+  })
+}
+
+export const SEARCH_PAGE_SIZE = 20
+
+/**
+ * Search results, a page at a time. A query that changes cancels the request still running for the
+ * previous one; the previous results stay on screen until the new ones come.
+ */
+export function useSearch(q: string, query: MeetingsQuery, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: keys.search(q, query),
+    queryFn: ({ pageParam, signal }): Promise<SearchResults> =>
+      api((c) =>
+        c.POST('/search', { body: { q, ...query, limit: SEARCH_PAGE_SIZE, offset: pageParam }, signal }),
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (last) => last.next_offset ?? undefined,
+    placeholderData: (previous) => previous,
+    enabled,
   })
 }
 
@@ -289,6 +311,7 @@ export function useRenameSpeaker(id: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.transcript(id) })
       void queryClient.invalidateQueries({ queryKey: keys.meeting(id) })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
     },
   })
 }

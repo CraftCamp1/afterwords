@@ -4,6 +4,7 @@ import { useMeeting } from '../../api/queries'
 import type { Job, MeetingDetail, RecordingStatus } from '../../api/types'
 import { EmptyState, ErrorState, Loading } from '../../components/States'
 import { TabPanel, Tabs } from '../../components/Tabs'
+import type { HitFocus, Phrase } from '../../lib/search'
 import { meetingState } from '../../lib/status'
 import { MeetingHeader } from './MeetingHeader'
 import { useNoteDrafts } from './noteDraftsContext'
@@ -15,6 +16,9 @@ import { TranscriptTab } from './TranscriptTab'
 
 interface Props {
   meetingId: number | null
+  /** Set when a search hit opened the meeting: the tab to show and the transcript line to mark. */
+  focus: HitFocus | null
+  searchPhrases: readonly Phrase[]
   liveJob: Job | undefined
   recording: RecordingStatus | undefined
   hasMeetings: boolean
@@ -24,7 +28,7 @@ interface Props {
   onGone: (message: string) => void
 }
 
-export function MeetingPane({ meetingId, liveJob, recording, hasMeetings, notice, onGone }: Props) {
+export function MeetingPane({ meetingId, focus, searchPhrases, liveJob, recording, hasMeetings, notice, onGone }: Props) {
   const detail = useMeeting(meetingId)
   const drafts = useNoteDrafts()
   const gone = detail.error instanceof ApiError && detail.error.status === 404
@@ -63,8 +67,11 @@ export function MeetingPane({ meetingId, liveJob, recording, hasMeetings, notice
       )}
       {detail.data && (
         <MeetingView
-          key={meetingId}
+          // Opening another hit starts the view again on that hit's tab.
+          key={`${meetingId}:${focus?.tab ?? ''}:${focus?.line ?? ''}`}
           detail={detail.data}
+          focus={focus}
+          searchPhrases={searchPhrases}
           liveJob={liveJob}
           recording={recording}
           onDeleted={() => onGone('The meeting was deleted.')}
@@ -85,7 +92,7 @@ function Notice({ text }: { text: string }) {
   )
 }
 
-type TabKey = 'summary' | 'transcript' | 'notes'
+type TabKey = HitFocus['tab']
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: 'summary', label: 'Summary' },
@@ -95,18 +102,24 @@ const TABS: { key: TabKey; label: string }[] = [
 
 function MeetingView({
   detail,
+  focus,
+  searchPhrases,
   liveJob,
   recording,
   onDeleted,
 }: {
   detail: MeetingDetail
+  focus: HitFocus | null
+  searchPhrases: readonly Phrase[]
   liveJob: Job | undefined
   recording: RecordingStatus | undefined
   onDeleted: () => void
 }) {
   const { meeting } = detail
   const isRecording = meeting.status === 'recording'
-  const [tab, setTab] = useState<TabKey>(isRecording || (!detail.summary && detail.note) ? 'notes' : 'summary')
+  const [tab, setTab] = useState<TabKey>(
+    focus?.tab ?? (isRecording || (!detail.summary && detail.note) ? 'notes' : 'summary'),
+  )
   const state = meetingState(meeting, liveJob)
   const liveRecording = recording?.active && recording.meeting_id === meeting.id ? recording : undefined
 
@@ -118,7 +131,13 @@ function MeetingView({
         <Tabs id="meeting" label="Meeting content" tabs={TABS} value={tab} onChange={setTab} />
         <TabPanel id="meeting" tab={tab}>
           {tab === 'summary' && <SummaryTab detail={detail} state={state} />}
-          {tab === 'transcript' && <TranscriptTab meeting={meeting} />}
+          {tab === 'transcript' && (
+            <TranscriptTab
+              meeting={meeting}
+              focusLine={focus?.tab === 'transcript' ? focus.line : null}
+              searchPhrases={searchPhrases}
+            />
+          )}
           {tab === 'notes' && <NotesTab meetingId={meeting.id} saved={detail.note} recording={isRecording} />}
         </TabPanel>
       </div>

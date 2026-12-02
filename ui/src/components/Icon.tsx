@@ -56,6 +56,12 @@ const PATHS = {
       <path d="M6 13.5h4M8 11v2.5" />
     </>
   ),
+  search: (
+    <>
+      <circle cx="7" cy="7" r="4.3" />
+      <path d="M10.2 10.2l3.3 3.3" />
+    </>
+  ),
   retry: <path d="M12.5 8a4.5 4.5 0 1 1-1.3-3.2M12.5 2.8v2.6H9.9" />,
   calendar: (
     <>

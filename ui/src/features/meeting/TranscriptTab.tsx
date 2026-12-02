@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from 'react'
+import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useRenameSpeaker, useTranscript } from '../../api/queries'
 import type { Meeting, Speaker } from '../../api/types'
@@ -6,11 +6,25 @@ import { Button } from '../../components/Button'
 import { EmptyState, ErrorState, Loading } from '../../components/States'
 import { cx } from '../../lib/cx'
 import { formatTimestamp } from '../../lib/format'
+import { markWords, type Phrase } from '../../lib/search'
 import controls from '../../styles/controls.module.css'
 import styles from './TranscriptTab.module.css'
 
-export function TranscriptTab({ meeting }: { meeting: Meeting }) {
+interface Props {
+  meeting: Meeting
+  /** The segment a search hit points at: scrolled to and marked. */
+  focusLine?: number | null
+  searchPhrases?: readonly Phrase[]
+}
+
+export function TranscriptTab({ meeting, focusLine = null, searchPhrases = [] }: Props) {
   const transcript = useTranscript(meeting.id, true)
+  const focusRef = useRef<HTMLLIElement>(null)
+  const hasFocus = transcript.data?.segments.some((s) => s.id === focusLine) ?? false
+
+  useEffect(() => {
+    if (hasFocus && focusRef.current) scrollToMiddle(focusRef.current)
+  }, [hasFocus])
 
   if (transcript.isPending) return <Loading label="Loading the transcript" />
   if (transcript.isError) return <ErrorState error={transcript.error} onRetry={() => void transcript.refetch()} />
@@ -35,8 +49,15 @@ export function TranscriptTab({ meeting }: { meeting: Meeting }) {
         {segments.map((segment, i) => {
           const previous = segments[i - 1]
           const sameSpeaker = previous?.speaker === segment.speaker
+          const focused = segment.id === focusLine
           return (
-            <li key={`${segment.start_ms}-${i}`} className={cx(styles.line, !sameSpeaker && styles.turn)}>
+            <li
+              key={segment.id}
+              ref={focused ? focusRef : undefined}
+              data-segment={segment.id}
+              className={cx(styles.line, !sameSpeaker && styles.turn, focused && styles.focused)}
+              aria-current={focused ? 'true' : undefined}
+            >
               <span className={cx(styles.time, 'num')}>{formatTimestamp(segment.start_ms)}</span>
               <span
                 className={cx(styles.speaker, segment.speaker != null && meLabels.has(segment.speaker) && styles.me)}
@@ -45,13 +66,28 @@ export function TranscriptTab({ meeting }: { meeting: Meeting }) {
                 {sameSpeaker ? '' : (segment.speaker ?? 'Unknown')}
               </span>
               {sameSpeaker && <span className="visually-hidden">{segment.speaker}</span>}
-              <span className={styles.text}>{segment.text}</span>
+              <span className={styles.text}>
+                {focused
+                  ? markWords(segment.text, searchPhrases).map((part, j) =>
+                      part.match ? <mark key={j}>{part.text}</mark> : <span key={j}>{part.text}</span>,
+                    )
+                  : segment.text}
+              </span>
             </li>
           )
         })}
       </ol>
     </div>
   )
+}
+
+/** Scrolls only the pane that holds the line; scrollIntoView would move the whole window too. */
+function scrollToMiddle(line: HTMLElement) {
+  let pane = line.parentElement
+  while (pane && !/(auto|scroll)/.test(getComputedStyle(pane).overflowY)) pane = pane.parentElement
+  if (!pane) return
+  const offset = line.getBoundingClientRect().top - pane.getBoundingClientRect().top
+  pane.scrollTop += offset - (pane.clientHeight - line.offsetHeight) / 2
 }
 
 function Speakers({ meetingId, speakers }: { meetingId: number; speakers: Speaker[] }) {

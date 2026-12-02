@@ -167,6 +167,7 @@ function segments(lines: [string, string, number][]): Segment[] {
     const start = t
     t += seconds * 1000
     return {
+      id: 0,
       start_ms: start,
       end_ms: t - 400,
       text,
@@ -295,6 +296,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
 
   let jobId = 1
   let summaryId = 1
+  let segmentId = 1
   const add = (
     m: Omit<MockMeeting, 'ended_at' | 'has_audio' | 'label_speakers' | 'note' | 'speakers' | 'segments' | 'started_at'> & {
       start: Date
@@ -313,7 +315,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       has_audio: m.has_audio ?? false,
       note: m.note ?? '',
       speakers: m.speakers ?? [],
-      segments: m.segments ?? [],
+      // Each meeting gets its own rows, as in the database, even where the sample lines repeat.
+      segments: (m.segments ?? []).map((s) => ({ ...s, id: segmentId++ })),
     }
     db.meetings.push(meeting)
     return meeting

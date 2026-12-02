@@ -1,13 +1,42 @@
-export type Route = { view: 'meetings'; meetingId: number | null } | { view: 'settings' }
+import type { HitTab } from '../lib/search'
+
+export interface MeetingsRoute {
+  view: 'meetings'
+  meetingId: number | null
+  /** The search box's text; empty when not searching. */
+  q: string
+  /** Set when a search hit opened the meeting: the tab to show, and the transcript line to mark. */
+  focus: { tab: HitTab; line: number | null } | null
+}
+
+export type Route = MeetingsRoute | { view: 'settings' }
+
+const TABS: readonly HitTab[] = ['summary', 'transcript', 'notes']
+
+export function meetingsRoute(meetingId: number | null, q = '', focus: MeetingsRoute['focus'] = null): MeetingsRoute {
+  return { view: 'meetings', meetingId, q, focus }
+}
 
 export function parseRoute(hash: string): Route {
-  const path = hash.replace(/^#\/?/, '')
+  const [path = '', search = ''] = hash.replace(/^#\/?/, '').split('?', 2)
   if (path === 'settings') return { view: 'settings' }
   const match = /^meetings\/(\d+)$/.exec(path)
-  return { view: 'meetings', meetingId: match ? Number(match[1]) : null }
+  const meetingId = match ? Number(match[1]) : null
+  const params = new URLSearchParams(search)
+  const tab = TABS.find((t) => t === params.get('tab'))
+  const line = Number(params.get('line'))
+  const focus = meetingId != null && tab ? { tab, line: tab === 'transcript' && Number.isSafeInteger(line) && line > 0 ? line : null } : null
+  return meetingsRoute(meetingId, params.get('q') ?? '', focus)
 }
 
 export function routeHash(route: Route): string {
   if (route.view === 'settings') return '#/settings'
-  return route.meetingId == null ? '#/' : `#/meetings/${route.meetingId}`
+  const params = new URLSearchParams()
+  if (route.q) params.set('q', route.q)
+  if (route.focus && route.meetingId != null) {
+    params.set('tab', route.focus.tab)
+    if (route.focus.line != null) params.set('line', String(route.focus.line))
+  }
+  const search = params.size > 0 ? `?${params.toString()}` : ''
+  return (route.meetingId == null ? '#/' : `#/meetings/${route.meetingId}`) + search
 }

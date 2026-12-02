@@ -14,6 +14,7 @@ export function createNoteDrafts(queryClient: QueryClient) {
       // put the saved text in the cache.
       await queryClient.cancelQueries({ queryKey: keys.meeting(meetingId) })
       queryClient.setQueryData<MeetingDetail>(keys.meeting(meetingId), (old) => (old ? { ...old, note: text } : old))
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
     },
   })
 }

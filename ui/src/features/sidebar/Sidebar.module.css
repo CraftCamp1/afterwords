@@ -82,3 +82,42 @@
   padding-top: var(--space-3);
   border-top: 1px solid var(--border);
 }
+
+.search {
+  position: relative;
+  margin: 0 0 var(--space-3);
+}
+
+.searchIcon {
+  position: absolute;
+  top: 50%;
+  left: 9px;
+  display: flex;
+  color: var(--text-faint);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.searchInput {
+  padding-left: 28px;
+  padding-right: 52px;
+}
+
+.searchInput::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+.searchKey {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-faint);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}

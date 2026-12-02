@@ -120,6 +120,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search
+         * @description Meetings whose transcript, latest summary or note has every word, newest first, with the
+         *     same filters as listMeetings.
+         */
+        post: operations["searchMeetings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/{meeting_id}/tags/{tag_id}": {
         parameters: {
             query?: never;
@@ -766,8 +787,113 @@ export interface components {
              */
             engine?: ("ollama" | "claude") | null;
         };
+        /** SearchHit */
+        SearchHit: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "transcript" | "summary" | "note";
+            /**
+             * Snippet
+             * @description Plain text in order; join the parts to read it
+             */
+            snippet: components["schemas"]["SnippetPart"][];
+            /**
+             * Segment Id
+             * @description Transcript hits: the segment's id, as in getTranscript
+             */
+            segment_id: number | null;
+            /**
+             * Start Ms
+             * @description Transcript hits: where the segment starts
+             */
+            start_ms: number | null;
+            /**
+             * Speaker
+             * @description Transcript hits: display name when renamed, else the label
+             */
+            speaker: string | null;
+        };
+        /** SearchMeeting */
+        SearchMeeting: {
+            meeting: components["schemas"]["Meeting"];
+            /**
+             * Hits
+             * @description The first hits: note, summary, then transcript in time order
+             */
+            hits: components["schemas"]["SearchHit"][];
+            /**
+             * Hit Count
+             * @description All hits in this meeting, shown or not
+             */
+            hit_count: number;
+        };
+        /** SearchRequest */
+        SearchRequest: {
+            /**
+             * Q
+             * @description Words to find, all of them; the last letters of each may be missing. Words in double quotes must stand together. Other characters are ignored. Only the first 200 characters count
+             */
+            q: string;
+            /** Space */
+            space?: ("work" | "personal") | null;
+            /** Tag Id */
+            tag_id?: number | null;
+            /** Status */
+            status?: ("recording" | "queued" | "processing" | "done" | "failed") | null;
+            /**
+             * From
+             * @description Inclusive, with a UTC offset
+             */
+            from?: string | null;
+            /**
+             * To
+             * @description Exclusive, with a UTC offset
+             */
+            to?: string | null;
+            /**
+             * Limit
+             * @description Meetings per page
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+        };
+        /** SearchResults */
+        SearchResults: {
+            /**
+             * Terms
+             * @description The words searched for, lower case; empty when the query had none
+             */
+            terms: string[];
+            /**
+             * Meetings
+             * @description Newest first
+             */
+            meetings: components["schemas"]["SearchMeeting"][];
+            /**
+             * Total
+             * @description Meetings with a hit, on all pages
+             */
+            total: number;
+            /**
+             * Next Offset
+             * @description Offset of the next page; null on the last one
+             */
+            next_offset: number | null;
+        };
         /** Segment */
         Segment: {
+            /**
+             * Id
+             * @description Stays the same until the meeting is transcribed again
+             */
+            id: number;
             /** Start Ms */
             start_ms: number;
             /** End Ms */
@@ -887,6 +1013,16 @@ export interface components {
             mic_device?: string;
             /** System Device */
             system_device?: string;
+        };
+        /** SnippetPart */
+        SnippetPart: {
+            /** Text */
+            text: string;
+            /**
+             * Match
+             * @description This part matches a search word; show it highlighted
+             */
+            match: boolean;
         };
         /** Speaker */
         Speaker: {
@@ -1460,6 +1596,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    searchMeetings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResults"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

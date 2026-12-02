@@ -1,0 +1,164 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { resetClient } from '../api/client'
+import { SEARCH_DEBOUNCE_MS } from '../lib/search'
+import { createMockServer } from '../mocks/node'
+import { App } from './App'
+import { Providers } from './Providers'
+import { createQueryClient } from './queryClient'
+
+let stop: (() => void) | null = null
+
+afterEach(() => {
+  stop?.()
+  stop = null
+  window.location.hash = ''
+})
+
+function renderApp(hash = '#/') {
+  const { server, db } = createMockServer('default')
+  server.listen({ onUnhandledFrame: 'error' })
+  resetClient()
+  window.location.hash = hash
+  const client = createQueryClient()
+  const view = render(
+    <Providers client={client}>
+      <App />
+    </Providers>,
+  )
+  stop = () => {
+    view.unmount()
+    client.clear()
+    server.close()
+  }
+  return { db, user: userEvent.setup() }
+}
+
+const WAIT = { timeout: 3000 }
+
+const searchBox = () => screen.getByRole('searchbox', { name: 'Search meetings' })
+const findResults = () => screen.findByRole('region', { name: 'Search' }, WAIT)
+
+describe('search', () => {
+  it('replaces the list with results grouped by meeting, with the matches marked', async () => {
+    const { user } = renderApp()
+    await screen.findByText('Weekly sync: release planning')
+    await user.type(searchBox(), 'migrat')
+    const list = await within(await findResults()).findByRole('list', { name: 'Search results' }, WAIT)
+    expect(screen.queryByRole('region', { name: 'All meetings' })).not.toBeInTheDocument()
+    expect(within(await findResults()).getByText('1 meeting')).toBeInTheDocument()
+    const group = within(list).getByRole('region', { name: 'Weekly sync: release planning' })
+    expect(within(group).getAllByRole('button')).toHaveLength(5)
+    expect(within(group).getByText('Summary')).toBeInTheDocument()
+    expect(within(group).getAllByText('Transcript')).toHaveLength(3)
+    expect(group.querySelectorAll('mark')[0]?.textContent).toMatch(/^migrat/i)
+    expect(window.location.hash).toBe('#/?q=migrat')
+  })
+
+  it('opens a transcript hit on the Transcript tab with the line marked', async () => {
+    const { user, db } = renderApp('#/?q=checklist')
+    const group = await screen.findByRole('region', { name: 'Weekly sync: release planning' }, WAIT)
+    const transcriptHit = within(group)
+      .getAllByRole('button')
+      .find((b) => b.textContent.startsWith('Transcript'))
+    if (!transcriptHit) throw new Error('no transcript hit')
+    await user.click(transcriptHit)
+
+    const line = db.meetings[0]?.segments.find((s) => s.text.includes('checklist'))
+    expect(window.location.hash).toBe(`#/meetings/1?q=checklist&tab=transcript&line=${String(line?.id)}`)
+    expect(await screen.findByRole('tab', { name: 'Transcript', selected: true })).toBeInTheDocument()
+    const marked = await waitFor(() => {
+      const el = document.querySelector('li[aria-current="true"]')
+      if (!el) throw new Error('no marked line')
+      return el
+    })
+    expect(marked.textContent).toContain('migration checklist by Thursday')
+    expect(marked.querySelector('mark')?.textContent).toBe('checklist')
+    expect(transcriptHit).toHaveAttribute('aria-current', 'true')
+  })
+
+  it('opens a note hit on My notes', async () => {
+    const { user } = renderApp('#/?q=dry%20run')
+    const group = await screen.findByRole('region', { name: 'Weekly sync: release planning' }, WAIT)
+    await user.click(within(group).getByRole('button', { name: /My notes/ }))
+    expect(await screen.findByRole('tab', { name: 'My notes', selected: true })).toBeInTheDocument()
+  })
+
+  it('matches Norwegian letters exactly and ignores case', async () => {
+    const { user } = renderApp()
+    await user.type(searchBox(), 'PÅKREV')
+    await within(await findResults()).findByRole('region', { name: 'Arkitekturmøte: datamodell for tagger' }, WAIT)
+    await user.clear(searchBox())
+    await user.type(searchBox(), 'pakrev')
+    expect(await within(await findResults()).findByText('No matches for “pakrev”', undefined, WAIT)).toBeInTheDocument()
+  })
+
+  it('respects the space filter', async () => {
+    const { user } = renderApp('#/?q=migration')
+    await screen.findByRole('region', { name: 'Weekly sync: release planning' }, WAIT)
+    await user.click(screen.getByRole('button', { name: 'Personal' }))
+    expect(await within(await findResults()).findByText('No matches for “migration”', undefined, WAIT)).toBeInTheDocument()
+    expect(within(await findResults()).getByText(/Nothing in this space, tag or date range/)).toBeInTheDocument()
+  })
+
+  it('asks for more letters, and treats search syntax as plain words', async () => {
+    const { user } = renderApp()
+    await user.type(searchBox(), 'm')
+    expect(await within(await findResults()).findByText('Keep typing')).toBeInTheDocument()
+    await user.clear(searchBox())
+    await user.type(searchBox(), 'migration* OR (')
+    expect(await within(await findResults()).findByText('No matches for “migration* OR (”', undefined, WAIT)).toBeInTheDocument()
+  })
+
+  it('works from the keyboard and clears with Escape', async () => {
+    const { user } = renderApp()
+    await screen.findByText('Weekly sync: release planning')
+    await user.keyboard('{Control>}k{/Control}')
+    expect(searchBox()).toHaveFocus()
+    await user.keyboard('export{Enter}')
+    await within(await findResults()).findByRole('list', { name: 'Search results' }, WAIT)
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('button', { name: /^Weekly sync/ })).toHaveFocus()
+    await user.keyboard('{ArrowDown}{Enter}')
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/meetings\/1\?q=export&tab=/))
+    searchBox().focus()
+    await user.keyboard('{Escape}')
+    await screen.findByRole('region', { name: 'All meetings' })
+    // The meeting stays open on the hit's tab.
+    expect(window.location.hash).toBe('#/meetings/1?tab=notes')
+  })
+
+  it('drops a search still waiting when a hit is opened, so the meeting stays open', async () => {
+    const { user } = renderApp('#/?q=export')
+    const group = await screen.findByRole('region', { name: 'Weekly sync: release planning' }, WAIT)
+    await user.type(searchBox(), 's')
+    await user.click(within(group).getByRole('button', { name: /^Weekly sync/ }))
+    await waitFor(() => expect(window.location.hash).toBe('#/meetings/1?q=export'))
+    await new Promise((resolve) => setTimeout(resolve, SEARCH_DEBOUNCE_MS + 150))
+    expect(window.location.hash).toBe('#/meetings/1?q=export')
+    expect(searchBox()).toHaveValue('export')
+  })
+
+  it('leaves Ctrl+K and / to the notes editor while it has focus', async () => {
+    const { user } = renderApp('#/meetings/1?tab=notes')
+    const notes = await screen.findByRole('textbox', { name: 'My notes' }, WAIT)
+    await user.click(notes)
+    await user.keyboard('{Control>}k{/Control}/')
+    expect(notes).toHaveFocus()
+    expect((notes as HTMLTextAreaElement).value).toContain('/')
+    notes.blur()
+    await user.keyboard('{Control>}k{/Control}')
+    expect(searchBox()).toHaveFocus()
+  })
+
+  it('keeps the query in the address, so back and reload show the same results', async () => {
+    const { user } = renderApp('#/?q=export')
+    const group = await screen.findByRole('region', { name: 'Weekly sync: release planning' }, WAIT)
+    expect(searchBox()).toHaveValue('export')
+    await user.click(within(group).getByRole('button', { name: /^Weekly sync/ }))
+    await waitFor(() => expect(window.location.hash).toBe('#/meetings/1?q=export'))
+    window.history.back()
+    await waitFor(() => expect(window.location.hash).toBe('#/?q=export'))
+    expect(searchBox()).toHaveValue('export')
+  })
+})

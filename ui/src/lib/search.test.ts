@@ -1,0 +1,82 @@
+import type { SearchHit } from '../api/types'
+import { canSearch, hitFocus, markWords, parsePhrases, searchWords } from './search'
+
+const hit = (partial: Partial<SearchHit>): SearchHit => ({
+  source: 'transcript',
+  snippet: [],
+  segment_id: null,
+  start_ms: null,
+  speaker: null,
+  ...partial,
+})
+
+describe('searchWords', () => {
+  it('keeps letters and digits, lower case, Norwegian letters as they are', () => {
+    expect(searchWords('Ørsta, ØYA og "år 2026"!')).toEqual(['ørsta', 'øya', 'og', 'år', '2026'])
+  })
+
+  it('drops operators and punctuation as words of their own only', () => {
+    expect(searchWords('text:øya* AND (NEAR')).toEqual(['text', 'øya', 'and', 'near'])
+    expect(searchWords('*** :: () 🎉')).toEqual([])
+  })
+
+  it('reads only as much as the service does', () => {
+    expect(searchWords('ord '.repeat(100))).toHaveLength(12)
+  })
+})
+
+describe('parsePhrases', () => {
+  it('keeps quoted words together, an open quote running to the end', () => {
+    expect(parsePhrases('tak "nytt Tak" på "øya i')).toEqual([['tak'], ['nytt', 'tak'], ['på'], ['øya', 'i']])
+    expect(parsePhrases('"" "*"')).toEqual([])
+  })
+
+  it('counts 12 words, not 12 phrases, cutting the phrase that crosses the limit', () => {
+    const query = `${'a '.repeat(10)}"b c d" e`
+    expect(parsePhrases(query)).toEqual([...Array.from({ length: 10 }, () => ['a']), ['b', 'c']])
+    expect(searchWords(`"${'ord '.repeat(20)}"`)).toHaveLength(12)
+  })
+})
+
+describe('canSearch', () => {
+  it('needs two letters', () => {
+    expect(canSearch('')).toBe(false)
+    expect(canSearch('  ø ')).toBe(false)
+    expect(canSearch('"*"')).toBe(false)
+    expect(canSearch('øy')).toBe(true)
+    expect(canSearch('a b')).toBe(true)
+  })
+})
+
+describe('markWords', () => {
+  it('marks words that start with a term, whatever the case', () => {
+    expect(markWords('Til Ørsta og øya, ikke oya.', [['ørst'], ['øya']])).toEqual([
+      { text: 'Til ', match: false },
+      { text: 'Ørsta', match: true },
+      { text: ' og ', match: false },
+      { text: 'øya', match: true },
+      { text: ', ikke oya.', match: false },
+    ])
+  })
+
+  it('leaves text without a match whole', () => {
+    expect(markWords('ingen treff', [['oya']])).toEqual([{ text: 'ingen treff', match: false }])
+    expect(markWords('', [['x']])).toEqual([])
+  })
+
+  it('follows the phrase rule of the index: words in a row, only the last one a prefix', () => {
+    const marked = (text: string, query: string) =>
+      markWords(text, parsePhrases(query)).filter((p) => p.match).map((p) => p.text)
+    expect(marked('Nytte tak, nytt taket, nytt bord', '"nytt ta"')).toEqual(['nytt', 'taket'])
+    expect(marked('Nytte tak, nytt taket', 'nytt ta')).toEqual(['Nytte', 'tak', 'nytt', 'taket'])
+    expect(marked('tak nytt', '"nytt tak"')).toEqual([])
+  })
+})
+
+describe('hitFocus', () => {
+  it('opens transcript hits at their line and the others on their tab', () => {
+    expect(hitFocus(hit({ segment_id: 41, start_ms: 3000 }))).toEqual({ tab: 'transcript', line: 41 })
+    expect(hitFocus(hit({ source: 'note' }))).toEqual({ tab: 'notes', line: null })
+    expect(hitFocus(hit({ source: 'summary' }))).toEqual({ tab: 'summary', line: null })
+  })
+})

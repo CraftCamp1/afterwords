@@ -4,6 +4,7 @@ import { TagDot } from '../../components/TagDot'
 import { cx } from '../../lib/cx'
 import type { Filters, SpaceFilter } from '../../lib/filters'
 import { nextThemePreference, type ThemePreference } from '../../lib/theme'
+import { SearchBox } from './SearchBox'
 import styles from './Sidebar.module.css'
 
 const SPACE_ITEMS: { value: SpaceFilter; label: string }[] = [
@@ -24,13 +25,16 @@ interface Props {
   settingsOpen: boolean
   onOpenSettings: () => void
   theme: { preference: ThemePreference; choose: (value: ThemePreference) => void }
+  query: string
+  onSearch: (query: string) => void
 }
 
-export function Sidebar({ filters, onFiltersChange, settingsOpen, onOpenSettings, theme }: Props) {
+export function Sidebar({ filters, onFiltersChange, settingsOpen, onOpenSettings, theme, query, onSearch }: Props) {
   const tags = useTags()
   const themeInfo = THEME_LABEL[theme.preference]
   return (
     <nav className={styles.sidebar} aria-label="Meetings and settings">
+      <SearchBox query={query} onSearch={onSearch} />
       <ul className={styles.group}>
         {SPACE_ITEMS.map((item) => {
           const current = !settingsOpen && filters.space === item.value

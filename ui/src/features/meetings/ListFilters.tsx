@@ -12,7 +12,8 @@ interface Props {
   filters: Filters
   onChange: (filters: Filters) => void
   activeTag: Tag | undefined
-  onJump: (day: string) => void
+  /** Without it, the Go to date control is left out. */
+  onJump?: (day: string) => void
 }
 
 export function ListFilters({ filters, onChange, activeTag, onJump }: Props) {
@@ -36,28 +37,30 @@ export function ListFilters({ filters, onChange, activeTag, onJump }: Props) {
           <Icon name="calendar" size={14} />
           {rangeOpen ? 'Clear dates' : 'Dates'}
         </button>
-        <form
-          className={styles.jump}
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (jump) onJump(jump)
-          }}
-        >
-          <label htmlFor="jump-date" className={styles.jumpLabel}>
-            Go to
-          </label>
-          <input
-            id="jump-date"
-            type="date"
-            className={cx(controls.input, styles.date)}
-            value={jump}
-            max={dayKey(new Date())}
-            onChange={(e) => {
-              setJump(e.target.value)
-              if (e.target.value) onJump(e.target.value)
+        {onJump && (
+          <form
+            className={styles.jump}
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (jump) onJump(jump)
             }}
-          />
-        </form>
+          >
+            <label htmlFor="jump-date" className={styles.jumpLabel}>
+              Go to
+            </label>
+            <input
+              id="jump-date"
+              type="date"
+              className={cx(controls.input, styles.date)}
+              value={jump}
+              max={dayKey(new Date())}
+              onChange={(e) => {
+                setJump(e.target.value)
+                if (e.target.value) onJump(e.target.value)
+              }}
+            />
+          </form>
+        )}
       </div>
 
       {rangeOpen && (
