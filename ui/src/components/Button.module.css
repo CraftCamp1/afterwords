@@ -14,18 +14,24 @@
 }
 
 .sm {
-  height: 30px;
+  height: 32px;
   padding: 0 12px;
   font-size: var(--fs-label);
 }
 
+/* Muted colours, not opacity, so the text stays readable. */
 .button:disabled {
-  opacity: 0.55;
+  cursor: default;
+  color: var(--muted);
 }
 
 .primary {
   background: var(--accent);
   color: var(--on-accent);
+}
+
+.primary:disabled {
+  background: var(--field);
 }
 
 .secondary {

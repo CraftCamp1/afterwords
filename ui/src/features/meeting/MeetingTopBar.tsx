@@ -17,6 +17,7 @@ import { EngineMenu } from './EngineMenu'
 import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
 import { TagPicker } from './TagPicker'
 import styles from './MeetingTopBar.module.css'
+import { TriggerText } from './TriggerText'
 import { TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
 
 interface Props {
@@ -50,7 +51,7 @@ export function MeetingTopBar({ detail, state, drawerOpen, onToggleDrawer, onDel
         <SidebarButton />
         <Menu
           label="Space"
-          button={SPACES.find((s) => s.value === meeting.space)?.label}
+          button={<TriggerText text={SPACES.find((s) => s.value === meeting.space)?.label ?? ''} />}
           buttonLabel={`Space: ${meeting.space === 'personal' ? 'Personal' : 'Work'}`}
           buttonClassName={styles.ghost}
           items={SPACES.map((s) => ({
@@ -63,7 +64,7 @@ export function MeetingTopBar({ detail, state, drawerOpen, onToggleDrawer, onDel
         <EngineMenu value={meeting.engine} onChange={(engine) => change({ engine })} label="Summary engine" />
         <TagPicker meeting={meeting} />
         {cloud && (
-          <span className={styles.cloud}>
+          <span className={styles.cloud} title="Summary is written by Claude">
             <Icon name="cloud" size={15} />
             <span className={styles.cloudText}>Summary is written by Claude</span>
           </span>
@@ -76,10 +77,11 @@ export function MeetingTopBar({ detail, state, drawerOpen, onToggleDrawer, onDel
           type="button"
           className={cx(styles.transcript, drawerOpen && styles.transcriptOn, 'press')}
           aria-pressed={drawerOpen}
+          title="Transcript"
           onClick={onToggleDrawer}
         >
           <Icon name="transcript" size={16} />
-          Transcript
+          <span className={styles.transcriptText}>Transcript</span>
         </button>
         <MoreMenu detail={detail} state={state} onDelete={onDelete} onError={onError} onFlash={setFlash} />
       </div>
@@ -110,7 +112,7 @@ function SaveStatus({ meetingId, flash }: { meetingId: number; flash: string | n
     )
   }
   const text = flash ?? (saved.visible ? 'Saved' : null)
-  return <span className={styles.saved}>{text}</span>
+  return text ? <span className={styles.saved}>{text}</span> : null
 }
 
 function MoreMenu({

@@ -1,18 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveState, useMeetings, useTags } from '../api/queries'
 import { DeleteToast } from '../features/meeting/DeleteToast'
 import { MeetingPane } from '../features/meeting/MeetingPane'
 import { TranscriptDrawer } from '../features/meeting/TranscriptDrawer'
+import { DRAWER_OVERLAY_QUERY } from '../features/meeting/transcriptToggle'
 import { usePendingDeletes, usePendingDeletesState } from '../features/meeting/pendingDeletesContext'
 import { RecordingPill } from '../features/recording/RecordingPill'
 import { SettingsPage } from '../features/settings/SettingsPage'
 import { SEARCH_INPUT_ID } from '../features/sidebar/searchFocus'
 import { Sidebar } from '../features/sidebar/Sidebar'
-import { SidebarToggleContext } from '../features/sidebar/sidebarToggle'
+import { SIDEBAR_OVERLAY_QUERY, SidebarToggleContext } from '../features/sidebar/sidebarToggle'
 import { filtersToQuery, NO_FILTERS, withoutMissingTag, type Filters } from '../lib/filters'
 import { parsePhrases, type HitFocus } from '../lib/search'
 import { liveJobsByMeeting } from '../lib/status'
+import { useMediaQuery } from '../lib/useMediaQuery'
 import { useStoredFlag } from '../lib/useStoredFlag'
+import { cx } from '../lib/cx'
 import styles from './App.module.css'
 import { meetingsRoute, parseRoute } from './route'
 import { useRoute } from './useRoute'
@@ -27,8 +30,29 @@ export function App() {
   const [route, navigate] = useRoute()
   const [chosenFilters, setFilters] = useState<Filters>(NO_FILTERS)
   const [notice, setNotice] = useState<string | null>(null)
-  const [drawerOpen, setDrawerOpen] = useStoredFlag(DRAWER_KEY, true)
-  const [sidebarOpen, setSidebarOpen] = useState(false)
+  // The remembered choice is for the side-by-side drawer; as an overlay it starts closed.
+  const drawerOverlay = useMediaQuery(DRAWER_OVERLAY_QUERY)
+  const sidebarOverlay = useMediaQuery(SIDEBAR_OVERLAY_QUERY)
+  const [storedDrawer, setStoredDrawer] = useStoredFlag(DRAWER_KEY, true)
+  const [overlayDrawer, setOverlayDrawer] = useState(false)
+  const drawerOpen = drawerOverlay ? overlayDrawer : storedDrawer
+  const [sidebarWanted, setSidebarOpen] = useState(false)
+  const sidebarOpen = sidebarWanted && sidebarOverlay
+  // An overlay left open must not come back by itself when the window narrows again.
+  if (sidebarWanted && !sidebarOverlay) setSidebarOpen(false)
+  if (overlayDrawer && !drawerOverlay) setOverlayDrawer(false)
+  const setDrawerOpen = useCallback(
+    (open: boolean) => {
+      if (!drawerOverlay) {
+        setStoredDrawer(open)
+        return
+      }
+      // Two overlays never lie on top of each other.
+      setOverlayDrawer(open)
+      if (open) setSidebarOpen(false)
+    },
+    [drawerOverlay, setStoredDrawer],
+  )
   const sidebarTrigger = useRef<HTMLElement | null>(null)
   const sidebarWasOpen = useRef(false)
   const theme = useTheme()
@@ -50,13 +74,16 @@ export function App() {
   const focus = route.view === 'meetings' ? route.focus : null
   const searching = q.trim() !== ''
   const searchPhrases = useMemo(() => parsePhrases(q), [q])
+  const drawerShown = route.view === 'meetings' && selectedId != null && drawerOpen
   const firstRun = meetings.data?.length === 0 && filters === NO_FILTERS && !searching
 
   // A transcript hit opens the drawer at its line.
-  const wantsTranscript = focus?.tab === 'transcript'
-  useEffect(() => {
-    if (wantsTranscript && !drawerOpen) setDrawerOpen(true)
-  }, [wantsTranscript, drawerOpen, setDrawerOpen])
+  const transcriptHit = focus?.tab === 'transcript' ? JSON.stringify(focus) : null
+  const [openedFor, setOpenedFor] = useState<string | null>(null)
+  if (transcriptHit !== openedFor) {
+    setOpenedFor(transcriptHit)
+    if (transcriptHit && !drawerOpen) setDrawerOpen(true)
+  }
 
   // The overlay sidebar takes focus when it opens and gives it back when it closes; a page that
   // changed underneath has lost its button, so focus goes to the page instead.
@@ -66,15 +93,16 @@ export function App() {
     } else if (sidebarWasOpen.current) {
       const trigger = sidebarTrigger.current
       if (trigger?.isConnected) trigger.focus()
-      else focusMain()
+      else if (!overlayDrawer) focusMain()
     }
     sidebarWasOpen.current = sidebarOpen
-  }, [sidebarOpen])
+  }, [sidebarOpen, overlayDrawer])
   const sidebarToggle = useMemo(
     () => ({
       open: sidebarOpen,
       show: () => {
         sidebarTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        setOverlayDrawer(false)
         setSidebarOpen(true)
       },
     }),
@@ -84,8 +112,11 @@ export function App() {
   const openMeeting = (id: number | null, hit: HitFocus | null = null) => {
     // The page under the sidebar changes, so its button is about to go.
     if (sidebarOpen) sidebarTrigger.current = null
+    if (id !== selectedId) setOverlayDrawer(false)
     setNotice(null)
     setSidebarOpen(false)
+    // Also when the same hit is chosen again after the drawer was closed.
+    if (hit?.tab === 'transcript') setDrawerOpen(true)
     navigate(meetingsRoute(id, q, hit))
   }
   const leaveMeeting = (message: string | null) => {
@@ -127,7 +158,12 @@ export function App() {
           onOpen={openMeeting}
         />
         {sidebarOpen && <div className={styles.backdrop} aria-hidden="true" onClick={() => setSidebarOpen(false)} />}
-        <main id={MAIN_ID} className={styles.main} tabIndex={-1}>
+        <main
+          id={MAIN_ID}
+          className={cx(styles.main, drawerShown && !drawerOverlay && styles.drawerBeside)}
+          tabIndex={-1}
+          inert={sidebarOpen}
+        >
           <div className={styles.column}>
             {route.view === 'settings' ? (
               <SettingsPage theme={theme} />
@@ -139,6 +175,7 @@ export function App() {
                 liveJob={selectedId != null ? liveJobs.get(selectedId) : undefined}
                 recording={recording}
                 firstRun={firstRun}
+                searching={searching}
                 notice={notice}
                 onGone={leaveMeeting}
                 onDelete={(id, title) => {
@@ -149,21 +186,22 @@ export function App() {
                 onToggleDrawer={() => setDrawerOpen(!drawerOpen)}
               />
             )}
-            <RecordingPill live={live} firstRun={firstRun} onOpenMeeting={openMeeting} onOpenSettings={openSettings} />
-            <DeleteToast
-              onUndone={(ids) => {
-                if (ids.length === 1 && ids[0] != null) openMeeting(ids[0])
-              }}
-              focusAfter={focusMain}
-            />
           </div>
-          {route.view === 'meetings' && selectedId != null && drawerOpen && (
+          <RecordingPill live={live} firstRun={firstRun} onOpenMeeting={openMeeting} onOpenSettings={openSettings} />
+          <DeleteToast
+            onUndone={(ids) => {
+              if (ids.length === 1 && ids[0] != null) openMeeting(ids[0])
+            }}
+            focusAfter={focusMain}
+          />
+          {drawerShown && (
             <TranscriptDrawer
               key={selectedId}
               meetingId={selectedId}
               focusLine={focus?.tab === 'transcript' ? focus.line : null}
               searchPhrases={searching ? searchPhrases : []}
               liveJob={liveJobs.get(selectedId)}
+              overlay={drawerOverlay}
               onClose={() => setDrawerOpen(false)}
             />
           )}

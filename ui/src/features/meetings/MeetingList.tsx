@@ -1,4 +1,4 @@
-import { useMemo, useRef, type KeyboardEvent } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { Job, Meeting, RecordingStatus } from '../../api/types'
 import { ErrorState, Loading } from '../../components/States'
@@ -32,16 +32,23 @@ export function MeetingList({ meetings, filters, liveJobs, recording, selectedId
   const now = useToday()
   const updating = meetings.isPlaceholderData
   const filtered = filters.space !== 'all' || filters.tagId != null
+  const [focusedId, setFocusedId] = useState<number | null>(null)
+  const tabStop = [focusedId, selectedId].find((id) => id != null && shown.some((m) => m.id === id)) ?? groups[0]?.items[0]?.id
 
-  // Up and Down move between meetings, like a list in a mail client.
+  // Up, Down, Home and End move between meetings, like a list in a mail client.
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     const items = [...(listRef.current?.querySelectorAll<HTMLButtonElement>('button[data-meeting]') ?? [])]
     const index = items.findIndex((el) => el === document.activeElement)
     if (index < 0) return
+    const target = {
+      ArrowDown: Math.min(items.length - 1, index + 1),
+      ArrowUp: Math.max(0, index - 1),
+      Home: 0,
+      End: items.length - 1,
+    }[event.key]
+    if (target === undefined) return
     event.preventDefault()
-    const next = items[event.key === 'ArrowDown' ? Math.min(items.length - 1, index + 1) : Math.max(0, index - 1)]
-    next?.focus()
+    items[target]?.focus()
   }
 
   return (
@@ -69,7 +76,9 @@ export function MeetingList({ meetings, filters, liveJobs, recording, selectedId
                     paused={recording?.meeting_id === meeting.id && recording.state === 'paused'}
                     selected={meeting.id === selectedId}
                     showSpace={filters.space === 'all'}
+                    tabStop={meeting.id === tabStop}
                     onSelect={() => onSelect(meeting.id)}
+                    onFocus={() => setFocusedId(meeting.id)}
                   />
                 </li>
               ))}

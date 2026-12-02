@@ -3,6 +3,7 @@ import type { EngineName } from '../../api/types'
 import { Menu } from '../../components/Menu'
 import { ENGINE_LIST, ENGINES } from '../../lib/engines'
 import styles from './MeetingTopBar.module.css'
+import { TriggerText } from './TriggerText'
 
 interface Props {
   value: EngineName
@@ -17,7 +18,7 @@ export function EngineMenu({ value, onChange, label }: Props) {
   return (
     <Menu
       label={label}
-      button={ENGINES[value].label}
+      button={<TriggerText text={ENGINES[value].label} />}
       buttonLabel={`${label}: ${ENGINES[value].label}`}
       buttonClassName={styles.ghost}
       items={ENGINE_LIST.map((engine) => {

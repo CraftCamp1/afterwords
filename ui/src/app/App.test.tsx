@@ -37,6 +37,19 @@ function renderApp(scenario: Scenario = 'default', hash = '#/') {
 
 const WAIT = { timeout: 4000 }
 
+/** Media queries as a window of this width would answer them; jsdom answers none. */
+function mockWidth(width: number) {
+  return vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+    const max = /max-width: (\d+)px/.exec(query)
+    return {
+      matches: max ? width <= Number(max[1]) : false,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    } as unknown as MediaQueryList
+  })
+}
+
 describe('the app against the mock service', () => {
   it('lists meetings by day with their status', async () => {
     renderApp()
@@ -312,39 +325,59 @@ describe('the app against the mock service', () => {
   })
 
   it('moves focus into the narrow sidebar and back to its button', async () => {
-    const { user } = renderApp('default', '#/')
-    const show = await screen.findByRole('button', { name: 'Show meetings' })
-    expect(show).toHaveAttribute('aria-expanded', 'false')
-    await user.click(show)
-    expect(show).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('searchbox', { name: 'Search meetings' })).toHaveFocus()
-    await user.keyboard('{Escape}')
-    expect(show).toHaveAttribute('aria-expanded', 'false')
-    expect(show).toHaveFocus()
+    const media = mockWidth(760)
+    try {
+      const { user } = renderApp('default', '#/')
+      const show = await screen.findByRole('button', { name: 'Show meetings' })
+      expect(show).toHaveAttribute('aria-expanded', 'false')
+      await user.click(show)
+      expect(show).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.getByRole('searchbox', { name: 'Search meetings' })).toHaveFocus()
+      expect(document.getElementById('main')).toHaveAttribute('inert')
+      await user.keyboard('{Escape}')
+      expect(show).toHaveAttribute('aria-expanded', 'false')
+      expect(document.getElementById('main')).not.toHaveAttribute('inert')
+      expect(show).toHaveFocus()
 
-    await user.click(show)
-    const list = screen.getByRole('region', { name: 'All meetings' })
-    await user.click(await within(list).findByRole('button', { name: /^Weekly sync/ }))
-    await waitFor(() => expect(window.location.hash).toBe('#/meetings/1'))
-    const button = await screen.findByRole('button', { name: 'Show meetings' })
-    expect(button).toHaveAttribute('aria-expanded', 'false')
-    expect([button, screen.getByRole('main')]).toContain(document.activeElement)
+      await user.click(show)
+      const list = screen.getByRole('region', { name: 'All meetings' })
+      await user.click(await within(list).findByRole('button', { name: /^Weekly sync/ }))
+      await waitFor(() => expect(window.location.hash).toBe('#/meetings/1'))
+      const button = await screen.findByRole('button', { name: 'Show meetings' })
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+      expect([button, screen.getByRole('main')]).toContain(document.activeElement)
+    } finally {
+      media.mockRestore()
+    }
   })
 
-  it('closes the overlay transcript with Escape, but not while a speaker is being renamed', async () => {
-    const media = vi.spyOn(window, 'matchMedia').mockImplementation(
-      (query: string) =>
-        ({
-          matches: query.includes('1099px'),
-          media: query,
-          addEventListener: () => undefined,
-          removeEventListener: () => undefined,
-        }) as unknown as MediaQueryList,
-    )
+  it('never shows the sidebar and the transcript overlay at once', async () => {
+    const media = mockWidth(760)
     try {
       const { user } = renderApp('default', '#/meetings/1')
       const toggle = await screen.findByRole('button', { name: 'Transcript' })
-      const drawer = screen.getByRole('complementary', { name: 'Transcript' })
+      expect(screen.queryByRole('complementary', { name: 'Transcript' })).not.toBeInTheDocument()
+      await user.click(toggle)
+      expect(await screen.findByRole('complementary', { name: 'Transcript' })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Show meetings' }))
+      expect(screen.queryByRole('complementary', { name: 'Transcript' })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Show meetings' })).toHaveAttribute('aria-expanded', 'true')
+    } finally {
+      media.mockRestore()
+    }
+  })
+
+  it('opens the overlay transcript closed, and closes it with Escape or a click outside', async () => {
+    const media = mockWidth(1000)
+    try {
+      const { user } = renderApp('default', '#/meetings/1')
+      const toggle = await screen.findByRole('button', { name: 'Transcript' })
+      expect(screen.queryByRole('complementary', { name: 'Transcript' })).not.toBeInTheDocument()
+      await user.click(toggle)
+      const drawer = await screen.findByRole('complementary', { name: 'Transcript' })
+      await waitFor(() => expect(within(drawer).getByRole('button', { name: 'Close the transcript' })).toHaveFocus())
+
+      // Escape in the rename field only leaves the field.
       await user.click(await within(drawer).findByRole('button', { name: 'Rename Speaker 1' }))
       expect(within(drawer).getByLabelText('New name for Speaker 1')).toHaveFocus()
       await user.keyboard('{Escape}')
@@ -354,9 +387,43 @@ describe('the app against the mock service', () => {
       await user.keyboard('{Escape}')
       expect(screen.queryByRole('complementary', { name: 'Transcript' })).not.toBeInTheDocument()
       expect(toggle).toHaveFocus()
+
+      await user.click(toggle)
+      await screen.findByRole('complementary', { name: 'Transcript' })
+      await user.click(screen.getByRole('heading', { level: 1, name: /^Weekly sync/ }))
+      expect(screen.queryByRole('complementary', { name: 'Transcript' })).not.toBeInTheDocument()
     } finally {
       media.mockRestore()
     }
+  })
+
+  it('leaves the page empty while a search finds nothing', async () => {
+    renderApp('default', '#/?q=zebra')
+    expect(await screen.findByText(/No meetings match/, undefined, WAIT)).toBeInTheDocument()
+    expect(screen.queryByText('Pick a meeting from the list.')).not.toBeInTheDocument()
+  })
+
+  it('makes the meeting list one Tab stop and moves with the arrow keys', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    const list = screen.getByRole('region', { name: 'All meetings' })
+    const selected = await within(list).findByRole('button', { name: /^Weekly sync/ })
+    const rows = within(list).getAllByRole('button')
+    expect(rows.filter((row) => row.tabIndex === 0)).toEqual([selected])
+
+    selected.focus()
+    await user.keyboard('{ArrowDown}')
+    const next = rows[rows.indexOf(selected) + 1]
+    expect(next).toHaveFocus()
+    expect(next).toHaveAttribute('tabindex', '0')
+    expect(selected).toHaveAttribute('tabindex', '-1')
+    await user.keyboard('{End}')
+    expect(rows.at(-1)).toHaveFocus()
+    await user.keyboard('{Home}')
+    expect(rows[0]).toHaveFocus()
+    await user.keyboard('{ArrowUp}')
+    expect(rows[0]).toHaveFocus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(window.location.hash).not.toBe('#/meetings/1'))
   })
 
   it('does not save a number outside its range, and says why', async () => {

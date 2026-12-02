@@ -5,6 +5,7 @@ import type { RecordingStatus } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
 import { recordedTracks } from '../../lib/status'
+import { useMediaQuery } from '../../lib/useMediaQuery'
 import { formatClock, formatTime } from '../../lib/format'
 import { NewRecordingDialog } from './NewRecordingDialog'
 import styles from './RecordingPill.module.css'
@@ -39,6 +40,7 @@ export function RecordingPill({ live, firstRun, onOpenMeeting, onOpenSettings }:
   useWindowTitle(kind, wasRecording)
   const active = (kind === 'recording' || kind === 'paused') && recording
 
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const width = active ? 'wide' : noMic || kind === 'unknown' || kind === 'connecting' ? 'mid' : 'narrow'
 
   return (
@@ -48,6 +50,8 @@ export function RecordingPill({ live, firstRun, onOpenMeeting, onOpenSettings }:
       aria-label={kind === 'recording' && recording ? `Recorder: ${recordedTracks(recording).text}` : 'Recorder'}
     >
       <div
+        // With reduced motion the width does not animate; a new pill fades in instead.
+        key={reducedMotion ? width : undefined}
         className={cx(
           styles.pill,
           styles[width],

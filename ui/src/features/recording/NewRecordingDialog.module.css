@@ -26,12 +26,9 @@
 .radio {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-}
-
-.radio input {
-  accent-color: var(--accent);
-  margin: 0;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
 }
 
 .consent {

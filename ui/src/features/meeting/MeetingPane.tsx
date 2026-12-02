@@ -31,6 +31,8 @@ interface Props {
   recording: RecordingStatus | undefined
   /** No meetings at all yet. */
   firstRun: boolean
+  /** The list shows search results, which say for themselves what was found. */
+  searching: boolean
   /** A short message for the empty page, such as why the meeting closed. */
   notice: string | null
   /** Leaves the meeting, with the message to show. */
@@ -41,7 +43,7 @@ interface Props {
 }
 
 export function MeetingPane(props: Props) {
-  const { meetingId, firstRun, notice, onGone } = props
+  const { meetingId, firstRun, searching, notice, onGone } = props
   const detail = useMeeting(meetingId)
   const drafts = useNoteDrafts()
   const gone = detail.error instanceof ApiError && detail.error.status === 404
@@ -62,7 +64,7 @@ export function MeetingPane(props: Props) {
           <div className={styles.reading}>
             {notice ? (
               <Notice text={notice} />
-            ) : (
+            ) : searching ? null : (
               <p className={styles.emptyLine}>
                 {firstRun ? 'Your meetings will appear here. Start one with New recording.' : 'Pick a meeting from the list.'}
               </p>

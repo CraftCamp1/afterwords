@@ -12,7 +12,7 @@ import { meetingState } from '../../lib/status'
 import controls from '../../styles/controls.module.css'
 import { SpeakerLabels } from './SpeakerLabels'
 import styles from './TranscriptDrawer.module.css'
-import { DRAWER_OVERLAY_QUERY, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
+import { TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
 
 interface Props {
   meetingId: number
@@ -20,12 +20,34 @@ interface Props {
   focusLine: number | null
   searchPhrases: readonly Phrase[]
   liveJob: Job | undefined
+  /** Lies over the page (narrow window) instead of beside it. */
+  overlay: boolean
   onClose: () => void
 }
 
-export function TranscriptDrawer({ meetingId, focusLine, searchPhrases, liveJob, onClose }: Props) {
+export function TranscriptDrawer({ meetingId, focusLine, searchPhrases, liveJob, overlay, onClose }: Props) {
   const detail = useMeeting(meetingId)
+  const ref = useRef<HTMLElement>(null)
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
   const meeting = detail.data?.meeting
+  const ready = meeting != null
+
+  // Over the page it takes focus when it opens, and a click on the page closes it.
+  useEffect(() => {
+    if (!overlay || !ready) return
+    ref.current?.querySelector<HTMLElement>('[data-close]')?.focus()
+    const onDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Node) || ref.current?.contains(event.target)) return
+      if (document.getElementById(TRANSCRIPT_TOGGLE_ID)?.contains(event.target)) return
+      onCloseRef.current()
+    }
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [overlay, ready])
+
   if (!meeting) return null
   const recording = meeting.status === 'recording'
   const close = () => {
@@ -34,10 +56,11 @@ export function TranscriptDrawer({ meetingId, focusLine, searchPhrases, liveJob,
   }
   return (
     <aside
+      ref={ref}
       className={styles.drawer}
       aria-label="Transcript"
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.defaultPrevented || !window.matchMedia(DRAWER_OVERLAY_QUERY).matches) return
+        if (event.key !== 'Escape' || event.defaultPrevented || !overlay) return
         event.preventDefault()
         close()
       }}
@@ -61,7 +84,7 @@ function Content({
   searchPhrases,
   liveJob,
   onClose,
-}: Omit<Props, 'meetingId'> & { meeting: Meeting; recording: boolean }) {
+}: Omit<Props, 'meetingId' | 'overlay'> & { meeting: Meeting; recording: boolean }) {
   const transcript = useTranscript(meeting.id, !recording)
   const state = meetingState(meeting, liveJob)
   const speakers = transcript.data?.speakers ?? []
@@ -75,7 +98,7 @@ function Content({
             {speakers.length} {speakers.length === 1 ? 'speaker' : 'speakers'}
           </span>
         )}
-        <button type="button" className={cx(styles.close, 'press')} aria-label="Close the transcript" onClick={onClose}>
+        <button type="button" data-close className={cx(styles.close, 'press')} aria-label="Close the transcript" onClick={onClose}>
           <Icon name="close" size={15} />
         </button>
       </div>

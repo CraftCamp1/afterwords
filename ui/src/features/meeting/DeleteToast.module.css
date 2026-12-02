@@ -1,7 +1,7 @@
 .toast {
   position: absolute;
   bottom: 92px;
-  left: 50%;
+  left: calc(50% - var(--pill-shift, 0px));
   z-index: 25;
   display: flex;
   align-items: center;
@@ -13,6 +13,7 @@
   background: var(--bg);
   color: var(--text);
   transform: translateX(-50%);
+  transition: left 240ms var(--ease-out);
   animation: toast-in 200ms var(--ease-out);
 }
 
@@ -29,6 +30,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .toast {
+    transition: none;
     animation: fade 160ms ease;
   }
 }

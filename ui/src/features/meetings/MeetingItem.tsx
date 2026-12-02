@@ -11,10 +11,13 @@ interface Props {
   paused: boolean
   selected: boolean
   showSpace: boolean
+  /** The list is one Tab stop; only this row is reachable with Tab. */
+  tabStop: boolean
   onSelect: () => void
+  onFocus: () => void
 }
 
-export function MeetingItem({ meeting, liveJob, paused, selected, showSpace, onSelect }: Props) {
+export function MeetingItem({ meeting, liveJob, paused, selected, showSpace, tabStop, onSelect, onFocus }: Props) {
   const state = meetingState(meeting, liveJob)
   const tags = tagText(meeting.tags)
   return (
@@ -23,7 +26,9 @@ export function MeetingItem({ meeting, liveJob, paused, selected, showSpace, onS
       data-meeting={meeting.id}
       className={cx(styles.item, selected && styles.selected, 'press')}
       aria-current={selected ? 'true' : undefined}
+      tabIndex={tabStop ? 0 : -1}
       onClick={onSelect}
+      onFocus={onFocus}
     >
       <span className={styles.title}>{meeting.title}</span>
       <span className={cx(styles.meta, 'num')}>

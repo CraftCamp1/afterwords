@@ -9,14 +9,15 @@
   top: calc(100% + 6px);
   left: 0;
   z-index: 30;
-  min-width: 200px;
-  max-width: min(340px, calc(100vw - 24px));
+  width: max-content;
+  min-width: 220px;
+  max-width: min(380px, calc(100vw - 24px));
   padding: 6px;
   border: 1px solid var(--divider);
   border-radius: var(--radius-menu);
   background: var(--bg);
   color: var(--text);
-  font-size: var(--fs-ui);
+  font-size: var(--fs-label);
   transform-origin: top left;
   animation: pop-in 150ms var(--ease-out);
 }
@@ -88,6 +89,7 @@
 
 .mark {
   display: inline-flex;
+  flex: none;
   width: 16px;
   color: var(--accent-text);
 }

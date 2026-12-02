@@ -10,6 +10,7 @@ import { tagText } from '../../lib/format'
 import controls from '../../styles/controls.module.css'
 import bar from './MeetingTopBar.module.css'
 import styles from './TagPicker.module.css'
+import { TriggerText } from './TriggerText'
 
 /** The meeting's tags as a small button; it opens a popover to find, tick or create tags. */
 export function TagPicker({ meeting }: { meeting: Meeting }) {
@@ -19,7 +20,7 @@ export function TagPicker({ meeting }: { meeting: Meeting }) {
   const names = tagText(meeting.tags)
 
   return (
-    <div className={floating.anchor} ref={anchor}>
+    <div className={cx(floating.anchor, bar.shrink)} ref={anchor}>
       <button
         ref={trigger}
         type="button"
@@ -29,7 +30,7 @@ export function TagPicker({ meeting }: { meeting: Meeting }) {
         aria-haspopup="dialog"
         onClick={() => setOpen(!open)}
       >
-        {names || 'Add tags'}
+        <TriggerText text={names || 'Add tags'} />
       </button>
       {open && (
         <Popover label="Tags for this meeting" anchor={anchor} trigger={trigger} onClose={() => setOpen(false)}>

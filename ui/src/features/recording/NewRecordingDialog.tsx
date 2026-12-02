@@ -71,18 +71,19 @@ function StartForm({ onCancel, onStarted }: { onCancel: () => void; onStarted: P
       <fieldset className={styles.spaces}>
         <legend className={styles.legend}>Space</legend>
         <div className={styles.radios}>
-        {SPACES.map((s) => (
-          <label key={s.value} className={styles.radio}>
-            <input
-              type="radio"
-              name="space"
-              value={s.value}
-              checked={chosenSpace === s.value}
-              onChange={() => setSpace(s.value)}
-            />
-            {s.label}
-          </label>
-        ))}
+          {SPACES.map((s) => (
+            <label key={s.value} className={styles.radio}>
+              <input
+                type="radio"
+                className={controls.radio}
+                name="space"
+                value={s.value}
+                checked={chosenSpace === s.value}
+                onChange={() => setSpace(s.value)}
+              />
+              {s.label}
+            </label>
+          ))}
         </div>
       </fieldset>
       <Field label="Summary engine">

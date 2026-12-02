@@ -1,9 +1,10 @@
 .bar {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 16px;
-  min-height: 50px;
-  padding: 16px 20px 0 40px;
+  height: 52px;
+  padding: 16px 20px 4px 38px;
 }
 
 .scroll {

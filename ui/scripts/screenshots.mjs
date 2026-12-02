@@ -55,7 +55,7 @@ const SHOTS = [
   },
   { name: 'narrow-1000', path: '/#/meetings/1', size: { width: 1000, height: 760 } },
   { name: 'narrow-760', path: '/#/meetings/1', size: { width: 760, height: 760 } },
-  { name: 'narrow-720', path: '/#/meetings/1', size: { width: 720, height: 700 }, act: closeDrawer },
+  { name: 'narrow-720', path: '/#/meetings/1', size: { width: 720, height: 700 } },
   { name: 'narrow-720-recording', path: '/?scenario=recording#/meetings/9', size: { width: 720, height: 700 } },
   { name: 'narrow-720-settings', path: '/#/settings', size: { width: 720, height: 700 } },
   {

@@ -7,3 +7,6 @@ export const SidebarToggleContext = createContext<{ open: boolean; show: () => v
 })
 
 export const SIDEBAR_ID = 'sidebar'
+
+/** Below this width the sidebar is an overlay behind a button. */
+export const SIDEBAR_OVERLAY_QUERY = '(max-width: 819px)'

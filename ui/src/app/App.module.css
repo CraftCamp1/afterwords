@@ -12,11 +12,17 @@
   min-width: 0;
   overflow: hidden;
   border-left: 1px solid var(--divider);
+  --pill-shift: 0px;
 }
 
 /* Focused only from code, as a resting place when the element that had focus is gone. */
 .main:focus {
   outline: none;
+}
+
+/* Keeps the pill and toast centred on the page; a length, so the move can animate. */
+.drawerBeside {
+  --pill-shift: calc(var(--drawer-width) / 2 + 10px);
 }
 
 .column {

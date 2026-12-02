@@ -1,9 +1,10 @@
 .dock {
   position: absolute;
   bottom: 26px;
-  left: 50%;
+  left: calc(50% - var(--pill-shift, 0px));
   z-index: 10;
   transform: translateX(-50%);
+  transition: left 240ms var(--ease-out);
 }
 
 .pill {
@@ -71,8 +72,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .dock {
+    transition: none;
+  }
+
+  /* The pill is drawn anew at its new width and fades in. */
   .pill {
     transition: none;
+    animation: fade 160ms ease both;
   }
 
   .hello {
@@ -126,10 +133,13 @@
   font-size: 14.5px;
 }
 
+/* The ring keeps the red dot visible on cobalt. */
 .dot {
   flex: none;
-  width: 10px;
-  height: 10px;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--on-accent);
   border-radius: 99px;
   background: var(--live);
 }
@@ -139,6 +149,7 @@
 }
 
 .dotPaused {
+  border-color: transparent;
   background: var(--on-accent-muted);
 }
 

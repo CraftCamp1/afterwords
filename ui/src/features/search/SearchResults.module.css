@@ -1,14 +1,14 @@
 .count {
   min-height: 18px;
   margin: -8px 0 6px;
-  padding: 0 26px;
+  padding: 0 24px 0 22px;
   font-size: 12px;
   font-weight: 500;
   color: var(--muted);
 }
 
 .note {
-  padding: 0 10px;
+  padding: 0 12px;
   font-size: var(--fs-label);
   color: var(--muted);
 }
@@ -17,7 +17,7 @@
   display: grid;
   justify-items: start;
   gap: 4px;
-  padding: 0 10px;
+  padding: 0 12px;
 }
 
 .clear {
@@ -52,7 +52,7 @@
   display: grid;
   gap: 2px;
   width: 100%;
-  padding: 8px 12px 8px 22px;
+  padding: 8px 12px;
   border: 0;
   border-radius: var(--radius-row);
   background: transparent;
