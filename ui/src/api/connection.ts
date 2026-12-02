@@ -1,3 +1,5 @@
+import { invoke, isTauri } from '@tauri-apps/api/core'
+
 export interface Connection {
   baseUrl: string
   token: string
@@ -8,12 +10,16 @@ export const MOCK_CONNECTION: Connection = { baseUrl: 'http://127.0.0.1:8765', t
 /**
  * Where the service runs and its token. The one place that knows.
  *
- * Tauri: the shell starts `meetingnotes serve`, reads its first stdout line and hands
- * `{port, token}` to the webview; plug that in at the marked line below. Keep the token in memory
- * only: never localStorage, never a log line.
+ * Desktop app: the shell starts `meetingnotes serve` with a token it made and hands over
+ * `{baseUrl, token}` through its `connection` command. Keep the token in memory only: never
+ * localStorage, never a log line.
  */
 export function getConnection(): Promise<Connection> {
-  // Tauri: return the values the shell injects, e.g. `return invoke<Connection>('connection')`.
+  if (isTauri()) {
+    return invoke<Connection>('connection').catch((error: unknown) => {
+      throw new ConnectionError(String(error))
+    })
+  }
   if (import.meta.env.MODE === 'mock') return Promise.resolve(MOCK_CONNECTION)
   // DEV is false in a build, so the dev token is dropped from the bundle with this branch.
   if (import.meta.env.DEV) {

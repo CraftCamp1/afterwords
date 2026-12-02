@@ -1,7 +1,9 @@
+import { isTauri } from '@tauri-apps/api/core'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
 import { Providers } from './app/Providers'
+import { ShellGate } from './shell/ShellGate'
 import './styles/tokens.css'
 import './styles/global.css'
 
@@ -15,7 +17,13 @@ async function main() {
   createRoot(root).render(
     <StrictMode>
       <Providers>
-        <App />
+        {isTauri() ? (
+          <ShellGate>
+            <App />
+          </ShellGate>
+        ) : (
+          <App />
+        )}
       </Providers>
     </StrictMode>,
   )

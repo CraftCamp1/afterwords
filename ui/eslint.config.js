@@ -5,7 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['dist', 'screenshots', 'mock-public', 'src/api/schema.d.ts'] },
+  { ignores: ['dist', 'screenshots', 'mock-public', 'src-tauri', 'src/api/schema.d.ts'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

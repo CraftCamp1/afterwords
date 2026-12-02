@@ -1,0 +1,12 @@
+fn main() {
+    // Listing the commands makes each one need an explicit `allow-*` grant in a capability.
+    let manifest = tauri_build::AppManifest::new().commands(&[
+        "connection",
+        "service_status",
+        "restart_service",
+        "notes_flushed",
+    ]);
+    if let Err(e) = tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest)) {
+        panic!("tauri build step failed: {e:#}");
+    }
+}

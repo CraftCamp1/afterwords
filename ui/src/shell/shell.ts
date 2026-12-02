@@ -1,0 +1,33 @@
+import { invoke } from '@tauri-apps/api/core'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+
+export type ServiceStatus =
+  | { state: 'starting' }
+  | { state: 'running' }
+  | { state: 'failed'; message: string; logDir: string }
+
+export const getServiceStatus = () => invoke<ServiceStatus>('service_status')
+
+export const restartService = () => invoke<undefined>('restart_service')
+
+export function onServiceStatus(handler: (status: ServiceStatus) => void): Promise<UnlistenFn> {
+  return listen<ServiceStatus>('service-status', (event) => handler(event.payload))
+}
+
+/** While quitting takes time the shell shows a message; null clears it. */
+export function onShellBusy(handler: (message: string | null) => void): Promise<UnlistenFn> {
+  return listen<string | null>('shell-busy', (event) => handler(event.payload))
+}
+
+/** Before quitting, the shell asks the page to save typed notes and waits for the answer to that request. */
+export function answerFlushRequests(): Promise<UnlistenFn> {
+  return listen<number>('flush-notes', (event) => {
+    const id = event.payload
+    const flush = window.meetingNotes?.flushNotes() ?? Promise.resolve(true)
+    void flush
+      .catch(() => false)
+      .then((ok) => invoke('notes_flushed', { id, ok }))
+      // The shell then asks the user, as for a page that did not answer.
+      .catch(() => undefined)
+  })
+}

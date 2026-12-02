@@ -1,8 +1,8 @@
 # meetingnotes ui
 
 The interface of the meeting notes app: React, TypeScript (strict) and Vite. It talks only to the
-local service in `../service` over its HTTP API. It runs in a browser during development and in the
-Tauri webview later.
+local service in `../service` over its HTTP API. It runs in a browser during development and as a
+desktop app in the Tauri shell in `src-tauri/` (see "Desktop app" below).
 
 Needs Node 24 or newer.
 
@@ -76,21 +76,130 @@ set `PW_CHANNEL=chromium` to use a browser downloaded by Playwright instead.
 | `src/components` | Small shared parts: button, dialog, tabs, Markdown view, engine picker, cloud notice, empty and error states |
 | `src/features` | The screens: `recording` (top bar, new recording), `sidebar`, `meetings` (list and filters), `meeting` (header, status, tabs, notes), `settings` |
 | `src/app` | App shell, providers, hash route, theme hook |
+| `src/shell` | Desktop app only: the gate that waits for the service and shows the error screen with Retry, and the bridge to the shell's commands and events |
+| `src-tauri` | The Tauri shell (Rust), see below |
 | `src/mocks` | Invented sample data and MSW handlers, used by mock mode and the tests |
 | `src/styles` | Design tokens (`tokens.css`), global rules, shared input styles |
 
-## Notes for the Tauri shell
+## Desktop app
 
-- `getConnection()` in `src/api/connection.ts` is the single place to plug in the port and token the
-  shell gets from `meetingnotes serve`.
+The Tauri 2 shell in `src-tauri/` runs the interface as a window with a tray icon and no terminal. It
+starts the service itself, so there is nothing to start by hand. Windows only. It needs Rust (stable,
+with the MSVC toolchain), the WebView2 runtime (part of Windows 11) and, for the service, uv.
+
+| Script | What it does |
+| --- | --- |
+| `npm run tauri:dev` | Starts Vite and the app in debug mode. The service runs from this source tree (`uv run --project ../service --all-extras meetingnotes serve`) unless `shell.json` says otherwise; the first start installs its packages and can take minutes |
+| `npm run tauri:build` | Production build of the interface, then a release build of the app: `src-tauri/target/release/meetingnotes.exe`. No installer is made (`bundle.active` is false) |
+
+Build the release app with `npm run tauri:build`, not with a plain `cargo build --release`: without
+the Tauri CLI the build lacks the bundled interface and would load the dev server address, so such a
+build refuses to start and says so.
+
+Before you share a build: the release exe holds the source paths of the crates it was built from,
+which include your user folder (`C:\Users\<name>\.cargo\registry\...`) and this repository's
+path. Remap them at build time, for example in PowerShell in this folder:
+
+```
+$env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE\.cargo=cargo --remap-path-prefix=$((Get-Location).Path)=src"
+npm run tauri:build
+```
+
+Changing `RUSTFLAGS` rebuilds everything once. One path can still remain: a dependency (`ctor`) that
+stores its folder through an environment variable, which the remap does not reach. Search the exe for
+your user name to check.
+
+`cargo test`, `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` run in `src-tauri/`.
+
+### Which service it starts
+
+The shell reads the command from `shell.json` in its config folder
+(`%APPDATA%\app.meetingnotes.desktop\shell.json`), or from the file named by the environment
+variable `MEETINGNOTES_SHELL_CONFIG`:
+
+```
+{"serviceCommand": ["uv", "run", "--project", "C:/path/to/meeting-notes/service", "--all-extras", "meetingnotes", "serve"]}
+```
+
+The shell adds `--port`, passes a new random token (32 bytes, hex) in `MEETINGNOTES_TOKEN` (never on
+the command line), and checks the first stdout line `{"port", "token"}`. Debug builds fall back to
+running `../service` from this source tree; a release build without `shell.json` shows an error
+screen that says where to put it. `MEETINGNOTES_DATA_DIR` and the rest of the environment are passed
+on to the service unchanged.
+
+A packaged, self-contained build is not done yet. Missing for it: a bundled Python with the service
+and its packages (for example a uv-built environment or a frozen executable shipped as a Tauri
+sidecar or resource) and a default command that points at it; the speech models, which are still
+downloaded on first use; an installer (`bundle.active`, NSIS or MSI, which the Tauri CLI downloads
+tools for); code signing; and an installed app id, without which Windows shows notifications as coming
+from PowerShell.
+
+### How it behaves
+
+- **Port and CSP.** The service is asked for port 47615 and, if that port is taken or reserved by
+  Windows, 47616 to 47619 in turn. The CSP in `tauri.conf.json` is the built page's policy with
+  `connect-src` narrowed to exactly these five ports (a Rust test keeps the two lists in step). A
+  fixed short list was chosen over rewriting the header at runtime because it keeps one static policy,
+  and a restarted service gets the same port again, so the page never has to reload.
+- **Process tree.** The service starts suspended inside a Windows job object with "kill on close",
+  then resumes, so uv, Python and the job worker are all in the job. Stopping terminates the job;
+  when the app crashes or is killed, Windows closes the handle and ends the tree. (The worker also
+  stops by itself when the API process is gone.)
+- **Clean stop.** The service runs with `--exit-on-stdin-eof` and a pipe as stdin. To stop it (Quit,
+  or a restart from the error screen) the shell closes that pipe: the service shuts down as on
+  Ctrl+C, stops a running recording and stops the worker, which gives a cut-off processing step its
+  attempt back. The shell waits up to 25 seconds (uvicorn's 5 s plus the worker's 10 s stop limit)
+  and only then ends what is left through the job object. The log says which way it went. At Windows
+  shutdown or sign-out the same stop runs, but Windows may end the processes before it is done; the
+  service then finishes an interrupted recording at the next start.
+- **Close and quit.** Closing the window hides it to the tray; recording and processing go on, and a
+  notification says so the first time. Tray menu: Open, Start or Stop recording (with the defaults
+  from the settings), Quit. Quit first asks the page to save typed notes
+  (`window.meetingNotes.flushNotes()`), asks before quitting if that failed, and if a recording runs
+  asks before stopping it through the API (so the audio is finalized) and quitting. If a meeting is
+  being processed it says that processing continues at the next start. Then the service is stopped
+  cleanly (above); the window, or the tray tooltip, says "Closing" while that runs. A second start of
+  the app shows and focuses the running one.
+- **Service failure.** When the service cannot start or stops, the window shows what failed, where
+  the log is and a Retry button. The app stays mounted behind that screen, so typed notes are kept.
+- **Notifications.** Recording started and stopped, meeting processed or failed, and a new summary
+  ready or failed; they hold the meeting title only. The shell polls the service for these itself, so
+  they also come while the window is hidden.
+- **Security.** The page can call only the shell's four commands (`connection`, `service_status`,
+  `restart_service`, `notes_flushed`) and listen to its events: no shell, file system, HTTP, dialog or
+  notification API. Navigation away from the app and new windows are blocked. No remote content,
+  updater or telemetry; devtools are off in release builds, and a release build clears
+  `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` and
+  `WEBVIEW2_USER_DATA_FOLDER` at start, so no debugging port or other browser can be slipped in
+  through the environment. Debug builds keep them (useful for driving the window in tests).
+- **Logs.** `%LOCALAPPDATA%\app.meetingnotes.desktop\logs\meetingnotes.log`: the shell's log and
+  the service's stderr, at most 1 MB per file and three old files. The token is removed from every
+  line. From the service, log records are kept as they are (without the once-a-second state polls),
+  but a traceback is replaced by one line with the exception's class name: exception messages, from
+  the service or the libraries it uses, can hold values such as text from a meeting. The service's
+  own log lines are written to hold ids, counts and durations only, but that is not guaranteed for
+  every library.
+
+### Icons
+
+`src-tauri/icons-src/app.svg` and `recording.svg` are the sources. To regenerate:
+`npx tauri icon src-tauri/icons-src/app.svg`, then delete the `android`, `ios`, `Square*`, `StoreLogo`
+and `icon.icns` outputs, copy `icons/32x32.png` to `icons/tray.png`, and make `icons/tray-recording.png`
+from the 32x32 output of `npx tauri icon src-tauri/icons-src/recording.svg -o <temp folder>`.
+
+## Notes on the shell seams
+
+- `getConnection()` in `src/api/connection.ts` is the single place that knows the address and token:
+  from the shell's `connection` command in the desktop app, from `.env.local` on the dev server.
 - The built `index.html` carries a Content Security Policy that only allows connections to
   `127.0.0.1` and the Tauri IPC, and styles from the app's own files only. `connect-src` allows any
-  port on `127.0.0.1` because the port is not known at build time: the shell must pin it to the
-  service's port in Tauri's own CSP setting.
-- Before the window closes, the shell should call `await window.meetingNotes.flushNotes()`. It saves
+  port on `127.0.0.1` because the port is not known at build time; the shell's CSP in
+  `src-tauri/tauri.conf.json` narrows it to the service's ports.
+- Before quitting, the shell calls `await window.meetingNotes.flushNotes()` (through
+  `src/shell/shell.ts`). It saves
   notes that are typed but not yet stored and resolves to `true` when the service has all of them
-  (`false` means a save failed: keep the window open and let the user see it). The app also saves
+  (`false` means a save failed: the shell then asks before quitting). The app also saves
   when the page is hidden (`visibilitychange`, `pagehide`) and asks before a reload with unsaved
   notes, but a window close by the shell may not wait for those.
-- Links in summaries are shown as text with their address; they never navigate. Opening them in the
-  system browser would go through the shell.
+- Links in summaries are shown as text with their address; they never navigate, and the shell blocks
+  any navigation away from the app. Opening them in the system browser would need a new shell command.

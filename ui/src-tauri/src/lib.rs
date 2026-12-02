@@ -1,0 +1,496 @@
+mod api;
+mod config;
+mod dialog;
+mod job;
+mod lifecycle;
+mod service;
+mod service_log;
+mod token;
+mod tray;
+mod watch;
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use tauri::webview::NewWindowResponse;
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindowBuilder,
+    WindowEvent,
+};
+use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
+use tauri_plugin_notification::NotificationExt;
+
+use api::Api;
+use lifecycle::{Confirm, Flush};
+use service::{Connection, Service, Status};
+
+const MAIN: &str = "main";
+const POLL: Duration = Duration::from_millis(1500);
+const FLUSH_WAIT: Duration = Duration::from_secs(15);
+/// Short, so Quit never looks dead; stopping a recording gets the long one.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
+const STOP_RECORDING_TIMEOUT: Duration = Duration::from_secs(60);
+const DEV_URL: &str = "http://127.0.0.1:5173";
+#[cfg(debug_assertions)]
+const DEBUG_QUIT_ARG: &str = "--debug-quit";
+
+struct Shell {
+    service: Arc<Service>,
+    /// The id of the flush request being waited for, and where its answer goes.
+    flush_reply: Mutex<Option<(u64, Sender<bool>)>>,
+    flush_seq: AtomicU64,
+    quitting: AtomicBool,
+    recording_busy: AtomicBool,
+    state_file: PathBuf,
+}
+
+#[tauri::command]
+fn connection(shell: State<'_, Shell>) -> Result<Connection, String> {
+    shell
+        .service
+        .connection()
+        .ok_or_else(|| "The service is not running.".to_string())
+}
+
+#[tauri::command]
+fn service_status(shell: State<'_, Shell>) -> Status {
+    shell.service.status()
+}
+
+#[tauri::command]
+fn restart_service(shell: State<'_, Shell>) {
+    if matches!(shell.service.status(), Status::Failed { .. }) {
+        shell.service.start();
+    }
+}
+
+#[tauri::command]
+fn notes_flushed(shell: State<'_, Shell>, id: u64, ok: bool) {
+    let mut waiting = shell.flush_reply.lock().unwrap_or_else(|p| p.into_inner());
+    if waiting.as_ref().is_some_and(|(want, _)| *want == id)
+        && let Some((_, reply)) = waiting.take()
+    {
+        let _ = reply.send(ok);
+    } else {
+        log::warn!("ignored a late answer to notes flush request {id}");
+    }
+}
+
+pub fn run() {
+    if !cfg!(debug_assertions) && tauri::is_dev() {
+        // A release build without the custom-protocol feature would load the dev server URL and
+        // hand the token to whatever listens there.
+        dialog::fatal(
+            "This build of Meeting notes is incomplete: it was built without the bundled interface. Build it with `npm run tauri:build`.",
+        );
+        std::process::exit(1);
+    }
+    let result = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(on_second_start))
+        .plugin(log_plugin())
+        .plugin(tauri_plugin_notification::init())
+        .invoke_handler(tauri::generate_handler![
+            connection,
+            service_status,
+            restart_service,
+            notes_flushed
+        ])
+        .setup(|app| {
+            install_panic_hook();
+            setup(app.handle())?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == MAIN
+            {
+                api.prevent_close();
+                hide_to_tray(window.app_handle());
+            }
+        })
+        .build(tauri::generate_context!());
+    let app = match result {
+        Ok(app) => app,
+        Err(e) => {
+            log::error!("the app could not start: {e}");
+            std::process::exit(1);
+        }
+    };
+    app.run(|app, event| match event {
+        // Hiding the window must not end the app; only Quit does.
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } => api.prevent_exit(),
+        // Also reached at Windows shutdown or sign-out (tao handles WM_ENDSESSION).
+        RunEvent::Exit => {
+            if let Some(shell) = app.try_state::<Shell>() {
+                shell.service.stop(service::STOP_WAIT);
+            }
+        }
+        _ => {}
+    });
+}
+
+fn install_panic_hook() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log::error!("panic: {info}");
+        log::logger().flush();
+        previous(info);
+    }));
+}
+
+fn on_second_start(app: &AppHandle, args: Vec<String>, _cwd: String) {
+    #[cfg(debug_assertions)]
+    if args.iter().any(|a| a == DEBUG_QUIT_ARG) {
+        // Debug builds only: the same path as Quit in the tray menu, for testing.
+        let app = app.clone();
+        thread::spawn(move || quit(&app));
+        return;
+    }
+    let _ = args;
+    show_main(app);
+}
+
+fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    let mut targets = vec![Target::new(TargetKind::LogDir {
+        file_name: Some("meetingnotes".into()),
+    })];
+    if cfg!(debug_assertions) {
+        targets.push(Target::new(TargetKind::Stdout));
+    }
+    tauri_plugin_log::Builder::new()
+        .clear_targets()
+        .targets(targets)
+        .level(log::LevelFilter::Info)
+        .level_for("tao", log::LevelFilter::Warn)
+        .level_for("wry", log::LevelFilter::Warn)
+        .max_file_size(1_000_000)
+        .rotation_strategy(RotationStrategy::KeepSome(3))
+        .build()
+}
+
+fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let config_dir = app.path().app_config_dir()?;
+    let log_dir = app.path().app_log_dir()?;
+    let handle = app.clone();
+    let service = Service::new(
+        service::Paths {
+            config_file: config_dir.join(config::CONFIG_FILE),
+            log_dir,
+        },
+        Box::new(move |status| on_status(&handle, status)),
+    );
+    app.manage(Shell {
+        service: Arc::clone(&service),
+        flush_reply: Mutex::new(None),
+        flush_seq: AtomicU64::new(0),
+        quitting: AtomicBool::new(false),
+        recording_busy: AtomicBool::new(false),
+        state_file: config_dir.join("shell-state.json"),
+    });
+    build_window(app)?;
+    let tray = tray::build(app, on_menu, show_main)?;
+    app.manage(tray);
+    service.start();
+    let handle = app.clone();
+    thread::spawn(move || watch_loop(handle));
+    Ok(())
+}
+
+fn build_window(app: &AppHandle) -> tauri::Result<()> {
+    WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
+        .title("Meeting notes")
+        .inner_size(1280.0, 820.0)
+        .min_inner_size(900.0, 600.0)
+        .on_navigation(|url| {
+            let allowed = is_app_url(url, tauri::is_dev());
+            if !allowed {
+                log::warn!(
+                    "blocked navigation to {}://{}",
+                    url.scheme(),
+                    url.host_str().unwrap_or("")
+                );
+            }
+            allowed
+        })
+        .on_new_window(|url, _| {
+            log::warn!(
+                "blocked a new window for {}://{}",
+                url.scheme(),
+                url.host_str().unwrap_or("")
+            );
+            NewWindowResponse::Deny
+        })
+        .build()?;
+    Ok(())
+}
+
+/// The app's own pages only: the bundled assets, or the Vite dev server under `tauri dev`.
+fn is_app_url(url: &Url, dev: bool) -> bool {
+    match url.scheme() {
+        "tauri" => url.host_str() == Some("localhost"),
+        "http" | "https" if url.host_str() == Some("tauri.localhost") => url.port().is_none(),
+        "http" if dev => Url::parse(DEV_URL).is_ok_and(|dev_url| dev_url.origin() == url.origin()),
+        _ => false,
+    }
+}
+
+fn on_status(app: &AppHandle, status: &Status) {
+    if let Err(e) = app.emit_to(MAIN, "service-status", status) {
+        log::warn!("could not tell the window about the service: {e}");
+    }
+    tray::update(app, matches!(status, Status::Running), None);
+    let quitting = app
+        .try_state::<Shell>()
+        .is_some_and(|s| s.quitting.load(Ordering::SeqCst));
+    let hidden = app
+        .get_webview_window(MAIN)
+        .is_some_and(|w| !w.is_visible().unwrap_or(true));
+    if hidden && !quitting && matches!(status, Status::Failed { .. }) {
+        notify(
+            app,
+            "The meeting notes service stopped",
+            "Open the app to see why and to start it again.",
+        );
+    }
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// A "please wait" screen in the window while quitting takes time; None removes it.
+fn busy(app: &AppHandle, message: Option<&str>) {
+    let _ = app.emit_to(MAIN, "shell-busy", message);
+    tray::set_busy(app, message);
+}
+
+fn hide_to_tray(app: &AppHandle) {
+    let Some(shell) = app.try_state::<Shell>() else {
+        return;
+    };
+    let mut state = lifecycle::load_state(&shell.state_file);
+    let action = lifecycle::on_close(state.told_about_tray);
+    if action.hide
+        && let Some(window) = app.get_webview_window(MAIN)
+    {
+        let _ = window.hide();
+    }
+    if action.tell_user {
+        notify(
+            app,
+            "Meeting notes is still running",
+            "Recording and processing go on in the background. Use the tray icon to open the app or quit.",
+        );
+        state.told_about_tray = true;
+        if let Err(e) = lifecycle::save_state(&shell.state_file, &state) {
+            log::warn!("could not save the shell state: {e}");
+        }
+    }
+}
+
+fn notify(app: &AppHandle, title: &str, body: &str) {
+    if let Err(e) = app.notification().builder().title(title).body(body).show() {
+        log::warn!("notification failed: {e}");
+    }
+}
+
+fn on_menu(app: &AppHandle, id: &str) {
+    match id {
+        tray::OPEN => show_main(app),
+        tray::RECORD => {
+            let app = app.clone();
+            thread::spawn(move || toggle_recording(&app));
+        }
+        tray::QUIT => {
+            let app = app.clone();
+            thread::spawn(move || quit(&app));
+        }
+        _ => {}
+    }
+}
+
+fn api(app: &AppHandle, timeout: Duration) -> Option<Api> {
+    let shell = app.try_state::<Shell>()?;
+    shell
+        .service
+        .connection()
+        .map(|connection| Api::new(connection, timeout))
+}
+
+fn toggle_recording(app: &AppHandle) {
+    let Some(shell) = app.try_state::<Shell>() else {
+        return;
+    };
+    if shell.recording_busy.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if let Some(api) = api(app, STOP_RECORDING_TIMEOUT) {
+        let result = api.recording().and_then(|rec| {
+            if rec.active {
+                api.stop_recording()
+            } else {
+                api.start_recording()
+            }
+        });
+        if let Err(e) = result {
+            log::warn!("recording from the tray failed: {e}");
+            notify(app, "Could not change the recording", &e);
+        }
+    }
+    shell.recording_busy.store(false, Ordering::SeqCst);
+}
+
+fn watch_loop(app: AppHandle) {
+    let mut prev: Option<(String, api::Snapshot)> = None;
+    loop {
+        thread::sleep(POLL);
+        let Some(shell) = app.try_state::<Shell>() else {
+            continue;
+        };
+        if shell.quitting.load(Ordering::SeqCst) {
+            continue;
+        }
+        let Some(connection) = shell.service.connection() else {
+            prev = None;
+            continue;
+        };
+        let api = Api::new(connection.clone(), CHECK_TIMEOUT);
+        let Ok(next) = api.state() else {
+            tray::update(&app, true, None);
+            continue;
+        };
+        tray::update(&app, true, Some(next.recording.active));
+        if let Some((token, before)) = &prev
+            && *token == connection.token
+        {
+            for change in watch::changes(before, &next) {
+                let meeting = watch::meeting_of(&change).and_then(|id| api.meeting(id).ok());
+                if let Some((title, body)) = watch::notice(&change, meeting.as_ref()) {
+                    notify(&app, &title, &body);
+                }
+            }
+        }
+        prev = Some((connection.token, next));
+    }
+}
+
+fn quit(app: &AppHandle) {
+    let Some(shell) = app.try_state::<Shell>() else {
+        return;
+    };
+    if shell.quitting.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if try_quit(app, &shell) {
+        log::info!("quitting");
+        busy(app, Some("Closing Meeting notes…"));
+        shell.service.stop(service::STOP_WAIT);
+        app.exit(0);
+    } else {
+        log::info!("quit cancelled");
+        busy(app, None);
+        shell.quitting.store(false, Ordering::SeqCst);
+    }
+}
+
+fn try_quit(app: &AppHandle, shell: &Shell) -> bool {
+    let flush = flush_notes(app, shell);
+    log::info!("notes flush before quit: {flush:?}");
+    let state = match api(app, CHECK_TIMEOUT) {
+        None => Some((false, 0)),
+        Some(api) => api.state().ok().map(|s| (s.recording.active, s.jobs.len())),
+    };
+    for confirm in lifecycle::quit_confirmations(flush, lifecycle::service_check(state)) {
+        show_main(app);
+        if !dialog::ask(app, lifecycle::question(confirm)) {
+            return false;
+        }
+        if confirm == Confirm::StopRecording && !stop_recording(app) {
+            return false;
+        }
+    }
+    true
+}
+
+fn stop_recording(app: &AppHandle) -> bool {
+    let Some(api) = api(app, STOP_RECORDING_TIMEOUT) else {
+        return true;
+    };
+    busy(app, Some("Stopping the recording…"));
+    match api.stop_recording() {
+        Ok(()) => true,
+        Err(e) => {
+            busy(app, None);
+            dialog::error(
+                app,
+                &format!("The recording could not be stopped: {e}\n\nThe app keeps running."),
+            );
+            false
+        }
+    }
+}
+
+/// Asks the page to save typed notes (`window.meetingNotes.flushNotes()`) and waits for its answer.
+fn flush_notes(app: &AppHandle, shell: &Shell) -> Flush {
+    let id = shell.flush_seq.fetch_add(1, Ordering::SeqCst) + 1;
+    let (tx, rx) = mpsc::channel();
+    *shell.flush_reply.lock().unwrap_or_else(|p| p.into_inner()) = Some((id, tx));
+    if app.emit_to(MAIN, "flush-notes", id).is_err() {
+        return Flush::NoAnswer;
+    }
+    let outcome = match rx.recv_timeout(FLUSH_WAIT) {
+        Ok(true) => Flush::Saved,
+        Ok(false) => Flush::Failed,
+        Err(_) => Flush::NoAnswer,
+    };
+    shell
+        .flush_reply
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .take();
+    outcome
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn url(s: &str) -> Url {
+        Url::parse(s).unwrap()
+    }
+
+    #[test]
+    fn allows_only_the_app_pages() {
+        assert!(is_app_url(&url("http://tauri.localhost/index.html"), false));
+        assert!(is_app_url(
+            &url("https://tauri.localhost/#/meetings/3"),
+            false
+        ));
+        assert!(is_app_url(&url("tauri://localhost/"), false));
+        assert!(!is_app_url(&url("https://example.com/"), false));
+        assert!(!is_app_url(
+            &url("http://tauri.localhost.example.com/"),
+            false
+        ));
+        assert!(!is_app_url(&url("http://tauri.localhost:8080/"), false));
+        assert!(!is_app_url(&url("http://127.0.0.1:47615/meetings"), false));
+        assert!(!is_app_url(&url("file:///C:/Windows/"), false));
+    }
+
+    #[test]
+    fn allows_the_dev_server_in_dev_only() {
+        assert!(is_app_url(&url("http://127.0.0.1:5173/"), true));
+        assert!(!is_app_url(&url("http://127.0.0.1:5173/"), false));
+        assert!(!is_app_url(&url("http://127.0.0.1:5174/"), true));
+    }
+}

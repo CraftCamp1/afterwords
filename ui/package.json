@@ -17,10 +17,14 @@
     "test:watch": "vitest",
     "api:types": "openapi-typescript ../service/openapi.json -o src/api/schema.d.ts",
     "api:check": "openapi-typescript ../service/openapi.json -o src/api/schema.d.ts --check",
-    "screenshots": "node scripts/screenshots.mjs"
+    "screenshots": "node scripts/screenshots.mjs",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.4",
+    "@tauri-apps/api": "2.13.0",
     "openapi-fetch": "0.17.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -29,6 +33,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@tauri-apps/cli": "2.13.0",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
