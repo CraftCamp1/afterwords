@@ -80,8 +80,6 @@ before that check, as agreed.
   app"; the release exe also needs a `shell.json` that says how to start the service). Click the
   tray icon and Quit, and check that a notification shows.
 - Look at the restyled interface in the app and say what should change.
-- The restyle removed the date-range filter and "Go to date" from the list (the design has no place
-  for them): say if they should come back.
 - Speaker labels: create a free Hugging Face token (read access), accept the terms of
   `pyannote/speaker-diarization-community-1` on huggingface.co, then in `service/` run
   `uv sync --all-extras`, `uv run meetingnotes speakers set-token` and
@@ -105,6 +103,10 @@ before that check, as agreed.
 - Search hits are not marked inside the notes editor (a textarea cannot mark text).
 - Tag colours are no longer shown; the stored column is unused.
 - An app icon is not designed.
+- Remembering speakers across meetings (reuse a name for a known voice): needs a stored voice
+  fingerprint per person, so decide it with the employer policy question and after speaker labels
+  have run for real.
+- The date-range filter and "Go to date" stay out; bring a date search back if the list gets long.
 - No formatter is enforced (`ruff format` would change 18 files).
 
 ## Workflow
