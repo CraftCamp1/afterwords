@@ -27,6 +27,7 @@ from meetingnotes import api_models as m
 from meetingnotes import jobqueue, models, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.config import Settings
+from meetingnotes.core import search as search_text
 from meetingnotes.core.merge import format_transcript
 from meetingnotes.engines import status as engine_status
 from meetingnotes.pipeline import delete_audio, iso, track_paths
@@ -147,6 +148,21 @@ def _meetings(conn: sqlite3.Connection, found: list[models.Meeting]) -> list[m.M
         )
         for x in found
     ]
+
+
+HITS_PER_MEETING = 5
+
+
+def _hit(hit: models.SearchHit, phrases: list[tuple[str, ...]]) -> m.SearchHit:
+    transcript = hit.source == "transcript"
+    text = hit.text if transcript else search_text.plain_line(hit.text, phrases)
+    return m.SearchHit(
+        source=hit.source,
+        snippet=[m.SnippetPart(text=p.text, match=p.match) for p in search_text.snippet(text, phrases)],
+        segment_id=hit.ref_id if transcript else None,
+        start_ms=hit.start_ms if transcript else None,
+        speaker=hit.speaker if transcript else None,
+    )
 
 
 def _speakers(conn: sqlite3.Connection, meeting_id: int) -> list[m.Speaker]:
@@ -295,7 +311,7 @@ def create_app(
     @app.get("/meetings", operation_id="listMeetings", tags=["meetings"])
     async def list_meetings(
         space: m.SpaceName | None = None,
-        tag_id: int | None = None,
+        tag_id: m.DbId | None = None,
         status: models.MeetingStatus | None = None,
         started_from: Annotated[
             AwareDatetime | None, Query(alias="from", description="Inclusive, with a UTC offset")
@@ -316,7 +332,7 @@ def create_app(
         return _meetings(conn(), found)
 
     @app.get("/meetings/{meeting_id}", operation_id="getMeeting", tags=["meetings"], responses=NOT_FOUND)
-    async def get_meeting(meeting_id: int) -> m.MeetingDetail:
+    async def get_meeting(meeting_id: m.DbId) -> m.MeetingDetail:
         meeting = one_meeting(meeting_id)
         summary = store.latest_summary(conn(), meeting_id)
         timings = store.step_timings(conn(), meeting_id)
@@ -332,7 +348,7 @@ def create_app(
     @app.patch(
         "/meetings/{meeting_id}", operation_id="updateMeeting", tags=["meetings"], responses=NOT_FOUND
     )
-    async def update_meeting(meeting_id: int, body: m.MeetingPatch) -> m.Meeting:
+    async def update_meeting(meeting_id: m.DbId, body: m.MeetingPatch) -> m.Meeting:
         found = meeting_or_404(meeting_id)
         changes: dict[str, Any] = body.model_dump()
         if "started_at" in changes:
@@ -353,7 +369,7 @@ def create_app(
         response_class=Response,
         responses=NOT_FOUND_OR_CONFLICT,
     )
-    async def delete_meeting(meeting_id: int) -> Response:
+    async def delete_meeting(meeting_id: m.DbId) -> Response:
         """Deletes the meeting, its transcript, notes, summaries and audio files."""
         found = meeting_or_404(meeting_id)
         recording = state.session is not None and state.session.meeting_id == meeting_id
@@ -378,7 +394,7 @@ def create_app(
         tags=["meetings"],
         responses=NOT_FOUND_OR_CONFLICT,
     )
-    async def retry(meeting_id: int) -> m.Job:
+    async def retry(meeting_id: m.DbId) -> m.Job:
         """Re-queue a failed meeting at the step that failed."""
         meeting_or_404(meeting_id)
         try:
@@ -390,10 +406,51 @@ def create_app(
     @app.put(
         "/meetings/{meeting_id}/note", operation_id="saveNote", tags=["meetings"], responses=NOT_FOUND
     )
-    async def save_note(meeting_id: int, body: m.NoteBody) -> m.NoteSaved:
+    async def save_note(meeting_id: m.DbId, body: m.NoteBody) -> m.NoteSaved:
         meeting_or_404(meeting_id)
         store.save_note(conn(), meeting_id, body.body_markdown)
         return m.NoteSaved(meeting_id=meeting_id, saved=True)
+
+    # Search
+
+    # POST, so the words searched for stay out of URLs and the access log.
+    @app.post("/search", operation_id="searchMeetings", tags=["search"], responses={503: _PROBLEM})
+    async def search(body: m.SearchRequest) -> m.SearchResults:
+        """Meetings whose transcript, latest summary or note has every word, newest first, with the
+        same filters as listMeetings."""
+        phrases = search_text.parse_query(body.q)
+        match = search_text.match_expression(phrases)
+        if match is None:
+            return m.SearchResults(terms=[], meetings=[], total=0, next_offset=None)
+        try:
+            page = store.search(
+                conn(),
+                match,
+                space=body.space,
+                tag_id=body.tag_id,
+                status=body.status,
+                started_from=iso(body.started_from) if body.started_from else None,
+                started_before=iso(body.started_before) if body.started_before else None,
+                limit=body.limit,
+                offset=body.offset,
+                hits_per_meeting=HITS_PER_MEETING,
+            )
+        except sqlite3.OperationalError as exc:
+            # Not expected: the expression is built from words only. Never log the query.
+            log.warning("search failed: %s", type(exc).__name__)
+            raise HTTPException(503, "the search could not be run") from None
+        terms = search_text.terms(phrases)
+        listed = _meetings(conn(), [meeting for meeting, _, _ in page.meetings])
+        end = body.offset + len(listed)
+        return m.SearchResults(
+            terms=terms,
+            meetings=[
+                m.SearchMeeting(meeting=out, hits=[_hit(h, phrases) for h in hits], hit_count=count)
+                for out, (_, count, hits) in zip(listed, page.meetings, strict=True)
+            ],
+            total=page.total,
+            next_offset=end if end < page.total else None,
+        )
 
     # Tags on a meeting
 
@@ -403,7 +460,7 @@ def create_app(
         tags=["tags"],
         responses=NOT_FOUND,
     )
-    async def add_meeting_tag(meeting_id: int, tag_id: int) -> list[m.Tag]:
+    async def add_meeting_tag(meeting_id: m.DbId, tag_id: m.DbId) -> list[m.Tag]:
         """Adds the tag to the meeting (no change when it has it). Returns the meeting's tags."""
         meeting_or_404(meeting_id)
         tag_or_404(tag_id)
@@ -416,7 +473,7 @@ def create_app(
         tags=["tags"],
         responses=NOT_FOUND,
     )
-    async def remove_meeting_tag(meeting_id: int, tag_id: int) -> list[m.Tag]:
+    async def remove_meeting_tag(meeting_id: m.DbId, tag_id: m.DbId) -> list[m.Tag]:
         """Removes the tag from the meeting (no change when it lacks it). Returns the meeting's tags."""
         meeting_or_404(meeting_id)
         tag_or_404(tag_id)
@@ -431,7 +488,7 @@ def create_app(
         tags=["summaries"],
         responses=NOT_FOUND,
     )
-    async def latest_summary(meeting_id: int) -> m.Summary:
+    async def latest_summary(meeting_id: m.DbId) -> m.Summary:
         meeting_or_404(meeting_id)
         summary = store.latest_summary(conn(), meeting_id)
         if summary is None:
@@ -444,7 +501,7 @@ def create_app(
         tags=["summaries"],
         responses=NOT_FOUND,
     )
-    async def list_summaries(meeting_id: int) -> list[m.SummaryVersion]:
+    async def list_summaries(meeting_id: m.DbId) -> list[m.SummaryVersion]:
         """Every summary version, newest first, without the text."""
         meeting_or_404(meeting_id)
         return [m.SummaryVersion.model_validate(asdict(s)) for s in store.list_summaries(conn(), meeting_id)]
@@ -455,7 +512,7 @@ def create_app(
         tags=["summaries"],
         responses=NOT_FOUND,
     )
-    async def get_summary(meeting_id: int, summary_id: int) -> m.Summary:
+    async def get_summary(meeting_id: m.DbId, summary_id: m.DbId) -> m.Summary:
         meeting_or_404(meeting_id)
         try:
             summary = store.get_summary(conn(), meeting_id, summary_id)
@@ -470,7 +527,7 @@ def create_app(
         status_code=202,
         responses=NOT_FOUND_OR_CONFLICT,
     )
-    async def redo_summary(meeting_id: int, body: m.RedoSummary | None = None) -> m.Job:
+    async def redo_summary(meeting_id: m.DbId, body: m.RedoSummary | None = None) -> m.Job:
         """Queue a new summary (with the current notes and template); earlier versions are kept."""
         meeting_or_404(meeting_id)
         engine = body.engine if body else None
@@ -489,7 +546,7 @@ def create_app(
         tags=["transcript"],
         responses=NOT_FOUND,
     )
-    async def transcript(meeting_id: int) -> m.Transcript:
+    async def transcript(meeting_id: m.DbId) -> m.Transcript:
         meeting_or_404(meeting_id)
         segments = store.get_segments(conn(), meeting_id)
         return m.Transcript(
@@ -504,7 +561,7 @@ def create_app(
         tags=["transcript"],
         responses=NOT_FOUND,
     )
-    async def list_speakers(meeting_id: int) -> list[m.Speaker]:
+    async def list_speakers(meeting_id: m.DbId) -> list[m.Speaker]:
         meeting_or_404(meeting_id)
         return _speakers(conn(), meeting_id)
 
@@ -514,7 +571,7 @@ def create_app(
         tags=["transcript"],
         responses=NOT_FOUND,
     )
-    async def rename_speaker(meeting_id: int, label: str, body: m.SpeakerRename) -> m.Speaker:
+    async def rename_speaker(meeting_id: m.DbId, label: str, body: m.SpeakerRename) -> m.Speaker:
         """Sets the display name shown for a speaker label in this meeting; null resets it."""
         meeting_or_404(meeting_id)
         try:
@@ -539,7 +596,7 @@ def create_app(
         return m.Tag.model_validate(asdict(tag))
 
     @app.patch("/tags/{tag_id}", operation_id="updateTag", tags=["tags"], responses=NOT_FOUND_OR_CONFLICT)
-    async def update_tag(tag_id: int, body: m.TagPatch) -> m.Tag:
+    async def update_tag(tag_id: m.DbId, body: m.TagPatch) -> m.Tag:
         """Rename or recolor; null color removes it."""
         tag_or_404(tag_id)
         try:
@@ -556,7 +613,7 @@ def create_app(
         response_class=Response,
         responses=NOT_FOUND,
     )
-    async def delete_tag(tag_id: int) -> Response:
+    async def delete_tag(tag_id: m.DbId) -> Response:
         """Deletes the tag and removes it from every meeting."""
         if not store.delete_tag(conn(), tag_id):
             raise HTTPException(404, f"tag {tag_id} not found")
@@ -624,13 +681,13 @@ def create_app(
         return [_template(t) for t in store.list_templates(conn())]
 
     @app.get("/templates/{template_id}", operation_id="getTemplate", tags=["settings"], responses=NOT_FOUND)
-    async def get_template(template_id: int) -> m.Template:
+    async def get_template(template_id: m.DbId) -> m.Template:
         return _template(template_or_404(template_id))
 
     @app.patch(
         "/templates/{template_id}", operation_id="updateTemplate", tags=["settings"], responses=NOT_FOUND
     )
-    async def update_template(template_id: int, body: m.TemplatePatch) -> m.Template:
+    async def update_template(template_id: m.DbId, body: m.TemplatePatch) -> m.Template:
         template_or_404(template_id)
         return _template(store.set_template_prompt(conn(), template_id, body.prompt))
 
@@ -640,7 +697,7 @@ def create_app(
         tags=["settings"],
         responses=NOT_FOUND_OR_CONFLICT,
     )
-    async def reset_template(template_id: int) -> m.Template:
+    async def reset_template(template_id: m.DbId) -> m.Template:
         """Puts the built-in prompt back."""
         template = template_or_404(template_id)
         default = store.default_prompt(template.name)

@@ -162,7 +162,8 @@ def test_transcript(deps):
     with client_for(deps) as client:
         body = client.get(f"/meetings/{meeting_id}/transcript").json()
     assert body["segments"][0] == {
-        "start_ms": 0, "end_ms": 1000, "text": SECRET_SPEECH, "track": "mic", "speaker": "me"
+        "id": body["segments"][0]["id"],
+        "start_ms": 0, "end_ms": 1000, "text": SECRET_SPEECH, "track": "mic", "speaker": "me",
     }
     assert body["text"].splitlines()[0] == f"[00:00:00] me: {SECRET_SPEECH}"
 

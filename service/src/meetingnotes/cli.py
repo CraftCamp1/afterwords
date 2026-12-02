@@ -158,6 +158,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--set", dest="words", metavar="W1,W2,...", help="replace the list; empty clears it")
     p.set_defaults(func=cmd_words)
 
+    p = sub.add_parser("reindex", help="check the search index and rebuild it from the meetings")
+    p.add_argument("--check", action="store_true", help="only check; exit 1 when the index is out of step")
+    p.set_defaults(func=cmd_reindex)
+
     p = sub.add_parser("settings", help="show the settings file path and values")
     p.set_defaults(func=cmd_settings)
 
@@ -610,6 +614,31 @@ def cmd_words(args: argparse.Namespace, io: Io) -> int:
         io.say("The word list is empty.")
     for word in words:
         io.say(word)
+    return 0
+
+
+def cmd_reindex(args: argparse.Namespace, io: Io) -> int:
+    conn = io.deps.connect()
+    try:
+        broken = store.check_search_index(conn)
+        if args.check:
+            if broken:
+                io.fail(f"the search index is out of step ({', '.join(broken)}); run `meetingnotes reindex`")
+                return 1
+            io.say("The search index is in step with the meetings.")
+            return 0
+        counts = store.rebuild_search_index(conn)
+        still = store.check_search_index(conn)
+    finally:
+        conn.close()
+    io.say("Was out of step: " + ", ".join(broken) if broken else "The index was in step.")
+    io.say(
+        f"Rebuilt the search index: {counts['segments']} transcript lines, {counts['summaries']} summaries,"
+        f" {counts['notes']} notes."
+    )
+    if still:
+        io.fail(f"still out of step after the rebuild: {', '.join(still)}")
+        return 1
     return 0
 
 

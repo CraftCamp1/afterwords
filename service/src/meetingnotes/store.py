@@ -10,6 +10,8 @@ from meetingnotes.models import (
     STEPS,
     Job,
     Meeting,
+    SearchHit,
+    SearchPage,
     Segment,
     Speaker,
     Summary,
@@ -79,25 +81,37 @@ def list_meetings(
     started_before: str | None = None,
 ) -> list[Meeting]:
     """Newest first. started_from is inclusive, started_before exclusive; both in now_iso's format."""
+    where, args = _meeting_filters(space, tag_id, status, started_from, started_before)
+    sql = "SELECT * FROM meetings" + (" WHERE " + " AND ".join(where) if where else "")
+    return [_meeting(r) for r in conn.execute(sql + " ORDER BY started_at DESC, id DESC", args)]
+
+
+def _meeting_filters(
+    space: str | None,
+    tag_id: int | None,
+    status: str | None,
+    started_from: str | None,
+    started_before: str | None,
+    table: str = "meetings",
+) -> tuple[list[str], list]:
     where: list[str] = []
     args: list = []
     if space:
-        where.append("space = ?")
+        where.append(f"{table}.space = ?")
         args.append(space)
     if status:
-        where.append("status = ?")
+        where.append(f"{table}.status = ?")
         args.append(status)
     if tag_id is not None:
-        where.append("id IN (SELECT meeting_id FROM meeting_tags WHERE tag_id = ?)")
+        where.append(f"{table}.id IN (SELECT meeting_id FROM meeting_tags WHERE tag_id = ?)")
         args.append(tag_id)
     if started_from:
-        where.append("started_at >= ?")
+        where.append(f"{table}.started_at >= ?")
         args.append(started_from)
     if started_before:
-        where.append("started_at < ?")
+        where.append(f"{table}.started_at < ?")
         args.append(started_before)
-    sql = "SELECT * FROM meetings" + (" WHERE " + " AND ".join(where) if where else "")
-    return [_meeting(r) for r in conn.execute(sql + " ORDER BY started_at DESC, id DESC", args)]
+    return where, args
 
 
 _MEETING_FIELDS = {
@@ -129,15 +143,8 @@ def update_meeting(conn: sqlite3.Connection, meeting_id: int, **fields) -> Meeti
 
 
 def delete_meeting(conn: sqlite3.Connection, meeting_id: int) -> None:
-    conn.execute("BEGIN")
-    try:
-        # The search index has no foreign key, so its rows go by hand.
-        conn.execute("DELETE FROM search_index WHERE meeting_id = ?", (meeting_id,))
-        conn.execute("DELETE FROM meetings WHERE id = ?", (meeting_id,))
-        conn.execute("COMMIT")
-    except Exception:
-        conn.execute("ROLLBACK")
-        raise
+    # The cascade removes segments, summaries and the note, and their triggers the search rows.
+    conn.execute("DELETE FROM meetings WHERE id = ?", (meeting_id,))
 
 
 def revision(conn: sqlite3.Connection) -> int:
@@ -207,7 +214,7 @@ def get_segments(
     """Segments in time order. speaker is the display name when renamed, unless raw_labels is set."""
     speaker = "p.label" if raw_labels else "COALESCE(p.display_name, p.label)"
     sql = (
-        f"SELECT s.start_ms, s.end_ms, s.text, s.track, {speaker} AS speaker"
+        f"SELECT s.id, s.start_ms, s.end_ms, s.text, s.track, {speaker} AS speaker"
         " FROM segments s LEFT JOIN speakers p ON p.id = s.speaker_id WHERE s.meeting_id = ?"
     )
     args: tuple = (meeting_id,)
@@ -517,3 +524,111 @@ def step_timings(conn: sqlite3.Connection, meeting_id: int) -> list[tuple[str, f
         (meeting_id,),
     )
     return [(r["step"], r["seconds"]) for r in rows]
+
+
+# Search
+
+
+# Each index and the table its text comes from.
+SEARCH_INDEXES = {"segments_fts": "segments", "summaries_fts": "summaries", "notes_fts": "notes"}
+
+# Only the latest summary version is searchable; earlier ones stay indexed so a redo is one insert.
+_SEARCH_HITS = """
+WITH hits (meeting_id, source, sort, ref_id, start_ms) AS (
+  SELECT n.meeting_id, 'note', 0, n.meeting_id, NULL
+    FROM notes_fts JOIN notes n ON n.meeting_id = notes_fts.rowid WHERE notes_fts MATCH ?
+  UNION ALL
+  SELECT s.meeting_id, 'summary', 1, s.id, NULL
+    FROM summaries_fts JOIN summaries s ON s.id = summaries_fts.rowid
+   WHERE summaries_fts MATCH ?
+     AND s.id = (SELECT MAX(l.id) FROM summaries l WHERE l.meeting_id = s.meeting_id)
+  UNION ALL
+  SELECT g.meeting_id, 'transcript', 2, g.id, g.start_ms
+    FROM segments_fts JOIN segments g ON g.id = segments_fts.rowid WHERE segments_fts MATCH ?
+)
+"""
+
+
+def search(
+    conn: sqlite3.Connection,
+    match: str,
+    *,
+    space: str | None = None,
+    tag_id: int | None = None,
+    status: str | None = None,
+    started_from: str | None = None,
+    started_before: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+    hits_per_meeting: int = 5,
+) -> SearchPage:
+    """Meetings with a hit, newest first, and their first hits: note, summary, then transcript in time
+    order. match is an FTS5 expression; build it with core.search, never from user text directly."""
+    where, args = _meeting_filters(space, tag_id, status, started_from, started_before, table="m")
+    rows = conn.execute(
+        _SEARCH_HITS
+        + "SELECT m.*, COUNT(*) AS hit_count FROM hits h JOIN meetings m ON m.id = h.meeting_id"
+        + (" WHERE " + " AND ".join(where) if where else "")
+        + " GROUP BY m.id ORDER BY m.started_at DESC, m.id DESC",
+        (match, match, match, *args),
+    ).fetchall()
+    page = rows[offset : offset + limit]
+    counts = {r["id"]: r["hit_count"] for r in page}
+    meetings = [_meeting({k: r[k] for k in r.keys() if k != "hit_count"}) for r in page]
+    hits: dict[int, list[SearchHit]] = {m.id: [] for m in meetings}
+    if meetings:
+        found = conn.execute(
+            _SEARCH_HITS
+            + """
+, ranked AS (
+  SELECT h.*, ROW_NUMBER() OVER (
+    PARTITION BY h.meeting_id ORDER BY h.sort, h.start_ms, h.ref_id
+  ) AS n
+  FROM hits h WHERE h.meeting_id IN (SELECT value FROM json_each(?))
+)
+SELECT r.meeting_id, r.source, r.ref_id, r.start_ms,
+       CASE r.source WHEN 'transcript' THEN g.text WHEN 'summary' THEN s.body_markdown
+                     ELSE n.body_markdown END AS text,
+       COALESCE(p.display_name, p.label) AS speaker
+  FROM ranked r
+  LEFT JOIN segments g ON r.source = 'transcript' AND g.id = r.ref_id
+  LEFT JOIN speakers p ON p.id = g.speaker_id
+  LEFT JOIN summaries s ON r.source = 'summary' AND s.id = r.ref_id
+  LEFT JOIN notes n ON r.source = 'note' AND n.meeting_id = r.ref_id
+ WHERE r.n <= ?
+ ORDER BY r.meeting_id, r.n
+""",
+            (match, match, match, json.dumps(list(hits)), hits_per_meeting),
+        )
+        for r in found:
+            hits[r["meeting_id"]].append(SearchHit(**dict(r)))
+    return SearchPage(
+        total=len(rows),
+        meetings=[(m, counts[m.id], hits[m.id]) for m in meetings],
+    )
+
+
+def check_search_index(conn: sqlite3.Connection) -> list[str]:
+    """The search indexes that do not match their source tables; empty when all are in step."""
+    broken: list[str] = []
+    for name in SEARCH_INDEXES:
+        try:
+            # rank 1 compares the index with the source table, not only with itself.
+            conn.execute(f"INSERT INTO {name} ({name}, rank) VALUES ('integrity-check', 1)")
+        except sqlite3.DatabaseError:
+            broken.append(name)
+    return broken
+
+
+def rebuild_search_index(conn: sqlite3.Connection) -> dict[str, int]:
+    """Rebuilds every search index from its source table in one transaction. Returns rows per source."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        for name in SEARCH_INDEXES:
+            conn.execute(f"INSERT INTO {name} ({name}) VALUES ('rebuild')")
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    count = "SELECT COUNT(*) FROM {}"
+    return {table: conn.execute(count.format(table)).fetchone()[0] for table in SEARCH_INDEXES.values()}

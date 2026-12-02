@@ -124,7 +124,9 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "minimum": -9223372036854775808
                 },
                 {
                   "type": "null"
@@ -247,6 +249,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Meeting Id"
             }
           }
@@ -307,6 +311,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Meeting Id"
             }
           }
@@ -378,6 +384,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Meeting Id"
             }
           }
@@ -444,6 +452,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Meeting Id"
             }
           }
@@ -516,6 +526,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Meeting Id"
             }
           }
@@ -574,6 +586,68 @@
         }
       }
     },
+    "/search": {
+      "post": {
+        "tags": [
+          "search"
+        ],
+        "summary": "Search",
+        "description": "Meetings whose transcript, latest summary or note has every word, newest first, with the\nsame filters as listMeetings.",
+        "operationId": "searchMeetings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResults"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/meetings/{meeting_id}/tags/{tag_id}": {
       "put": {
         "tags": [
@@ -589,6 +663,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Meeting Id"
             }
           },
@@ -598,6 +674,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Tag Id"
             }
           }
@@ -663,6 +741,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Meeting Id"
             }
           },
@@ -672,6 +752,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Tag Id"
             }
           }
@@ -738,6 +820,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Meeting Id"
             }
           }
@@ -801,6 +885,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Meeting Id"
             }
           }
@@ -866,6 +952,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Meeting Id"
             }
           }
@@ -955,6 +1043,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Meeting Id"
             }
           },
@@ -964,6 +1054,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Summary Id"
             }
           }
@@ -1026,6 +1118,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Meeting Id"
             }
           }
@@ -1088,6 +1182,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Meeting Id"
             }
           }
@@ -1155,6 +1251,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Meeting Id"
             }
           },
@@ -1342,6 +1440,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Tag Id"
             }
           }
@@ -1423,6 +1523,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Tag Id"
             }
           }
@@ -1803,6 +1905,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Template Id"
             }
           }
@@ -1863,6 +1967,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Template Id"
             }
           }
@@ -1936,6 +2042,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
               "title": "Template Id"
             }
           }
@@ -2887,8 +2995,254 @@
         "type": "object",
         "title": "RedoSummary"
       },
+      "SearchHit": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "transcript",
+              "summary",
+              "note"
+            ],
+            "title": "Source"
+          },
+          "snippet": {
+            "items": {
+              "$ref": "#/components/schemas/SnippetPart"
+            },
+            "type": "array",
+            "title": "Snippet",
+            "description": "Plain text in order; join the parts to read it"
+          },
+          "segment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment Id",
+            "description": "Transcript hits: the segment's id, as in getTranscript"
+          },
+          "start_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Ms",
+            "description": "Transcript hits: where the segment starts"
+          },
+          "speaker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speaker",
+            "description": "Transcript hits: display name when renamed, else the label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "snippet",
+          "segment_id",
+          "start_ms",
+          "speaker"
+        ],
+        "title": "SearchHit"
+      },
+      "SearchMeeting": {
+        "properties": {
+          "meeting": {
+            "$ref": "#/components/schemas/Meeting"
+          },
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/SearchHit"
+            },
+            "type": "array",
+            "title": "Hits",
+            "description": "The first hits: note, summary, then transcript in time order"
+          },
+          "hit_count": {
+            "type": "integer",
+            "title": "Hit Count",
+            "description": "All hits in this meeting, shown or not"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meeting",
+          "hits",
+          "hit_count"
+        ],
+        "title": "SearchMeeting"
+      },
+      "SearchRequest": {
+        "properties": {
+          "q": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Q",
+            "description": "Words to find, all of them; the last letters of each may be missing. Words in double quotes must stand together. Other characters are ignored. Only the first 200 characters count"
+          },
+          "space": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "work",
+                  "personal"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space"
+          },
+          "tag_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "recording",
+                  "queued",
+                  "processing",
+                  "done",
+                  "failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From",
+            "description": "Inclusive, with a UTC offset"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To",
+            "description": "Exclusive, with a UTC offset"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "Meetings per page",
+            "default": 20
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 2147483648.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "q"
+        ],
+        "title": "SearchRequest"
+      },
+      "SearchResults": {
+        "properties": {
+          "terms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Terms",
+            "description": "The words searched for, lower case; empty when the query had none"
+          },
+          "meetings": {
+            "items": {
+              "$ref": "#/components/schemas/SearchMeeting"
+            },
+            "type": "array",
+            "title": "Meetings",
+            "description": "Newest first"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Meetings with a hit, on all pages"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset",
+            "description": "Offset of the next page; null on the last one"
+          }
+        },
+        "type": "object",
+        "required": [
+          "terms",
+          "meetings",
+          "total",
+          "next_offset"
+        ],
+        "title": "SearchResults"
+      },
       "Segment": {
         "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "Stays the same until the meeting is transcribed again"
+          },
           "start_ms": {
             "type": "integer",
             "title": "Start Ms"
@@ -2924,6 +3278,7 @@
         },
         "type": "object",
         "required": [
+          "id",
           "start_ms",
           "end_ms",
           "text",
@@ -3172,6 +3527,25 @@
         "additionalProperties": false,
         "type": "object",
         "title": "SettingsPatch"
+      },
+      "SnippetPart": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "match": {
+            "type": "boolean",
+            "title": "Match",
+            "description": "This part matches a search word; show it highlighted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "match"
+        ],
+        "title": "SnippetPart"
       },
       "Speaker": {
         "properties": {

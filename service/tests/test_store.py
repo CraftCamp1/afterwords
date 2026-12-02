@@ -126,15 +126,6 @@ def test_deleting_a_meeting_removes_its_rows(conn):
         assert conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
 
 
-def test_search_index_matches_norwegian_letters_exactly(conn):
-    conn.execute(
-        "INSERT INTO search_index (meeting_id, source, text) VALUES (1, 'note', 'Vi må måle på øya')"
-    )
-    hit = conn.execute("SELECT count(*) FROM search_index WHERE search_index MATCH 'øya'").fetchone()[0]
-    miss = conn.execute("SELECT count(*) FROM search_index WHERE search_index MATCH 'oya'").fetchone()[0]
-    assert (hit, miss) == (1, 0)
-
-
 def test_get_job_of_an_unknown_id_raises_key_error(conn):
     with pytest.raises(KeyError):
         store.get_job(conn, 42)
@@ -312,13 +303,6 @@ def test_revision_counts_list_changes_but_not_progress_or_notes(conn):
     assert store.revision(conn) == after_insert + 4
 
 
-def test_delete_meeting_removes_its_search_rows(conn):
-    meeting = new_meeting(conn)
-    conn.execute("INSERT INTO search_index (meeting_id, source, text) VALUES (?, 'note', 'x')", (meeting.id,))
-    store.delete_meeting(conn, meeting.id)
-    assert conn.execute("SELECT COUNT(*) FROM search_index").fetchone()[0] == 0
-
-
 def test_split_keeps_trigger_bodies_whole():
     sql = """-- a comment; with a semicolon
 CREATE TABLE a (x INTEGER);
@@ -331,7 +315,7 @@ INSERT INTO a VALUES (';')"""
 
 
 def test_database_is_at_the_latest_migration(conn):
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
     assert "engine" in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
 
 

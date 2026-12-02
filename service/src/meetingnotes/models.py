@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 Space = Literal["work", "personal"]
@@ -11,6 +11,7 @@ JobState = Literal["queued", "running", "done", "failed"]
 # "redo" runs from the summarize step for a meeting that is already processed.
 JobKind = Literal["process", "redo"]
 TemplateKind = Literal["summary", "code"]
+SearchSource = Literal["transcript", "summary", "note"]
 
 # Order matters: a job resumes at its stored step and runs the rest in this order.
 STEPS = ("transcribe", "label", "merge", "summarize", "cleanup")
@@ -45,6 +46,8 @@ class Segment:
     text: str
     track: Track
     speaker: str | None = None
+    # The stored row's id, set when read from the database; not part of a segment's value.
+    id: int | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -94,3 +97,22 @@ class Template:
     name: str
     kind: TemplateKind
     prompt: str
+
+
+@dataclass(frozen=True)
+class SearchHit:
+    """ref_id is the segment id, the summary id or (for a note) the meeting id."""
+
+    meeting_id: int
+    source: SearchSource
+    ref_id: int
+    start_ms: int | None
+    speaker: str | None
+    text: str
+
+
+@dataclass(frozen=True)
+class SearchPage:
+    total: int
+    # Each meeting with its number of hits and its first hits.
+    meetings: list[tuple[Meeting, int, list[SearchHit]]]

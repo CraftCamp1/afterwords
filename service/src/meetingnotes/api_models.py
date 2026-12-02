@@ -15,7 +15,7 @@ from pydantic import (
 
 from meetingnotes.engines import EngineConfigError
 from meetingnotes.engines.ollama import check_loopback_url
-from meetingnotes.models import JobKind, JobState, MeetingStatus, TemplateKind, Track
+from meetingnotes.models import JobKind, JobState, MeetingStatus, SearchSource, TemplateKind, Track
 
 SpaceName = Literal["work", "personal"]
 # "ollama" is shown as "free" and "claude" as "fast" (see EngineStatus.label).
@@ -30,6 +30,8 @@ ComputeType = Literal[
 ]
 
 MAX_NOTE_CHARS = 1_000_000
+# SQLite's integer range: a larger id in a request is refused (422) before it reaches the database.
+DbId = Annotated[int, Field(ge=-(2**63), le=2**63 - 1)]
 MAX_PROMPT_CHARS = 50_000
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
@@ -165,6 +167,7 @@ class MeetingDetail(BaseModel):
 
 
 class Segment(BaseModel):
+    id: int = Field(description="Stays the same until the meeting is transcribed again")
     start_ms: int
     end_ms: int
     text: str
@@ -255,6 +258,57 @@ class StateSnapshot(BaseModel):
     recording: RecordingStatus
     jobs: list[Job] = Field(description="Queued and running jobs, running first")
     worker: bool
+
+
+# Search
+
+MAX_SEARCH_CHARS = 2000
+
+
+class SearchRequest(Request):
+    q: str = Field(
+        max_length=MAX_SEARCH_CHARS,
+        description="Words to find, all of them; the last letters of each may be missing. Words in"
+        " double quotes must stand together. Other characters are ignored. Only the first 200"
+        " characters count",
+    )
+    space: SpaceName | None = None
+    tag_id: DbId | None = None
+    status: MeetingStatus | None = None
+    started_from: AwareDatetime | None = Field(
+        default=None, alias="from", description="Inclusive, with a UTC offset"
+    )
+    started_before: AwareDatetime | None = Field(
+        default=None, alias="to", description="Exclusive, with a UTC offset"
+    )
+    limit: int = Field(default=20, ge=1, le=50, description="Meetings per page")
+    offset: int = Field(default=0, ge=0, le=2**31)
+
+
+class SnippetPart(BaseModel):
+    text: str
+    match: bool = Field(description="This part matches a search word; show it highlighted")
+
+
+class SearchHit(BaseModel):
+    source: SearchSource
+    snippet: list[SnippetPart] = Field(description="Plain text in order; join the parts to read it")
+    segment_id: int | None = Field(description="Transcript hits: the segment's id, as in getTranscript")
+    start_ms: int | None = Field(description="Transcript hits: where the segment starts")
+    speaker: str | None = Field(description="Transcript hits: display name when renamed, else the label")
+
+
+class SearchMeeting(BaseModel):
+    meeting: Meeting
+    hits: list[SearchHit] = Field(description="The first hits: note, summary, then transcript in time order")
+    hit_count: int = Field(description="All hits in this meeting, shown or not")
+
+
+class SearchResults(BaseModel):
+    terms: list[str] = Field(description="The words searched for, lower case; empty when the query had none")
+    meetings: list[SearchMeeting] = Field(description="Newest first")
+    total: int = Field(description="Meetings with a hit, on all pages")
+    next_offset: int | None = Field(description="Offset of the next page; null on the last one")
 
 
 # Settings

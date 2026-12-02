@@ -61,6 +61,7 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `retry` | Runs a failed meeting again from the step that failed. | `meetingnotes retry 12` |
 | `devices` | Names of the microphones and outputs, for the settings file. | `meetingnotes devices` |
 | `words` | Shows or replaces the custom word list that helps transcription with names and terms. | `meetingnotes words --set "Kubernetes,Grafana"` |
+| `reindex` | Checks the search index against the meetings and rebuilds it; `--check` only checks (exit 1 when it is out of step). For repair only: the index follows every change by itself. | `meetingnotes reindex --check` |
 | `settings` | Prints the settings file path and values; creates the file with defaults if missing. | `meetingnotes settings` |
 | `serve` | Starts the local API (below) and a worker process for the queue. | `meetingnotes serve --port 8765` |
 | `openapi` | Writes the API schema as JSON; starts nothing and needs no data folder. | `meetingnotes openapi --out openapi.json` |
@@ -106,6 +107,7 @@ The running service does not serve the schema.
 | Service | `GET /health`; `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries or tags change) |
 | Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=` (newest first, with tags and latest job), `GET`, `PATCH` (title, started_at, space, engine), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
 | Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine`; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
+| Search | `POST /search` (body: `q` and the same filters as `GET /meetings`, `limit`, `offset`; see Search below) |
 | Transcript | `GET /meetings/{id}/transcript`, `GET /meetings/{id}/speakers`, `PUT /meetings/{id}/speakers/{label}` (display name) |
 | Tags | `GET`, `POST /tags`; `PATCH`, `DELETE /tags/{id}`; `PUT`, `DELETE /meetings/{id}/tags/{tag_id}` |
 | Settings | `GET`, `PATCH /settings`; `GET /settings/devices`; `GET /engines`; `GET`, `PUT /words`; `GET /templates`, `GET`, `PATCH /templates/{id}`, `POST /templates/{id}/reset` |
@@ -130,6 +132,30 @@ The API runs the queue in a child process (`meetingnotes worker --supervised`, s
 access token), so the lower priority it takes while a recording runs never slows the recorder. It is
 started and stopped with the API, restarted with a growing pause if it dies (at most 5 times in a
 row), and stops by itself when the API's process is gone. `GET /health` shows whether it runs.
+
+## Search
+
+Transcript lines, the latest summary of each meeting and the notes are searchable. The database keeps
+one full-text index (SQLite FTS5) per source, and triggers update it in the same transaction as the
+change, whichever process writes: the worker as it transcribes or summarizes, the API as notes are
+saved. Deleting a meeting removes its rows too. Earlier summary versions stay in the index but are
+never shown as hits. Renaming a speaker changes nothing in the index; hits show the current name.
+
+How a query is read: it is cut into words (letters and digits); every word must be found, and each
+matches as the start of a word too (`møt` finds `møtet`), so results come while typing. Words in
+double quotes must stand together, and there only the last one matches as a start (`"nytt ta"` finds
+`nytt tak`, not `nytte tak`). Everything else, such as `*`, `:`, parentheses or `AND`/`OR`, is
+not search syntax. Case does not matter (`Ørsta` finds `ørsta`), but letters with marks are not
+folded: `øya` does not find `oya`, `å` is not `a` (nor `é` `e`). Only the first 200 characters and
+12 words count.
+
+Results are grouped by meeting, newest first, with up to 5 hits each (note, summary, then transcript
+lines in time order) and the number of all hits. Each hit has a short snippet as parts marked
+`match: true` or false, and a transcript hit has the segment id, start time and speaker. A note or
+summary snippet is its first matching line without Markdown marks; a link keeps its address there,
+since the index holds it too. The query goes in the request body, so requests to the service never
+carry it in a URL and it is not in the access log. The interface does keep it in its own address
+(`#/?q=…`), which stays in the app window.
 
 ## Where data lives
 
