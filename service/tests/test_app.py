@@ -9,7 +9,7 @@ from meetingnotes import app, store
 from meetingnotes.app import AudioUnavailableError, RecordingBusyError, RecordingSession, build_deps
 from meetingnotes.config import ENV_DATA_DIR, Settings
 from meetingnotes.locks import FileLock
-from meetingnotes.transcribe import WhisperTranscriber
+from meetingnotes.transcribe_openvino import OpenVinoTranscriber
 
 
 def test_build_deps_uses_the_data_dir_from_the_environment(tmp_path, monkeypatch):
@@ -18,7 +18,7 @@ def test_build_deps_uses_the_data_dir_from_the_environment(tmp_path, monkeypatch
     assert deps.data_dir == tmp_path / "data"
     assert deps.db_path == tmp_path / "data" / "meetingnotes.db"
     assert deps.audio_dir_for(7) == tmp_path / "data" / "audio" / "7"
-    assert isinstance(deps.transcriber, WhisperTranscriber)
+    assert isinstance(deps.transcriber, OpenVinoTranscriber)
 
 
 def test_build_deps_loads_settings_from_the_data_dir(tmp_path):

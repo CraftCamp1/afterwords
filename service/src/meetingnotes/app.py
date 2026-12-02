@@ -19,12 +19,14 @@ from meetingnotes.pipeline import PipelineContext, cleanup
 from meetingnotes.ports import SummaryEngine, Transcriber
 from meetingnotes.recorder import AudioSource, Recorder, RecorderStatus, RecordingResult
 from meetingnotes.recovery import recover_recordings
+from meetingnotes.transcribe import TranscriberUnavailableError
 
 log = logging.getLogger(__name__)
 
 DB_NAME = "meetingnotes.db"
 WORKER_LOCK_NAME = "worker.lock"
 RECORDER_LOCK_NAME = "recorder.lock"
+OPENVINO_CACHE_NAME = "openvino-cache"
 # Recovery holds the recorder lock for a moment; a recording that starts meanwhile waits this long.
 RECORDER_LOCK_WAIT_S = 2.0
 
@@ -92,9 +94,7 @@ def build_deps(
     folder.mkdir(parents=True, exist_ok=True)
     settings = settings or Settings.load(folder)
     if transcriber is None:
-        from meetingnotes.transcribe import WhisperTranscriber
-
-        transcriber = WhisperTranscriber(settings)
+        transcriber = make_transcriber(settings, folder)
     if engine_for is None:
         from meetingnotes.engines import get_engine
 
@@ -110,6 +110,35 @@ def build_deps(
         list_devices=list_devices or wasapi_devices,
         set_low_priority=set_low_priority or priority.set_low_priority,
     )
+
+
+def make_transcriber(settings: Settings, folder: Path) -> Transcriber:
+    # Only the chosen backend's module is imported; a missing extra shows when it first runs.
+    name = settings.transcriber.strip().lower()
+    if name == "openvino":
+        from meetingnotes.transcribe_openvino import OpenVinoTranscriber
+
+        return OpenVinoTranscriber(settings, cache_dir=folder / OPENVINO_CACHE_NAME)
+    if name == "faster-whisper":
+        from meetingnotes.transcribe import WhisperTranscriber
+
+        return WhisperTranscriber(settings)
+    return UnknownTranscriber(settings.transcriber)
+
+
+class UnknownTranscriber:
+    """Fails at the transcribe step, so commands that do not transcribe still work with a typo."""
+
+    def __init__(self, name: str) -> None:
+        self.message = (
+            f'Unknown transcriber "{name[:40]}" in settings.json: use "openvino" or "faster-whisper".'
+        )
+
+    def detect_meeting_language(self, paths: list[Path]) -> str:
+        raise TranscriberUnavailableError(self.message)
+
+    def transcribe(self, *args: Any, **kwargs: Any) -> Any:
+        raise TranscriberUnavailableError(self.message)
 
 
 def _require_audio() -> None:

@@ -1,7 +1,7 @@
 # meetingnotes service
 
 The local service of the meeting notes app. It records a meeting as two audio tracks (your microphone
-and the computer audio), transcribes them on this PC with faster-whisper, merges them into one
+and the computer audio), transcribes them on this PC with OpenVINO (or faster-whisper), merges them into one
 transcript and writes a summary with the chosen engine (Ollama on this PC, or Claude through Claude
 Code). Everything is stored in one SQLite file. A command-line tool drives it today; the desktop app
 will use the small HTTP API that `meetingnotes serve` starts.
@@ -14,9 +14,38 @@ Needs Python 3.11 or newer and [uv](https://docs.astral.sh/uv/). From this folde
 uv sync --all-extras
 ```
 
-The extras are `audio` (recording, Windows only), `transcribe` (faster-whisper), `claude` (the
-Claude engine) and `secrets` (Windows Credential Manager). Without them the rest still installs and
-the tests run.
+The extras are `audio` (recording, Windows only), `openvino` (the default transcriber),
+`transcribe` (faster-whisper, the other transcriber), `claude` (the Claude engine) and `secrets`
+(Windows Credential Manager). Without them the rest still installs and the tests run. Only the
+transcriber you choose needs its extra, for example `uv sync --extra audio --extra openvino`.
+
+## Transcription
+
+Two transcribers, chosen with the `transcriber` setting:
+
+- `openvino` (default): Whisper large-v3-turbo through OpenVINO, on the integrated graphics of the
+  processor (device `GPU`). No separate graphics card is needed; "GPU" is OpenVINO's name for the
+  graphics built into Intel Core Ultra and similar processors. If the model cannot be loaded on
+  that device, the CPU is used instead and the log says so. If the device fails during a run (a
+  driver reset, out of memory), that part is done again on the CPU and the next track tries the
+  device again. Voice
+  detection (Silero, from faster-whisper, no torch) finds the speech first and only speech goes to
+  the model, so silent stretches give no invented text. The first load compiles the model for the
+  device; the compiled model is cached in `openvino-cache` in the data folder, which makes later
+  starts faster.
+- `faster-whisper`: Whisper on the CPU. Slower, and the `whisper_*` settings apply to it only.
+
+If the chosen transcriber's extra is not installed, or `transcriber` has an unknown value, the
+meeting fails at the transcribe step with a message that says what to install or which values are
+valid; `retry` runs it again. Other commands keep working.
+
+Both download their model from Hugging Face on first use, detect the language when the meeting has
+none, and use the custom word list (`meetingnotes words`) to help with names and terms. Keep that
+list short: it shares the model's 448-token window with the text. faster-whisper keeps the first
+500 characters; OpenVINO keeps the first 150 tokens: about 75 ordinary English words, 40 to 50
+product names or acronyms, 25 Norwegian compound words or ids. With OpenVINO, a word list can make the model repeat a
+listed word in a loop; such a part is transcribed again without the list, and a list the model
+refuses is left out for the rest of that track. Both are logged.
 
 ## Commands
 
@@ -87,7 +116,8 @@ Everything is in one folder: the database `meetingnotes.db`, `settings.json`, au
 `audio/<meeting id>/` until it is deleted after transcription, and the lock files `worker.lock` and
 `recorder.lock` that keep two processes from running jobs or recording at once. By default the
 folder is the user's app data folder (`%LOCALAPPDATA%\MeetingNotes` on Windows; `meetingnotes
-settings` prints it). To use another folder, or to move your data, stop the service, move the folder
+settings` prints it). The folder also holds `openvino-cache`, compiled speech models that can be
+deleted at any time. To use another folder, or to move your data, stop the service, move the folder
 and set `MEETINGNOTES_DATA_DIR` to the new path.
 
 ## Settings file
@@ -101,7 +131,11 @@ and set `MEETINGNOTES_DATA_DIR` to the new path.
 | `label_speakers_default` | `false` | Speaker labels for new meetings (arrives in a later phase) |
 | `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
-| `whisper_model` | `large-v3-turbo` | Speech model |
+| `transcriber` | `openvino` | `openvino` or `faster-whisper` (see Transcription) |
+| `openvino_model` | `OpenVINO/whisper-large-v3-turbo-int8-ov` | Hugging Face repo id (`owner/name`) or a local folder with an OpenVINO Whisper model |
+| `openvino_model_revision` | a fixed commit | Commit of the Hugging Face model; empty takes the latest. Change it together with `openvino_model` |
+| `openvino_device` | `GPU` | OpenVINO device: `GPU` (integrated graphics), `CPU` or `NPU` (the AI chip; its first load takes minutes) |
+| `whisper_model` | `large-v3-turbo` | faster-whisper speech model |
 | `whisper_detect_model` | empty | Model for language detection; empty uses `whisper_model`. Set it to a multilingual model when `whisper_model` is English-only (such as `distil-large-v3`) |
 | `whisper_models_by_language` | `{}` | Another model per language, keyed by the detected language code, for example `{"no": "<model name>"}`. Norwegian is always `no` (`nb` and `nn` count as `no`) |
 | `whisper_compute_type` | `int8` | faster-whisper compute type |
@@ -137,3 +171,5 @@ no service and download no model.
   disk when the process died is lost.
 - Nothing about transcripts, notes or summaries is written to the logs; they hold ids, counts and
   durations only.
+- OpenVINO's usage statistics come from its model conversion tools, which the app does not use; the
+  speech runtime has none, and the app sets `OPENVINO_TELEMETRY_OPTOUT=1` anyway.

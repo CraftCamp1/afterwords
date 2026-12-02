@@ -10,6 +10,7 @@ import soundfile as sf
 from meetingnotes.config import Settings
 from meetingnotes.core.language import normalize_language
 from meetingnotes.models import Segment, Track
+from meetingnotes.pipeline import PipelineError
 from meetingnotes.ports import Progress, TrackTranscript
 
 log = logging.getLogger(__name__)
@@ -28,6 +29,10 @@ PipelineFactory = Callable[[Any], Any]
 
 
 class AudioFormatError(ValueError):
+    pass
+
+
+class TranscriberUnavailableError(PipelineError):
     pass
 
 
@@ -78,10 +83,10 @@ class WhisperTranscriber:
         if language is None:
             detected = self._detect(audio)
             if detected is None:
-                return _empty(track, self._settings.default_language, on_progress)
+                return empty_transcript(track, self._settings.default_language, on_progress)
             language = normalize_language(detected[0])
-        if _is_silent(audio):
-            return _empty(track, language, on_progress)
+        if is_silent(audio):
+            return empty_transcript(track, language, on_progress)
 
         raw = self._run(audio, language, hotwords_prompt(hotwords or []))
         segments = collect_segments(raw, track, len(audio) / SAMPLE_RATE, on_progress)
@@ -89,7 +94,7 @@ class WhisperTranscriber:
         return TrackTranscript(track=track, language=language, segments=segments)
 
     def _detect(self, audio: np.ndarray) -> tuple[str, float] | None:
-        if _is_silent(audio):
+        if is_silent(audio):
             return None
         model = self._load(self.detect_model)
         try:
@@ -135,18 +140,25 @@ def load_audio(path: Path) -> np.ndarray:
     return audio
 
 
-def hotwords_prompt(words: list[str]) -> str | None:
+def unique_words(words: list[str]) -> list[str]:
+    """Stripped, without empty ones and case-insensitive repeats, in the given order."""
     kept: list[str] = []
     seen: set[str] = set()
-    length = 0
     for word in (w.strip() for w in words):
-        if not word or word.casefold() in seen:
-            continue
+        if word and word.casefold() not in seen:
+            kept.append(word)
+            seen.add(word.casefold())
+    return kept
+
+
+def hotwords_prompt(words: list[str]) -> str | None:
+    kept: list[str] = []
+    length = 0
+    for word in unique_words(words):
         added = len(word) + (2 if kept else 0)
         if length + added > MAX_HOTWORDS_CHARS:
             break
         kept.append(word)
-        seen.add(word.casefold())
         length += added
     if len(kept) < len(words):
         log.info("hotwords: kept %d of %d", len(kept), len(words))
@@ -173,20 +185,31 @@ def collect_segments(
     return segments
 
 
-def _is_silent(audio: np.ndarray) -> bool:
+def is_silent(audio: np.ndarray) -> bool:
     # max/min instead of abs() so a 90-minute track is not copied.
     return audio.size == 0 or max(float(audio.max()), -float(audio.min())) < SILENCE_PEAK
 
 
-def _empty(track: Track, language: str, on_progress: Progress | None) -> TrackTranscript:
+def empty_transcript(track: Track, language: str, on_progress: Progress | None) -> TrackTranscript:
     if on_progress:
         on_progress(1.0)
     return TrackTranscript(track=track, language=language, segments=[])
 
 
+def missing_extra(transcriber: str, extra: str) -> str:
+    other = "faster-whisper" if transcriber == "openvino" else "openvino"
+    return (
+        f"The {transcriber} transcriber is not installed: run `uv sync --extra {extra}`, "
+        f'or set "transcriber": "{other}" in settings.json.'
+    )
+
+
 def _default_model_factory(settings: Settings) -> ModelFactory:
     def load(name: str) -> Any:
-        from faster_whisper import WhisperModel
+        try:
+            from faster_whisper import WhisperModel
+        except ImportError as exc:
+            raise TranscriberUnavailableError(missing_extra("faster-whisper", "transcribe")) from exc
 
         return WhisperModel(name, device="cpu", compute_type=settings.whisper_compute_type)
 

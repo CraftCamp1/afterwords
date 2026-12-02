@@ -25,6 +25,15 @@ class Settings:
     # Meeting language when no speech is found to detect it from.
     default_language: str = "en"
 
+    # "openvino" or "faster-whisper".
+    transcriber: str = "openvino"
+    # Hugging Face repo id or a local folder with an OpenVINO Whisper model.
+    openvino_model: str = "OpenVINO/whisper-large-v3-turbo-int8-ov"
+    # Commit of a Hugging Face model; empty takes the latest. Change it together with openvino_model.
+    openvino_model_revision: str = "b568445dd5dc8c695bde596f8acbb4694fd6ba64"
+    # OpenVINO device name; CPU is used when the model cannot be loaded on it.
+    openvino_device: str = "GPU"
+
     whisper_model: str = "large-v3-turbo"
     # Model for language detection; empty uses whisper_model. Must be multilingual.
     whisper_detect_model: str = ""
