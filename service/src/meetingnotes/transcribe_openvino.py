@@ -12,7 +12,7 @@ import numpy as np
 
 from meetingnotes.config import Settings
 from meetingnotes.core.language import normalize_language
-from meetingnotes.core.speech_windows import Region, map_chunks, plan_windows
+from meetingnotes.core.speech_windows import MAX_WINDOW_S, Region, map_chunks, plan_windows
 from meetingnotes.models import Track
 from meetingnotes.ports import Progress, TrackTranscript
 from meetingnotes.transcribe import (
@@ -152,7 +152,9 @@ class OpenVinoTranscriber:
         for window in windows[:DETECT_WINDOWS]:
             # The language token comes before any text, so one new token is enough.
             kwargs: dict[str, Any] = {"task": "transcribe", "max_new_tokens": 1}
-            language = language_code(self._generate(window_audio(audio, window), kwargs).language)
+            # Longer audio with one new token never finishes: the pipeline cannot move past its first 30 s.
+            head = window_audio(audio, window)[: round(MAX_WINDOW_S * SAMPLE_RATE)]
+            language = language_code(self._generate(head, kwargs).language)
             if language:
                 votes[language] = votes.get(language, 0.0) + window[1] - window[0]
         return votes

@@ -91,6 +91,9 @@ closed (end -1, seen when it loops) runs to the window's end.
 **Language detection.** OpenVINO reports a plain code (`en`, `no`). Detection reads one token from
 up to three speech windows per track; `en` and `no` were right on these two samples, in 1 to 3 s.
 
+Detection must get at most 30 s of audio: with one new token the pipeline never finished on a
+75 s stretch of unbroken speech (found on the first real recording; the samples all had pauses).
+
 **Word list.** Passed as `hotwords`, which OpenVINO puts in front of every window, sharing the
 model's 448 tokens with the text: at about 440 tokens the call is refused, at about 380 a window's
 text was cut short. The service keeps the first 150 tokens (about 75 ordinary English words, 40 to

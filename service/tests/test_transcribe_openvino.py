@@ -270,6 +270,17 @@ def test_detection_reads_at_most_three_windows_per_track_with_one_token(wav):
     assert all(kwargs["max_new_tokens"] == 1 for _, kwargs in pipeline.detect_calls)
 
 
+def test_detection_hears_at_most_30_s_of_a_long_stretch_of_speech(wav):
+    pipeline = FakePipeline(languages=["en"])
+    transcriber = make(Factory(pipeline), [(0.0, 75.0)])
+
+    result = transcriber.transcribe(wav(80), "mic")
+
+    assert [n for n, _ in pipeline.detect_calls] == [30 * RATE]
+    assert [n for n, _ in pipeline.calls] == [75 * RATE]
+    assert result.language == "en"
+
+
 def test_detection_without_speech_falls_back_to_the_default_language(wav):
     factory = Factory()
     transcriber = make(factory, [], default_language="no")

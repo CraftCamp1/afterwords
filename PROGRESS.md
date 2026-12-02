@@ -30,6 +30,9 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
   a Windows job object, stops it cleanly on quit, hides to the tray on close, tray menu,
   notifications, log file. Reviewed, 9 findings fixed. Real run in the app window: empty list, a
   tag created, device list, service crash and wrong command screens, single instance, clean quit.
+- First real recording through the app (3.5 minutes, microphone and computer audio): recorded
+  fine, then hung in language detection on a long stretch of speech. Fixed; the same recording now
+  takes 26 s from audio to summary.
 
 ## Not verified
 - The Ollama engine against a real Ollama (not installed).
