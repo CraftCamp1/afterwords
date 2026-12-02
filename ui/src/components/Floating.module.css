@@ -1,0 +1,98 @@
+.anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Menus and popovers: the one floating thing with an edge. */
+.surface {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  min-width: 200px;
+  max-width: min(340px, calc(100vw - 24px));
+  padding: 6px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-menu);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--fs-ui);
+  transform-origin: top left;
+  animation: pop-in 150ms var(--ease-out);
+}
+
+.end {
+  right: 0;
+  left: auto;
+  transform-origin: top right;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surface {
+    animation-name: fade;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  transition: background-color var(--hover-time) ease;
+}
+
+.item:hover:not([aria-disabled='true']),
+.item:focus-visible {
+  background: var(--hover);
+}
+
+.item:focus-visible {
+  outline-offset: -2px;
+}
+
+.item[aria-disabled='true'] {
+  cursor: default;
+  color: var(--muted);
+}
+
+.itemText {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.hint {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+.mark {
+  display: inline-flex;
+  width: 16px;
+  color: var(--accent-text);
+}
+
+.danger {
+  color: var(--danger-text);
+  font-weight: 600;
+}

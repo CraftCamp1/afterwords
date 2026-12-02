@@ -1,20 +1,16 @@
 .empty {
-  padding: var(--space-6) var(--space-5);
+  padding: var(--space-2) 0;
   max-width: 44ch;
 }
 
-.flush {
-  padding: var(--space-3) 0;
-}
-
 .title {
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text);
 }
 
 .text {
   margin-top: var(--space-1);
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .action {
@@ -24,14 +20,14 @@
 .loading {
   display: grid;
   gap: 10px;
-  padding: var(--space-5);
+  padding: var(--space-4) 0;
 }
 
 .bar,
 .barShort {
   height: 10px;
-  border-radius: 3px;
-  background: var(--surface-hover);
+  border-radius: 5px;
+  background: var(--hover);
   animation: pulse 1.4s ease-in-out infinite;
 }
 
@@ -42,5 +38,12 @@
 @keyframes pulse {
   50% {
     opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .barShort {
+    animation: none;
   }
 }

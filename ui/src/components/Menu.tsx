@@ -1,0 +1,130 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { cx } from '../lib/cx'
+import styles from './Floating.module.css'
+import { Icon } from './Icon'
+import { useOutsideClose } from './useOutsideClose'
+
+export interface MenuItem {
+  key: string
+  label: ReactNode
+  hint?: ReactNode
+  /** Set for a choice: the item is a radio and shows a check when true. */
+  checked?: boolean
+  disabled?: boolean
+  danger?: boolean
+  onSelect: () => void
+}
+
+interface Props {
+  /** Content of the trigger button. */
+  button: ReactNode
+  /** Name of the trigger, when its content is only an icon or does not say what it opens. */
+  buttonLabel?: string
+  buttonClassName?: string
+  /** Name of the menu itself. */
+  label: string
+  items: readonly MenuItem[]
+  align?: 'start' | 'end'
+  triggerRef?: RefObject<HTMLButtonElement | null>
+}
+
+/** A menu button: arrow keys move, Enter picks, Escape closes and gives focus back to the button. */
+export function Menu({ button, buttonLabel, buttonClassName, label, items, align = 'start', triggerRef }: Props) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const ownTrigger = useRef<HTMLButtonElement>(null)
+  const trigger = triggerRef ?? ownTrigger
+  const list = useRef<HTMLDivElement>(null)
+  const menuId = useId()
+
+  useOutsideClose(open, root, () => setOpen(false))
+
+  useEffect(() => {
+    if (!open) return
+    const entries = [...(list.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])]
+    const start = entries.find((el) => el.getAttribute('aria-checked') === 'true') ?? entries[0]
+    start?.focus()
+  }, [open])
+
+  const close = (returnFocus: boolean) => {
+    setOpen(false)
+    if (returnFocus) trigger.current?.focus()
+  }
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const entries = [...(list.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])]
+    const index = entries.findIndex((el) => el === document.activeElement)
+    const next =
+      event.key === 'ArrowDown' ? (index + 1) % entries.length
+      : event.key === 'ArrowUp' ? (index - 1 + entries.length) % entries.length
+      : event.key === 'Home' ? 0
+      : event.key === 'End' ? entries.length - 1
+      : null
+    if (next != null) {
+      event.preventDefault()
+      entries[next]?.focus()
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      close(true)
+    } else if (event.key === 'Tab') {
+      close(false)
+    }
+  }
+
+  return (
+    <div className={styles.anchor} ref={root}>
+      <button
+        ref={trigger}
+        type="button"
+        className={cx(buttonClassName, 'press')}
+        aria-label={buttonLabel}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen(!open)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' && !open) {
+            e.preventDefault()
+            setOpen(true)
+          }
+        }}
+      >
+        {button}
+      </button>
+      {open && (
+        <div
+          ref={list}
+          id={menuId}
+          role="menu"
+          aria-label={label}
+          className={cx(styles.surface, align === 'end' && styles.end)}
+          onKeyDown={onKeyDown}
+        >
+          {items.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+              aria-checked={item.checked}
+              aria-disabled={item.disabled ? true : undefined}
+              tabIndex={-1}
+              className={cx(styles.item, item.danger && styles.danger)}
+              onClick={() => {
+                if (item.disabled) return
+                close(true)
+                item.onSelect()
+              }}
+            >
+              {item.checked !== undefined && <span className={styles.mark}>{item.checked && <Icon name="check" size={14} />}</span>}
+              <span className={styles.itemText}>
+                <span>{item.label}</span>
+                {item.hint && <span className={styles.hint}>{item.hint}</span>}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

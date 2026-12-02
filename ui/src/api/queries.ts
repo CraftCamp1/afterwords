@@ -207,17 +207,15 @@ export function useUpdateMeeting(id: number) {
   })
 }
 
-export function useDeleteMeeting() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) =>
-      api((c) => c.DELETE('/meetings/{meeting_id}', { params: { path: { meeting_id: id } } })),
-    onSuccess: (_, id) => {
-      queryClient.removeQueries({ queryKey: keys.meeting(id) })
-      void queryClient.invalidateQueries({ queryKey: keys.meetings() })
-      void queryClient.invalidateQueries({ queryKey: keys.tags })
-    },
-  })
+/** Deletes a meeting, then waits until the lists no longer have it. */
+export async function deleteMeeting(queryClient: QueryClient, id: number) {
+  await api((c) => c.DELETE('/meetings/{meeting_id}', { params: { path: { meeting_id: id } } }))
+  queryClient.removeQueries({ queryKey: keys.meeting(id) })
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: keys.meetings() }),
+    queryClient.invalidateQueries({ queryKey: ['search'] }),
+    queryClient.invalidateQueries({ queryKey: keys.tags }),
+  ])
 }
 
 export function useRetryMeeting(id: number) {

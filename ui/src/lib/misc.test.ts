@@ -2,7 +2,7 @@ import { ApiError, errorText, problemText } from '../api/errors'
 import type { Settings } from '../api/types'
 import { DEFAULT_SETTINGS } from '../mocks/data'
 import { parseWordList, settingsDiff } from './settings'
-import { nextThemePreference, readThemePreference, resolveTheme } from './theme'
+import { readThemePreference, resolveTheme } from './theme'
 
 describe('problemText', () => {
   it('reads the detail string', () => {
@@ -59,11 +59,5 @@ describe('theme', () => {
         },
       }),
     ).toBe('system')
-  })
-
-  it('cycles system, light, dark', () => {
-    expect(nextThemePreference('system')).toBe('light')
-    expect(nextThemePreference('light')).toBe('dark')
-    expect(nextThemePreference('dark')).toBe('system')
   })
 })

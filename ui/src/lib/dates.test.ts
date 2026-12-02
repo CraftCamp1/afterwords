@@ -2,8 +2,6 @@ import {
   addDays,
   dayKey,
   dayLabel,
-  dayStartIso,
-  findJumpTarget,
   fromLocalInputValue,
   groupByDay,
   parseDayKey,
@@ -39,11 +37,11 @@ describe('offsets for the API', () => {
 
   it('gives each day start its own offset around the daylight saving change', () => {
     // Summer time ends at 03:00 on 25 October 2026.
-    expect(dayStartIso('2026-10-25')).toBe('2026-10-25T00:00:00+02:00')
-    expect(dayStartIso('2026-10-26')).toBe('2026-10-26T00:00:00+01:00')
+    expect(toOffsetIso(new Date(2026, 9, 25))).toBe('2026-10-25T00:00:00+02:00')
+    expect(toOffsetIso(new Date(2026, 9, 26))).toBe('2026-10-26T00:00:00+01:00')
     // It starts at 02:00 on 29 March 2026.
-    expect(dayStartIso('2026-03-29')).toBe('2026-03-29T00:00:00+01:00')
-    expect(dayStartIso('2026-03-30')).toBe('2026-03-30T00:00:00+02:00')
+    expect(toOffsetIso(new Date(2026, 2, 29))).toBe('2026-03-29T00:00:00+01:00')
+    expect(toOffsetIso(new Date(2026, 2, 30))).toBe('2026-03-30T00:00:00+02:00')
   })
 
   it('round-trips the datetime-local input value', () => {
@@ -93,23 +91,5 @@ describe('dayLabel', () => {
   it('shows the weekday and date, with the year only for another year', () => {
     expect(dayLabel('2026-03-01', now, 'en-GB')).toBe('Sunday 1 March')
     expect(dayLabel('2025-12-31', now, 'en-GB')).toBe('Wednesday, 31 December 2025')
-  })
-})
-
-describe('findJumpTarget', () => {
-  const keys = ['2026-03-10', '2026-03-04', '2026-02-20']
-
-  it('finds the day itself', () => {
-    expect(findJumpTarget(keys, '2026-03-04')).toBe('2026-03-04')
-  })
-
-  it('falls back to the nearest earlier day with meetings', () => {
-    expect(findJumpTarget(keys, '2026-03-08')).toBe('2026-03-04')
-  })
-
-  it('goes to the newest day for a date after it, and the oldest for one before all', () => {
-    expect(findJumpTarget(keys, '2026-04-01')).toBe('2026-03-10')
-    expect(findJumpTarget(keys, '2025-01-01')).toBe('2026-02-20')
-    expect(findJumpTarget([], '2026-03-04')).toBeNull()
   })
 })

@@ -1,0 +1,27 @@
+.section {
+  margin-top: 32px;
+  scroll-margin-top: 16px;
+}
+
+.heading {
+  margin: 0 0 8px;
+  font-size: var(--fs-section);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.waiting {
+  font-size: var(--fs-body);
+  color: var(--muted);
+}
+
+.byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 28px;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}

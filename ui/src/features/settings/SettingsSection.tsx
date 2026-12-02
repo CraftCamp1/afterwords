@@ -1,14 +1,22 @@
-import { useState, type SubmitEvent, type ReactNode } from 'react'
-import { errorText } from '../../api/errors'
+import { useState, type ReactNode } from 'react'
 import { useUpdateSettings } from '../../api/queries'
-import type { Settings } from '../../api/types'
-import { Button } from '../../components/Button'
+import type { Settings, SettingsPatch } from '../../api/types'
 import { settingsDiff, type SettingsKey } from '../../lib/settings'
+import { useSavedFlash } from '../../lib/useSavedFlash'
+import { SavedStatus } from './SavedStatus'
 import styles from './SettingsPage.module.css'
+import { useTypingSave } from './useTypingSave'
 
 export interface Draft {
   get: <K extends SettingsKey>(key: K) => Settings[K]
+  /** For typed values: saved after a pause in typing, or on blur. */
   set: <K extends SettingsKey>(key: K, value: Settings[K]) => void
+  /** For choices: saved at once. */
+  choose: <K extends SettingsKey>(key: K, value: Settings[K]) => void
+  /** Saves what waits, for blur. */
+  commit: () => void
+  /** Drops a change that may not be saved, such as a number out of range. */
+  discard: (key: SettingsKey) => void
 }
 
 interface Props {
@@ -21,62 +29,76 @@ interface Props {
   extra?: ReactNode
 }
 
-/** A settings group with its own draft: Save sends only the fields that changed. */
+const same = (a: unknown, b: unknown) => JSON.stringify(typeof a === 'string' ? a.trim() : a) === JSON.stringify(b)
+
+/** A settings group that saves each change: choices at once, typing after a pause or on blur. */
 export function SettingsSection({ id, title, description, settings, keys, children, extra }: Props) {
   const [draft, setDraft] = useState<Partial<Settings>>({})
-  const [saved, setSaved] = useState(false)
   const update = useUpdateSettings()
-  const patch = settingsDiff(settings, draft, keys)
-  const dirty = Object.keys(patch).length > 0
+  const saved = useSavedFlash()
+
+  // What each key was last sent as, while that save is out: the next change is compared to it, not
+  // to the settings from before, so changing a value back still sends it.
+  const [sending] = useState(() => new Map<SettingsKey, unknown>())
+
+  const save = (current: Partial<Settings>) => {
+    const base = { ...settings, ...Object.fromEntries(sending) }
+    const patch: SettingsPatch = Object.fromEntries(
+      Object.entries(settingsDiff(base, current, keys)).filter(([, v]) => typeof v !== 'number' || Number.isFinite(v)),
+    )
+    const sent = Object.entries(patch) as [SettingsKey, unknown][]
+    if (sent.length === 0) return
+    for (const [k, v] of sent) sending.set(k, v)
+    const settle = () => {
+      for (const [k, v] of sent) if (sending.get(k) === v) sending.delete(k)
+    }
+    // mutateAsync: callbacks given to mutate run only for the latest call, which would leave the
+    // keys of an earlier, overlapping save in the draft.
+    update.mutateAsync(patch).then(
+      () => {
+        settle()
+        // Typing may have gone on while the save was out; only what was sent is done.
+        setDraft((d) =>
+          Object.fromEntries(Object.entries(d).filter(([k, v]) => !(k in patch) || !same(v, patch[k as SettingsKey]))),
+        )
+        saved.show()
+      },
+      settle,
+    )
+  }
+  // The waiting save runs with the draft of the latest render.
+  const typing = useTypingSave(() => save(draft))
 
   const api: Draft = {
     get: (key) => draft[key] ?? settings[key],
     set: (key, value) => {
-      setSaved(false)
-      setDraft((d) => ({ ...d, [key]: value }))
+      setDraft({ ...draft, [key]: value })
+      typing.schedule()
     },
-  }
-
-  const submit = (event: SubmitEvent) => {
-    event.preventDefault()
-    if (!dirty) return
-    update.mutate(patch, {
-      onSuccess: () => {
-        setDraft({})
-        setSaved(true)
-      },
-    })
+    choose: (key, value) => {
+      const next = { ...draft, [key]: value }
+      setDraft(next)
+      typing.cancel()
+      save(next)
+    },
+    commit: typing.flush,
+    discard: (key) => {
+      typing.cancel()
+      setDraft(Object.fromEntries(Object.entries(draft).filter(([k]) => k !== key)))
+    },
   }
 
   return (
     <section id={id} className={styles.section} aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`} className={styles.sectionTitle} tabIndex={-1}>
-        {title}
-      </h2>
+      <div className={styles.sectionHead}>
+        <h2 id={`${id}-title`} className={styles.sectionTitle} tabIndex={-1}>
+          {title}
+        </h2>
+        <SavedStatus saved={saved.visible} error={update.error} />
+      </div>
       {description && <div className={styles.sectionText}>{description}</div>}
       {extra}
-      <form className={styles.form} onSubmit={submit}>
-        {children(api)}
-        <div className={styles.formActions}>
-          <Button type="submit" variant="primary" size="sm" disabled={!dirty || update.isPending}>
-            {update.isPending ? 'Saving…' : 'Save'}
-          </Button>
-          {dirty && (
-            <Button size="sm" variant="ghost" onClick={() => setDraft({})}>
-              Discard changes
-            </Button>
-          )}
-          <span className={styles.formStatus} aria-live="polite">
-            {update.error ? (
-              <span className={styles.error}>{errorText(update.error)}</span>
-            ) : saved && !dirty ? (
-              'Saved'
-            ) : (
-              ''
-            )}
-          </span>
-        </div>
-      </form>
+      {children(api)}
     </section>
   )
 }

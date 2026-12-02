@@ -25,7 +25,3 @@ export function writeThemePreference(storage: Pick<Storage, 'setItem' | 'removeI
     // Storage can be unavailable; the choice then lasts for this session only.
   }
 }
-
-export function nextThemePreference(current: ThemePreference): ThemePreference {
-  return current === 'system' ? 'light' : current === 'light' ? 'dark' : 'system'
-}

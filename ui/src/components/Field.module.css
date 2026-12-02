@@ -6,12 +6,12 @@
 }
 
 .label {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-label);
   font-weight: 500;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .hint {
-  font-size: var(--fs-sm);
-  color: var(--text-faint);
+  font-size: var(--fs-label);
+  color: var(--muted);
 }

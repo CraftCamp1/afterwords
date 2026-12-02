@@ -1,19 +1,53 @@
 .app {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  display: flex;
   height: 100%;
-  min-width: 900px;
+  min-width: 720px;
+  background: var(--bg);
 }
 
 .main {
-  display: grid;
-  grid-template-columns: var(--sidebar-width) var(--list-width) minmax(0, 1fr);
-  min-height: 0;
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--divider);
 }
 
-@media (max-width: 1180px) {
+/* Focused only from code, as a resting place when the element that had focus is gone. */
+.main:focus {
+  outline: none;
+}
+
+.column {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.backdrop {
+  display: none;
+}
+
+@media (max-width: 819px) {
   .main {
-    --sidebar-width: 184px;
-    --list-width: 292px;
+    border-left: 0;
+  }
+
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: block;
+    background: var(--backdrop);
+    animation: fade 160ms ease;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
   }
 }

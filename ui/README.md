@@ -45,7 +45,7 @@ npm run dev:mock
 Runs the app on invented sample data through a mock service worker (MSW), with no service needed.
 Changes are kept until the page reloads. Mock mode is for the dev server only: `vite build --mode mock`
 stops with an error, so the mocks can never ship. Other data sets: `?scenario=recording` (a recording in
-progress) and `?scenario=empty` (a new install), for example
+progress), `?scenario=empty` (a new install) and `?scenario=nomic` (no microphone found), for example
 `http://127.0.0.1:5173/?scenario=recording#/meetings/9`.
 
 ## Checks
@@ -58,7 +58,7 @@ progress) and `?scenario=empty` (a new install), for example
 | `npm run build` | Type check and production build into `dist/` |
 | `npm run api:types` | Regenerates `src/api/schema.d.ts` from `../service/openapi.json` |
 | `npm run api:check` | Fails when `src/api/schema.d.ts` is older than `../service/openapi.json` |
-| `npm run screenshots` | Mock-mode screenshots at 1440x900 and 1024x700, light and dark, into `screenshots/` (not committed) |
+| `npm run screenshots` | Mock-mode screenshots of the main states at 1440x900, and narrow widths 1000 and 760, light and dark, into `screenshots/` (not committed) |
 
 After the API changes: run `uv run meetingnotes openapi --out openapi.json` in `../service`, then
 `npm run api:types` here, and fix what the type check reports.

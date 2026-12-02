@@ -1,11 +1,13 @@
-import { useState, type SubmitEvent } from 'react'
-import { errorText } from '../../api/errors'
+import { useRef, useState } from 'react'
 import { useTemplates, useUpdateTemplate } from '../../api/queries'
 import type { Template } from '../../api/types'
 import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
+import { useSavedFlash } from '../../lib/useSavedFlash'
 import controls from '../../styles/controls.module.css'
+import { SavedStatus } from './SavedStatus'
 import styles from './SettingsPage.module.css'
+import { useTypingSave } from './useTypingSave'
 
 const KIND_TEXT: Record<Template['kind'], string> = {
   summary: 'Used for every summary. The transcript and your notes are added after it.',
@@ -22,50 +24,70 @@ export function TemplatesSettings() {
       <p className={styles.sectionText}>The instructions the summary engine gets. A change applies to the next summary.</p>
       {templates.isPending && <Loading label="Loading templates" />}
       {templates.isError && <ErrorState error={templates.error} onRetry={() => void templates.refetch()} />}
-      {templates.data?.map((t) => <TemplateForm key={`${t.id}:${t.prompt}`} template={t} />)}
+      {templates.data?.map((t) => <TemplateForm key={t.id} template={t} />)}
     </section>
   )
 }
 
 function TemplateForm({ template }: { template: Template }) {
   const [prompt, setPrompt] = useState(template.prompt)
+  const promptRef = useRef(prompt)
+  const sent = useRef(template.prompt)
   const update = useUpdateTemplate()
-  const dirty = prompt !== template.prompt
+  const saved = useSavedFlash()
   const id = `template-${template.id}`
 
-  const submit = (event: SubmitEvent) => {
-    event.preventDefault()
-    update.mutate({ id: template.id, prompt })
-  }
+  const typing = useTypingSave(() => {
+    const next = promptRef.current
+    if (next === sent.current || !next.trim()) return
+    const before = sent.current
+    sent.current = next
+    // A failed save is sent again on the next blur.
+    update.mutate({ id: template.id, prompt: next }, { onSuccess: saved.show, onError: () => (sent.current = before) })
+  })
+
+  const reset = () =>
+    update.mutate(
+      { id: template.id, reset: true },
+      {
+        onSuccess: (result) => {
+          promptRef.current = sent.current = result.prompt
+          setPrompt(result.prompt)
+          saved.show()
+        },
+      },
+    )
 
   return (
-    <form className={styles.template} onSubmit={submit}>
-      <div>
+    <div className={styles.template}>
+      <div className={styles.templateHead}>
         <label htmlFor={id} className={styles.templateName}>
           {template.kind === 'summary' ? 'Summary' : 'Code insight'}
           <span className={styles.templateState}>{template.is_default ? 'Default' : 'Edited'}</span>
         </label>
-        <p className={styles.sectionText}>{KIND_TEXT[template.kind]}</p>
+        <SavedStatus saved={saved.visible} error={update.error} />
       </div>
+      <p className={styles.hint}>{KIND_TEXT[template.kind]}</p>
       <textarea
         id={id}
         className={controls.textarea}
         value={prompt}
         rows={8}
         maxLength={50_000}
-        onChange={(e) => setPrompt(e.target.value)}
+        onChange={(e) => {
+          promptRef.current = e.target.value
+          setPrompt(e.target.value)
+          typing.schedule()
+        }}
+        onBlur={typing.flush}
       />
-      <div className={styles.formActions}>
-        <Button type="submit" variant="primary" size="sm" disabled={!dirty || !prompt.trim() || update.isPending}>
-          Save
-        </Button>
-        {template.has_default && !template.is_default && (
-          <Button size="sm" onClick={() => update.mutate({ id: template.id, reset: true })} disabled={update.isPending}>
+      {template.has_default && !template.is_default && (
+        <div className={styles.formActions}>
+          <Button size="sm" variant="ghost" onClick={reset} disabled={update.isPending}>
             Reset to default
           </Button>
-        )}
-        {update.error && <span className={styles.error}>{errorText(update.error)}</span>}
-      </div>
-    </form>
+        </div>
+      )}
+    </div>
   )
 }

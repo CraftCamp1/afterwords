@@ -1,103 +1,145 @@
+import type { UseQueryResult } from '@tanstack/react-query'
+import { use } from 'react'
 import { useTags } from '../../api/queries'
-import { Icon, type IconName } from '../../components/Icon'
-import { TagDot } from '../../components/TagDot'
+import type { Job, Meeting, RecordingStatus } from '../../api/types'
+import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
-import type { Filters, SpaceFilter } from '../../lib/filters'
-import { nextThemePreference, type ThemePreference } from '../../lib/theme'
+import { filtersToQuery, type Filters, type SpaceFilter } from '../../lib/filters'
+import type { HitFocus } from '../../lib/search'
+import { MeetingList } from '../meetings/MeetingList'
+import { SearchResults } from '../search/SearchResults'
 import { SearchBox } from './SearchBox'
 import styles from './Sidebar.module.css'
+import { SIDEBAR_ID, SidebarToggleContext } from './sidebarToggle'
 
 const SPACE_ITEMS: { value: SpaceFilter; label: string }[] = [
-  { value: 'all', label: 'All meetings' },
+  { value: 'all', label: 'All' },
   { value: 'work', label: 'Work' },
   { value: 'personal', label: 'Personal' },
 ]
 
-const THEME_LABEL: Record<ThemePreference, { label: string; icon: IconName }> = {
-  system: { label: 'Theme: system', icon: 'auto' },
-  light: { label: 'Theme: light', icon: 'sun' },
-  dark: { label: 'Theme: dark', icon: 'moon' },
-}
-
 interface Props {
+  /** Shown as an overlay; only matters in a narrow window. */
+  open: boolean
+  onClose: () => void
   filters: Filters
   onFiltersChange: (filters: Filters) => void
   settingsOpen: boolean
   onOpenSettings: () => void
-  theme: { preference: ThemePreference; choose: (value: ThemePreference) => void }
   query: string
   onSearch: (query: string) => void
+  meetings: UseQueryResult<Meeting[]>
+  liveJobs: Map<number, Job>
+  recording: RecordingStatus | undefined
+  selectedId: number | null
+  selectedFocus: HitFocus | null
+  onOpen: (id: number, focus?: HitFocus | null) => void
 }
 
-export function Sidebar({ filters, onFiltersChange, settingsOpen, onOpenSettings, theme, query, onSearch }: Props) {
+export function Sidebar(props: Props) {
+  const { open, onClose, filters, onFiltersChange, settingsOpen, onOpenSettings, query, onSearch } = props
   const tags = useTags()
-  const themeInfo = THEME_LABEL[theme.preference]
+  const activeTag = tags.data?.find((t) => t.id === filters.tagId)
+  const searching = query.trim() !== ''
+
   return (
-    <nav className={styles.sidebar} aria-label="Meetings and settings">
-      <SearchBox query={query} onSearch={onSearch} />
-      <ul className={styles.group}>
-        {SPACE_ITEMS.map((item) => {
-          const current = !settingsOpen && filters.space === item.value
-          return (
-            <li key={item.value}>
-              <button
-                type="button"
-                className={cx(styles.item, current && styles.current)}
-                aria-current={current ? 'page' : undefined}
-                onClick={() => onFiltersChange({ ...filters, space: item.value })}
-              >
-                {item.label}
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-
-      <h2 className={styles.heading} id="sidebar-tags">
-        Tags
-      </h2>
-      {tags.isError && <p className={styles.note}>Tags could not be loaded.</p>}
-      {tags.data?.length === 0 && <p className={styles.note}>No tags yet. Add one from a meeting or in Settings.</p>}
-      <ul className={cx(styles.group, styles.tags)} aria-labelledby="sidebar-tags">
-        {tags.data?.map((tag) => {
-          const active = filters.tagId === tag.id
-          return (
-            <li key={tag.id}>
-              <button
-                type="button"
-                className={cx(styles.item, active && styles.current)}
-                aria-pressed={active}
-                onClick={() => onFiltersChange({ ...filters, tagId: active ? null : tag.id })}
-              >
-                <TagDot color={tag.color} />
-                <span className={styles.tagName}>{tag.name}</span>
-                <span className={cx(styles.count, 'num')}>{tag.meeting_count}</span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-
-      <div className={styles.footer}>
+    <nav
+      id={SIDEBAR_ID}
+      className={styles.sidebar}
+      data-open={open || undefined}
+      aria-label="Meetings and settings"
+      onKeyDown={(event) => {
+        if (open && event.key === 'Escape' && !event.defaultPrevented) onClose()
+      }}
+    >
+      <div className={styles.header}>
+        <span className={styles.brand}>Meeting notes</span>
         <button
           type="button"
-          className={cx(styles.item, settingsOpen && styles.current)}
+          className={cx(styles.iconButton, settingsOpen && styles.iconButtonOn, 'press')}
+          aria-label="Settings"
           aria-current={settingsOpen ? 'page' : undefined}
           onClick={onOpenSettings}
         >
-          <Icon name="settings" />
-          Settings
-        </button>
-        <button
-          type="button"
-          className={styles.item}
-          onClick={() => theme.choose(nextThemePreference(theme.preference))}
-          title="Switch between system, light and dark"
-        >
-          <Icon name={themeInfo.icon} />
-          {themeInfo.label}
+          <Icon name="settings" size={17} />
         </button>
       </div>
+
+      <SearchBox
+        query={query}
+        onSearch={onSearch}
+        tags={tags.data ?? []}
+        activeTagId={filters.tagId}
+        onPickTag={(tagId) => onFiltersChange({ ...filters, tagId })}
+      />
+
+      {activeTag && (
+        <div className={styles.activeFilters}>
+          <button
+            type="button"
+            className={cx(styles.tagPill, 'press')}
+            aria-label={`Remove the ${activeTag.name} filter`}
+            onClick={() => onFiltersChange({ ...filters, tagId: null })}
+          >
+            <span>{activeTag.name}</span>
+            <Icon name="close" size={12} />
+          </button>
+        </div>
+      )}
+
+      <div role="group" aria-label="Space" className={styles.spaces}>
+        {SPACE_ITEMS.map((item) => {
+          const on = filters.space === item.value
+          return (
+            <button
+              key={item.value}
+              type="button"
+              className={cx(styles.space, on && styles.spaceOn, 'press')}
+              aria-pressed={on}
+              onClick={() => onFiltersChange({ ...filters, space: item.value })}
+            >
+              {item.label}
+            </button>
+          )
+        })}
+      </div>
+
+      {searching ? (
+        <SearchResults
+          q={query}
+          query={filtersToQuery(filters)}
+          filtered={filters.space !== 'all' || filters.tagId != null}
+          selectedId={props.selectedId}
+          selectedFocus={props.selectedFocus}
+          onOpen={props.onOpen}
+          onClear={() => onSearch('')}
+        />
+      ) : (
+        <MeetingList
+          meetings={props.meetings}
+          filters={filters}
+          liveJobs={props.liveJobs}
+          recording={props.recording}
+          selectedId={props.selectedId}
+          onSelect={(id) => props.onOpen(id)}
+        />
+      )}
     </nav>
+  )
+}
+
+export function SidebarButton() {
+  const { open, show } = use(SidebarToggleContext)
+  return (
+    <button
+      type="button"
+      className={cx(styles.showButton, 'press')}
+      aria-label="Show meetings"
+      aria-expanded={open}
+      aria-controls={SIDEBAR_ID}
+      onClick={show}
+    >
+      <Icon name="sidebar" size={17} />
+    </button>
   )
 }

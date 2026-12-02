@@ -1,5 +1,5 @@
 import type { Job, Meeting } from '../api/types'
-import { liveJobsByMeeting, liveLink, meetingState, overallProgress, STALE_AFTER_MS } from './status'
+import { liveJobsByMeeting, liveLink, meetingState, overallProgress, recordedTracks, STALE_AFTER_MS } from './status'
 
 const job = (partial: Partial<Job> = {}): Job => ({
   id: 1,
@@ -74,6 +74,7 @@ describe('meetingState', () => {
       step: 'Writing summary',
       error: 'Ollama is not running.',
       engine: 'claude',
+      summary: true,
     })
   })
 
@@ -136,5 +137,19 @@ describe('liveLink', () => {
     expect(liveLink({ heardAt, failing: false, startedAt, now: heardAt + 1000 })).toBe('fresh')
     expect(liveLink({ heardAt, failing: true, startedAt, now: heardAt + 1000 })).toBe('stale')
     expect(liveLink({ heardAt, failing: false, startedAt, now: heardAt + STALE_AFTER_MS + 1 })).toBe('stale')
+  })
+})
+
+describe('recordedTracks', () => {
+  it('names both tracks, and says so when one is silent', () => {
+    expect(recordedTracks({ mic_active: true, system_active: true })).toEqual({
+      text: 'Microphone and computer audio',
+      missing: false,
+    })
+    const micOnly = recordedTracks({ mic_active: true, system_active: false })
+    expect(micOnly.missing).toBe(true)
+    expect(micOnly.text).toMatch(/^Microphone only/)
+    expect(recordedTracks({ mic_active: false, system_active: true })).toMatchObject({ missing: true })
+    expect(recordedTracks({ mic_active: false, system_active: false })).toMatchObject({ missing: true })
   })
 })

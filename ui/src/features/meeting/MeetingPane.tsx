@@ -1,34 +1,47 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError } from '../../api/errors'
-import { useMeeting } from '../../api/queries'
-import type { Job, MeetingDetail, RecordingStatus } from '../../api/types'
-import { EmptyState, ErrorState, Loading } from '../../components/States'
-import { TabPanel, Tabs } from '../../components/Tabs'
+import { ApiError, errorText } from '../../api/errors'
+import { useMeeting, useRedoSummary, useRetryMeeting, useUpdateMeeting } from '../../api/queries'
+import type { EngineName, Job, MeetingDetail, RecordingStatus } from '../../api/types'
+import { Button } from '../../components/Button'
+import { ErrorState, Loading } from '../../components/States'
+import { ProgressBar } from '../../components/ProgressBar'
+import { CLOUD_NOTICE, ENGINES } from '../../lib/engines'
+import { formatLength } from '../../lib/format'
 import type { HitFocus, Phrase } from '../../lib/search'
-import { meetingState } from '../../lib/status'
-import { MeetingHeader } from './MeetingHeader'
+import { meetingState, recordedTracks, type MeetingState } from '../../lib/status'
+import { SidebarButton } from '../sidebar/Sidebar'
+import { EngineMenu } from './EngineMenu'
+import { MeetingTopBar } from './MeetingTopBar'
+import { NotesSection } from './NotesSection'
 import { useNoteDrafts } from './noteDraftsContext'
 import styles from './MeetingPane.module.css'
-import { NotesTab } from './NotesTab'
-import { StatusPanel } from './StatusPanel'
-import { SummaryTab } from './SummaryTab'
-import { TranscriptTab } from './TranscriptTab'
+import { StartTimeEditor } from './StartTimeEditor'
+import { SummarySection } from './SummarySection'
+import { TitleEditor } from './TitleEditor'
+
+const LANGUAGES: Record<string, string> = { en: 'English', no: 'Norwegian', nb: 'Norwegian', nn: 'Norwegian' }
 
 interface Props {
   meetingId: number | null
-  /** Set when a search hit opened the meeting: the tab to show and the transcript line to mark. */
+  /** Set when a search hit opened the meeting: the part to show, and the transcript line to mark. */
   focus: HitFocus | null
+  /** The search's words, to mark in the notes' neighbours; empty when not searching. */
   searchPhrases: readonly Phrase[]
   liveJob: Job | undefined
   recording: RecordingStatus | undefined
-  hasMeetings: boolean
-  /** A short message for the empty pane, such as why the meeting closed. */
+  /** No meetings at all yet. */
+  firstRun: boolean
+  /** A short message for the empty page, such as why the meeting closed. */
   notice: string | null
   /** Leaves the meeting, with the message to show. */
   onGone: (message: string) => void
+  onDelete: (meetingId: number, title: string) => void
+  drawerOpen: boolean
+  onToggleDrawer: () => void
 }
 
-export function MeetingPane({ meetingId, focus, searchPhrases, liveJob, recording, hasMeetings, notice, onGone }: Props) {
+export function MeetingPane(props: Props) {
+  const { meetingId, firstRun, notice, onGone } = props
   const detail = useMeeting(meetingId)
   const drafts = useNoteDrafts()
   const gone = detail.error instanceof ApiError && detail.error.status === 404
@@ -41,64 +54,63 @@ export function MeetingPane({ meetingId, focus, searchPhrases, liveJob, recordin
 
   if (meetingId == null) {
     return (
-      <main className={styles.pane}>
-        {notice && <Notice text={notice} />}
-        {hasMeetings ? (
-          <EmptyState title="No meeting open">
-            <p>Pick a meeting from the list. Up and Down move through it.</p>
-          </EmptyState>
-        ) : (
-          <EmptyState title="Your meetings will show up here">
-            <p>
-              Press New recording when a meeting starts. Your microphone and the computer audio are recorded on this
-              PC, transcribed here, and summarized with the engine you pick.
-            </p>
-          </EmptyState>
-        )}
-      </main>
+      <>
+        <header className={styles.bar}>
+          <SidebarButton />
+        </header>
+        <div className={styles.scroll}>
+          <div className={styles.reading}>
+            {notice ? (
+              <Notice text={notice} />
+            ) : (
+              <p className={styles.emptyLine}>
+                {firstRun ? 'Your meetings will appear here. Start one with New recording.' : 'Pick a meeting from the list.'}
+              </p>
+            )}
+          </div>
+        </div>
+      </>
+    )
+  }
+
+  if (!detail.data) {
+    return (
+      <>
+        <header className={styles.bar}>
+          <SidebarButton />
+        </header>
+        <div className={styles.scroll}>
+          <div className={styles.reading}>
+            {detail.isPending && <Loading label="Loading the meeting" />}
+            {detail.isError && !gone && (
+              <ErrorState title="This meeting could not be loaded" error={detail.error} onRetry={() => void detail.refetch()} />
+            )}
+          </div>
+        </div>
+      </>
     )
   }
 
   return (
-    <main className={styles.pane}>
-      {detail.isPending && <Loading label="Loading the meeting" />}
-      {detail.isError && !gone && (
-        <ErrorState title="This meeting could not be loaded" error={detail.error} onRetry={() => void detail.refetch()} />
-      )}
-      {detail.data && (
-        <MeetingView
-          // Opening another hit starts the view again on that hit's tab.
-          key={`${meetingId}:${focus?.tab ?? ''}:${focus?.line ?? ''}`}
-          detail={detail.data}
-          focus={focus}
-          searchPhrases={searchPhrases}
-          liveJob={liveJob}
-          recording={recording}
-          onDeleted={() => onGone('The meeting was deleted.')}
-        />
-      )}
-    </main>
+    <MeetingView
+      // Opening another hit starts the view again at that hit.
+      key={`${meetingId}:${props.focus?.tab ?? ''}:${props.focus?.line ?? ''}`}
+      detail={detail.data}
+      {...props}
+    />
   )
 }
 
-/** Gets focus, so after a delete the keyboard is not left on a button that is gone. */
+/** Gets focus, so after the meeting closes the keyboard is not left on a button that is gone. */
 function Notice({ text }: { text: string }) {
   const ref = useRef<HTMLParagraphElement>(null)
   useEffect(() => ref.current?.focus(), [])
   return (
-    <p ref={ref} className={styles.notice} tabIndex={-1} role="status">
+    <p ref={ref} className={styles.emptyLine} tabIndex={-1} role="status">
       {text}
     </p>
   )
 }
-
-type TabKey = HitFocus['tab']
-
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'summary', label: 'Summary' },
-  { key: 'transcript', label: 'Transcript' },
-  { key: 'notes', label: 'My notes' },
-]
 
 function MeetingView({
   detail,
@@ -106,41 +118,163 @@ function MeetingView({
   searchPhrases,
   liveJob,
   recording,
-  onDeleted,
-}: {
-  detail: MeetingDetail
-  focus: HitFocus | null
-  searchPhrases: readonly Phrase[]
-  liveJob: Job | undefined
-  recording: RecordingStatus | undefined
-  onDeleted: () => void
-}) {
+  onDelete,
+  drawerOpen,
+  onToggleDrawer,
+}: Props & { detail: MeetingDetail }) {
   const { meeting } = detail
-  const isRecording = meeting.status === 'recording'
-  const [tab, setTab] = useState<TabKey>(
-    focus?.tab ?? (isRecording || (!detail.summary && detail.note) ? 'notes' : 'summary'),
-  )
   const state = meetingState(meeting, liveJob)
   const liveRecording = recording?.active && recording.meeting_id === meeting.id ? recording : undefined
+  const rename = useUpdateMeeting(meeting.id)
+  const update = useUpdateMeeting(meeting.id)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const notesRef = useRef<HTMLElement>(null)
+  const summaryRef = useRef<HTMLElement>(null)
+  const language = meeting.language ? (LANGUAGES[meeting.language] ?? meeting.language) : null
+
+  useEffect(() => {
+    const target = focus?.tab === 'notes' ? notesRef.current : focus?.tab === 'summary' ? summaryRef.current : null
+    target?.scrollIntoView({ block: 'start' })
+  }, [focus?.tab])
 
   return (
-    <article className={styles.view} aria-labelledby="meeting-title">
-      <MeetingHeader meeting={meeting} state={state} onDeleted={onDeleted} />
-      <StatusPanel meeting={meeting} state={state} recording={liveRecording} />
-      <div className={styles.tabs}>
-        <Tabs id="meeting" label="Meeting content" tabs={TABS} value={tab} onChange={setTab} />
-        <TabPanel id="meeting" tab={tab}>
-          {tab === 'summary' && <SummaryTab detail={detail} state={state} />}
-          {tab === 'transcript' && (
-            <TranscriptTab
-              meeting={meeting}
-              focusLine={focus?.tab === 'transcript' ? focus.line : null}
-              searchPhrases={searchPhrases}
-            />
+    <>
+      <MeetingTopBar
+        detail={detail}
+        state={state}
+        drawerOpen={drawerOpen}
+        onToggleDrawer={onToggleDrawer}
+        onDelete={() => onDelete(meeting.id, meeting.title)}
+        onError={setActionError}
+      />
+      <article className={styles.scroll} aria-labelledby="meeting-title">
+        <div className={styles.reading}>
+          <TitleEditor title={meeting.title} onSave={(title) => rename.mutateAsync({ title })} />
+          <div className={styles.meta}>
+            <StartTimeEditor startedAt={meeting.started_at} onSave={(started_at) => update.mutateAsync({ started_at })} />
+            <StatusMeta state={state} paused={liveRecording?.state === 'paused'} />
+            {liveRecording?.state === 'recording' && <Tracks status={liveRecording} />}
+            {state.kind !== 'recording' && state.kind !== 'processing' && state.kind !== 'queued' && (
+              <>
+                {meeting.duration_ms != null && <span className="num">{formatLength(meeting.duration_ms)}</span>}
+                {language && <span>{language}</span>}
+              </>
+            )}
+            {meeting.has_audio && state.kind === 'done' && (
+              <span title="Deleted automatically after the retention time in Settings">Audio kept on this PC</span>
+            )}
+          </div>
+          {state.kind === 'processing' && (
+            <div className={styles.progress}>
+              <ProgressBar value={state.progress} label="Processing progress" />
+            </div>
           )}
-          {tab === 'notes' && <NotesTab meetingId={meeting.id} saved={detail.note} recording={isRecording} />}
-        </TabPanel>
+          {state.kind === 'failed' && <FailureLine detail={detail} state={state} />}
+          {(actionError ?? update.error) && (
+            <p className={styles.problem} role="alert">
+              {actionError ?? `Not saved: ${errorText(update.error)}`}
+            </p>
+          )}
+
+          <NotesSection
+            ref={notesRef}
+            meetingId={meeting.id}
+            saved={detail.note}
+            recording={state.kind === 'recording'}
+          />
+          {state.kind !== 'recording' && (
+            <SummarySection ref={summaryRef} detail={detail} state={state} searchPhrases={searchPhrases} />
+          )}
+        </div>
+      </article>
+    </>
+  )
+}
+
+function StatusMeta({ state, paused }: { state: MeetingState; paused: boolean }) {
+  switch (state.kind) {
+    case 'recording':
+      return <span>{paused ? 'Recording paused' : 'Recording now'}</span>
+    case 'queued':
+      return (
+        <span>
+          {state.redo
+            ? 'Summary redo queued, starts after the current meeting'
+            : state.labels
+              ? 'Speaker labels queued, starts after the current meeting'
+              : 'Queued, starts after the current meeting'}
+        </span>
+      )
+    case 'processing': {
+      const what = state.redo ? 'Redoing the summary' : state.labels ? `Adding speaker labels: ${state.step.toLowerCase()}` : state.step
+      const detail = state.detail ? state.detail.charAt(0).toLowerCase() + state.detail.slice(1) : ''
+      return <span className="num">{detail ? `${what}, ${detail}` : what}</span>
+    }
+    default:
+      return null
+  }
+}
+
+/** A silent track is a real failure, so it is said in plain text, not muted. */
+function Tracks({ status }: { status: RecordingStatus }) {
+  const { text, missing } = recordedTracks(status)
+  if (!missing) return <span>{text}</span>
+  return (
+    <span className={styles.trackMissing}>
+      <span className={styles.warmDot} aria-hidden="true" />
+      {text}
+    </span>
+  )
+}
+
+/** One line under the title: what failed, why, and a retry. The transcript and notes stay usable. */
+function FailureLine({ detail, state }: { detail: MeetingDetail; state: Extract<MeetingState, { kind: 'failed' }> }) {
+  const reason = state.error.replace(/\.$/, '')
+  const what = state.summary
+    ? 'The summary could not be written'
+    : state.labels
+      ? 'Speaker labels could not be added'
+      : `Processing stopped${state.step ? ` at ${state.step.toLowerCase()}` : ''}`
+  return (
+    <section className={styles.failure} aria-label="Status">
+      <p>
+        {what}: {reason}.
+      </p>
+      {state.redo ? <RedoAgain detail={detail} failedEngine={state.engine} /> : <Retry meetingId={detail.meeting.id} engine={state.engine} />}
+    </section>
+  )
+}
+
+function Retry({ meetingId, engine }: { meetingId: number; engine: EngineName }) {
+  const retry = useRetryMeeting(meetingId)
+  return (
+    <>
+      <div className={styles.failureActions}>
+        <Button size="sm" variant="accent" onClick={() => retry.mutate()} disabled={retry.isPending}>
+          {retry.isPending ? 'Retrying…' : 'Retry'}
+        </Button>
+        {ENGINES[engine].cloud && <span className={styles.failureNote}>{CLOUD_NOTICE}</span>}
       </div>
-    </article>
+      {retry.error && <p className={styles.problem}>{errorText(retry.error)}</p>}
+    </>
+  )
+}
+
+/** A failed redo is not retried as it was: the engine may be the reason, so it can be changed. */
+function RedoAgain({ detail, failedEngine }: { detail: MeetingDetail; failedEngine: EngineName }) {
+  const redo = useRedoSummary(detail.meeting.id)
+  const [picked, setPicked] = useState<EngineName | null>(null)
+  const engine = picked ?? failedEngine
+  return (
+    <>
+      <div className={styles.failureActions}>
+        <Button size="sm" variant="accent" onClick={() => redo.mutate(engine)} disabled={redo.isPending}>
+          {redo.isPending ? 'Queuing…' : 'Try again'}
+        </Button>
+        <EngineMenu value={engine} onChange={setPicked} label="Engine for the new try" />
+        {ENGINES[engine].cloud && <span className={styles.failureNote}>{CLOUD_NOTICE}</span>}
+      </div>
+      {redo.error && <p className={styles.problem}>{errorText(redo.error)}</p>}
+    </>
   )
 }

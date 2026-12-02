@@ -8,7 +8,6 @@ import { CloudNotice } from '../../components/CloudNotice'
 import { Dialog } from '../../components/Dialog'
 import { EngineSelect } from '../../components/EngineSelect'
 import { Field } from '../../components/Field'
-import { Icon } from '../../components/Icon'
 import { SPACES } from '../../lib/engines'
 import controls from '../../styles/controls.module.css'
 import styles from './NewRecordingDialog.module.css'
@@ -112,7 +111,7 @@ function StartForm({ onCancel, onStarted }: { onCancel: () => void; onStarted: P
       {settings.isError && (
         <p className={styles.error} role="alert">
           Your settings could not be loaded, so the recording cannot start yet. {errorText(settings.error)}{' '}
-          <Button size="sm" onClick={() => void settings.refetch()}>
+          <Button size="sm" variant="accent" onClick={() => void settings.refetch()}>
             Try again
           </Button>
         </p>
@@ -123,8 +122,10 @@ function StartForm({ onCancel, onStarted }: { onCancel: () => void; onStarted: P
         </p>
       )}
       <div className={styles.actions}>
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant="primary" icon={<Icon name="record" />} disabled={!ready || start.isPending}>
+        <Button variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" disabled={!ready || start.isPending}>
           {start.isPending ? 'Starting…' : 'Start recording'}
         </Button>
       </div>

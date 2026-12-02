@@ -52,10 +52,3 @@ export function saveStatus(state: AutosaveState): SaveStatus {
 export function shouldSave(state: AutosaveState): boolean {
   return state.saving == null && state.savedVersion < state.version
 }
-
-export const SAVE_STATUS_TEXT: Record<SaveStatus, string> = {
-  saved: 'Saved',
-  unsaved: 'Not saved yet',
-  saving: 'Saving…',
-  failed: 'Not saved',
-}

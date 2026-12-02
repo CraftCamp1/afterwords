@@ -1,82 +1,81 @@
 import type { Job, Meeting } from '../../api/types'
 import { ProgressBar } from '../../components/ProgressBar'
-import { TagDot } from '../../components/TagDot'
 import { cx } from '../../lib/cx'
-import { formatLength, formatTime } from '../../lib/format'
-import { meetingState } from '../../lib/status'
+import { formatLength, formatTime, tagText } from '../../lib/format'
+import { meetingState, type MeetingState } from '../../lib/status'
 import styles from './MeetingItem.module.css'
-
-const MAX_TAGS = 2
 
 interface Props {
   meeting: Meeting
   liveJob: Job | undefined
+  paused: boolean
   selected: boolean
   showSpace: boolean
   onSelect: () => void
 }
 
-export function MeetingItem({ meeting, liveJob, selected, showSpace, onSelect }: Props) {
+export function MeetingItem({ meeting, liveJob, paused, selected, showSpace, onSelect }: Props) {
   const state = meetingState(meeting, liveJob)
-  const shownTags = meeting.tags.slice(0, MAX_TAGS)
-  const moreTags = meeting.tags.length - shownTags.length
+  const tags = tagText(meeting.tags)
   return (
     <button
       type="button"
       data-meeting={meeting.id}
-      className={cx(styles.item, selected && styles.selected)}
+      className={cx(styles.item, selected && styles.selected, 'press')}
       aria-current={selected ? 'true' : undefined}
       onClick={onSelect}
     >
       <span className={styles.title}>{meeting.title}</span>
-      <span className={styles.meta}>
-        <span className="num">{formatTime(new Date(meeting.started_at))}</span>
-        {meeting.duration_ms != null && <span className="num">{formatLength(meeting.duration_ms)}</span>}
+      <span className={cx(styles.meta, 'num')}>
+        <span>{formatTime(new Date(meeting.started_at))}</span>
+        {meeting.duration_ms != null && <span>{formatLength(meeting.duration_ms)}</span>}
         {showSpace && meeting.space === 'personal' && <span>Personal</span>}
-        {shownTags.length > 0 && (
-          <span className={styles.tags}>
-            {shownTags.map((tag) => (
-              <span key={tag.id} className={styles.tag}>
-                <TagDot color={tag.color} />
-                {tag.name}
-              </span>
-            ))}
-            {moreTags > 0 && <span className={styles.more}>+{moreTags}</span>}
-          </span>
-        )}
+        {tags && <span className={styles.tags}>{tags}</span>}
       </span>
-      <Status state={state} />
+      <Status state={state} paused={paused} />
     </button>
   )
 }
 
-function Status({ state }: { state: ReturnType<typeof meetingState> }) {
+function Status({ state, paused }: { state: MeetingState; paused: boolean }) {
   switch (state.kind) {
     case 'done':
       return null
     case 'recording':
       return (
-        <span className={cx(styles.status, styles.recording)}>
-          <span className={styles.recDot} aria-hidden="true" />
-          Recording now
+        <span className={cx(styles.status, styles.strong)}>
+          <span className={cx(styles.dot, paused ? styles.dotMuted : styles.dotLive)} aria-hidden="true" />
+          {paused ? 'Paused' : 'Recording'}
         </span>
       )
     case 'queued':
-      return <span className={styles.status}>{state.redo ? 'Summary redo queued' : 'Queued for processing'}</span>
+      return (
+        <span className={styles.status}>
+          <span className={cx(styles.dot, styles.dotMuted)} aria-hidden="true" />
+          {state.redo ? 'Summary redo queued' : state.labels ? 'Speaker labels queued' : 'Queued'}
+        </span>
+      )
     case 'processing':
       return (
-        <span className={styles.progress}>
-          <span className={styles.status}>
-            <span className={styles.step}>{state.redo ? 'Redoing summary' : state.step}</span>
-            <span className="num">{state.detail}</span>
+        <span className={styles.status}>
+          <span className={cx(styles.dot, styles.dotAccent)} aria-hidden="true" />
+          <span className="num">
+            {state.redo ? 'Redoing summary' : state.step} {state.percent}
           </span>
-          <ProgressBar value={state.progress} label={`${state.step} progress`} />
+          <span className={styles.progress}>
+            <ProgressBar value={state.progress} label={`${state.step} progress`} />
+          </span>
         </span>
       )
     case 'failed':
       return (
-        <span className={cx(styles.status, styles.failed)}>
-          {state.redo ? 'Summary redo failed' : `Failed${state.step ? ` at ${state.step.toLowerCase()}` : ''}`}
+        <span className={cx(styles.status, styles.strong)}>
+          <span className={cx(styles.dot, styles.dotWarm)} aria-hidden="true" />
+          {state.summary
+            ? 'Summary failed, retry'
+            : state.labels
+              ? 'Speaker labels failed'
+              : `Failed${state.step ? ` at ${state.step.toLowerCase()}` : ''}`}
         </span>
       )
   }

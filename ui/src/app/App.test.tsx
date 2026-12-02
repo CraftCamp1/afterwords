@@ -13,6 +13,7 @@ afterEach(() => {
   stop?.()
   stop = null
   window.location.hash = ''
+  localStorage.clear()
 })
 
 function renderApp(scenario: Scenario = 'default', hash = '#/') {
@@ -41,32 +42,42 @@ describe('the app against the mock service', () => {
     renderApp()
     const list = await screen.findByRole('region', { name: 'All meetings' })
     await within(list).findByText('Weekly sync: release planning')
-    expect(within(list).getByRole('heading', { name: /Today/ })).toBeInTheDocument()
-    expect(within(list).getByRole('heading', { name: /Yesterday/ })).toBeInTheDocument()
-    expect(within(list).getByText('Failed at writing summary')).toBeInTheDocument()
-    expect(within(list).getByText('Queued for processing')).toBeInTheDocument()
-    expect(screen.getByText('Not recording')).toBeInTheDocument()
+    expect(within(list).getByRole('heading', { name: 'Today' })).toBeInTheDocument()
+    expect(within(list).getByRole('heading', { name: 'Yesterday' })).toBeInTheDocument()
+    expect(within(list).getAllByText('Summary failed, retry').length).toBeGreaterThan(0)
+    expect(within(list).getByText('Queued')).toBeInTheDocument()
+    const recorder = screen.getByRole('region', { name: /^Recorder/ })
+    expect(await within(recorder).findByRole('button', { name: 'New recording' })).toBeInTheDocument()
   })
 
   it('opens a meeting with its summary and says what the cloud engine is sent', async () => {
     const { user } = renderApp()
-    await user.click(await screen.findByRole('button', { name: /Weekly sync: release planning/ }))
+    const list = await screen.findByRole('region', { name: 'All meetings' })
+    const row = await within(list).findByRole('button', { name: /Weekly sync: release planning/ })
+    await user.click(row)
     expect(await screen.findByRole('heading', { name: 'Decisions' })).toBeInTheDocument()
-    expect(screen.getAllByText(/transcript and your notes are sent to Claude/).length).toBeGreaterThan(0)
+    expect(screen.getByText('Summary is written by Claude')).toBeInTheDocument()
+    expect(row).toHaveAttribute('aria-current', 'true')
     expect(window.location.hash).toBe('#/meetings/1')
   })
 
   it('shows a failed meeting with its error and retries it', async () => {
     const { user, db } = renderApp('default', '#/meetings/3')
-    expect(await screen.findByText('Ollama is not running at http://127.0.0.1:11434.')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    const status = await screen.findByRole('region', { name: 'Status' })
+    expect(
+      within(status).getByText('The summary could not be written: Ollama is not running at http://127.0.0.1:11434.'),
+    ).toBeInTheDocument()
+    await user.click(within(status).getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(db.jobs.filter((j) => j.meeting_id === 3).at(-1)?.state).toBe('running'))
   })
 
   it('filters by space', async () => {
     const { user } = renderApp()
     await screen.findByText('Weekly sync: release planning')
-    await user.click(screen.getByRole('button', { name: 'Personal' }))
+    const personal = screen.getByRole('button', { name: 'Personal' })
+    expect(personal).toHaveAttribute('aria-pressed', 'false')
+    await user.click(personal)
+    expect(personal).toHaveAttribute('aria-pressed', 'true')
     const list = await screen.findByRole('region', { name: 'Personal' })
     await waitFor(() => expect(within(list).queryByText('Weekly sync: release planning')).not.toBeInTheDocument())
     expect(within(list).getByText('Kaffeprat om flytting')).toBeInTheDocument()
@@ -74,20 +85,31 @@ describe('the app against the mock service', () => {
 
   it('shows the empty state on a new install', async () => {
     renderApp('empty')
-    expect(await screen.findByText('No meetings yet')).toBeInTheDocument()
-    expect(screen.getByText('Your meetings will show up here')).toBeInTheDocument()
+    expect(await screen.findByText('Your meetings will appear here. Start one with New recording.')).toBeInTheDocument()
   })
 
-  it('makes a running recording unmistakable and pauses it', async () => {
-    const { user, db } = renderApp('recording')
-    const bar = await screen.findByRole('banner')
-    await within(bar).findByText('Recording')
-    expect(within(bar).getByText('Microphone')).toBeInTheDocument()
-    expect(within(bar).getByText('Computer audio')).toBeInTheDocument()
+  it('makes a running recording unmistakable, pauses it and says so', async () => {
+    const { user, db } = renderApp('recording', '#/meetings/9')
+    const recorder = await screen.findByRole('region', { name: /^Recorder/ })
+    const pause = await within(recorder).findByRole('button', { name: 'Pause recording' }, WAIT)
+    expect(within(recorder).getByRole('button', { name: 'Stop' })).toBeInTheDocument()
     expect(document.title).toContain('Recording')
-    await user.click(within(bar).getByRole('button', { name: 'Pause' }))
-    await within(bar).findByText('Paused', undefined, WAIT)
+    expect(recorder).toHaveAccessibleName('Recorder: Microphone and computer audio')
+    expect(await screen.findByText('Microphone and computer audio')).toBeInTheDocument()
+    await user.click(pause)
+    await within(recorder).findByRole('button', { name: 'Resume recording' }, WAIT)
+    expect(within(recorder).getByRole('status')).toHaveTextContent('Recording paused')
     expect(db.recording?.state).toBe('paused')
+  })
+
+  it('announces when a recording starts and stops', async () => {
+    const { user } = renderApp('empty')
+    const recorder = await screen.findByRole('region', { name: /^Recorder/ })
+    await user.click(await within(recorder).findByRole('button', { name: 'New recording' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'New recording' })).getByRole('button', { name: 'Start recording' }))
+    await waitFor(() => expect(within(recorder).getByRole('status')).toHaveTextContent('Recording started'), WAIT)
+    await user.click(within(recorder).getByRole('button', { name: 'Stop' }))
+    await waitFor(() => expect(within(recorder).getByRole('status')).toHaveTextContent('Recording stopped'), WAIT)
   })
 
   it('starts a recording with a title, space and engine', async () => {
@@ -103,42 +125,126 @@ describe('the app against the mock service', () => {
     expect(db.meetings.at(-1)).toMatchObject({ title: 'Planning poker', space: 'personal', engine: 'ollama' })
   })
 
+  it('sends a missing microphone to the recording settings', async () => {
+    const { user } = renderApp('nomic')
+    await user.click(await screen.findByRole('button', { name: 'Microphone not available' }, WAIT))
+    expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/settings')
+    expect(screen.getByText(/No devices listed: No microphone was found/)).toBeInTheDocument()
+  })
+
   it('saves notes automatically and shows when they are saved', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
-    await user.click(await screen.findByRole('tab', { name: 'My notes' }))
-    const editor = screen.getByRole('textbox', { name: 'My notes' })
+    const editor = await screen.findByRole('textbox', { name: 'Your notes' })
     await user.type(editor, 'Check the dry run')
-    expect(screen.getByText('Not saved yet')).toBeInTheDocument()
     await screen.findByText('Saved', undefined, WAIT)
     expect(db.meetings.find((m) => m.id === 1)?.note).toContain('Check the dry run')
   })
 
-  it('creates a tag with a color and assigns it', async () => {
+  it('creates a tag and assigns it', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
-    await user.click(await screen.findByRole('button', { name: 'Tag' }))
+    await user.click(await screen.findByRole('button', { name: /^(Add tags|Tags:)/ }))
     await user.type(screen.getByLabelText('Find or create a tag'), 'Retro')
-    await user.click(screen.getByLabelText('Green'))
     await user.click(screen.getByRole('button', { name: 'Create “Retro”' }))
     await waitFor(() => {
       const tag = db.tags.find((t) => t.name === 'Retro')
-      expect(tag?.color).toBe('#2e7d4f')
+      expect(tag?.color).toBeNull()
       expect(db.meetings.find((m) => m.id === 1)?.tagIds).toContain(tag?.id)
     })
   })
 
-  it('deletes a meeting only after confirmation', async () => {
+  it('filters by a tag picked from the search suggestions', async () => {
+    const { user } = renderApp()
+    await screen.findByText('Weekly sync: release planning')
+    await user.type(screen.getByRole('searchbox', { name: 'Search meetings' }), 'vend')
+    await user.click(await screen.findByRole('button', { name: 'Filter by the tag Vendor' }))
+    const pill = await screen.findByRole('button', { name: 'Remove the Vendor filter' })
+    expect(screen.getByRole('searchbox', { name: 'Search meetings' })).toHaveValue('')
+    const list = screen.getByRole('region', { name: 'All meetings' })
+    await waitFor(() => expect(within(list).queryByText('Weekly sync: release planning')).not.toBeInTheDocument())
+    expect(within(list).getByText('Vendor demo: document search')).toBeInTheDocument()
+    await user.click(pill)
+    await within(list).findByText('Weekly sync: release planning')
+  })
+
+  it('closes a menu with Escape and gives focus back to its button', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    const more = await screen.findByRole('button', { name: 'More actions' })
+    await user.click(more)
+    const menu = screen.getByRole('menu', { name: 'More actions' })
+    expect(within(menu).getByRole('menuitem', { name: 'Copy as Markdown' })).toHaveFocus()
+    await user.keyboard('{ArrowDown}')
+    expect(within(menu).getByRole('menuitem', { name: /Redo summary/ })).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(more).toHaveFocus()
+  })
+
+  it('copies the meeting as Markdown', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Copy as Markdown' }))
+    await screen.findByText('Copied as Markdown')
+    expect(writeText.mock.calls[0]?.[0]).toMatch(/^# Weekly sync: release planning\n/)
+  })
+
+  it('deletes a meeting after confirmation, with Undo before it is sent', async () => {
     const { user, db } = renderApp('default', '#/meetings/5')
-    await user.click(await screen.findByRole('button', { name: 'Delete' }))
-    const dialog = screen.getByRole('dialog', { name: 'Delete this meeting?' })
-    expect(db.meetings.some((m) => m.id === 5)).toBe(true)
-    await user.click(within(dialog).getByRole('button', { name: 'Delete meeting' }))
-    await waitFor(() => expect(db.meetings.some((m) => m.id === 5)).toBe(false))
+    const more = await screen.findByRole('button', { name: 'More actions' })
+    await user.click(more)
+    await user.click(screen.getByRole('menuitem', { name: 'Delete…' }))
+    const confirm = screen.getByRole('dialog', { name: 'Delete this meeting?' })
+    expect(within(confirm).getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    await user.click(within(confirm).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(window.location.hash).toBe('#/'))
+    const toast = screen.getByText(/deleted\.$/).closest('[role="status"]')
+    if (!(toast instanceof HTMLElement)) throw new Error('no toast')
+    const title = db.meetings.find((m) => m.id === 5)?.title ?? ''
+    const list = screen.getByRole('region', { name: 'All meetings' })
+    expect(within(list).queryByText(title)).not.toBeInTheDocument()
+
+    await user.click(within(toast).getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(window.location.hash).toBe('#/meetings/5'))
+    expect(await within(list).findByText(title)).toBeInTheDocument()
+    expect(db.meetings.some((m) => m.id === 5)).toBe(true)
+
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Delete…' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete this meeting?' })).getByRole('button', { name: 'Delete' }))
+    expect(db.meetings.some((m) => m.id === 5)).toBe(true)
+    // Closing the app sends what waits.
+    await window.meetingNotes?.flushNotes()
+    expect(db.meetings.some((m) => m.id === 5)).toBe(false)
+  })
+
+  it('keeps a meeting waiting for deletion hidden when Back leads to it', async () => {
+    const { user } = renderApp('default', '#/meetings/5')
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Delete…' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete this meeting?' })).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(window.location.hash).toBe('#/'))
+    window.location.hash = '#/meetings/5'
+    await waitFor(() => expect(window.location.hash).toBe('#/meetings/5'))
+    expect(await screen.findByText('Pick a meeting from the list.')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Your notes' })).not.toBeInTheDocument()
+  })
+
+  it('remembers whether the transcript is open', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    const toggle = await screen.findByRole('button', { name: 'Transcript' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('complementary', { name: 'Transcript' })).toBeInTheDocument()
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByRole('complementary', { name: 'Transcript' })).not.toBeInTheDocument()
+    stop?.()
+    renderApp('default', '#/meetings/1')
+    expect(await screen.findByRole('button', { name: 'Transcript' })).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('renames a speaker in the transcript', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
-    await user.click(await screen.findByRole('tab', { name: 'Transcript' }))
     await user.click(await screen.findByRole('button', { name: 'Rename Speaker 1' }))
     const input = screen.getByLabelText('New name for Speaker 1')
     await user.clear(input)
@@ -151,13 +257,123 @@ describe('the app against the mock service', () => {
     expect((await screen.findAllByText('Product owner')).length).toBeGreaterThan(1)
   })
 
-  it('changes a setting and shows it saved', async () => {
+  it('saves a setting when the field is left and shows it saved', async () => {
     const { user, db } = renderApp('default', '#/settings')
     const input = await screen.findByLabelText('Ollama model')
     await user.type(input, 'qwen3:14b')
+    await user.tab()
     const section = screen.getByRole('region', { name: 'Summary engines' })
-    await user.click(within(section).getByRole('button', { name: 'Save' }))
     await within(section).findByText('Saved')
     expect(db.settings.ollama_model).toBe('qwen3:14b')
+  })
+
+  it('saves a choice at once', async () => {
+    const { user, db } = renderApp('default', '#/settings')
+    await user.selectOptions(await screen.findByLabelText('Default space'), 'personal')
+    await within(screen.getByRole('region', { name: 'Recording' })).findByText('Saved')
+    expect(db.settings.default_space).toBe('personal')
+  })
+
+  it('says so when the computer audio is not being recorded', async () => {
+    const { db } = renderApp('recording', '#/meetings/9')
+    if (db.recording) db.recording.systemSilent = true
+    expect(
+      await screen.findByText('Microphone only: computer audio is not being recorded', undefined, WAIT),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: /^Recorder/ })).toHaveAccessibleName(
+      'Recorder: Microphone only: computer audio is not being recorded',
+    )
+  })
+
+  it('gathers several deletes in one toast, and Undo brings them all back', async () => {
+    const { user, db } = renderApp('default', '#/meetings/5')
+    const remove = async () => {
+      await user.click(await screen.findByRole('button', { name: 'More actions' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Delete…' }))
+      await user.click(within(screen.getByRole('dialog', { name: 'Delete this meeting?' })).getByRole('button', { name: 'Delete' }))
+    }
+    await remove()
+    await waitFor(() => expect(window.location.hash).toBe('#/'))
+    window.location.hash = '#/meetings/4'
+    await remove()
+    const toast = await screen.findByText('2 meetings deleted.')
+    const region = toast.closest<HTMLElement>('[role="status"]')
+    if (!region) throw new Error('no toast')
+    const undo = within(region).getByRole('button', { name: 'Undo' })
+    await user.click(undo)
+    expect(screen.queryByText(/deleted\.$/)).not.toBeInTheDocument()
+    // The toast had focus; it now rests on the page, not on a hidden node.
+    expect(screen.getByRole('main')).toHaveFocus()
+    const list = screen.getByRole('region', { name: 'All meetings' })
+    expect(await within(list).findByText('Kaffeprat om flytting')).toBeInTheDocument()
+    await window.meetingNotes?.flushNotes()
+    expect(db.meetings.some((m) => m.id === 4)).toBe(true)
+    expect(db.meetings.some((m) => m.id === 5)).toBe(true)
+  })
+
+  it('moves focus into the narrow sidebar and back to its button', async () => {
+    const { user } = renderApp('default', '#/')
+    const show = await screen.findByRole('button', { name: 'Show meetings' })
+    expect(show).toHaveAttribute('aria-expanded', 'false')
+    await user.click(show)
+    expect(show).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('searchbox', { name: 'Search meetings' })).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(show).toHaveAttribute('aria-expanded', 'false')
+    expect(show).toHaveFocus()
+
+    await user.click(show)
+    const list = screen.getByRole('region', { name: 'All meetings' })
+    await user.click(await within(list).findByRole('button', { name: /^Weekly sync/ }))
+    await waitFor(() => expect(window.location.hash).toBe('#/meetings/1'))
+    const button = await screen.findByRole('button', { name: 'Show meetings' })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect([button, screen.getByRole('main')]).toContain(document.activeElement)
+  })
+
+  it('closes the overlay transcript with Escape, but not while a speaker is being renamed', async () => {
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: query.includes('1099px'),
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    )
+    try {
+      const { user } = renderApp('default', '#/meetings/1')
+      const toggle = await screen.findByRole('button', { name: 'Transcript' })
+      const drawer = screen.getByRole('complementary', { name: 'Transcript' })
+      await user.click(await within(drawer).findByRole('button', { name: 'Rename Speaker 1' }))
+      expect(within(drawer).getByLabelText('New name for Speaker 1')).toHaveFocus()
+      await user.keyboard('{Escape}')
+      expect(within(drawer).queryByLabelText('New name for Speaker 1')).not.toBeInTheDocument()
+      expect(screen.getByRole('complementary', { name: 'Transcript' })).toBeInTheDocument()
+      within(drawer).getByRole('button', { name: 'Rename Speaker 1' }).focus()
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('complementary', { name: 'Transcript' })).not.toBeInTheDocument()
+      expect(toggle).toHaveFocus()
+    } finally {
+      media.mockRestore()
+    }
+  })
+
+  it('does not save a number outside its range, and says why', async () => {
+    const { user, db } = renderApp('default', '#/settings')
+    const hours = await screen.findByLabelText('Hours to keep audio')
+    const before = db.settings.audio_retention_hours
+    await user.clear(hours)
+    await user.type(hours, '99')
+    expect(hours).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText(/Not saved\.$/)).toBeInTheDocument()
+    await user.tab()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(db.settings.audio_retention_hours).toBe(before)
+    await user.clear(hours)
+    await user.type(hours, '12')
+    expect(hours).not.toHaveAttribute('aria-invalid')
+    await user.tab()
+    await waitFor(() => expect(db.settings.audio_retention_hours).toBe(12))
   })
 })

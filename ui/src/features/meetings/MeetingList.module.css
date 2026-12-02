@@ -1,74 +1,46 @@
-.column {
+.list {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--border);
-  background: var(--bg);
-}
-
-.header {
-  padding: var(--space-4) var(--space-4) var(--space-3);
-  border-bottom: 1px solid var(--border);
-}
-
-.titleRow {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.title {
-  font-size: var(--fs-lg);
-  font-weight: 650;
-  line-height: var(--lh-tight);
-}
-
-.count {
-  font-size: var(--fs-sm);
-  color: var(--text-faint);
+  margin: 0 -16px 0 -14px;
 }
 
 .scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding-bottom: var(--space-6);
+  padding: 0 16px 24px 14px;
+  transition: opacity 120ms ease 150ms;
+}
+
+.updating {
+  opacity: 0.6;
 }
 
 .day + .day {
-  margin-top: var(--space-2);
+  margin-top: 14px;
 }
 
 .dayHeading {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: var(--space-3) var(--space-4) 6px;
-  background: var(--bg);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--text);
-}
-
-.dayCount {
-  font-weight: 400;
-  color: var(--text-faint);
+  margin: 0 0 4px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .items {
-  display: grid;
-  gap: 1px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   margin: 0;
-  padding: 0 var(--space-2);
+  padding: 0;
   list-style: none;
 }
 
-/* The previous filter's meetings while the new ones load. */
-.updating {
-  opacity: 0.45;
-  transition: opacity 120ms ease 150ms;
+.empty {
+  padding: 0 10px;
+  color: var(--muted);
+  font-size: var(--fs-label);
 }

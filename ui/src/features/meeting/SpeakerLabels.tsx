@@ -81,7 +81,7 @@ function AddLabels({ meeting, again, setupNote }: { meeting: Meeting; again: boo
   const until = meeting.audio_delete_after ? formatDateTime(new Date(meeting.audio_delete_after)) : null
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)}>
+      <Button size="sm" variant="accent" onClick={() => setOpen(true)}>
         {again ? 'Label speakers again' : 'Add speaker labels'}
       </Button>
       <Dialog
@@ -90,7 +90,7 @@ function AddLabels({ meeting, again, setupNote }: { meeting: Meeting; again: boo
         onClose={() => setOpen(false)}
         actions={
           <>
-            <Button onClick={() => setOpen(false)}>Cancel</Button>
+            <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
             <Button
               variant="primary"
               disabled={add.isPending}
@@ -137,7 +137,7 @@ function RemoveLabels({ meeting }: { meeting: Meeting }) {
         onClose={() => setOpen(false)}
         actions={
           <>
-            <Button onClick={() => setOpen(false)}>Cancel</Button>
+            <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
             <Button
               variant="danger"
               disabled={remove.isPending}

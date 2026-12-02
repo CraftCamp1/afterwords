@@ -13,7 +13,7 @@ import type {
   Template,
 } from '../api/types'
 
-export type Scenario = 'default' | 'recording' | 'empty'
+export type Scenario = 'default' | 'recording' | 'empty' | 'nomic'
 
 export interface MockTag {
   id: number
@@ -54,12 +54,15 @@ export interface MockDb {
   speakersToken: boolean
   words: string[]
   templates: Template[]
+  devices: AudioDevices
   recording: {
     meetingId: number
     state: 'recording' | 'paused'
     startedAt: number
     pausedMs: number
     pausedAt: number | null
+    /** For trying a computer-audio track that stays silent. */
+    systemSilent?: boolean
   } | null
   nextId: number
 }
@@ -296,6 +299,10 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       { id: 1, name: 'summary', kind: 'summary', prompt: DEFAULT_SUMMARY_PROMPT, is_default: true, has_default: true },
       { id: 2, name: 'code-insight', kind: 'code', prompt: DEFAULT_CODE_PROMPT, is_default: true, has_default: true },
     ],
+    devices:
+      scenario === 'nomic'
+        ? { ...DEVICES, available: false, reason: 'No microphone was found.', mic: [], system: [] }
+        : { ...DEVICES },
     recording: null,
     nextId: 100,
   }

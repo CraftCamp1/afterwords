@@ -15,29 +15,28 @@
 .card {
   max-width: 60ch;
   padding: var(--space-5) var(--space-6);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
+  border-radius: var(--radius-drawer);
+  background: var(--surface-2);
 }
 
 .title {
-  font-size: var(--fs-lg);
+  font-size: var(--fs-section);
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--text);
 }
 
 .text {
   margin-top: var(--space-2);
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .detail {
   margin-top: var(--space-3);
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius);
-  background: var(--surface-sunken);
-  font-family: var(--font-mono);
-  font-size: var(--fs-sm);
+  border-radius: var(--radius-box);
+  background: var(--field);
+  font-size: var(--fs-label);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

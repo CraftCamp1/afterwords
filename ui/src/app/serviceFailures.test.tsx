@@ -18,6 +18,7 @@ afterEach(() => {
   stop?.()
   stop = null
   window.location.hash = ''
+  localStorage.clear()
 })
 
 const url = (path: string) => `${MOCK_CONNECTION.baseUrl}${path}`
@@ -44,62 +45,74 @@ function renderApp(scenario: Scenario, hash: string, ...overrides: Handlers) {
   return { server, db, user: userEvent.setup() }
 }
 
+const notes = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Your notes' })
+
+/** Opens another meeting and comes back, so the notes editor is mounted again. */
+async function switchAwayAndBack(user: ReturnType<typeof userEvent.setup>) {
+  const list = screen.getByRole('region', { name: 'All meetings' })
+  await user.click(within(list).getByRole('button', { name: /^Vendor demo/ }))
+  await waitFor(() => expect(window.location.hash).toBe('#/meetings/3'))
+  await user.click(within(list).getByRole('button', { name: /^Weekly sync/ }))
+  await screen.findByRole('textbox', { name: 'Your notes' })
+}
+
 describe('when the service is slow or down', () => {
-  it('does not say "Not recording" before the service has answered', async () => {
+  it('does not offer a new recording before the service has answered', async () => {
     renderApp('recording', '#/', http.get(url('/events/state'), () => delay('infinite')))
-    await screen.findByText(/\d+ meetings?$/)
-    expect(within(screen.getByRole('banner')).queryByText('Not recording')).not.toBeInTheDocument()
+    await screen.findByText('Weekly sync: release planning')
+    const recorder = screen.getByRole('region', { name: /^Recorder/ })
+    expect(within(recorder).getByText('Connecting to the service…')).toBeInTheDocument()
+    expect(within(recorder).queryByRole('button', { name: 'New recording' })).not.toBeInTheDocument()
   })
 
   it('does not keep showing a live recording once the service stops answering', async () => {
     const { server } = renderApp('recording', '#/')
-    const bar = await screen.findByRole('banner')
-    await within(bar).findByText('Recording')
+    const recorder = await screen.findByRole('region', { name: /^Recorder/ })
+    await within(recorder).findByRole('button', { name: 'Stop' }, { timeout: 3000 })
     server.use(http.get(url('/events/state'), () => HttpResponse.error()))
-    await within(bar).findByText(/not reachable/, undefined, { timeout: 3000 })
-    expect(bar).toHaveTextContent('It was recording when last heard from')
-    expect(within(bar).queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
+    await within(recorder).findAllByText(/Recording state unknown/, undefined, { timeout: 3000 })
+    expect(recorder).toHaveTextContent('It was recording when last heard from')
+    expect(within(recorder).queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
   })
 
   it('reloads the list when the service answers again', async () => {
     const { server, db } = renderApp('default', '#/')
     await screen.findByText('Weekly sync: release planning')
     server.use(http.get(url('/events/state'), () => HttpResponse.error()))
-    await within(screen.getByRole('banner')).findByText(/not reachable/, undefined, { timeout: 3000 })
+    await within(screen.getByRole('region', { name: /^Recorder/ })).findAllByText(/Recording state unknown/, undefined, {
+      timeout: 3000,
+    })
     for (const m of db.meetings) if (m.id === 1) m.title = 'Renamed while the service was away'
     server.resetHandlers()
     await screen.findByText('Renamed while the service was away', undefined, { timeout: 3000 })
   })
 
-  it('keeps notes typed while saving fails when switching tabs', async () => {
+  it('keeps notes typed while saving fails when switching meetings', async () => {
     const { server, user } = renderApp('default', '#/meetings/1')
     server.use(http.put(url('/meetings/:id/note'), () => HttpResponse.json({ detail: 'disk full' }, { status: 500 })))
-    await user.click(await screen.findByRole('tab', { name: 'My notes' }))
-    await user.type(screen.getByRole('textbox', { name: 'My notes' }), 'Do not lose this')
+    await user.type(await screen.findByRole('textbox', { name: 'Your notes' }), 'Do not lose this')
     await screen.findByText('Not saved', undefined, { timeout: 3000 })
-    await user.click(screen.getByRole('tab', { name: 'Summary' }))
-    await user.click(screen.getByRole('tab', { name: 'My notes' }))
-    await waitFor(() => expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'My notes' }).value).toContain('Do not lose this'))
+    await switchAwayAndBack(user)
+    await waitFor(() => expect(notes().value).toContain('Do not lose this'))
   })
 
-  it('keeps the newest text when a save is in flight during a tab switch and a refetch', async () => {
+  it('keeps the newest text when a save is in flight during a meeting switch and a refetch', async () => {
     const { server, db, user } = renderApp('default', '#/meetings/1')
+    let saving = false
     // Holds the save back, then falls through to the mock handler, which stores it.
     server.use(
       http.put(url('/meetings/:id/note'), async () => {
+        saving = true
         await delay(600)
       }),
     )
-    await user.click(await screen.findByRole('tab', { name: 'My notes' }))
-    await user.type(screen.getByRole('textbox', { name: 'My notes' }), ' newest line')
-    await screen.findByText('Saving…', undefined, { timeout: 3000 })
+    await user.type(await screen.findByRole('textbox', { name: 'Your notes' }), ' newest line')
+    await waitFor(() => expect(saving).toBe(true), { timeout: 3000 })
     db.revision += 1
-    await user.click(screen.getByRole('tab', { name: 'Summary' }))
-    await user.click(screen.getByRole('tab', { name: 'My notes' }))
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'My notes' }).value).toContain('newest line')
-    await screen.findByText('Saved', undefined, { timeout: 3000 })
+    await switchAwayAndBack(user)
+    expect(notes().value).toContain('newest line')
     await new Promise((resolve) => setTimeout(resolve, 1200))
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'My notes' }).value).toContain('newest line')
+    expect(notes().value).toContain('newest line')
     expect(db.meetings.find((m) => m.id === 1)?.note).toContain('newest line')
   })
 })
@@ -116,12 +129,32 @@ describe('meetings that change elsewhere', () => {
 
   it('drops a tag filter when that tag is deleted', async () => {
     const { db, user } = renderApp('default', '#/')
-    const sidebar = await screen.findByRole('navigation', { name: 'Meetings and settings' })
-    await user.click(await within(sidebar).findByRole('button', { name: /^Vendor/ }))
+    await screen.findByText('Weekly sync: release planning')
+    await user.type(screen.getByRole('searchbox', { name: 'Search meetings' }), 'vend')
+    await user.click(await screen.findByRole('button', { name: 'Filter by the tag Vendor' }))
     await waitFor(() => expect(screen.queryByText('Weekly sync: release planning')).not.toBeInTheDocument())
     db.tags = db.tags.filter((t) => t.name !== 'Vendor')
     db.revision += 1
     await screen.findByText('Weekly sync: release planning', undefined, { timeout: 3000 })
+  })
+})
+
+describe('closing the app', () => {
+  it('does not hold the close for a delete that failed, but does send it', async () => {
+    let tried = false
+    const { user } = renderApp(
+      'default',
+      '#/meetings/5',
+      http.delete(url('/meetings/:id'), () => {
+        tried = true
+        return HttpResponse.json({ detail: 'database is locked' }, { status: 500 })
+      }),
+    )
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Delete…' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete this meeting?' })).getByRole('button', { name: 'Delete' }))
+    expect(await window.meetingNotes?.flushNotes()).toBe(true)
+    expect(tried).toBe(true)
   })
 })
 
@@ -136,10 +169,10 @@ describe('engines and failures', () => {
   it('offers another try with an engine choice after a failed redo', async () => {
     const { db, user } = renderApp('default', '#/meetings/8')
     const status = await screen.findByRole('region', { name: 'Status' })
-    const engine = within(status).getByRole<HTMLSelectElement>('combobox', { name: 'Engine for the new try' })
-    expect(engine.value).toBe('ollama')
+    const engine = within(status).getByRole('button', { name: 'Engine for the new try: Free, on this PC' })
     expect(within(status).queryByText(CLOUD_NOTICE)).not.toBeInTheDocument()
-    await user.selectOptions(engine, 'claude')
+    await user.click(engine)
+    await user.click(screen.getByRole('menuitemradio', { name: /^Fast, cloud/ }))
     expect(within(status).getByText(CLOUD_NOTICE)).toBeInTheDocument()
     await user.click(within(status).getByRole('button', { name: 'Try again' }))
     await waitFor(() => {
@@ -180,7 +213,7 @@ describe('engines and failures', () => {
       '#/meetings/1',
       http.put(url('/meetings/:id/tags/:tagId'), () => HttpResponse.json({ detail: 'database is locked' }, { status: 500 })),
     )
-    await user.click(await screen.findByRole('button', { name: 'Tag' }))
+    await user.click(await screen.findByRole('button', { name: /^(Add tags|Tags:)/ }))
     const popover = screen.getByRole('dialog', { name: 'Tags for this meeting' })
     await user.click(within(popover).getByRole('checkbox', { name: 'Hiring' }))
     expect(await within(popover).findByText(/The tag was not changed: Database is locked/)).toBeInTheDocument()

@@ -101,5 +101,5 @@ export function hitFocus(hit: SearchHit): HitFocus {
 export const SOURCE_LABEL: Record<SearchHit['source'], string> = {
   transcript: 'Transcript',
   summary: 'Summary',
-  note: 'My notes',
+  note: 'Your notes',
 }

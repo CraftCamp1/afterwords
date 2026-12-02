@@ -32,3 +32,9 @@ export function formatDateTime(date: Date, locale?: string): string {
 export function formatPercent(fraction: number): string {
   return `${Math.round(Math.min(1, Math.max(0, fraction)) * 100)}%`
 }
+
+/** Tag names as plain text, the rest counted: "Planning, Team +2". */
+export function tagText(tags: readonly { name: string }[], max = 2): string {
+  const shown = tags.slice(0, max).map((t) => t.name).join(', ')
+  return tags.length > max ? `${shown} +${tags.length - max}` : shown
+}

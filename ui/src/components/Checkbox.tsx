@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react'
+import controls from '../styles/controls.module.css'
 import styles from './Checkbox.module.css'
 
 interface Props {
@@ -17,6 +18,7 @@ export function Checkbox({ label, checked, onChange, hint, disabled }: Props) {
       <label className={styles.label}>
         <input
           type="checkbox"
+          className={controls.check}
           checked={checked}
           disabled={disabled}
           aria-describedby={hintId}

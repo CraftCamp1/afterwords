@@ -1,7 +1,7 @@
 import { http, HttpResponse, type JsonBodyType } from 'msw'
 import type { Job, Meeting, MeetingDetail, RecordingStatus, SearchHit, SearchMeeting, SearchRequest, Settings, Tag } from '../api/types'
 import { matchSpans, parsePhrases, type Phrase, type TextPart } from '../lib/search'
-import { DEVICES, engineStatuses, type MockDb, type MockMeeting } from './data'
+import { engineStatuses, type MockDb, type MockMeeting } from './data'
 
 const STEPS = ['transcribe', 'label', 'merge', 'summarize', 'cleanup']
 /** How long a mock step takes, so progress visibly moves. */
@@ -153,7 +153,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       state: rec.state,
       elapsed_ms: now - rec.startedAt - rec.pausedMs,
       mic_active: rec.state === 'recording',
-      system_active: rec.state === 'recording',
+      system_active: rec.state === 'recording' && !rec.systemSilent,
     }
   }
 
@@ -560,7 +560,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     }),
 
     http.get(url('/settings/devices'), () =>
-      json({ ...DEVICES, mic_device: db.settings.mic_device, system_device: db.settings.system_device }),
+      json({ ...db.devices, mic_device: db.settings.mic_device, system_device: db.settings.system_device }),
     ),
 
     http.get(url('/engines'), () => json(engineStatuses(db.settings))),

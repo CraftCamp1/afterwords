@@ -1,25 +1,22 @@
 .button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  font-size: var(--fs-base);
+  justify-content: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-ui);
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
-  transition:
-    background-color var(--duration),
-    border-color var(--duration),
-    color var(--duration);
 }
 
 .sm {
-  min-height: 28px;
-  padding: 0 10px;
-  font-size: var(--fs-sm);
+  height: 30px;
+  padding: 0 12px;
+  font-size: var(--fs-label);
 }
 
 .button:disabled {
@@ -28,53 +25,44 @@
 
 .primary {
   background: var(--accent);
-  color: var(--accent-text);
-}
-
-.primary:hover:not(:disabled) {
-  background: var(--accent-hover);
+  color: var(--on-accent);
 }
 
 .secondary {
-  background: var(--surface);
-  border-color: var(--border-strong);
+  background: var(--field);
+  color: var(--text);
 }
 
 .secondary:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: var(--hover);
 }
 
 .ghost {
   background: transparent;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .ghost:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: var(--hover);
   color: var(--text);
 }
 
+/* A ghost button whose text is the action, such as Retry under a failure. */
+.accent {
+  background: transparent;
+  color: var(--accent-text);
+}
+
+.accent:hover:not(:disabled) {
+  background: var(--accent-tint);
+}
+
 .danger {
-  background: var(--surface);
-  border-color: var(--danger);
-  color: var(--danger);
+  background: transparent;
+  color: var(--danger-text);
+  font-weight: 600;
 }
 
 .danger:hover:not(:disabled) {
-  background: var(--danger-soft);
-}
-
-/* On the red recording bar. */
-.onRecord {
-  background: rgb(255 255 255 / 0.14);
-  border-color: rgb(255 255 255 / 0.55);
-  color: #ffffff;
-}
-
-.onRecord:hover:not(:disabled) {
-  background: rgb(255 255 255 / 0.26);
-}
-
-.onRecord:focus-visible {
-  outline-color: #ffffff;
+  background: var(--hover);
 }

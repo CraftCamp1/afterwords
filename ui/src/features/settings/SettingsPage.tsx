@@ -1,12 +1,12 @@
-import type { MouseEvent } from 'react'
 import { useDevices, useEngines, useSettings } from '../../api/queries'
 import type { Settings } from '../../api/types'
 import { CloudNotice } from '../../components/CloudNotice'
-import { Icon } from '../../components/Icon'
 import { ErrorState, Loading } from '../../components/States'
 import { cx } from '../../lib/cx'
+import controls from '../../styles/controls.module.css'
 import { ENGINE_LIST, ENGINES, SPACES } from '../../lib/engines'
 import type { ThemePreference } from '../../lib/theme'
+import { SidebarButton } from '../sidebar/Sidebar'
 import { NumberField, SelectField, TextField, type Option } from './fields'
 import styles from './SettingsPage.module.css'
 import { SettingsSection } from './SettingsSection'
@@ -14,18 +14,6 @@ import { SpeakersSettings } from './SpeakersSettings'
 import { TagsSettings } from './TagsSettings'
 import { TemplatesSettings } from './TemplatesSettings'
 import { WordsSettings } from './WordsSettings'
-
-const NAV = [
-  { id: 'recording', label: 'Recording' },
-  { id: 'engines', label: 'Summary engines' },
-  { id: 'transcription', label: 'Transcription' },
-  { id: 'speakers', label: 'Speaker labels' },
-  { id: 'retention', label: 'Audio retention' },
-  { id: 'words', label: 'Word list' },
-  { id: 'templates', label: 'Templates' },
-  { id: 'tags', label: 'Tags' },
-  { id: 'appearance', label: 'Appearance' },
-]
 
 const LANGUAGES: Option[] = [
   { value: 'en', label: 'English' },
@@ -44,38 +32,25 @@ interface Props {
 export function SettingsPage({ theme }: Props) {
   const settings = useSettings()
   return (
-    <main className={styles.page}>
-      <nav className={styles.nav} aria-label="Settings sections">
-        <h1 className={styles.pageTitle}>Settings</h1>
-        <ul>
-          {NAV.map((item) => (
-            <li key={item.id}>
-              <a href={`#/settings`} className={styles.navLink} onClick={(e) => jump(e, item.id)}>
-                {item.label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <div className={styles.content}>
-        {settings.isPending && <Loading label="Loading settings" />}
-        {settings.isError && (
-          <ErrorState title="Settings could not be loaded" error={settings.error} onRetry={() => void settings.refetch()} />
-        )}
-        {settings.data && <Sections settings={settings.data} theme={theme} />}
+    <div className={styles.page}>
+      <div className={styles.bar}>
+        <SidebarButton />
       </div>
-    </main>
+      <div className={styles.scroll}>
+        <div className={styles.reading}>
+          <h1 className={styles.pageTitle}>Settings</h1>
+          {settings.isPending && <Loading label="Loading settings" />}
+          {settings.isError && (
+            <ErrorState title="Settings could not be loaded" error={settings.error} onRetry={() => void settings.refetch()} />
+          )}
+          {settings.data && <Sections settings={settings.data} theme={theme} />}
+        </div>
+      </div>
+    </div>
   )
 }
 
-function jump(event: MouseEvent, id: string) {
-  event.preventDefault()
-  const target = document.getElementById(id)
-  target?.scrollIntoView({ block: 'start' })
-  target?.querySelector<HTMLElement>('h2')?.focus()
-}
-
-function Sections({ settings, theme }: { settings: Settings } & Props) {
+function Sections({ settings, theme }: { settings: Settings; theme: Props['theme'] }) {
   const devices = useDevices()
   const deviceOptions = (names: readonly string[] | undefined): Option[] => [
     { value: '', label: 'Windows default' },
@@ -101,30 +76,30 @@ function Sections({ settings, theme }: { settings: Settings } & Props) {
             <SelectField
               label="Microphone"
               value={d.get('mic_device')}
-              onChange={(v) => d.set('mic_device', v)}
+              onChange={(v) => d.choose('mic_device', v)}
               options={deviceOptions(devices.data?.mic)}
             />
             <SelectField
               label="Computer audio"
               hint="The output whose sound is recorded, usually your headset."
               value={d.get('system_device')}
-              onChange={(v) => d.set('system_device', v)}
+              onChange={(v) => d.choose('system_device', v)}
               options={deviceOptions(devices.data?.system)}
             />
             <SelectField
               label="Default space"
               value={d.get('default_space')}
-              onChange={(v) => d.set('default_space', v === 'personal' ? 'personal' : 'work')}
+              onChange={(v) => d.choose('default_space', v === 'personal' ? 'personal' : 'work')}
               options={SPACES}
             />
             <SelectField
               label="Default summary engine"
               value={d.get('default_engine')}
-              onChange={(v) => d.set('default_engine', v === 'claude' ? 'claude' : 'ollama')}
+              onChange={(v) => d.choose('default_engine', v === 'claude' ? 'claude' : 'ollama')}
               options={ENGINE_LIST.map((e) => ({ value: e.name, label: e.label }))}
             />
             <div className={styles.wide}>
-              <CloudNotice engine={d.get('default_engine')} compact />
+              <CloudNotice engine={d.get('default_engine')} />
             </div>
           </div>
         )}
@@ -145,18 +120,21 @@ function Sections({ settings, theme }: { settings: Settings } & Props) {
               hint="Empty uses the Claude Code default."
               value={d.get('claude_model')}
               onChange={(v) => d.set('claude_model', v)}
+              onBlur={d.commit}
             />
             <TextField
               label="Ollama model"
               hint="A model you have pulled, such as qwen3:14b."
               value={d.get('ollama_model')}
               onChange={(v) => d.set('ollama_model', v)}
+              onBlur={d.commit}
             />
             <TextField
               label="Ollama address"
               hint="Must be on this PC."
               value={d.get('ollama_url')}
               onChange={(v) => d.set('ollama_url', v)}
+              onBlur={d.commit}
             />
           </div>
         )}
@@ -184,13 +162,13 @@ function Sections({ settings, theme }: { settings: Settings } & Props) {
             <SelectField
               label="Default language"
               value={d.get('default_language')}
-              onChange={(v) => d.set('default_language', v)}
+              onChange={(v) => d.choose('default_language', v)}
               options={LANGUAGES}
             />
             <SelectField
               label="Transcriber"
               value={d.get('transcriber')}
-              onChange={(v) => d.set('transcriber', v === 'faster-whisper' ? 'faster-whisper' : 'openvino')}
+              onChange={(v) => d.choose('transcriber', v === 'faster-whisper' ? 'faster-whisper' : 'openvino')}
               options={[
                 { value: 'openvino', label: 'OpenVINO (integrated graphics)' },
                 { value: 'faster-whisper', label: 'faster-whisper (processor)' },
@@ -202,7 +180,7 @@ function Sections({ settings, theme }: { settings: Settings } & Props) {
                   label="Device"
                   hint="GPU is the graphics built into the processor."
                   value={d.get('openvino_device')}
-                  onChange={(v) => d.set('openvino_device', v)}
+                  onChange={(v) => d.choose('openvino_device', v)}
                   options={[
                     { value: 'GPU', label: 'GPU (integrated graphics)' },
                     { value: 'CPU', label: 'CPU' },
@@ -213,27 +191,35 @@ function Sections({ settings, theme }: { settings: Settings } & Props) {
                   label="Model"
                   value={d.get('openvino_model')}
                   onChange={(v) => d.set('openvino_model', v)}
+                  onBlur={d.commit}
                 />
                 <TextField
                   label="Model revision"
                   hint="Change together with the model. Empty takes the latest."
                   value={d.get('openvino_model_revision')}
                   onChange={(v) => d.set('openvino_model_revision', v)}
+                  onBlur={d.commit}
                 />
               </>
             ) : (
               <>
-                <TextField label="Model" value={d.get('whisper_model')} onChange={(v) => d.set('whisper_model', v)} />
+                <TextField
+                  label="Model"
+                  value={d.get('whisper_model')}
+                  onChange={(v) => d.set('whisper_model', v)}
+                  onBlur={d.commit}
+                />
                 <TextField
                   label="Language detection model"
                   hint="Empty uses the model above."
                   value={d.get('whisper_detect_model')}
                   onChange={(v) => d.set('whisper_detect_model', v)}
+                  onBlur={d.commit}
                 />
                 <SelectField
                   label="Compute type"
                   value={d.get('whisper_compute_type')}
-                  onChange={(v) => d.set('whisper_compute_type', v)}
+                  onChange={(v) => d.choose('whisper_compute_type', v)}
                   options={COMPUTE_TYPES.map((t) => ({ value: t, label: t }))}
                 />
                 <NumberField
@@ -241,6 +227,8 @@ function Sections({ settings, theme }: { settings: Settings } & Props) {
                   hint="1 turns batching off."
                   value={d.get('whisper_batch_size')}
                   onChange={(v) => d.set('whisper_batch_size', v)}
+                  onBlur={d.commit}
+                  onInvalid={() => d.discard('whisper_batch_size')}
                   min={1}
                   max={64}
                 />
@@ -264,6 +252,8 @@ function Sections({ settings, theme }: { settings: Settings } & Props) {
             label="Hours to keep audio"
             value={d.get('audio_retention_hours')}
             onChange={(v) => d.set('audio_retention_hours', v)}
+            onBlur={d.commit}
+            onInvalid={() => d.discard('audio_retention_hours')}
             min={0}
             max={24}
           />
@@ -284,6 +274,7 @@ function Sections({ settings, theme }: { settings: Settings } & Props) {
             <label key={value} className={styles.radio}>
               <input
                 type="radio"
+                className={controls.radio}
                 name="theme"
                 checked={theme.preference === value}
                 onChange={() => theme.choose(value)}
@@ -307,9 +298,7 @@ function EngineStatusList() {
         const info = ENGINES[engine.name]
         return (
           <li key={engine.name} className={styles.engine}>
-            <span className={cx(styles.engineMark, engine.usable ? styles.ok : styles.notOk)}>
-              <Icon name={engine.usable ? 'check' : 'close'} size={14} />
-            </span>
+            <span className={cx(styles.dot, engine.usable ? styles.ready : styles.notReady)} aria-hidden="true" />
             <div>
               <p className={styles.engineName}>
                 {info.label}
@@ -321,7 +310,7 @@ function EngineStatusList() {
               <p className={styles.engineText}>
                 {engine.usable ? 'Ready.' : 'Not ready.'} {engine.reason ?? engine.note ?? ''}
               </p>
-              {info.cloud && <p className={styles.engineCloud}>Sends the transcript and your notes to Claude.</p>}
+              {info.cloud && <p className={styles.engineText}>Sends the transcript and your notes to Claude.</p>}
             </div>
           </li>
         )

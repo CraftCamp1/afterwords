@@ -14,6 +14,7 @@ afterEach(() => {
   stop?.()
   stop = null
   window.location.hash = ''
+  localStorage.clear()
 })
 
 function renderApp(scenario: Scenario = 'default', hash = '#/') {
@@ -125,7 +126,6 @@ describe('speaker labels', () => {
     const { user, db } = renderApp('default', '#/settings')
     const section = await screen.findByRole('region', { name: 'Speaker labels' })
     await user.click(within(section).getByRole('checkbox', { name: 'Label speakers in new meetings' }))
-    await user.click(within(section).getByRole('button', { name: 'Save' }))
     await within(section).findByText('Saved')
     expect(db.settings.label_speakers_default).toBe(true)
   })

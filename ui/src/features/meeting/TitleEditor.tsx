@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { cx } from '../../lib/cx'
-import styles from './MeetingHeader.module.css'
+import styles from './MeetingPane.module.css'
 
 interface Props {
   title: string

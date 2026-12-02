@@ -5,7 +5,6 @@ import type { Settings } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Checkbox } from '../../components/Checkbox'
 import { Field } from '../../components/Field'
-import { Icon } from '../../components/Icon'
 import { ErrorState, Loading } from '../../components/States'
 import { cx } from '../../lib/cx'
 import controls from '../../styles/controls.module.css'
@@ -30,7 +29,7 @@ export function SpeakersSettings({ settings }: { settings: Settings }) {
               label="Label speakers in new meetings"
               hint="Each meeting can still turn it on or off. Labelling adds processing time."
               checked={d.get('label_speakers_default')}
-              onChange={(v) => d.set('label_speakers_default', v)}
+              onChange={(v) => d.choose('label_speakers_default', v)}
             />
           </div>
           <NumberField
@@ -38,6 +37,8 @@ export function SpeakersSettings({ settings }: { settings: Settings }) {
             hint="Longer meetings are processed without labels and say why."
             value={d.get('speaker_labels_max_minutes')}
             onChange={(v) => d.set('speaker_labels_max_minutes', v)}
+            onBlur={d.commit}
+            onInvalid={() => d.discard('speaker_labels_max_minutes')}
             min={1}
             max={600}
           />
@@ -55,9 +56,7 @@ function SpeakersStatusPanel() {
   return (
     <div className={styles.engines}>
       <div className={styles.engine}>
-        <span className={cx(styles.engineMark, s.usable ? styles.ok : styles.notOk)}>
-          <Icon name={s.usable ? 'check' : 'close'} size={14} />
-        </span>
+        <span className={cx(styles.dot, s.usable ? styles.ready : styles.notReady)} aria-hidden="true" />
         <div>
           <p className={styles.engineName}>
             pyannote<span className={styles.engineModel}>{s.model}</span>

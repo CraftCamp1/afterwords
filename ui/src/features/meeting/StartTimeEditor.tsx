@@ -3,7 +3,7 @@ import { Button } from '../../components/Button'
 import { fromLocalInputValue, toLocalInputValue, toOffsetIso } from '../../lib/dates'
 import { formatDateTime } from '../../lib/format'
 import controls from '../../styles/controls.module.css'
-import styles from './MeetingHeader.module.css'
+import styles from './MeetingPane.module.css'
 
 interface Props {
   startedAt: string
@@ -49,7 +49,7 @@ export function StartTimeEditor({ startedAt, onSave }: Props) {
           if (e.key === 'Escape') setDraft(null)
         }}
       />
-      <Button size="sm" type="submit" variant="primary" disabled={!parsed}>
+      <Button size="sm" type="submit" variant="accent" disabled={!parsed}>
         Save
       </Button>
       <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>

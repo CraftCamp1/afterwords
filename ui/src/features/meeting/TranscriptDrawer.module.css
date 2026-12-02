@@ -1,0 +1,197 @@
+.drawer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--drawer-width);
+  margin: 10px;
+  overflow: hidden;
+  border-radius: var(--radius-drawer);
+  background: var(--surface-2);
+  animation: drawer-in 240ms var(--ease-out) both;
+}
+
+/* Narrow windows: over the page, above the recording pill. */
+@media (max-width: 1099px) {
+  /* Below the page's top bar, so the Transcript toggle stays in reach. */
+  .drawer {
+    position: absolute;
+    top: 60px;
+    right: 0;
+    bottom: 78px;
+    z-index: 20;
+    max-width: calc(100% - 20px);
+  }
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer {
+    animation: fade 160ms ease both;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 12px 10px 18px;
+}
+
+.title {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.count {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+.close {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+}
+
+.close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+@media (max-width: 1099px) {
+  .close {
+    display: inline-flex;
+  }
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 10px 16px;
+}
+
+.speakers {
+  display: grid;
+  gap: 8px;
+  padding: 0 10px 12px;
+}
+
+.speakerList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.speakerItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: var(--fs-label);
+}
+
+.speakerName {
+  font-weight: 600;
+}
+
+.me {
+  padding: 1px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--warm-tint);
+  color: var(--warm-text);
+  font-weight: 500;
+}
+
+.originalLabel {
+  color: var(--muted);
+}
+
+.renameForm {
+  display: grid;
+  gap: 6px;
+}
+
+.renameActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.error {
+  color: var(--danger-text);
+}
+
+.note {
+  padding: 0 10px;
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  padding: 10px;
+  border-radius: 12px;
+}
+
+.focused {
+  background: var(--accent-tint);
+}
+
+.lineHead {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 3px;
+}
+
+.speaker {
+  font-size: var(--fs-label);
+  font-weight: 600;
+}
+
+.focused .speaker {
+  color: var(--accent-text);
+}
+
+.time {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.text {
+  font-size: var(--fs-ui);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}

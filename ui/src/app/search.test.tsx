@@ -13,6 +13,7 @@ afterEach(() => {
   stop?.()
   stop = null
   window.location.hash = ''
+  localStorage.clear()
 })
 
 function renderApp(hash = '#/') {
@@ -55,7 +56,7 @@ describe('search', () => {
     expect(window.location.hash).toBe('#/?q=migrat')
   })
 
-  it('opens a transcript hit on the Transcript tab with the line marked', async () => {
+  it('opens a transcript hit in the transcript drawer with the line marked', async () => {
     const { user, db } = renderApp('#/?q=checklist')
     const group = await screen.findByRole('region', { name: 'Weekly sync: release planning' }, WAIT)
     const transcriptHit = within(group)
@@ -66,9 +67,9 @@ describe('search', () => {
 
     const line = db.meetings[0]?.segments.find((s) => s.text.includes('checklist'))
     expect(window.location.hash).toBe(`#/meetings/1?q=checklist&tab=transcript&line=${String(line?.id)}`)
-    expect(await screen.findByRole('tab', { name: 'Transcript', selected: true })).toBeInTheDocument()
+    const drawer = await screen.findByRole('complementary', { name: 'Transcript' })
     const marked = await waitFor(() => {
-      const el = document.querySelector('li[aria-current="true"]')
+      const el = drawer.querySelector('li[aria-current="true"]')
       if (!el) throw new Error('no marked line')
       return el
     })
@@ -77,11 +78,12 @@ describe('search', () => {
     expect(transcriptHit).toHaveAttribute('aria-current', 'true')
   })
 
-  it('opens a note hit on My notes', async () => {
+  it('opens a note hit at your notes', async () => {
     const { user } = renderApp('#/?q=dry%20run')
     const group = await screen.findByRole('region', { name: 'Weekly sync: release planning' }, WAIT)
-    await user.click(within(group).getByRole('button', { name: /My notes/ }))
-    expect(await screen.findByRole('tab', { name: 'My notes', selected: true })).toBeInTheDocument()
+    await user.click(within(group).getByRole('button', { name: /Your notes/ }))
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/meetings\/1\?q=dry\+run&tab=notes/))
+    expect(await screen.findByRole('textbox', { name: 'Your notes' })).toBeInTheDocument()
   })
 
   it('matches Norwegian letters exactly and ignores case', async () => {
@@ -90,24 +92,24 @@ describe('search', () => {
     await within(await findResults()).findByRole('region', { name: 'Arkitekturmøte: datamodell for tagger' }, WAIT)
     await user.clear(searchBox())
     await user.type(searchBox(), 'pakrev')
-    expect(await within(await findResults()).findByText('No matches for “pakrev”', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(await findResults()).findByText('No meetings match “pakrev”.', undefined, WAIT)).toBeInTheDocument()
   })
 
   it('respects the space filter', async () => {
     const { user } = renderApp('#/?q=migration')
     await screen.findByRole('region', { name: 'Weekly sync: release planning' }, WAIT)
     await user.click(screen.getByRole('button', { name: 'Personal' }))
-    expect(await within(await findResults()).findByText('No matches for “migration”', undefined, WAIT)).toBeInTheDocument()
-    expect(within(await findResults()).getByText(/Nothing in this space, tag or date range/)).toBeInTheDocument()
+    expect(await within(await findResults()).findByText('No meetings match “migration”.', undefined, WAIT)).toBeInTheDocument()
+    expect(within(await findResults()).getByText('Only this space or tag was searched.')).toBeInTheDocument()
   })
 
   it('asks for more letters, and treats search syntax as plain words', async () => {
     const { user } = renderApp()
     await user.type(searchBox(), 'm')
-    expect(await within(await findResults()).findByText('Keep typing')).toBeInTheDocument()
+    expect(await within(await findResults()).findByText(/^Keep typing/)).toBeInTheDocument()
     await user.clear(searchBox())
     await user.type(searchBox(), 'migration* OR (')
-    expect(await within(await findResults()).findByText('No matches for “migration* OR (”', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(await findResults()).findByText('No meetings match “migration* OR (”.', undefined, WAIT)).toBeInTheDocument()
   })
 
   it('works from the keyboard and clears with Escape', async () => {
@@ -141,7 +143,7 @@ describe('search', () => {
 
   it('leaves Ctrl+K and / to the notes editor while it has focus', async () => {
     const { user } = renderApp('#/meetings/1?tab=notes')
-    const notes = await screen.findByRole('textbox', { name: 'My notes' }, WAIT)
+    const notes = await screen.findByRole('textbox', { name: 'Your notes' }, WAIT)
     await user.click(notes)
     await user.keyboard('{Control>}k{/Control}/')
     expect(notes).toHaveFocus()

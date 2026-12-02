@@ -1,0 +1,54 @@
+.section {
+  margin-top: 32px;
+  scroll-margin-top: 16px;
+}
+
+.live {
+  margin-top: 36px;
+}
+
+.heading {
+  margin: 0 0 8px;
+  font-size: var(--fs-label);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.editor {
+  display: block;
+  width: 100%;
+  min-height: 3.2em;
+  field-sizing: content;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  caret-color: var(--accent);
+  resize: none;
+}
+
+/* The accent caret shows focus; a box around the notepad would not match the page. */
+.editor:focus-visible {
+  outline: none;
+}
+
+.live .editor {
+  min-height: 6.4em;
+  font-size: var(--fs-live);
+}
+
+.hint {
+  max-width: 440px;
+  margin-top: 28px;
+  font-size: var(--fs-meta-lg);
+  color: var(--muted);
+}
+
+.failure {
+  margin-top: 8px;
+  font-size: var(--fs-label);
+  color: var(--danger-text);
+}

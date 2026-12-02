@@ -33,12 +33,6 @@ export function toOffsetIso(date: Date): string {
   )
 }
 
-export function dayStartIso(key: DayKey): string {
-  const date = parseDayKey(key)
-  if (!date) throw new Error(`not a day: ${key}`)
-  return toOffsetIso(date)
-}
-
 /** Value for <input type="datetime-local">. */
 export function toLocalInputValue(date: Date): string {
   return `${dayKey(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}`
@@ -82,12 +76,4 @@ export function dayLabel(key: DayKey, now: Date, locale?: string): string {
   const options: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }
   if (date.getFullYear() !== now.getFullYear()) options.year = 'numeric'
   return new Intl.DateTimeFormat(locale, options).format(date)
-}
-
-/** The day group to scroll to: the target day, or the nearest earlier day that has meetings. */
-export function findJumpTarget(keysNewestFirst: readonly DayKey[], target: DayKey): DayKey | null {
-  for (const key of keysNewestFirst) {
-    if (key <= target) return key
-  }
-  return keysNewestFirst.at(-1) ?? null
 }

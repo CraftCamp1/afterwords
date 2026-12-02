@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import type { Tag } from '../../api/types'
 import { Icon } from '../../components/Icon'
-import { MAX_QUERY_CHARS, SEARCH_DEBOUNCE_MS } from '../../lib/search'
-import controls from '../../styles/controls.module.css'
 import { cx } from '../../lib/cx'
+import { MAX_QUERY_CHARS, SEARCH_DEBOUNCE_MS } from '../../lib/search'
 import { focusFirstResult, SEARCH_INPUT_ID } from './searchFocus'
 import styles from './Sidebar.module.css'
+
+const MAX_SUGGESTIONS = 3
 
 interface Props {
   /** The query in the route. */
   query: string
   onSearch: (query: string) => void
+  tags: readonly Tag[]
+  activeTagId: number | null
+  onPickTag: (tagId: number) => void
 }
 
 function typingIn(target: EventTarget | null): boolean {
@@ -21,9 +26,10 @@ function cancel(timer: RefObject<number | undefined>) {
   timer.current = undefined
 }
 
-/** Sends the query a moment after typing stops; Enter sends it at once. */
-export function SearchBox({ query, onSearch }: Props) {
+/** Sends the query a moment after typing stops; Enter sends it at once. Tags that match are offered as a filter. */
+export function SearchBox({ query, onSearch, tags, activeTagId, onPickTag }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const suggestionsRef = useRef<HTMLDivElement>(null)
   const timer = useRef<number | undefined>(undefined)
   const [draft, setDraft] = useState(query)
   const [sent, setSent] = useState(query)
@@ -76,6 +82,13 @@ export function SearchBox({ query, onSearch }: Props) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const typed = draft.trim().toLowerCase()
+  const suggestions = typed
+    ? tags.filter((t) => t.id !== activeTagId && t.name.toLowerCase().includes(typed)).slice(0, MAX_SUGGESTIONS)
+    : []
+
+  const suggestionButtons = () => [...(suggestionsRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
+
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') {
       event.preventDefault()
@@ -84,43 +97,79 @@ export function SearchBox({ query, onSearch }: Props) {
       event.preventDefault()
       setDraft('')
       send('')
-    } else if (event.key === 'ArrowDown' && focusFirstResult()) {
-      event.preventDefault()
+    } else if (event.key === 'ArrowDown') {
+      const first = suggestionButtons()[0]
+      if (first) {
+        event.preventDefault()
+        first.focus()
+      } else if (focusFirstResult()) {
+        event.preventDefault()
+      }
+    }
+  }
+
+  const onSuggestionKey = (event: KeyboardEvent) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    const items = suggestionButtons()
+    const index = items.findIndex((el) => el === document.activeElement)
+    event.preventDefault()
+    if (event.key === 'ArrowUp') {
+      ;(items[index - 1] ?? inputRef.current)?.focus()
+    } else if (items[index + 1]) {
+      items[index + 1]?.focus()
+    } else {
+      focusFirstResult()
     }
   }
 
   return (
-    <div className={styles.search} role="search">
-      <label htmlFor={SEARCH_INPUT_ID} className="visually-hidden">
-        Search meetings
-      </label>
-      <span className={styles.searchIcon} aria-hidden="true">
-        <Icon name="search" size={14} />
-      </span>
-      <input
-        ref={inputRef}
-        id={SEARCH_INPUT_ID}
-        type="search"
-        className={cx(controls.input, styles.searchInput)}
-        placeholder="Search"
-        autoComplete="off"
-        spellCheck={false}
-        maxLength={MAX_QUERY_CHARS}
-        aria-keyshortcuts="Control+K /"
-        value={draft}
-        onChange={(e) => {
-          const value = e.target.value
-          setDraft(value)
-          cancel(timer)
-          timer.current = window.setTimeout(() => send(value), SEARCH_DEBOUNCE_MS)
-        }}
-        onKeyDown={onKeyDown}
-      />
-      {!draft && (
-        <kbd className={styles.searchKey} aria-hidden="true">
-          Ctrl K
-        </kbd>
+    <>
+      <div className={styles.search} role="search">
+        <Icon name="search" size={16} />
+        <label htmlFor={SEARCH_INPUT_ID} className="visually-hidden">
+          Search meetings
+        </label>
+        <input
+          ref={inputRef}
+          id={SEARCH_INPUT_ID}
+          type="search"
+          className={styles.searchInput}
+          placeholder="Search meetings and transcripts"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={MAX_QUERY_CHARS}
+          aria-keyshortcuts="Control+K /"
+          value={draft}
+          onChange={(e) => {
+            const value = e.target.value
+            setDraft(value)
+            cancel(timer)
+            timer.current = window.setTimeout(() => send(value), SEARCH_DEBOUNCE_MS)
+          }}
+          onKeyDown={onKeyDown}
+        />
+      </div>
+      {suggestions.length > 0 && (
+        <div ref={suggestionsRef} className={styles.suggestions} role="group" aria-label="Matching tags" onKeyDown={onSuggestionKey}>
+          {suggestions.map((tag) => (
+            <button
+              key={tag.id}
+              type="button"
+              className={cx(styles.suggestion, 'press')}
+              aria-label={`Filter by the tag ${tag.name}`}
+              onClick={() => {
+                onPickTag(tag.id)
+                setDraft('')
+                send('')
+                inputRef.current?.focus()
+              }}
+            >
+              <span className={styles.suggestionKind}>Tag</span>
+              <span>{tag.name}</span>
+            </button>
+          ))}
+        </div>
       )}
-    </div>
+    </>
   )
 }
