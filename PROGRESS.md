@@ -26,12 +26,18 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
   recording bar. API types are generated from `service/openapi.json`. Reviewed, findings fixed,
   89 tests pass. Real run in a browser against the service: open a finished meeting, write a note
   and read it back, stop and restart the service (state shown as unknown, then recovered).
+- Phase 2, desktop shell in `ui/src-tauri/` (Tauri 2): starts the service with its own token inside
+  a Windows job object, stops it cleanly on quit, hides to the tray on close, tray menu,
+  notifications, log file. Reviewed, 9 findings fixed. Real run in the app window: empty list, a
+  tag created, device list, service crash and wrong command screens, single instance, clean quit.
 
 ## Not verified
 - The Ollama engine against a real Ollama (not installed).
 - Recording on real devices (`service/scripts/record_smoke.py` is the manual check), device changes
   such as plugging in a headset, also with a Bluetooth headset in hands-free mode.
-- The Tauri webview's origin against the service's allowed origins.
+- Desktop app: tray clicks, the tray icon change, notifications on screen, the quit confirmation
+  dialogs, Windows shutdown during processing. The driven runs used a debug build; the release
+  build was only checked for starting the service and keeping the debugging port closed.
 - Interface against the real service: recording, pause and stop, processing progress, retry, redo,
   delete and rename (tested against mock data only). Screen readers.
 
@@ -48,6 +54,9 @@ before that check, as agreed.
   engine and test 2.
 - A Norwegian meeting transcript for test 2, and Jamie's template text.
 - Run the recorder smoke check with a headset, then a real meeting as the final check of phase 1.
+- Try the desktop app: in `ui/`, `npm install` then `npm run tauri:build`, start
+  `src-tauri/target/release/meetingnotes.exe` (see `ui/README.md`, "Desktop app"). Click the tray
+  icon and Quit, and check that a notification shows.
 - Approve the look of the interface (screenshots: run `npm run screenshots` in `ui/`, or
   `npm run dev:mock` to click through it with sample data).
 - Open questions from the plan: employer policy, Logseq graph folder, speaker labelling default.
@@ -57,7 +66,10 @@ before that check, as agreed.
   (it is only written when missing).
 - Meeting ids can be reused after a delete; an import should clear leftover audio in its folder.
 - NB-Whisper needs an OpenVINO conversion to be fast enough; not tested.
-- A packaged desktop build needs another way to start the worker than `python -m`.
+- A packaged desktop build needs bundled Python and a default service command, an installer, code
+  signing and an installed app id for notifications; the worker also needs another start command
+  than `python -m`.
+- A second start of the app shows the window but may not bring it to the front.
 - No formatter is enforced (`ruff format` would change 18 files).
 
 ## Workflow
