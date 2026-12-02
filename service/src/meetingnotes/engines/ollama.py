@@ -1,0 +1,131 @@
+"""Local summaries through Ollama's HTTP chat API. Only loopback URLs are accepted."""
+import ipaddress
+import logging
+import time
+from urllib.parse import urlsplit
+
+import httpx
+
+from meetingnotes.engines import EngineConfigError, EngineError
+
+log = logging.getLogger(__name__)
+
+# Tokens kept free for the model's answer and the chat template's own tokens.
+RESERVED_TOKENS = 2560
+# Norwegian tokenises worse than English; 3 chars per token keeps both inside num_ctx.
+CHARS_PER_TOKEN = 3
+MIN_NUM_CTX = 4096
+
+
+def check_loopback_url(url: str) -> str:
+    parts = urlsplit(url.strip())
+    if parts.scheme not in ("http", "https"):
+        raise EngineConfigError(f"Ollama URL must start with http:// or https://, got {parts.scheme!r}")
+    if parts.username is not None or parts.password is not None or "@" in parts.netloc:
+        raise EngineConfigError("Ollama URL must not contain a user name or password")
+    host = (parts.hostname or "").lower()
+    if not _is_loopback(host):
+        raise EngineConfigError(
+            f"Ollama URL host {host!r} is not this machine. The local engine only talks to "
+            "127.0.0.1, localhost or ::1, so a transcript never leaves the PC."
+        )
+    try:
+        _ = parts.port
+    except ValueError as exc:
+        raise EngineConfigError(f"Ollama URL has an invalid port: {url!r}") from exc
+    return f"{parts.scheme}://{parts.netloc}{parts.path}".rstrip("/")
+
+
+def _is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+class OllamaEngine:
+    name = "ollama"
+    is_local = True
+
+    def __init__(
+        self,
+        url: str,
+        model: str,
+        *,
+        num_ctx: int = 8192,
+        timeout_s: float = 900.0,
+        client: httpx.Client | None = None,
+    ) -> None:
+        if num_ctx < MIN_NUM_CTX:
+            raise EngineConfigError(f"num_ctx must be at least {MIN_NUM_CTX}, got {num_ctx}")
+        self.base_url = check_loopback_url(url)
+        self.model = model.strip()
+        self.num_ctx = num_ctx
+        self.max_input_chars = (num_ctx - RESERVED_TOKENS) * CHARS_PER_TOKEN
+        self._timeout = httpx.Timeout(timeout_s, connect=5.0)
+        # trust_env=False: an HTTP(S)_PROXY setting must not route a transcript through a proxy.
+        self._client = client or httpx.Client(timeout=self._timeout, trust_env=False)
+
+    def complete(self, system: str, user: str) -> str:
+        if not self.model:
+            raise EngineError("No Ollama model is set. Choose one in settings (see `ollama list`).")
+        size = len(system) + len(user)
+        if size > self.max_input_chars:
+            # Ollama would silently cut the start of the prompt to fit num_ctx.
+            raise EngineError(f"Input is {size} chars, over this engine's limit of {self.max_input_chars}")
+        body = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "stream": False,
+            "options": {"num_ctx": self.num_ctx},
+        }
+        started = time.monotonic()
+        response = self._post(body)
+        text = self._parse(response)
+        elapsed = time.monotonic() - started
+        log.info("ollama call done: %d chars in, %d chars out, %.1f s", size, len(text), elapsed)
+        return text
+
+    def _post(self, body: dict) -> httpx.Response:
+        url = f"{self.base_url}/api/chat"
+        try:
+            response = self._client.post(url, json=body, timeout=self._timeout)
+        except httpx.ConnectError as exc:
+            raise EngineError(f"Ollama is not running at {self.base_url}. Start it and try again.") from exc
+        except httpx.TimeoutException as exc:
+            raise EngineError(f"Ollama did not answer within {self._timeout.read:.0f} s") from exc
+        except httpx.HTTPError as exc:
+            raise EngineError(f"Ollama request failed: {type(exc).__name__}") from exc
+        if response.status_code == 404:
+            raise EngineError(
+                f"Ollama model {self.model!r} is not available. Run `ollama pull {self.model}` first."
+            )
+        if response.status_code != 200:
+            raise EngineError(f"Ollama returned HTTP {response.status_code}: {_error_text(response)}")
+        return response
+
+    @staticmethod
+    def _parse(response: httpx.Response) -> str:
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise EngineError("Ollama sent a response that is not JSON") from exc
+        if not isinstance(data, dict):
+            raise EngineError("Ollama sent an unexpected response")
+        if data.get("error"):
+            raise EngineError(f"Ollama error: {str(data['error'])[:300]}")
+        message = data.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, str) or not content.strip():
+            raise EngineError("Ollama returned an empty answer")
+        return content.strip()
+
+
+def _error_text(response: httpx.Response) -> str:
+    try:
+        error = response.json().get("error")
+    except (ValueError, AttributeError):
+        error = None
+    return str(error)[:300] if error else "no details"
