@@ -1,0 +1,368 @@
+import io
+import logging
+import threading
+
+import pytest
+
+from meetingnotes import api, cli, exporter, store
+from meetingnotes.models import Segment
+from test_api import client_for
+
+NOTE = "NOTE-TEXT ask about the budget"
+SUMMARY = "## Decisions\n- SUMMARY-TEXT ship on Friday"
+LINE = "TRANSCRIPT-TEXT hello everyone"
+
+
+def add_meeting(
+    deps, title="Weekly sync", started_at="2026-03-02T08:30:00+00:00", status="done", tag=None, space="work"
+):
+    conn = deps.connect()
+    try:
+        meeting = store.create_meeting(
+            conn, title=title, space=space, engine="ollama", started_at=started_at
+        )
+        store.update_meeting(conn, meeting.id, status=status, duration_ms=30 * 60_000)
+        store.save_note(conn, meeting.id, NOTE)
+        store.add_summary(
+            conn, meeting.id, engine="ollama", model="m", template_id=None, body_markdown=SUMMARY
+        )
+        store.replace_segments(conn, meeting.id, [Segment(0, 1000, LINE, "mic", "me")])
+        if tag is not None:
+            store.add_meeting_tag(conn, meeting.id, tag)
+        return meeting.id
+    finally:
+        conn.close()
+
+
+def add_tag(deps, name):
+    conn = deps.connect()
+    try:
+        return store.create_tag(conn, name).id
+    finally:
+        conn.close()
+
+
+@pytest.fixture
+def graph(tmp_path):
+    folder = tmp_path / "graph"
+    (folder / "journals").mkdir(parents=True)
+    return folder
+
+
+def configure(client, **settings):
+    response = client.patch("/settings", json=settings)
+    assert response.status_code == 200, response.json()
+
+
+# Text
+
+
+def test_export_text_as_markdown_with_all_parts(deps):
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        body = client.get(f"/meetings/{meeting_id}/export").json()
+    assert body["format"] == "markdown" and body["parts"] == ["summary", "notes", "transcript"]
+    assert body["text"].startswith("# Weekly sync\n")
+    assert NOTE in body["text"] and "SUMMARY-TEXT" in body["text"] and LINE in body["text"]
+    assert body["chars"] == len(body["text"])
+
+
+def test_export_text_for_an_llm_with_chosen_parts(deps):
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        body = client.get(
+            f"/meetings/{meeting_id}/export", params={"format": "llm", "parts": ["notes", "summary"]}
+        ).json()
+    assert body["parts"] == ["summary", "notes"]
+    assert body["text"].startswith("Below is one meeting") and LINE not in body["text"]
+
+
+def test_export_text_lists_only_parts_with_content(deps):
+    conn = deps.connect()
+    meeting = store.create_meeting(conn, title="Empty", space="personal", engine="ollama")
+    conn.close()
+    with client_for(deps) as client:
+        body = client.get(f"/meetings/{meeting.id}/export").json()
+    assert body["parts"] == [] and body["text"].startswith("# Empty\n")
+
+
+@pytest.mark.parametrize(
+    "params", [{"format": "html"}, {"parts": "actions"}, {"parts": ["notes"] * 4}]
+)
+def test_export_text_rejects_unknown_values(deps, params):
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        assert client.get(f"/meetings/{meeting_id}/export", params=params).status_code == 422
+
+
+def test_export_routes_answer_404_for_an_unknown_meeting(deps):
+    with client_for(deps) as client:
+        assert client.get("/meetings/99/export").status_code == 404
+        assert client.post("/meetings/99/export/file").status_code == 404
+        assert client.post("/meetings/99/export/logseq").status_code == 404
+
+
+# Files
+
+
+def test_save_as_file_goes_to_the_default_folder_in_documents(deps, documents):
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        first = client.post(f"/meetings/{meeting_id}/export/file").json()
+        second = client.post(f"/meetings/{meeting_id}/export/file", json={"parts": ["notes"]}).json()
+    folder = (documents / "Meeting notes").resolve()
+    assert first["folder"] == str(folder) and first["path"].startswith(str(folder))
+    assert first["path"].endswith(" Weekly sync.md") and not first["replaced"]
+    assert second["path"] == first["path"] and second["replaced"]
+    with open(second["path"], encoding="utf-8") as f:
+        text = f.read()
+    assert NOTE in text and "SUMMARY-TEXT" not in text
+
+
+def test_save_as_file_uses_the_export_dir_setting(deps, tmp_path):
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        configure(client, export_dir=str(tmp_path / "exports"))
+        body = client.post(f"/meetings/{meeting_id}/export/file").json()
+    assert body["folder"] == str((tmp_path / "exports").resolve())
+
+
+def test_a_write_failure_is_503_without_a_path(deps, tmp_path):
+    meeting_id = add_meeting(deps)
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a file where the folder should be")
+    with client_for(deps) as client:
+        configure(client, export_dir=str(blocker))
+        response = client.post(f"/meetings/{meeting_id}/export/file")
+    assert response.status_code == 503
+    assert "could not be written" in response.json()["detail"] and str(tmp_path) not in response.text
+
+
+# Logseq
+
+
+def test_logseq_is_409_until_the_folder_is_set_and_a_graph(deps, tmp_path):
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        response = client.post(f"/meetings/{meeting_id}/export/logseq")
+        assert response.status_code == 409 and "Set the Logseq folder" in response.json()["detail"]
+        (tmp_path / "notes").mkdir()
+        configure(client, logseq_graph_dir=str(tmp_path / "notes"))
+        response = client.post(f"/meetings/{meeting_id}/export/logseq")
+        assert response.status_code == 409 and "does not look like a graph" in response.json()["detail"]
+        folders = client.get("/export/folders").json()
+    assert folders["logseq_ready"] is False and "graph" in folders["logseq_problem"]
+
+
+def test_send_to_logseq_writes_the_page_and_links_it_once(deps, graph):
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        configure(client, logseq_graph_dir=str(graph))
+        first = client.post(f"/meetings/{meeting_id}/export/logseq").json()
+        second = client.post(f"/meetings/{meeting_id}/export/logseq").json()
+    assert first["page"].endswith(" Weekly sync") and first["journal_added"] and not first["replaced"]
+    assert second["replaced"] and not second["journal_added"] and second["path"] == first["path"]
+    assert first["path"].startswith(str((graph / "pages").resolve()))
+    with open(first["journal_path"], encoding="utf-8") as f:
+        assert f.read() == f"- [[{first['page']}]]\n"
+
+
+# Settings and folders
+
+
+def test_export_settings_are_editable_and_checked(deps, tmp_path):
+    with client_for(deps) as client:
+        assert client.get("/settings").json()["export_dir"] == ""
+        configure(client, export_dir=f"  {tmp_path}  ", logseq_graph_dir="")
+        assert client.get("/settings").json()["export_dir"] == str(tmp_path)
+        for bad in ("relative/folder", "\\\\server\\share", "//server/share", "x" * 301):
+            assert client.patch("/settings", json={"logseq_graph_dir": bad}).status_code == 422
+            assert client.patch("/settings", json={"export_dir": bad}).status_code == 422
+
+
+def test_export_folders_shows_the_default_and_the_logseq_state(deps, documents, graph):
+    with client_for(deps) as client:
+        body = client.get("/export/folders").json()
+        assert body == {
+            "export_dir": str(documents / "Meeting notes"),
+            "default_export_dir": str(documents / "Meeting notes"),
+            "logseq_graph_dir": "",
+            "logseq_ready": False,
+            "logseq_problem": "Set the Logseq folder in Settings.",
+        }
+        configure(client, logseq_graph_dir=str(graph))
+        body = client.get("/export/folders").json()
+    assert body["logseq_ready"] is True and body["logseq_problem"] is None
+    assert not (documents / "Meeting notes").exists()
+
+
+# Several meetings
+
+
+def test_batch_export_by_tag_and_date_range(deps, tmp_path):
+    team = add_tag(deps, "Team")
+    add_meeting(deps, title="March", tag=team)
+    add_meeting(deps, title="April", started_at="2026-04-02T08:30:00+00:00", tag=team)
+    add_meeting(deps, title="Untagged")
+    add_meeting(deps, title="Busy", status="processing", tag=team)
+    with client_for(deps) as client:
+        configure(client, export_dir=str(tmp_path / "out"))
+        body = client.post("/export/batch", json={"target": "file", "space": "work", "tag_id": team}).json()
+        assert (body["matched"], body["created"], body["skipped"], body["failed"]) == (3, 2, 1, 0)
+        assert body["folder"] == str((tmp_path / "out").resolve()) and body["target"] == "file"
+        ranged = client.post(
+            "/export/batch",
+            json={
+                "target": "file",
+                "space": "all",
+                "from": "2026-03-01T00:00:00+01:00",
+                "to": "2026-04-01T00:00:00+02:00",
+            },
+        ).json()
+    assert (ranged["matched"], ranged["created"], ranged["replaced"], ranged["skipped"]) == (3, 1, 1, 1)
+    assert len(list((tmp_path / "out" / "Work").glob("*.md"))) == 3
+
+
+def test_batch_export_to_logseq(deps, graph):
+    team = add_tag(deps, "Team")
+    add_meeting(deps, title="One", tag=team)
+    add_meeting(deps, title="Two", tag=team)
+    with client_for(deps) as client:
+        configure(client, logseq_graph_dir=str(graph))
+        request = {"target": "logseq", "space": "work", "tag_id": team, "parts": ["summary"]}
+        body = client.post("/export/batch", json=request).json()
+    assert body["created"] == 2 and body["folder"] == str(graph.resolve())
+    assert len(list((graph / "pages").iterdir())) == 2
+
+
+def test_batch_export_keeps_to_the_chosen_space_and_counts_each(deps, tmp_path):
+    team = add_tag(deps, "Team")
+    add_meeting(deps, title="Work", tag=team)
+    add_meeting(deps, title="Home", tag=team, space="personal")
+    with client_for(deps) as client:
+        configure(client, export_dir=str(tmp_path))
+        work = client.post("/export/batch", json={"target": "file", "space": "work", "tag_id": team}).json()
+        both = client.post("/export/batch", json={"target": "file", "space": "all", "tag_id": team}).json()
+    assert (work["matched"], work["work"], work["personal"]) == (1, 1, 0)
+    assert (both["matched"], both["work"], both["personal"]) == (2, 1, 1)
+    assert [p.parent.name for p in tmp_path.rglob("*.md")].count("Personal") == 1
+
+
+def test_batch_export_serves_other_requests_between_meetings(deps, tmp_path, monkeypatch):
+    team = add_tag(deps, "Team")
+    for n in range(8):
+        add_meeting(deps, title=f"Meeting {n}", tag=team)
+    monkeypatch.setattr(api, "BATCH_PAUSE_S", 0.05)
+    written = []
+    started = threading.Event()
+    real = exporter.export_file
+
+    def export_file(*args, **kwargs):
+        result = real(*args, **kwargs)
+        written.append(result.path)
+        started.set()
+        return result
+
+    monkeypatch.setattr(exporter, "export_file", export_file)
+    with client_for(deps) as client:
+        configure(client, export_dir=str(tmp_path))
+        request = {"target": "file", "space": "all", "tag_id": team}
+        batch = threading.Thread(target=client.post, args=("/export/batch",), kwargs={"json": request})
+        batch.start()
+        assert started.wait(5)
+        assert client.get("/tags").status_code == 200
+        done_when_answered = len(written)
+        batch.join(10)
+    assert 0 < done_when_answered < 8 and len(written) == 8
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"target": "file", "space": "all"},
+        {"target": "file", "tag_id": 1},
+        {"target": "file", "space": "both", "tag_id": 1},
+        {"target": "pdf", "space": "all", "tag_id": 1},
+        {"target": "file", "space": "all", "from": "2026-03-01T00:00:00"},
+        {"target": "file", "space": "all", "tag_id": 1, "parts": ["all"]},
+        {"target": "file", "space": "all", "tag_id": 1, "folder": "C:\\elsewhere"},
+    ],
+)
+def test_batch_export_rejects_bad_requests(deps, body):
+    with client_for(deps) as client:
+        assert client.post("/export/batch", json=body).status_code == 422
+
+
+def test_batch_export_needs_a_known_tag_and_a_logseq_graph(deps):
+    with client_for(deps) as client:
+        unknown = {"target": "file", "space": "all", "tag_id": 5}
+        assert client.post("/export/batch", json=unknown).status_code == 404
+        team = client.post("/tags", json={"name": "Team"}).json()["id"]
+        response = client.post("/export/batch", json={"target": "logseq", "space": "all", "tag_id": team})
+    assert response.status_code == 409
+
+
+@pytest.mark.parametrize("status", ["recording", "queued", "processing"])
+def test_a_busy_meeting_is_409_for_file_and_logseq(deps, graph, tmp_path, status):
+    meeting_id = add_meeting(deps, status=status)
+    with client_for(deps) as client:
+        configure(client, export_dir=str(tmp_path / "out"), logseq_graph_dir=str(graph))
+        for target in ("file", "logseq"):
+            response = client.post(f"/meetings/{meeting_id}/export/{target}")
+            assert response.status_code == 409 and "still being recorded" in response.json()["detail"]
+    assert not list(tmp_path.rglob("*.md"))
+
+
+def test_exports_log_no_meeting_text(deps, graph, caplog):
+    caplog.set_level(logging.DEBUG)
+    meeting_id = add_meeting(deps, title="Secret title")
+    with client_for(deps) as client:
+        configure(client, logseq_graph_dir=str(graph))
+        client.get(f"/meetings/{meeting_id}/export")
+        client.post(f"/meetings/{meeting_id}/export/file")
+        client.post(f"/meetings/{meeting_id}/export/logseq")
+    for secret in (NOTE, "SUMMARY-TEXT", LINE, "Secret title"):
+        assert secret not in caplog.text
+
+
+# Command line
+
+
+def run(deps, *argv):
+    out = io.StringIO()
+    code = cli.main(list(argv), deps=deps, out=out)
+    return code, out.getvalue()
+
+
+def test_cli_prints_markdown_or_the_llm_block(deps):
+    meeting_id = add_meeting(deps)
+    code, out = run(deps, "export", str(meeting_id))
+    assert code == 0 and out.startswith("# Weekly sync\n") and LINE in out
+    code, out = run(deps, "export", str(meeting_id), "--parts", "notes", "--format", "llm")
+    assert code == 0 and out.startswith("Below is one meeting") and NOTE in out and LINE not in out
+
+
+def test_cli_writes_a_file_and_updates_it(deps, documents, capsys):
+    meeting_id = add_meeting(deps)
+    code, out = run(deps, "export", str(meeting_id), "--to", "file")
+    assert code == 0 and out.startswith("Saved ") and str(documents) in out
+    code, out = run(deps, "export", str(meeting_id), "--to", "file")
+    assert code == 0 and out.startswith("Updated ")
+
+
+def test_cli_sends_to_logseq(deps, graph, capsys):
+    meeting_id = add_meeting(deps)
+    deps.settings.logseq_graph_dir = str(graph)
+    code, out = run(deps, "export", str(meeting_id), "--to", "logseq")
+    assert code == 0 and "Added a link to the journal" in out
+    code, out = run(deps, "export", str(meeting_id), "--to", "logseq")
+    assert code == 0 and "Already linked from the journal" in out
+
+
+def test_cli_export_errors(deps, capsys):
+    assert run(deps, "export", "42")[0] == 1
+    assert "no meeting 42" in capsys.readouterr().err
+    meeting_id = add_meeting(deps)
+    assert run(deps, "export", str(meeting_id), "--to", "logseq")[0] == 1
+    assert "Set the Logseq folder in Settings." in capsys.readouterr().err
+    assert run(deps, "export", str(meeting_id), "--parts", "everything")[0] == 2

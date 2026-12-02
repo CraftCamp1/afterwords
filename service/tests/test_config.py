@@ -88,3 +88,17 @@ def test_save_gives_up_after_a_few_tries_and_cleans_up(tmp_path, monkeypatch):
     with pytest.raises(PermissionError):
         Settings().save(tmp_path)
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("value", ["relative/folder", "\\\\server\\share", "//server/share", 3])
+def test_export_folders_must_be_local_and_absolute(tmp_path, value):
+    write(tmp_path, export_dir=value, logseq_graph_dir=value)
+    s = Settings.load(tmp_path)
+    assert (s.export_dir, s.logseq_graph_dir) == ("", "")
+
+
+def test_export_folders_are_kept_trimmed(tmp_path):
+    folder = str(tmp_path / "Exports")
+    write(tmp_path, export_dir=f" {folder} ", logseq_graph_dir="")
+    s = Settings.load(tmp_path)
+    assert (s.export_dir, s.logseq_graph_dir) == (folder, "")

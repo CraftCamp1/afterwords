@@ -9,6 +9,7 @@ from meetingnotes.models import (
     ME_LABEL,
     OTHERS_LABEL,
     STEPS,
+    ExportRecord,
     Job,
     Meeting,
     SearchHit,
@@ -509,6 +510,29 @@ def get_summary(conn: sqlite3.Connection, meeting_id: int, summary_id: int) -> S
 
 def job_has_summary(conn: sqlite3.Connection, job_id: int) -> bool:
     return conn.execute("SELECT 1 FROM summaries WHERE job_id = ? LIMIT 1", (job_id,)).fetchone() is not None
+
+
+# Exports
+
+
+def get_export(conn: sqlite3.Connection, meeting_id: int, target: str, folder: str) -> ExportRecord | None:
+    row = conn.execute(
+        "SELECT meeting_id, target, folder, rel_path, sha256, exported_at FROM exports"
+        " WHERE meeting_id = ? AND target = ? AND folder = ?",
+        (meeting_id, target, folder),
+    ).fetchone()
+    return ExportRecord(**dict(row)) if row else None
+
+
+def save_export(
+    conn: sqlite3.Connection, meeting_id: int, target: str, folder: str, rel_path: str, sha256: str
+) -> None:
+    conn.execute(
+        "INSERT INTO exports (meeting_id, target, folder, rel_path, sha256, exported_at)"
+        " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (meeting_id, target, folder) DO UPDATE SET"
+        " rel_path = excluded.rel_path, sha256 = excluded.sha256, exported_at = excluded.exported_at",
+        (meeting_id, target, folder, rel_path, sha256, now_iso()),
+    )
 
 
 # Jobs

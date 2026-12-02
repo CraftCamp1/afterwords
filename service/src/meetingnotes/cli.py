@@ -13,8 +13,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import IO
 
-from meetingnotes import app, jobqueue, speakers, store
+from meetingnotes import app, exporter, jobqueue, speakers, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession, build_deps
+from meetingnotes.core import export
 from meetingnotes.core.merge import format_timestamp, format_transcript
 from meetingnotes.models import ENGINE_NAMES, SPACES
 from meetingnotes.pipeline import TRACK_FILES, delete_audio, iso
@@ -28,7 +29,7 @@ EXIT_INTERRUPTED = 130
 WAV_RATE = 16_000
 # Commands that open the database run the audio sweep first; these also finish interrupted recordings.
 RECOVER_COMMANDS = ("record", "import", "worker", "serve")
-DB_COMMANDS = (*RECOVER_COMMANDS, "list", "show", "retry", "words")
+DB_COMMANDS = (*RECOVER_COMMANDS, "list", "show", "retry", "words", "export")
 
 
 @dataclass
@@ -146,6 +147,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--transcript", action="store_true", help="print the transcript too")
     p.add_argument("--timings", action="store_true", help="print the time per processing step")
     p.set_defaults(func=cmd_show)
+
+    p = sub.add_parser("export", help="print a meeting as Markdown, or write it as a file or to Logseq")
+    p.add_argument("id", type=int)
+    p.add_argument("--parts", nargs="+", choices=export.PARTS, help="default: all of them")
+    p.add_argument(
+        "--to", choices=("stdout", "file", "logseq"), default="stdout",
+        help="file: the export folder; logseq: the Logseq graph folder (both from the settings)",
+    )
+    p.add_argument(
+        "--format", choices=("markdown", "llm"), default="markdown",
+        help="for stdout: llm adds a short header saying what the text is",
+    )
+    p.set_defaults(func=cmd_export)
 
     p = sub.add_parser("worker", help="process queued meetings until Ctrl+C")
     p.add_argument("--once", action="store_true", help="exit when the queue is empty")
@@ -525,6 +539,40 @@ def cmd_show(args: argparse.Namespace, io: Io) -> int:
         if args.timings:
             io.say()
             print_timings(io, conn, m.id)
+        return 0
+    finally:
+        conn.close()
+
+
+def cmd_export(args: argparse.Namespace, io: Io) -> int:
+    conn = io.deps.connect()
+    try:
+        try:
+            meeting = exporter.load(conn, args.id)
+        except KeyError:
+            io.fail(f"no meeting {args.id}")
+            return 1
+        if args.to == "stdout":
+            render = export.render_llm if args.format == "llm" else export.render_markdown
+            io.out.write(render(meeting, args.parts))
+            io.out.flush()
+            return 0
+        try:
+            if args.to == "file":
+                folder = exporter.export_dir(io.deps.settings)
+                result = exporter.export_file(conn, args.id, folder, args.parts)
+                io.say(f"{'Updated' if result.replaced else 'Saved'} {result.path}")
+            else:
+                graph = exporter.logseq_graph(io.deps.settings.logseq_graph_dir)
+                page = exporter.export_logseq(conn, args.id, graph, args.parts)
+                io.say(f"{'Updated' if page.replaced else 'Saved'} the page {page.path}")
+                io.say(
+                    f"{'Added a link to' if page.journal_added else 'Already linked from'} the journal"
+                    f" {page.journal}"
+                )
+        except exporter.ExportError as exc:
+            io.fail(str(exc))
+            return 1
         return 0
     finally:
         conn.close()

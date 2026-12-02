@@ -30,6 +30,11 @@ ROUTES = [
     ("GET", "/speakers"),
     ("PUT", "/speakers/token"),
     ("DELETE", "/speakers/token"),
+    ("GET", "/meetings/1/export"),
+    ("POST", "/meetings/1/export/file"),
+    ("POST", "/meetings/1/export/logseq"),
+    ("POST", "/export/batch"),
+    ("GET", "/export/folders"),
 ]
 
 

@@ -15,6 +15,7 @@ JobKind = Literal["process", "redo", "label"]
 LabelsState = Literal["done", "skipped", "failed"]
 TemplateKind = Literal["summary", "code"]
 SearchSource = Literal["transcript", "summary", "note"]
+ExportTarget = Literal["file", "logseq"]
 
 # Order matters: a job resumes at its stored step and runs the rest in this order.
 STEPS = ("transcribe", "label", "merge", "summarize", "cleanup")
@@ -135,3 +136,15 @@ class SearchPage:
     total: int
     # Each meeting with its number of hits and its first hits.
     meetings: list[tuple[Meeting, int, list[SearchHit]]]
+
+
+@dataclass(frozen=True)
+class ExportRecord:
+    """The file a meeting was last exported to in one folder; rel_path is relative to that folder."""
+
+    meeting_id: int
+    target: ExportTarget
+    folder: str
+    rel_path: str
+    sha256: str
+    exported_at: str

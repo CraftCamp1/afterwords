@@ -1,0 +1,429 @@
+import logging
+import os
+import stat
+
+import pytest
+
+from meetingnotes import exporter, store
+from meetingnotes.config import Settings
+from meetingnotes.models import Segment
+
+SECRET_NOTE = "NOTE-TEXT hemmelig avtale"
+SECRET_SUMMARY = "SUMMARY-TEXT kutt i budsjettet"
+SECRET_LINE = "TRANSCRIPT-TEXT vi flytter datoen"
+
+
+def add_meeting(conn, title="Weekly sync", started_at="2026-03-02T08:30:00+00:00", status="done", tags=()):
+    meeting = store.create_meeting(conn, title=title, space="work", engine="ollama", started_at=started_at)
+    store.update_meeting(conn, meeting.id, status=status, duration_ms=45 * 60_000)
+    store.save_note(conn, meeting.id, SECRET_NOTE)
+    store.add_summary(
+        conn, meeting.id, engine="ollama", model="m", template_id=None, body_markdown=SECRET_SUMMARY
+    )
+    store.replace_segments(conn, meeting.id, [Segment(0, 1000, SECRET_LINE, "mic", "me")])
+    for name in tags:
+        tag = next((t for t in store.list_tags(conn) if t.name == name), None) or store.create_tag(conn, name)
+        store.add_meeting_tag(conn, meeting.id, tag.id)
+    return meeting.id
+
+
+@pytest.fixture
+def graph(tmp_path):
+    folder = tmp_path / "graph"
+    (folder / "pages").mkdir(parents=True)
+    return folder
+
+
+def local_day(conn, meeting_id):
+    return exporter.load(conn, meeting_id).started_at.strftime("%Y_%m_%d")
+
+
+# Loading and the export folder
+
+
+def test_load_reads_the_latest_summary_tags_note_and_transcript(conn):
+    meeting_id = add_meeting(conn, tags=("Team",))
+    store.add_summary(conn, meeting_id, engine="ollama", model="m", template_id=None, body_markdown="newer")
+    loaded = exporter.load(conn, meeting_id)
+    assert (loaded.summary, loaded.notes, loaded.tags) == ("newer", SECRET_NOTE, ("Team",))
+    assert [s.text for s in loaded.transcript] == [SECRET_LINE]
+    assert loaded.started_at.tzinfo is not None
+    with pytest.raises(KeyError):
+        exporter.load(conn, 999)
+
+
+def test_export_folder_defaults_to_meeting_notes_in_documents(documents):
+    assert exporter.export_dir(Settings()) == documents / "Meeting notes"
+    assert exporter.export_dir(Settings(export_dir="D:\\Exports")).name == "Exports"
+
+
+# Files
+
+
+def test_file_export_writes_utf8_markdown_named_by_date_and_title(conn, tmp_path):
+    meeting_id = add_meeting(conn, title="Møte: plan/budsjett")
+    result = exporter.export_file(conn, meeting_id, tmp_path / "out")
+    assert result.path.parent == (tmp_path / "out" / "Work").resolve()
+    assert result.path.name.endswith(" Møte - plan-budsjett.md") and not result.replaced
+    text = result.path.read_bytes().decode("utf-8")
+    assert text.startswith("# Møte: plan/budsjett\n") and SECRET_SUMMARY in text
+    assert b"\r\n" not in result.path.read_bytes()
+    assert [p.name for p in result.path.parent.iterdir()] == [result.path.name]
+
+
+def test_file_export_takes_the_chosen_parts(conn, tmp_path):
+    meeting_id = add_meeting(conn)
+    text = exporter.export_file(conn, meeting_id, tmp_path, ["notes"]).path.read_text(encoding="utf-8")
+    assert SECRET_NOTE in text and SECRET_SUMMARY not in text and SECRET_LINE not in text
+
+
+def test_re_export_replaces_its_own_file(conn, tmp_path):
+    meeting_id = add_meeting(conn)
+    first = exporter.export_file(conn, meeting_id, tmp_path)
+    store.save_note(conn, meeting_id, "changed note")
+    second = exporter.export_file(conn, meeting_id, tmp_path)
+    assert second.path == first.path and second.replaced
+    assert "changed note" in second.path.read_text(encoding="utf-8")
+    assert len(list(tmp_path.rglob("*.md"))) == 1
+
+
+def test_re_export_keeps_its_file_name_after_a_rename(conn, tmp_path):
+    meeting_id = add_meeting(conn)
+    first = exporter.export_file(conn, meeting_id, tmp_path)
+    store.update_meeting(conn, meeting_id, title="Renamed")
+    assert exporter.export_file(conn, meeting_id, tmp_path).path == first.path
+
+
+def test_a_foreign_file_with_the_name_is_never_overwritten(conn, tmp_path):
+    meeting_id = add_meeting(conn)
+    foreign = tmp_path / "Work" / f"{exporter.load(conn, meeting_id).started_at:%Y-%m-%d} Weekly sync.md"
+    foreign.parent.mkdir()
+    foreign.write_bytes(b"mine, not the app's")
+    result = exporter.export_file(conn, meeting_id, tmp_path)
+    assert foreign.read_bytes() == b"mine, not the app's"
+    assert result.path.name == foreign.stem + " (2).md" and not result.replaced
+
+
+def test_an_edited_export_is_not_overwritten(conn, tmp_path):
+    meeting_id = add_meeting(conn)
+    first = exporter.export_file(conn, meeting_id, tmp_path)
+    first.path.write_text("edited by hand", encoding="utf-8")
+    second = exporter.export_file(conn, meeting_id, tmp_path)
+    assert first.path.read_text(encoding="utf-8") == "edited by hand"
+    assert second.path != first.path and not second.replaced
+    # The new file is the one a later export updates.
+    assert exporter.export_file(conn, meeting_id, tmp_path).path == second.path
+
+
+def test_a_deleted_export_is_written_again_under_its_name(conn, tmp_path):
+    meeting_id = add_meeting(conn)
+    first = exporter.export_file(conn, meeting_id, tmp_path)
+    first.path.unlink()
+    again = exporter.export_file(conn, meeting_id, tmp_path)
+    assert again.path == first.path and not again.replaced
+
+
+def test_two_meetings_with_the_same_date_and_title_get_numbered_files(conn, tmp_path):
+    one, two = add_meeting(conn), add_meeting(conn)
+    first = exporter.export_file(conn, one, tmp_path)
+    second = exporter.export_file(conn, two, tmp_path)
+    assert second.path.name == first.path.stem + " (2).md"
+    # Each re-export goes back to its own file.
+    assert exporter.export_file(conn, two, tmp_path).path == second.path
+    assert exporter.export_file(conn, one, tmp_path).path == first.path
+
+
+@pytest.mark.parametrize(
+    "title", ["../../escape", "..\\..\\escape", "C:\\Windows\\x", "/etc/passwd", "CON", ".."]
+)
+def test_titles_cannot_write_outside_the_folder(conn, tmp_path, title):
+    folder = tmp_path / "out"
+    meeting_id = add_meeting(conn, title=title)
+    result = exporter.export_file(conn, meeting_id, folder)
+    assert result.path.parent == (folder / "Work").resolve()
+    assert sorted(p.name for p in tmp_path.iterdir() if not p.name.startswith("test.db")) == ["out"]
+
+
+def test_files_go_into_a_folder_per_space(conn, tmp_path):
+    work = add_meeting(conn)
+    personal = add_meeting(conn, title="Dentist")
+    store.update_meeting(conn, personal, space="personal")
+    assert exporter.export_file(conn, work, tmp_path).path.parent.name == "Work"
+    assert exporter.export_file(conn, personal, tmp_path).path.parent.name == "Personal"
+
+
+def test_a_meeting_moved_to_the_other_space_is_written_there_and_the_old_file_stays(conn, tmp_path):
+    meeting_id = add_meeting(conn)
+    first = exporter.export_file(conn, meeting_id, tmp_path)
+    store.update_meeting(conn, meeting_id, space="personal")
+    moved = exporter.export_file(conn, meeting_id, tmp_path)
+    assert moved.path.parent == (tmp_path / "Personal").resolve() and not moved.replaced
+    assert first.path.exists()
+    again = exporter.export_file(conn, meeting_id, tmp_path)
+    assert again.path == moved.path and again.replaced
+
+
+def test_a_busy_meeting_is_not_exported(conn, graph, tmp_path):
+    for status in exporter.BUSY_STATUSES:
+        meeting_id = add_meeting(conn, status=status)
+        with pytest.raises(exporter.ExportBusyError):
+            exporter.export_file(conn, meeting_id, tmp_path / "files")
+        with pytest.raises(exporter.ExportBusyError):
+            exporter.export_logseq(conn, meeting_id, graph)
+    assert not list(tmp_path.rglob("*.md"))
+
+
+def test_a_recorded_path_outside_the_folder_is_refused(conn, tmp_path):
+    meeting_id = add_meeting(conn)
+    folder = (tmp_path / "out").resolve()
+    folder.mkdir()
+    store.save_export(conn, meeting_id, "file", os.path.normcase(str(folder)), "../evil.md", "x")
+    with pytest.raises(exporter.ExportConfigError, match="outside"):
+        exporter.export_file(conn, meeting_id, folder)
+    assert not (tmp_path / "evil.md").exists()
+
+
+def test_a_relative_or_network_folder_is_refused(conn):
+    meeting_id = add_meeting(conn)
+    for folder in ("relative/out", "\\\\server\\share"):
+        with pytest.raises(exporter.ExportConfigError, match="full path"):
+            exporter.export_file(conn, meeting_id, exporter.Path(folder))
+
+
+def test_a_folder_that_is_a_file_gives_a_clear_error_without_the_path(conn, tmp_path):
+    meeting_id = add_meeting(conn)
+    blocker = tmp_path / "out"
+    blocker.write_text("x")
+    with pytest.raises(exporter.ExportWriteError) as caught:
+        exporter.export_file(conn, meeting_id, blocker)
+    assert "could not be written" in str(caught.value) and str(tmp_path) not in str(caught.value)
+
+
+def test_a_read_only_folder_gives_a_clear_error(conn, tmp_path, monkeypatch):
+    meeting_id = add_meeting(conn)
+
+    def refuse(path):
+        raise PermissionError(13, "Access is denied", str(path))
+
+    monkeypatch.setattr(exporter, "_reserve", refuse)
+    with pytest.raises(exporter.ExportWriteError, match="PermissionError"):
+        exporter.export_file(conn, meeting_id, tmp_path)
+    assert store.get_export(conn, meeting_id, "file", os.path.normcase(str(tmp_path.resolve()))) is None
+
+
+def test_a_read_only_earlier_export_gives_a_clear_error_and_stays(conn, tmp_path):
+    meeting_id = add_meeting(conn)
+    first = exporter.export_file(conn, meeting_id, tmp_path)
+    before = first.path.read_bytes()
+    os.chmod(first.path, stat.S_IREAD)
+    try:
+        store.save_note(conn, meeting_id, "changed")
+        with pytest.raises(exporter.ExportWriteError, match="PermissionError"):
+            exporter.export_file(conn, meeting_id, tmp_path)
+        assert first.path.read_bytes() == before
+        assert not [p for p in tmp_path.rglob("*.tmp")]
+    finally:
+        os.chmod(first.path, stat.S_IREAD | stat.S_IWRITE)
+
+
+def test_a_failed_write_leaves_no_empty_file(conn, tmp_path, monkeypatch):
+    meeting_id = add_meeting(conn)
+
+    def fail(target, data):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(exporter, "_atomic_write", fail)
+    with pytest.raises(exporter.ExportWriteError):
+        exporter.export_file(conn, meeting_id, tmp_path)
+    assert not list(tmp_path.rglob("*.md"))
+
+
+def test_exports_are_forgotten_with_their_meeting(conn, tmp_path):
+    meeting_id = add_meeting(conn)
+    result = exporter.export_file(conn, meeting_id, tmp_path)
+    store.delete_meeting(conn, meeting_id)
+    assert conn.execute("SELECT COUNT(*) FROM exports").fetchone()[0] == 0
+    assert result.path.exists()
+
+
+# Logseq
+
+
+def test_logseq_needs_a_folder_that_looks_like_a_graph(tmp_path):
+    with pytest.raises(exporter.ExportConfigError, match="Set the Logseq folder"):
+        exporter.logseq_graph("  ")
+    with pytest.raises(exporter.ExportConfigError, match="does not exist"):
+        exporter.logseq_graph(str(tmp_path / "missing"))
+    (tmp_path / "plain").mkdir()
+    with pytest.raises(exporter.ExportConfigError, match="does not look like a graph"):
+        exporter.logseq_graph(str(tmp_path / "plain"))
+    (tmp_path / "plain" / "pages").write_text("a file, not a folder")
+    assert exporter.logseq_problem(str(tmp_path / "plain")) is not None
+    with pytest.raises(exporter.ExportConfigError, match="full path"):
+        exporter.logseq_graph("graph")
+    for marker in exporter.GRAPH_MARKERS:
+        (tmp_path / marker / marker).mkdir(parents=True)
+        assert exporter.logseq_graph(str(tmp_path / marker)) == (tmp_path / marker).resolve()
+        assert exporter.logseq_problem(str(tmp_path / marker)) is None
+
+
+def test_logseq_writes_a_page_and_a_new_journal(conn, graph):
+    meeting_id = add_meeting(conn, tags=("Team",))
+    result = exporter.export_logseq(conn, meeting_id, graph)
+    day = local_day(conn, meeting_id)
+    assert result.path == (graph / "pages" / f"{result.page}.md").resolve()
+    page = result.path.read_text(encoding="utf-8")
+    assert page.startswith(f"title:: {result.page}\n\n- ") and "[[Team]]" in page
+    assert result.journal == (graph / "journals" / f"{day}.md").resolve()
+    assert result.journal.read_text(encoding="utf-8") == f"- [[{result.page}]]\n"
+    assert result.journal_added and not result.replaced
+
+
+def test_journal_gets_one_line_appended_and_keeps_its_content(conn, graph):
+    meeting_id = add_meeting(conn)
+    journal = graph / "journals" / f"{local_day(conn, meeting_id)}.md"
+    journal.parent.mkdir()
+    journal.write_bytes(b"- Morning \xc3\xa6\xc3\xb8\xc3\xa5\r\n- No newline at the end")
+    result = exporter.export_logseq(conn, meeting_id, graph)
+    assert journal.read_bytes() == (
+        b"- Morning \xc3\xa6\xc3\xb8\xc3\xa5\r\n- No newline at the end\r\n"
+        + f"- [[{result.page}]]\r\n".encode()
+    )
+
+
+def test_journal_with_unix_line_endings_keeps_them(conn, graph):
+    meeting_id = add_meeting(conn)
+    journal = graph / "journals" / f"{local_day(conn, meeting_id)}.md"
+    journal.parent.mkdir()
+    journal.write_bytes(b"- Morning\n- Lunch")
+    result = exporter.export_logseq(conn, meeting_id, graph)
+    assert journal.read_bytes() == b"- Morning\n- Lunch\n" + f"- [[{result.page}]]\n".encode()
+
+
+def test_re_export_to_logseq_replaces_the_page_and_adds_no_second_journal_line(conn, graph):
+    meeting_id = add_meeting(conn)
+    first = exporter.export_logseq(conn, meeting_id, graph)
+    store.save_note(conn, meeting_id, "second version")
+    second = exporter.export_logseq(conn, meeting_id, graph)
+    assert second.path == first.path and second.replaced and not second.journal_added
+    assert "second version" in second.path.read_text(encoding="utf-8")
+    assert second.journal.read_text(encoding="utf-8").count("[[") == 1
+    assert len(list((graph / "pages").iterdir())) == 1
+
+
+def test_a_journal_that_links_the_page_already_is_left_alone(conn, graph):
+    meeting_id = add_meeting(conn)
+    page = exporter.export_logseq(conn, meeting_id, graph).page
+    journal = graph / "journals" / f"{local_day(conn, meeting_id)}.md"
+    journal.write_text(f"- my own words about [[{page.upper()}]]\n", encoding="utf-8")
+    assert not exporter.export_logseq(conn, meeting_id, graph).journal_added
+    assert journal.read_text(encoding="utf-8") == f"- my own words about [[{page.upper()}]]\n"
+
+
+def test_a_foreign_page_gets_a_numbered_page_and_its_own_journal_link(conn, graph):
+    meeting_id = add_meeting(conn)
+    name = exporter.export.page_name(exporter.load(conn, meeting_id))
+    foreign = graph / "pages" / f"{name}.md"
+    foreign.write_text("- someone's page\n", encoding="utf-8")
+    result = exporter.export_logseq(conn, meeting_id, graph)
+    assert foreign.read_text(encoding="utf-8") == "- someone's page\n"
+    assert result.page == f"{name} (2)"
+    assert result.path.read_text(encoding="utf-8").startswith(f"title:: {name} (2)\n")
+    assert result.journal.read_text(encoding="utf-8") == f"- [[{name} (2)]]\n"
+
+
+def test_logseq_page_names_cannot_leave_the_pages_folder(conn, graph):
+    meeting_id = add_meeting(conn, title="../../logseq/config")
+    result = exporter.export_logseq(conn, meeting_id, graph)
+    assert result.path.parent == (graph / "pages").resolve()
+    assert not (graph / "logseq").exists()
+
+
+def test_file_and_logseq_exports_are_tracked_apart(conn, graph, tmp_path):
+    meeting_id = add_meeting(conn)
+    file_export = exporter.export_file(conn, meeting_id, tmp_path / "files")
+    page = exporter.export_logseq(conn, meeting_id, graph)
+    assert exporter.export_file(conn, meeting_id, tmp_path / "files").path == file_export.path
+    assert exporter.export_logseq(conn, meeting_id, graph).path == page.path
+
+
+# Several meetings
+
+
+def test_batch_exports_finished_meetings_and_skips_busy_ones(conn, tmp_path):
+    ids = [add_meeting(conn, title=f"Meeting {n}") for n in range(3)]
+    add_meeting(conn, title="Still going", status="processing")
+    exporter.export_file(conn, ids[0], tmp_path)
+    found = store.list_meetings(conn)
+    result = exporter.export_many(conn, found, "file", tmp_path)
+    assert (result.matched, result.created, result.replaced, result.skipped, result.failed) == (4, 2, 1, 1, 0)
+    assert (result.work, result.personal) == (3, 0)
+    assert result.folder == tmp_path.resolve()
+    assert len(list((tmp_path / "Work").glob("*.md"))) == 3
+
+
+def test_batch_counts_each_space_and_leaves_out_a_meeting_deleted_while_it_runs(conn, tmp_path):
+    add_meeting(conn, title="Work one")
+    personal = add_meeting(conn, title="Personal one")
+    store.update_meeting(conn, personal, space="personal")
+    gone = add_meeting(conn, title="Gone")
+    batch = exporter.Batch(conn, "file", tmp_path)
+    for meeting in store.list_meetings(conn):
+        if meeting.id == gone:
+            store.delete_meeting(conn, gone)
+        batch.add(meeting.id)
+    result = batch.result()
+    assert (result.matched, result.created, result.work, result.personal) == (2, 2, 1, 1)
+
+
+def test_batch_counts_failures_and_goes_on(conn, tmp_path, monkeypatch):
+    for n in range(2):
+        add_meeting(conn, title=f"Meeting {n}")
+    real = exporter._atomic_write
+
+    def fail_first(target, data):
+        if "Meeting 0" in target.name:
+            raise PermissionError("locked")
+        real(target, data)
+
+    monkeypatch.setattr(exporter, "_atomic_write", fail_first)
+    result = exporter.export_many(conn, store.list_meetings(conn), "file", tmp_path)
+    assert (result.created, result.failed) == (1, 1)
+    assert [p.name.endswith("Meeting 1.md") for p in tmp_path.rglob("*.md")] == [True]
+
+
+def test_batch_goes_on_past_a_name_that_leads_outside_the_folder(conn, tmp_path, monkeypatch):
+    for n in range(2):
+        add_meeting(conn, title=f"Meeting {n}")
+    real = exporter._inside
+
+    def outside(root, path):
+        if "Meeting 0" in path.name:
+            raise exporter.ExportConfigError("The export would be written outside its folder.")
+        return real(root, path)
+
+    monkeypatch.setattr(exporter, "_inside", outside)
+    result = exporter.export_many(conn, store.list_meetings(conn), "file", tmp_path)
+    assert (result.created, result.failed) == (1, 1)
+
+
+def test_batch_to_logseq_links_each_day_once(conn, graph):
+    add_meeting(conn, title="One")
+    add_meeting(conn, title="Two")
+    result = exporter.export_many(conn, store.list_meetings(conn), "logseq", graph.resolve())
+    assert result.created == 2
+    journals = list((graph / "journals").iterdir())
+    assert len(journals) == 1 and journals[0].read_text(encoding="utf-8").count("- [[") == 2
+    again = exporter.export_many(conn, store.list_meetings(conn), "logseq", graph.resolve())
+    assert again.replaced == 2 and journals[0].read_text(encoding="utf-8").count("- [[") == 2
+
+
+def test_nothing_of_the_meeting_reaches_the_log(conn, graph, tmp_path, caplog):
+    caplog.set_level(logging.DEBUG)
+    meeting_id = add_meeting(conn, title="Secret title")
+    exporter.export_file(conn, meeting_id, tmp_path / "files")
+    exporter.export_logseq(conn, meeting_id, graph)
+    exporter.export_many(conn, store.list_meetings(conn), "file", tmp_path / "files")
+    assert caplog.records
+    for secret in (SECRET_NOTE, SECRET_SUMMARY, SECRET_LINE, "Secret title"):
+        assert secret not in caplog.text

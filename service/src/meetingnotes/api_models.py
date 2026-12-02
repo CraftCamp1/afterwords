@@ -11,8 +11,10 @@ from pydantic import (
     Field,
     StringConstraints,
     field_validator,
+    model_validator,
 )
 
+from meetingnotes.config import is_local_folder
 from meetingnotes.engines import EngineConfigError
 from meetingnotes.engines.ollama import check_loopback_url
 from meetingnotes.models import (
@@ -69,6 +71,17 @@ OptionalModelRef = Annotated[
 ]
 ModelsByLanguage = Annotated[dict[LanguageCode, ModelRef], Field(max_length=20)]
 DeviceName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9.:,_()-]{0,60}$")]
+
+
+def _local_folder(value: str) -> str:
+    if value and not is_local_folder(value):
+        raise ValueError("must be empty or a full path to a folder on this PC, not a network path")
+    return value
+
+
+FolderSetting = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=300), AfterValidator(_local_folder)
+]
 
 
 class Request(BaseModel):
@@ -363,6 +376,8 @@ class SettingsOut(BaseModel):
     claude_model: str
     mic_device: str
     system_device: str
+    export_dir: str = Field(description='Empty uses a "Meeting notes" folder in Documents')
+    logseq_graph_dir: str = Field(description="Empty turns the Logseq export off")
 
 
 class SettingsPatch(Request):
@@ -386,6 +401,8 @@ class SettingsPatch(Request):
     claude_model: SettingText | MISSING = MISSING
     mic_device: SettingText | MISSING = MISSING
     system_device: SettingText | MISSING = MISSING
+    export_dir: FolderSetting | MISSING = MISSING
+    logseq_graph_dir: FolderSetting | MISSING = MISSING
 
     @field_validator("ollama_url")
     @classmethod
@@ -454,3 +471,79 @@ class SpeakersToken(Request):
     @classmethod
     def _format(cls, value: str) -> str:
         return check_token_format(value)
+
+
+# Export
+
+ExportPart = Literal["summary", "notes", "transcript"]
+ExportFormat = Literal["markdown", "llm"]
+ExportTargetName = Literal["file", "logseq"]
+ExportParts = Annotated[
+    list[ExportPart] | None,
+    Field(max_length=3, description="Parts to include, in any order; null or missing means all"),
+]
+
+
+class ExportText(BaseModel):
+    format: ExportFormat
+    parts: list[ExportPart] = Field(description="The chosen parts that have content, in document order")
+    text: str
+    chars: int = Field(description="Length of text in characters, to warn before a long paste")
+
+
+class ExportRequest(Request):
+    parts: ExportParts = None
+
+
+class ExportedFile(BaseModel):
+    path: str
+    folder: str
+    replaced: bool = Field(description="An earlier export of this meeting was updated in place")
+
+
+class LogseqExport(BaseModel):
+    page: str = Field(description="The page name, as linked from the journal")
+    path: str
+    journal_path: str
+    folder: str
+    replaced: bool = Field(description="An earlier export of this meeting was updated in place")
+    journal_added: bool = Field(description="False when the day's journal linked the page already")
+
+
+class BatchExportRequest(Request):
+    target: ExportTargetName
+    space: Literal["work", "personal", "all"] = Field(description="Both spaces only when chosen as all")
+    tag_id: DbId | None = None
+    started_from: AwareDatetime | None = Field(
+        default=None, alias="from", description="Inclusive, with a UTC offset"
+    )
+    started_before: AwareDatetime | None = Field(
+        default=None, alias="to", description="Exclusive, with a UTC offset"
+    )
+    parts: ExportParts = None
+
+    @model_validator(mode="after")
+    def _some_filter(self) -> "BatchExportRequest":
+        if self.tag_id is None and self.started_from is None and self.started_before is None:
+            raise ValueError("choose a tag, a date range or both")
+        return self
+
+
+class BatchExportResult(BaseModel):
+    target: ExportTargetName
+    folder: str
+    matched: int = Field(description="Meetings with the tag and in the date range")
+    created: int
+    replaced: int = Field(description="Earlier exports updated in place")
+    skipped: int = Field(description="Still recording or being processed")
+    failed: int
+    work: int = Field(description="Meetings written from the work space")
+    personal: int = Field(description="Meetings written from the personal space")
+
+
+class ExportFolders(BaseModel):
+    export_dir: str = Field(description="Where Markdown files go: the setting, or the default folder")
+    default_export_dir: str = Field(description="Used when the export_dir setting is empty")
+    logseq_graph_dir: str
+    logseq_ready: bool
+    logseq_problem: str | None = Field(description="Why Send to Logseq cannot run now")

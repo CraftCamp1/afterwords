@@ -2432,6 +2432,438 @@
         }
       }
     },
+    "/meetings/{meeting_id}/export": {
+      "get": {
+        "tags": [
+          "export"
+        ],
+        "summary": "Export Meeting",
+        "description": "The meeting as Markdown, or as a block to paste into an LLM with a short header saying what\nit is. parts may repeat (parts=summary&parts=notes); missing means all.",
+        "operationId": "exportMeeting",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "markdown",
+                "llm"
+              ],
+              "type": "string",
+              "default": "markdown",
+              "title": "Format"
+            }
+          },
+          {
+            "name": "parts",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "summary",
+                      "notes",
+                      "transcript"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 3
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Parts"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportText"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/export/file": {
+      "post": {
+        "tags": [
+          "export"
+        ],
+        "summary": "Export Meeting File",
+        "description": "Writes the meeting as a Markdown file in its space's folder (Work or Personal) in the export\nfolder. A re-export replaces its own earlier file while that is unchanged; any other file with\nthe name gets a numbered name. 409 while the meeting is recording or being processed.",
+        "operationId": "exportMeetingFile",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ExportRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportedFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/export/logseq": {
+      "post": {
+        "tags": [
+          "export"
+        ],
+        "summary": "Export Meeting Logseq",
+        "description": "Writes pages/<name>.md in the Logseq graph as outline bullets and adds one link line to that\nday's journal (journals/YYYY_MM_DD.md), unless it links the page already. 409 when the Logseq\nfolder is not set or is not a graph, or while the meeting is recording or being processed.",
+        "operationId": "exportMeetingLogseq",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ExportRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogseqExport"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/export/batch": {
+      "post": {
+        "tags": [
+          "export"
+        ],
+        "summary": "Export Meetings",
+        "description": "Exports every meeting in the space, with the tag and in the date range, as files or to\nLogseq. Meetings still recording or being processed are skipped. Other requests are served\nbetween meetings.",
+        "operationId": "exportMeetings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchExportResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/export/folders": {
+      "get": {
+        "tags": [
+          "export"
+        ],
+        "summary": "Export Folders",
+        "description": "Where exports go, and whether the Logseq folder is set and looks like a graph.",
+        "operationId": "getExportFolders",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportFolders"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/recording/start": {
       "post": {
         "tags": [
@@ -2775,6 +3207,157 @@
         ],
         "title": "AudioDevices"
       },
+      "BatchExportRequest": {
+        "properties": {
+          "target": {
+            "type": "string",
+            "enum": [
+              "file",
+              "logseq"
+            ],
+            "title": "Target"
+          },
+          "space": {
+            "type": "string",
+            "enum": [
+              "work",
+              "personal",
+              "all"
+            ],
+            "title": "Space",
+            "description": "Both spaces only when chosen as all"
+          },
+          "tag_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag Id"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From",
+            "description": "Inclusive, with a UTC offset"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To",
+            "description": "Exclusive, with a UTC offset"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "summary",
+                    "notes",
+                    "transcript"
+                  ]
+                },
+                "type": "array",
+                "maxItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts",
+            "description": "Parts to include, in any order; null or missing means all"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target",
+          "space"
+        ],
+        "title": "BatchExportRequest"
+      },
+      "BatchExportResult": {
+        "properties": {
+          "target": {
+            "type": "string",
+            "enum": [
+              "file",
+              "logseq"
+            ],
+            "title": "Target"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "matched": {
+            "type": "integer",
+            "title": "Matched",
+            "description": "Meetings with the tag and in the date range"
+          },
+          "created": {
+            "type": "integer",
+            "title": "Created"
+          },
+          "replaced": {
+            "type": "integer",
+            "title": "Replaced",
+            "description": "Earlier exports updated in place"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped",
+            "description": "Still recording or being processed"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "work": {
+            "type": "integer",
+            "title": "Work",
+            "description": "Meetings written from the work space"
+          },
+          "personal": {
+            "type": "integer",
+            "title": "Personal",
+            "description": "Meetings written from the personal space"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target",
+          "folder",
+          "matched",
+          "created",
+          "replaced",
+          "skipped",
+          "failed",
+          "work",
+          "personal"
+        ],
+        "title": "BatchExportResult"
+      },
       "EngineStatus": {
         "properties": {
           "name": {
@@ -2840,6 +3423,143 @@
           "note"
         ],
         "title": "EngineStatus"
+      },
+      "ExportFolders": {
+        "properties": {
+          "export_dir": {
+            "type": "string",
+            "title": "Export Dir",
+            "description": "Where Markdown files go: the setting, or the default folder"
+          },
+          "default_export_dir": {
+            "type": "string",
+            "title": "Default Export Dir",
+            "description": "Used when the export_dir setting is empty"
+          },
+          "logseq_graph_dir": {
+            "type": "string",
+            "title": "Logseq Graph Dir"
+          },
+          "logseq_ready": {
+            "type": "boolean",
+            "title": "Logseq Ready"
+          },
+          "logseq_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logseq Problem",
+            "description": "Why Send to Logseq cannot run now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "export_dir",
+          "default_export_dir",
+          "logseq_graph_dir",
+          "logseq_ready",
+          "logseq_problem"
+        ],
+        "title": "ExportFolders"
+      },
+      "ExportRequest": {
+        "properties": {
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "summary",
+                    "notes",
+                    "transcript"
+                  ]
+                },
+                "type": "array",
+                "maxItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts",
+            "description": "Parts to include, in any order; null or missing means all"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ExportRequest"
+      },
+      "ExportText": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "llm"
+            ],
+            "title": "Format"
+          },
+          "parts": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "summary",
+                "notes",
+                "transcript"
+              ]
+            },
+            "type": "array",
+            "title": "Parts",
+            "description": "The chosen parts that have content, in document order"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "chars": {
+            "type": "integer",
+            "title": "Chars",
+            "description": "Length of text in characters, to warn before a long paste"
+          }
+        },
+        "type": "object",
+        "required": [
+          "format",
+          "parts",
+          "text",
+          "chars"
+        ],
+        "title": "ExportText"
+      },
+      "ExportedFile": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "replaced": {
+            "type": "boolean",
+            "title": "Replaced",
+            "description": "An earlier export of this meeting was updated in place"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "folder",
+          "replaced"
+        ],
+        "title": "ExportedFile"
       },
       "Health": {
         "properties": {
@@ -2976,6 +3696,47 @@
           "engine"
         ],
         "title": "Job"
+      },
+      "LogseqExport": {
+        "properties": {
+          "page": {
+            "type": "string",
+            "title": "Page",
+            "description": "The page name, as linked from the journal"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "journal_path": {
+            "type": "string",
+            "title": "Journal Path"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "replaced": {
+            "type": "boolean",
+            "title": "Replaced",
+            "description": "An earlier export of this meeting was updated in place"
+          },
+          "journal_added": {
+            "type": "boolean",
+            "title": "Journal Added",
+            "description": "False when the day's journal linked the page already"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "path",
+          "journal_path",
+          "folder",
+          "replaced",
+          "journal_added"
+        ],
+        "title": "LogseqExport"
       },
       "Meeting": {
         "properties": {
@@ -3775,6 +4536,16 @@
           "system_device": {
             "type": "string",
             "title": "System Device"
+          },
+          "export_dir": {
+            "type": "string",
+            "title": "Export Dir",
+            "description": "Empty uses a \"Meeting notes\" folder in Documents"
+          },
+          "logseq_graph_dir": {
+            "type": "string",
+            "title": "Logseq Graph Dir",
+            "description": "Empty turns the Logseq export off"
           }
         },
         "type": "object",
@@ -3798,7 +4569,9 @@
           "ollama_model",
           "claude_model",
           "mic_device",
-          "system_device"
+          "system_device",
+          "export_dir",
+          "logseq_graph_dir"
         ],
         "title": "SettingsOut"
       },
@@ -3934,6 +4707,16 @@
             "type": "string",
             "maxLength": 300,
             "title": "System Device"
+          },
+          "export_dir": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Export Dir"
+          },
+          "logseq_graph_dir": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Logseq Graph Dir"
           }
         },
         "additionalProperties": false,

@@ -1,4 +1,5 @@
 """Local HTTP API for the desktop interface. Loopback only, every request needs the bearer token."""
+import asyncio
 import dataclasses
 import hmac
 import json
@@ -13,6 +14,7 @@ from collections.abc import Callable, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import IO, Annotated, Any, Protocol, cast
 from urllib.parse import urlsplit
 
@@ -24,9 +26,10 @@ from pydantic import AwareDatetime
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from meetingnotes import api_models as m
-from meetingnotes import jobqueue, models, speakers, store
+from meetingnotes import exporter, jobqueue, models, speakers, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.config import Settings
+from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
 from meetingnotes.core.merge import format_transcript
 from meetingnotes.engines import status as engine_status
@@ -40,6 +43,8 @@ TOKEN_ENV = "MEETINGNOTES_TOKEN"
 LOOPBACK = "127.0.0.1"
 MIN_TOKEN_CHARS = 16
 API_VERSION = "0.2.0"
+# Between meetings of a batch export, so other requests are served while it runs.
+BATCH_PAUSE_S = 0.0
 
 # The page origins of the Tauri webview in a built app (Windows uses http(s)://tauri.localhost).
 TAURI_ORIGINS = ("tauri://localhost", "http://tauri.localhost", "https://tauri.localhost")
@@ -57,6 +62,7 @@ _PROBLEM = {"model": m.Problem}
 NOT_FOUND = {404: _PROBLEM}
 CONFLICT = {409: _PROBLEM}
 NOT_FOUND_OR_CONFLICT = {404: _PROBLEM, 409: _PROBLEM}
+EXPORT_PROBLEMS = {404: _PROBLEM, 409: _PROBLEM, 503: _PROBLEM}
 
 # Editable through the API; the others stay in settings.json for people who know what they change.
 EDITABLE_SETTINGS = tuple(m.SettingsOut.model_fields)
@@ -805,6 +811,124 @@ def create_app(
         if default is None:
             raise HTTPException(409, f"template {template_id} has no built-in default")
         return _template(store.set_template_prompt(conn(), template_id, default))
+
+    # Export
+
+    def export_problem(exc: exporter.ExportError) -> HTTPException:
+        return HTTPException(409 if isinstance(exc, exporter.ExportConfigError) else 503, str(exc))
+
+    def logseq_or_409() -> Path:
+        try:
+            return exporter.logseq_graph(deps.settings.logseq_graph_dir)
+        except exporter.ExportConfigError as exc:
+            raise HTTPException(409, str(exc)) from None
+
+    @app.get(
+        "/meetings/{meeting_id}/export", operation_id="exportMeeting", tags=["export"], responses=NOT_FOUND
+    )
+    async def export_meeting(
+        meeting_id: m.DbId,
+        fmt: Annotated[m.ExportFormat, Query(alias="format")] = "markdown",
+        parts: Annotated[list[m.ExportPart] | None, Query(max_length=3)] = None,
+    ) -> m.ExportText:
+        """The meeting as Markdown, or as a block to paste into an LLM with a short header saying what
+        it is. parts may repeat (parts=summary&parts=notes); missing means all."""
+        meeting_or_404(meeting_id)
+        meeting = exporter.load(conn(), meeting_id)
+        render = export_text.render_llm if fmt == "llm" else export_text.render_markdown
+        text = render(meeting, parts)
+        return m.ExportText(
+            format=fmt,
+            parts=list(export_text.included_parts(meeting, parts)),
+            text=text,
+            chars=len(text),
+        )
+
+    @app.post(
+        "/meetings/{meeting_id}/export/file",
+        operation_id="exportMeetingFile",
+        tags=["export"],
+        responses=EXPORT_PROBLEMS,
+    )
+    async def export_meeting_file(meeting_id: m.DbId, body: m.ExportRequest | None = None) -> m.ExportedFile:
+        """Writes the meeting as a Markdown file in its space's folder (Work or Personal) in the export
+        folder. A re-export replaces its own earlier file while that is unchanged; any other file with
+        the name gets a numbered name. 409 while the meeting is recording or being processed."""
+        meeting_or_404(meeting_id)
+        try:
+            result = exporter.export_file(
+                conn(), meeting_id, exporter.export_dir(deps.settings), body.parts if body else None
+            )
+        except exporter.ExportError as exc:
+            raise export_problem(exc) from None
+        return m.ExportedFile(path=str(result.path), folder=str(result.folder), replaced=result.replaced)
+
+    @app.post(
+        "/meetings/{meeting_id}/export/logseq",
+        operation_id="exportMeetingLogseq",
+        tags=["export"],
+        responses=EXPORT_PROBLEMS,
+    )
+    async def export_meeting_logseq(
+        meeting_id: m.DbId, body: m.ExportRequest | None = None
+    ) -> m.LogseqExport:
+        """Writes pages/<name>.md in the Logseq graph as outline bullets and adds one link line to that
+        day's journal (journals/YYYY_MM_DD.md), unless it links the page already. 409 when the Logseq
+        folder is not set or is not a graph, or while the meeting is recording or being processed."""
+        meeting_or_404(meeting_id)
+        graph = logseq_or_409()
+        try:
+            result = exporter.export_logseq(conn(), meeting_id, graph, body.parts if body else None)
+        except exporter.ExportError as exc:
+            raise export_problem(exc) from None
+        return m.LogseqExport(
+            page=result.page,
+            path=str(result.path),
+            journal_path=str(result.journal),
+            folder=str(result.folder),
+            replaced=result.replaced,
+            journal_added=result.journal_added,
+        )
+
+    @app.post("/export/batch", operation_id="exportMeetings", tags=["export"], responses=EXPORT_PROBLEMS)
+    async def export_meetings(body: m.BatchExportRequest) -> m.BatchExportResult:
+        """Exports every meeting in the space, with the tag and in the date range, as files or to
+        Logseq. Meetings still recording or being processed are skipped. Other requests are served
+        between meetings."""
+        if body.tag_id is not None:
+            tag_or_404(body.tag_id)
+        folder = logseq_or_409() if body.target == "logseq" else exporter.export_dir(deps.settings)
+        found = store.list_meetings(
+            conn(),
+            space=None if body.space == "all" else body.space,
+            tag_id=body.tag_id,
+            started_from=iso(body.started_from) if body.started_from else None,
+            started_before=iso(body.started_before) if body.started_before else None,
+        )
+        try:
+            batch = exporter.Batch(conn(), body.target, folder, body.parts)
+        except exporter.ExportError as exc:
+            raise export_problem(exc) from None
+        for meeting in found:
+            batch.add(meeting.id)
+            await asyncio.sleep(BATCH_PAUSE_S)
+        result = batch.result()
+        return m.BatchExportResult.model_validate(
+            asdict(result) | {"target": body.target, "folder": str(result.folder)}
+        )
+
+    @app.get("/export/folders", operation_id="getExportFolders", tags=["export"])
+    def export_folders() -> m.ExportFolders:
+        """Where exports go, and whether the Logseq folder is set and looks like a graph."""
+        settings = deps.settings
+        problem = exporter.logseq_problem(settings.logseq_graph_dir)
+        return m.ExportFolders(
+            export_dir=str(exporter.export_dir(settings)),
+            default_export_dir=str(exporter.export_dir(Settings())),
+            logseq_graph_dir=settings.logseq_graph_dir,
+            logseq_ready=problem is None,
+            logseq_problem=problem,
+        )
 
     # Recording
 

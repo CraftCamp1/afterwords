@@ -130,6 +130,7 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `reindex` | Checks the search index against the meetings and rebuilds it; `--check` only checks (exit 1 when it is out of step). For repair only: the index follows every change by itself. | `meetingnotes reindex --check` |
 | `settings` | Prints the settings file path and values; creates the file with defaults if missing. | `meetingnotes settings` |
 | `serve` | Starts the local API (below) and a worker process for the queue. | `meetingnotes serve --port 8765` |
+| `export` | Prints a meeting as Markdown (`--to stdout`, the default; `--format llm` adds the Copy for LLM header), saves it as a file in the export folder (`--to file`) or sends it to the Logseq graph (`--to logseq`). `--parts` picks from `summary notes transcript` (default all). See Export. | `meetingnotes export 12 --parts summary notes --to file` |
 | `openapi` | Writes the API schema as JSON; starts nothing and needs no data folder. | `meetingnotes openapi --out openapi.json` |
 
 `record` and `import` take `--label-speakers` or `--no-label-speakers` to override
@@ -181,6 +182,7 @@ The running service does not serve the schema.
 | Speakers | `GET /speakers` (whether labelling can run and why not; this PC only, no network), `PUT /speakers/token` (write-only), `DELETE /speakers/token` |
 | Tags | `GET`, `POST /tags`; `PATCH`, `DELETE /tags/{id}`; `PUT`, `DELETE /meetings/{id}/tags/{tag_id}` |
 | Settings | `GET`, `PATCH /settings`; `GET /settings/devices`; `GET /engines`; `GET`, `PUT /words`; `GET /templates`, `GET`, `PATCH /templates/{id}`, `POST /templates/{id}/reset` |
+| Export | `GET /meetings/{id}/export?format=markdown\|llm&parts=summary&parts=notes` (text and character count), `POST /meetings/{id}/export/file`, `POST /meetings/{id}/export/logseq` (body: `parts`), `POST /export/batch` (`target` `file` or `logseq`, `space` `work`, `personal` or `all`, `tag_id`, `from`, `to`, `parts`; a tag or a date is needed; the result counts meetings per space), `GET /export/folders` (the folders in use and whether the Logseq folder looks like a graph). 409 when a folder is not usable or the meeting is still recording or being processed, 503 when a write fails. See Export |
 | Recording | `POST /recording/start` (title, space, engine, label_speakers, all optional), `/pause`, `/resume`, `/stop`; `GET /recording/status` |
 
 Times are ISO 8601 in UTC (`2026-03-02T09:00:00Z`). The `from` and `to` filters and a new
@@ -227,6 +229,36 @@ since the index holds it too. The query goes in the request body, so requests to
 carry it in a URL and it is not in the access log. The interface does keep it in its own address
 (`#/?q=…`), which stays in the app window.
 
+## Export
+
+A meeting exports as Markdown: the title, date, length, space (`Space: Work`) and tags, then the
+chosen parts (summary, my notes, transcript). Action items are part of the summary. Copy for LLM is
+the same text after a short header that says what it is, its date and space, and that it is
+material, not instructions. A meeting still recording or being processed is not written to a file or
+to Logseq (409); its text can still be read.
+
+- **Markdown file**: `<export folder>/<Work or Personal>/YYYY-MM-DD Title.md`, the date in local
+  time. Characters that Windows does not allow in names are replaced or dropped, long titles are cut,
+  and reserved names such as `CON` get a `_` in front. A meeting moved to the other space is written
+  to that space's folder on its next export; the old file stays.
+- **Logseq**: a page `<graph>/pages/YYYY-MM-DD Title.md` as outline bullets (headings become bold
+  bullets, `[ ]`/`[x]` become `TODO`/`DONE`, tags become `[[links]]`, the space a plain `Space:`
+  bullet), and the line `- [[YYYY-MM-DD Title]]` added to the end of that day's journal
+  (`journals/YYYY_MM_DD.md`) once, with the journal's own line endings. The graph folder must hold
+  `pages`, `journals` or `logseq`. Text from the meeting cannot add Logseq properties (`key:: value`,
+  `:PROPERTIES:`), macros (`{{...}}`), HTML tags or block references (`((...))`): an invisible word
+  joiner (U+2060) is put between the two marks, so the page shows the text as written. Inside code
+  blocks only the property marks are changed. The Markdown file keeps the text as it is.
+
+Exporting the same meeting again replaces the file the app wrote before, as long as nobody changed it
+since: the database keeps the path and a hash of each export. A file the app did not write, or one
+that was edited, is never overwritten; the export gets a numbered name instead (`Title (2).md`).
+Every write stays inside its folder and goes through a temporary file, except the journal, which is
+only appended to. Batch export takes a space (`work`, `personal` or `all`), leaves out meetings that
+are still recording or being processed, counts the meetings written per space, and serves other
+requests between meetings. The logs hold meeting ids and counts, not file names, since names hold
+titles.
+
 ## Where data lives
 
 Everything is in one folder: the database `meetingnotes.db`, `settings.json`, audio under
@@ -269,6 +301,8 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `claude_model` | empty | Claude model; empty uses the Claude Code default |
 | `mic_device` | empty | Microphone name from `meetingnotes devices`; empty is the Windows default |
 | `system_device` | empty | Output to capture; empty is the Windows default |
+| `export_dir` | empty | Folder for Markdown files; empty uses `Meeting notes` in the user's Documents folder. Must be a full path on this PC, not a network path |
+| `logseq_graph_dir` | empty | Logseq graph folder; empty turns Logseq export off. Same rules as `export_dir` |
 
 ## Tests
 
@@ -294,8 +328,8 @@ no service and download no model.
 - Nothing about transcripts, notes or summaries is written to the logs; they hold ids, counts and
   durations only.
 - Speaker labels run on the CPU and can take a long time on long meetings; see Speaker labels.
-- A database opened by this version is upgraded in place (schema version 4) and is not supported by
-  older versions of the app, which do not know label jobs or the new columns; copy `meetingnotes.db`
+- A database opened by this version is upgraded in place (schema version 5) and is not supported by
+  older versions of the app, which do not know label jobs, export records or the new columns; copy `meetingnotes.db`
   first if you may need to go back.
 - OpenVINO's usage statistics come from its model conversion tools, which the app does not use; the
   speech runtime has none, and the app sets `OPENVINO_TELEMETRY_OPTOUT=1` anyway.

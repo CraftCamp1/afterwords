@@ -68,6 +68,11 @@ class Settings:
     mic_device: str = ""
     system_device: str = ""
 
+    # Empty is a "Meeting notes" folder in the user's Documents, found when exporting.
+    export_dir: str = ""
+    # A Logseq graph folder; empty turns the Logseq export off.
+    logseq_graph_dir: str = ""
+
     @classmethod
     def load(cls, directory: Path | None = None) -> "Settings":
         """Read settings.json. A field with an invalid value takes its default; a broken file raises."""
@@ -96,12 +101,12 @@ class Settings:
         scratch = path.with_name(path.name + ".tmp")
         try:
             scratch.write_bytes(json.dumps(asdict(self), indent=2).encode("utf-8"))
-            _replace(scratch, path)
+            replace_file(scratch, path)
         finally:
             scratch.unlink(missing_ok=True)
 
 
-def _replace(source: Path, target: Path) -> None:
+def replace_file(source: Path, target: Path) -> None:
     # On Windows a reader (antivirus, the worker) holding the file open makes os.replace fail briefly.
     for attempt in range(REPLACE_TRIES):
         try:
@@ -150,6 +155,18 @@ def _positive_number(value: Any) -> Any:
     return float(value)
 
 
+def is_local_folder(value: str) -> bool:
+    """An absolute folder path on this PC; a network share would send the files off it."""
+    return not value.startswith(("\\\\", "//")) and Path(value).is_absolute()
+
+
+def _folder(value: Any) -> Any:
+    if not isinstance(value, str):
+        return _INVALID
+    value = value.strip()
+    return value if not value or is_local_folder(value) else _INVALID
+
+
 def _models_by_language(value: Any) -> Any:
     if not isinstance(value, dict) or not all(
         isinstance(k, str) and isinstance(v, str) for k, v in value.items()
@@ -169,6 +186,8 @@ _CHECKS: dict[str, Callable[[Any], Any]] = {
     "ollama_num_ctx": _int_at_least(1),
     "ollama_timeout_s": _positive_number,
     "whisper_models_by_language": _models_by_language,
+    "export_dir": _folder,
+    "logseq_graph_dir": _folder,
 }
 
 
