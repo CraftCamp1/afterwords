@@ -565,6 +565,22 @@ def test_redo_answers_409_with_a_reason_after_a_failed_job(tmp_path, monkeypatch
         assert response.status_code == 409 and "retry it first" in response.json()["detail"]
 
 
+def test_redo_is_accepted_again_after_a_failed_redo(tmp_path, monkeypatch):
+    engine = FakeEngine()
+    deps = make_deps(tmp_path, monkeypatch, engine=engine)
+    meeting_id = add_meeting(deps)
+    with client_with_worker(deps) as client:
+        engine.error = RuntimeError("down")
+        client.post(f"/meetings/{meeting_id}/summaries")
+        deadline = time.monotonic() + 10
+        while client.get(f"/meetings/{meeting_id}").json()["meeting"]["job"]["state"] != "failed":
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+        engine.error = None
+        response = client.post(f"/meetings/{meeting_id}/summaries", json={"engine": "ollama"})
+        assert response.status_code == 202 and response.json()["kind"] == "redo"
+
+
 def test_a_failed_redo_shows_on_the_meetings_job_and_the_meeting_stays_done(tmp_path, monkeypatch):
     engine = FakeEngine()
     deps = make_deps(tmp_path, monkeypatch, engine=engine)

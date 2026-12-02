@@ -166,11 +166,13 @@ def retry(conn: sqlite3.Connection, meeting_id: int) -> Job:
 def redo_summary(conn: sqlite3.Connection, meeting_id: int, engine: str | None = None) -> Job:
     """Queue a job that runs from the summarize step; earlier summaries stay as versions.
 
-    Only after processing finished: a failed job is retried instead, so a redo cannot hide it.
+    Only after processing finished, or after a failed redo (the earlier summary is still there). A
+    failed first run is retried instead, so a redo cannot hide it.
     """
     store.get_meeting(conn, meeting_id)
     latest = store.latest_job(conn, meeting_id)
-    if latest is None or latest.state != "done":
+    failed_redo = latest is not None and latest.state == "failed" and latest.kind == "redo"
+    if latest is None or (latest.state != "done" and not failed_redo):
         state = latest.state if latest else "not started"
         hint = "; retry it first" if state == "failed" else ""
         raise ValueError(

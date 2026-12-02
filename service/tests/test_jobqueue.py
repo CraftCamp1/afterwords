@@ -505,6 +505,26 @@ def test_a_failed_redo_keeps_the_meeting_done_and_retry_runs_it_again(conn, tmp_
     assert store.get_meeting(conn, meeting.id).status == "done"
 
 
+def test_a_new_redo_is_allowed_after_a_failed_redo(conn, tmp_path):
+    engines = {"ollama": FakeEngine(reply="first"), "claude": FakeEngine(error=EngineError("not signed in"))}
+    ctx = make_ctx(conn)
+    ctx.engine_for = lambda name: engines[name]
+    meeting, _ = queue_meeting(conn, tmp_path / "a")
+    runner(ctx).run_next()
+    failed = jobqueue.redo_summary(conn, meeting.id, "claude")
+    runner(ctx).run_next()
+    assert store.get_job(conn, failed.id).state == "failed"
+
+    engines["ollama"].reply = "second"
+    again = jobqueue.redo_summary(conn, meeting.id, "ollama")
+    assert (again.state, again.kind, again.engine) == ("queued", "redo", "ollama")
+    assert again.id != failed.id
+    with pytest.raises(ValueError, match="it is queued"):
+        jobqueue.redo_summary(conn, meeting.id)
+    runner(ctx).run_next()
+    assert [s.body_markdown for s in store.list_summaries(conn, meeting.id)] == ["second", "first"]
+
+
 def test_a_failed_first_run_still_fails_the_meeting(conn, tmp_path):
     ctx = make_ctx(conn, engine=FakeEngine(error=EngineError("down")))
     meeting, _ = queue_meeting(conn, tmp_path / "a")
