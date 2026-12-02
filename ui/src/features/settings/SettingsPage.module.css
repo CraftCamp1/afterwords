@@ -1,0 +1,257 @@
+.page {
+  grid-column: span 2;
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  min-height: 0;
+  background: var(--surface);
+}
+
+.nav {
+  padding: var(--space-5) var(--space-3);
+  border-right: 1px solid var(--border);
+}
+
+.nav ul {
+  display: grid;
+  gap: 2px;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pageTitle {
+  padding: 0 var(--space-2);
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+
+.navLink {
+  display: block;
+  padding: 4px var(--space-2);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.navLink:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.content {
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-5) var(--space-6) var(--space-7);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 680px;
+  padding-bottom: var(--space-6);
+  margin-bottom: var(--space-6);
+  border-bottom: 1px solid var(--border);
+  scroll-margin-top: var(--space-5);
+}
+
+.section:last-child {
+  border-bottom: 0;
+}
+
+.sectionTitle {
+  font-size: var(--fs-base);
+  font-weight: 650;
+}
+
+.sectionTitle:focus {
+  outline: none;
+}
+
+.sectionText {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.grid {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.formActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.formStatus {
+  margin-left: var(--space-2);
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+}
+
+.error {
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}
+
+.warning {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--fs-sm);
+}
+
+.engines {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.engine {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.engineMark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+
+.ok {
+  background: var(--accent-soft);
+  color: var(--success);
+}
+
+.notOk {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.engineName {
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+  font-weight: 600;
+}
+
+.engineModel {
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+.engineText {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.engineCloud {
+  color: var(--warning);
+  font-size: var(--fs-sm);
+}
+
+.template {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.templateName {
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+  font-weight: 600;
+}
+
+.templateState {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+.template textarea {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+
+.tagRows {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tagRow {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) 120px 96px auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.tagRow > .error {
+  grid-column: 2 / -1;
+}
+
+.tagCount {
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+}
+
+.themes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.themes legend {
+  width: 100%;
+  margin-bottom: var(--space-3);
+  padding: 0;
+}
+
+.radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.radio input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+@media (max-width: 1180px) {
+  .page {
+    grid-template-columns: 160px minmax(0, 1fr);
+  }
+
+  .content {
+    padding: var(--space-4) var(--space-5) var(--space-6);
+  }
+}
+
+.wide {
+  grid-column: 1 / -1;
+}

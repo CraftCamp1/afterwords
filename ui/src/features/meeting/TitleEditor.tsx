@@ -1,0 +1,98 @@
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { errorText } from '../../api/errors'
+import { cx } from '../../lib/cx'
+import styles from './MeetingHeader.module.css'
+
+interface Props {
+  title: string
+  onSave: (title: string) => Promise<unknown>
+}
+
+/** The title is plain text until clicked; Enter saves, Escape goes back. A failed save keeps the text. */
+export function TitleEditor({ title, onSave }: Props) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  const [saving, setSaving] = useState(false)
+  const ref = useRef<HTMLTextAreaElement>(null)
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [draft])
+
+  const cancel = () => {
+    setDraft(null)
+    setError(null)
+  }
+
+  const commit = () => {
+    if (draft == null || saving) return
+    const next = draft.replace(/\s+/g, ' ').trim()
+    if (!next || next === title) {
+      cancel()
+      return
+    }
+    setSaving(true)
+    onSave(next).then(
+      () => {
+        setSaving(false)
+        cancel()
+      },
+      (e: unknown) => {
+        setSaving(false)
+        setError(e)
+      },
+    )
+  }
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      commit()
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      cancel()
+    }
+  }
+
+  if (draft == null) {
+    return (
+      <h1 id="meeting-title" className={styles.title}>
+        <button type="button" className={styles.titleButton} onClick={() => setDraft(title)} title="Edit the title">
+          {title}
+        </button>
+      </h1>
+    )
+  }
+  return (
+    <div className={styles.titleEdit}>
+      <textarea
+        ref={ref}
+        id="meeting-title"
+        aria-label="Title"
+        aria-invalid={error != null}
+        aria-describedby={error != null ? 'meeting-title-error' : undefined}
+        className={cx(styles.title, styles.titleInput)}
+        value={draft}
+        maxLength={300}
+        rows={1}
+        autoFocus
+        readOnly={saving}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          setError(null)
+        }}
+        onKeyDown={onKeyDown}
+        onBlur={commit}
+      />
+      {error != null && (
+        <p id="meeting-title-error" className={styles.error} role="alert">
+          Title not saved: {errorText(error)} Press Enter to try again or Escape to go back.
+        </p>
+      )}
+    </div>
+  )
+}

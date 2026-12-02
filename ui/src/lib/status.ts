@@ -1,0 +1,87 @@
+import type { EngineName, Job, Meeting } from '../api/types'
+import { formatPercent } from './format'
+
+const STEP_LABELS: Record<string, string> = {
+  transcribe: 'Transcribing',
+  label: 'Labelling speakers',
+  merge: 'Merging tracks',
+  summarize: 'Writing summary',
+  cleanup: 'Cleaning up',
+}
+
+export function stepLabel(step: string): string {
+  return STEP_LABELS[step] ?? step
+}
+
+/** Progress over the whole pipeline, 0 to 1. A redo only runs the summary step, so its own progress is used. */
+export function overallProgress(job: Job): number {
+  if (job.kind === 'redo' || job.step_index == null || job.step_count <= 0) return clamp(job.progress)
+  return clamp((job.step_index + clamp(job.progress)) / job.step_count)
+}
+
+const clamp = (n: number) => Math.min(1, Math.max(0, Number.isFinite(n) ? n : 0))
+
+export type MeetingState =
+  | { kind: 'recording' }
+  | { kind: 'queued'; redo: boolean }
+  | { kind: 'processing'; redo: boolean; step: string; detail: string; progress: number }
+  | { kind: 'failed'; redo: boolean; step: string; error: string; engine: EngineName }
+  | { kind: 'done' }
+
+/**
+ * What to show for a meeting. `live` is the job from the polled state snapshot, which carries
+ * progress between list refetches.
+ */
+export function meetingState(meeting: Meeting, live?: Job): MeetingState {
+  if (meeting.status === 'recording') return { kind: 'recording' }
+  const job = live ?? meeting.job
+  const redo = job?.kind === 'redo'
+  if (job?.state === 'running') {
+    const detail =
+      redo || job.step_index == null
+        ? formatPercent(job.progress)
+        : `Step ${job.step_index + 1} of ${job.step_count}, ${formatPercent(job.progress)}`
+    return { kind: 'processing', redo, step: stepLabel(job.step), detail, progress: overallProgress(job) }
+  }
+  if (job?.state === 'queued') return { kind: 'queued', redo }
+  if (meeting.status === 'failed' || job?.state === 'failed') {
+    return {
+      kind: 'failed',
+      redo,
+      step: job ? stepLabel(job.step) : '',
+      error: job?.error?.trim() ? job.error.trim() : 'No reason was given.',
+      // The engine a retry would use: the job's own, or the meeting's.
+      engine: job?.engine ?? meeting.engine,
+    }
+  }
+  if (meeting.status === 'queued') return { kind: 'queued', redo: false }
+  if (meeting.status === 'processing') {
+    return { kind: 'processing', redo: false, step: 'Processing', detail: '', progress: 0 }
+  }
+  return { kind: 'done' }
+}
+
+export function liveJobsByMeeting(jobs: readonly Job[] | undefined): Map<number, Job> {
+  const map = new Map<number, Job>()
+  for (const job of jobs ?? []) {
+    // Running first in the snapshot, so the first one per meeting wins.
+    if (!map.has(job.meeting_id)) map.set(job.meeting_id, job)
+  }
+  return map
+}
+
+/** How long the last state answer is trusted. */
+export const STALE_AFTER_MS = 4000
+
+/**
+ * - connecting: no answer yet, and it is still early
+ * - unknown: no answer at all, and the service is failing or slow
+ * - stale: there was an answer, but the last poll failed or it is too old
+ */
+export type LiveLink = 'connecting' | 'fresh' | 'stale' | 'unknown'
+
+export function liveLink(input: { heardAt: number | null; failing: boolean; startedAt: number; now: number }): LiveLink {
+  const { heardAt, failing, startedAt, now } = input
+  if (heardAt == null) return failing || now - startedAt >= STALE_AFTER_MS ? 'unknown' : 'connecting'
+  return failing || now - heardAt > STALE_AFTER_MS ? 'stale' : 'fresh'
+}

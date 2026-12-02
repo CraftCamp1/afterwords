@@ -1,0 +1,46 @@
+.empty {
+  padding: var(--space-6) var(--space-5);
+  max-width: 44ch;
+}
+
+.flush {
+  padding: var(--space-3) 0;
+}
+
+.title {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.text {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+}
+
+.action {
+  margin-top: var(--space-3);
+}
+
+.loading {
+  display: grid;
+  gap: 10px;
+  padding: var(--space-5);
+}
+
+.bar,
+.barShort {
+  height: 10px;
+  border-radius: 3px;
+  background: var(--surface-hover);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.barShort {
+  width: 60%;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}

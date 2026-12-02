@@ -1,0 +1,146 @@
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--topbar-height);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+
+.brand {
+  width: calc(var(--sidebar-width) - var(--space-4) * 2);
+  font-weight: 650;
+  letter-spacing: -0.005em;
+}
+
+.status {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.idleDot {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--text-faint);
+  border-radius: 50%;
+}
+
+.jobs {
+  margin-left: var(--space-3);
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--border-strong);
+}
+
+.offline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--danger);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.offlineDot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+/* Recording: the whole bar turns red, the one loud thing in the app. */
+.live {
+  border-bottom-color: transparent;
+  background: var(--record);
+  color: var(--record-text);
+}
+
+.paused {
+  background: var(--paused);
+  color: var(--paused-text);
+}
+
+.liveState {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 650;
+  font-size: var(--fs-base);
+  min-width: 104px;
+}
+
+.recDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.25);
+  animation: beat 1.6s ease-in-out infinite;
+}
+
+.recDotPaused {
+  border-radius: 1px;
+  width: 9px;
+  height: 9px;
+  animation: none;
+  box-shadow: none;
+}
+
+@keyframes beat {
+  50% {
+    box-shadow: 0 0 0 6px rgb(255 255 255 / 0);
+  }
+}
+
+.clock {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  min-width: 72px;
+}
+
+.sources {
+  display: inline-flex;
+  gap: var(--space-4);
+  font-size: var(--fs-sm);
+}
+
+.source {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sourceOff {
+  opacity: 0.7;
+  text-decoration: line-through;
+}
+
+.openLink {
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: var(--fs-sm);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.openLink:focus-visible {
+  outline-color: #ffffff;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.error {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}

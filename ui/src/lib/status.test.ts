@@ -1,0 +1,116 @@
+import type { Job, Meeting } from '../api/types'
+import { liveJobsByMeeting, liveLink, meetingState, overallProgress, STALE_AFTER_MS } from './status'
+
+const job = (partial: Partial<Job> = {}): Job => ({
+  id: 1,
+  meeting_id: 1,
+  step: 'transcribe',
+  step_index: 0,
+  step_count: 5,
+  kind: 'process',
+  state: 'running',
+  progress: 0,
+  error: null,
+  attempts: 1,
+  engine: null,
+  ...partial,
+})
+
+const meeting = (partial: Partial<Meeting> = {}): Meeting => ({
+  id: 1,
+  title: 'Sync',
+  started_at: '2026-03-02T09:00:00Z',
+  ended_at: null,
+  duration_ms: null,
+  language: null,
+  space: 'work',
+  status: 'done',
+  engine: 'claude',
+  label_speakers: false,
+  has_audio: false,
+  audio_delete_after: null,
+  audio_deleted_at: null,
+  tags: [],
+  job: null,
+  ...partial,
+})
+
+describe('overallProgress', () => {
+  it('counts finished steps plus the current one', () => {
+    expect(overallProgress(job({ step_index: 0, progress: 0.5 }))).toBeCloseTo(0.1)
+    expect(overallProgress(job({ step: 'summarize', step_index: 3, progress: 0.5 }))).toBeCloseTo(0.7)
+  })
+
+  it('uses the step progress for a redo and for an unknown step', () => {
+    expect(overallProgress(job({ kind: 'redo', step: 'summarize', step_index: 3, progress: 0.4 }))).toBeCloseTo(0.4)
+    expect(overallProgress(job({ step: 'mystery', step_index: null, progress: 0.3 }))).toBeCloseTo(0.3)
+  })
+})
+
+describe('meetingState', () => {
+  it('shows a running job with its step and position', () => {
+    const state = meetingState(meeting({ status: 'processing' }), job({ progress: 0.4 }))
+    expect(state).toMatchObject({ kind: 'processing', step: 'Transcribing', detail: 'Step 1 of 5, 40%', redo: false })
+  })
+
+  it('prefers the live job from the state snapshot over the listed one', () => {
+    const listed = meeting({ status: 'processing', job: job({ progress: 0.1 }) })
+    expect(meetingState(listed, job({ progress: 0.9 }))).toMatchObject({ detail: 'Step 1 of 5, 90%' })
+  })
+
+  it('shows a failed meeting with the safe error text', () => {
+    const failed = meeting({
+      status: 'failed',
+      job: job({ state: 'failed', step: 'summarize', step_index: 3, error: 'Ollama is not running.' }),
+    })
+    expect(meetingState(failed)).toEqual({
+      kind: 'failed',
+      redo: false,
+      step: 'Writing summary',
+      error: 'Ollama is not running.',
+      engine: 'claude',
+    })
+  })
+
+  it('names the engine a retry would use: the job engine before the meeting engine', () => {
+    const failed = meeting({ engine: 'claude', job: job({ state: 'failed', kind: 'redo', engine: 'ollama' }) })
+    expect(meetingState(failed)).toMatchObject({ kind: 'failed', redo: true, engine: 'ollama' })
+  })
+
+  it('shows a failed redo on a meeting that is still done', () => {
+    const done = meeting({ status: 'done', job: job({ state: 'failed', kind: 'redo', step: 'summarize', error: null }) })
+    expect(meetingState(done)).toMatchObject({ kind: 'failed', redo: true, error: 'No reason was given.' })
+  })
+
+  it('shows recording before anything else', () => {
+    expect(meetingState(meeting({ status: 'recording' }), job())).toEqual({ kind: 'recording' })
+  })
+
+  it('is done when the last job finished', () => {
+    expect(meetingState(meeting({ job: job({ state: 'done', progress: 1 }) }))).toEqual({ kind: 'done' })
+  })
+})
+
+describe('liveJobsByMeeting', () => {
+  it('keeps the first (running) job per meeting', () => {
+    const map = liveJobsByMeeting([job({ id: 1, meeting_id: 4 }), job({ id: 2, meeting_id: 4, state: 'queued' })])
+    expect(map.get(4)?.id).toBe(1)
+  })
+})
+
+describe('liveLink', () => {
+  const startedAt = 1_000_000
+
+  it('is connecting before the first answer, then unknown once that takes too long or fails', () => {
+    expect(liveLink({ heardAt: null, failing: false, startedAt, now: startedAt + 500 })).toBe('connecting')
+    expect(liveLink({ heardAt: null, failing: false, startedAt, now: startedAt + STALE_AFTER_MS })).toBe('unknown')
+    expect(liveLink({ heardAt: null, failing: true, startedAt, now: startedAt + 10 })).toBe('unknown')
+  })
+
+  it('is fresh after a recent answer and stale when the poll fails or the answer gets old', () => {
+    const heardAt = startedAt + 2000
+    expect(liveLink({ heardAt, failing: false, startedAt, now: heardAt + 1000 })).toBe('fresh')
+    expect(liveLink({ heardAt, failing: true, startedAt, now: heardAt + 1000 })).toBe('stale')
+    expect(liveLink({ heardAt, failing: false, startedAt, now: heardAt + STALE_AFTER_MS + 1 })).toBe('stale')
+  })
+})

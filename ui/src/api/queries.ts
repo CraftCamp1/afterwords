@@ -1,0 +1,354 @@
+import { useEffect, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { liveLink, type LiveLink } from '../lib/status'
+import { api, timedFetch } from './client'
+import type {
+  AudioDevices,
+  EngineName,
+  MeetingDetail,
+  MeetingPatch,
+  MeetingsQuery,
+  Settings,
+  SettingsPatch,
+  Space,
+  StateSnapshot,
+} from './types'
+
+export const keys = {
+  state: ['state'] as const,
+  meetings: (query?: MeetingsQuery) => (query ? (['meetings', query] as const) : (['meetings'] as const)),
+  meeting: (id: number) => ['meeting', id] as const,
+  summaries: (id: number) => ['summaries', id] as const,
+  summary: (id: number, summaryId: number) => ['summary', id, summaryId] as const,
+  transcript: (id: number) => ['transcript', id] as const,
+  tags: ['tags'] as const,
+  settings: ['settings'] as const,
+  engines: ['engines'] as const,
+  devices: ['devices'] as const,
+  words: ['words'] as const,
+  templates: ['templates'] as const,
+}
+
+export const POLL_MS = 1000
+const POLL_TIMEOUT_MS = 3000
+
+/** Everything that the state snapshot's `revision` covers. */
+export function invalidateContent(queryClient: QueryClient) {
+  for (const key of ['meetings', 'meeting', 'summaries', 'summary', 'transcript', 'tags']) {
+    void queryClient.invalidateQueries({ queryKey: [key] })
+  }
+}
+
+export interface Live {
+  link: LiveLink
+  /** The last good answer, however old. */
+  snapshot: StateSnapshot | undefined
+  /** When the last good answer came, in ms since the epoch. */
+  heardAt: number | null
+  error: unknown
+}
+
+/**
+ * Polls the state snapshot, refetches content when its revision moves or the service comes back,
+ * and says how much the last answer can be trusted.
+ */
+export function useLiveState(): Live {
+  const queryClient = useQueryClient()
+  const query = useQuery({
+    queryKey: keys.state,
+    queryFn: () => api((c) => c.GET('/events/state', { fetch: timedFetch(POLL_TIMEOUT_MS) })),
+    refetchInterval: POLL_MS,
+    refetchIntervalInBackground: true,
+    retry: false,
+  })
+
+  const revision = query.data?.revision
+  const seen = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (revision === undefined) return
+    if (seen.current !== undefined && seen.current !== revision) invalidateContent(queryClient)
+    seen.current = revision
+  }, [revision, queryClient])
+
+  const failing = query.isError
+  const wasFailing = useRef(false)
+  useEffect(() => {
+    if (wasFailing.current && !failing) {
+      invalidateContent(queryClient)
+      void queryClient.invalidateQueries({ queryKey: keys.settings })
+    }
+    wasFailing.current = failing
+  }, [failing, queryClient])
+
+  // A hung poll changes nothing, so a clock keeps the age of the last answer current.
+  const [startedAt] = useState(() => Date.now())
+  const [now, setNow] = useState(startedAt)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), POLL_MS)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const heardAt = query.data ? query.dataUpdatedAt : null
+  return {
+    link: liveLink({ heardAt, failing, startedAt, now: Math.max(now, heardAt ?? 0) }),
+    snapshot: query.data,
+    heardAt,
+    error: query.error,
+  }
+}
+
+export function useMeetings(query: MeetingsQuery) {
+  return useQuery({
+    queryKey: keys.meetings(query),
+    queryFn: () => api((c) => c.GET('/meetings', { params: { query } })),
+    placeholderData: (previous) => previous,
+  })
+}
+
+export function useMeeting(id: number | null) {
+  return useQuery({
+    queryKey: keys.meeting(id ?? -1),
+    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}', { params: { path: { meeting_id: id ?? -1 } } })),
+    enabled: id != null,
+  })
+}
+
+export function useSummaries(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.summaries(id),
+    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/summaries', { params: { path: { meeting_id: id } } })),
+    enabled,
+  })
+}
+
+export function useSummary(id: number, summaryId: number | null) {
+  return useQuery({
+    queryKey: keys.summary(id, summaryId ?? -1),
+    queryFn: () =>
+      api((c) =>
+        c.GET('/meetings/{meeting_id}/summaries/{summary_id}', {
+          params: { path: { meeting_id: id, summary_id: summaryId ?? -1 } },
+        }),
+      ),
+    enabled: summaryId != null,
+  })
+}
+
+export function useTranscript(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.transcript(id),
+    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/transcript', { params: { path: { meeting_id: id } } })),
+    enabled,
+  })
+}
+
+export function useTags() {
+  return useQuery({ queryKey: keys.tags, queryFn: () => api((c) => c.GET('/tags')) })
+}
+
+export function useSettings() {
+  return useQuery({ queryKey: keys.settings, queryFn: () => api((c) => c.GET('/settings')) })
+}
+
+export function useEngines() {
+  return useQuery({ queryKey: keys.engines, queryFn: () => api((c) => c.GET('/engines')), staleTime: 15_000 })
+}
+
+export function useDevices() {
+  return useQuery({ queryKey: keys.devices, queryFn: () => api((c) => c.GET('/settings/devices')) })
+}
+
+export function useWords() {
+  return useQuery({ queryKey: keys.words, queryFn: () => api((c) => c.GET('/words')) })
+}
+
+export function useTemplates() {
+  return useQuery({ queryKey: keys.templates, queryFn: () => api((c) => c.GET('/templates')) })
+}
+
+// Mutations
+
+export function useUpdateMeeting(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: MeetingPatch) =>
+      api((c) => c.PATCH('/meetings/{meeting_id}', { params: { path: { meeting_id: id } }, body: patch })),
+    onSuccess: (meeting) => {
+      queryClient.setQueryData<MeetingDetail>(keys.meeting(id), (old) => (old ? { ...old, meeting } : old))
+      void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+    },
+  })
+}
+
+export function useDeleteMeeting() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) =>
+      api((c) => c.DELETE('/meetings/{meeting_id}', { params: { path: { meeting_id: id } } })),
+    onSuccess: (_, id) => {
+      queryClient.removeQueries({ queryKey: keys.meeting(id) })
+      void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      void queryClient.invalidateQueries({ queryKey: keys.tags })
+    },
+  })
+}
+
+export function useRetryMeeting(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api((c) => c.POST('/meetings/{meeting_id}/retry', { params: { path: { meeting_id: id } } })),
+    onSuccess: () => invalidateAfterJob(queryClient, id),
+  })
+}
+
+export function useRedoSummary(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (engine: EngineName) =>
+      api((c) =>
+        c.POST('/meetings/{meeting_id}/summaries', { params: { path: { meeting_id: id } }, body: { engine } }),
+      ),
+    onSuccess: () => invalidateAfterJob(queryClient, id),
+  })
+}
+
+function invalidateAfterJob(queryClient: QueryClient, id: number) {
+  void queryClient.invalidateQueries({ queryKey: keys.state })
+  void queryClient.invalidateQueries({ queryKey: keys.meeting(id) })
+  void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+}
+
+export function saveNote(id: number, bodyMarkdown: string) {
+  return api((c) =>
+    c.PUT('/meetings/{meeting_id}/note', {
+      params: { path: { meeting_id: id } },
+      body: { body_markdown: bodyMarkdown },
+    }),
+  )
+}
+
+export function useMeetingTag(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ tagId, assigned }: { tagId: number; assigned: boolean }) =>
+      api((c) => {
+        const options = { params: { path: { meeting_id: id, tag_id: tagId } } }
+        return assigned ? c.PUT('/meetings/{meeting_id}/tags/{tag_id}', options) : c.DELETE('/meetings/{meeting_id}/tags/{tag_id}', options)
+      }),
+    onSuccess: (tags) => {
+      queryClient.setQueryData<MeetingDetail>(keys.meeting(id), (old) =>
+        old ? { ...old, meeting: { ...old.meeting, tags } } : old,
+      )
+      void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      void queryClient.invalidateQueries({ queryKey: keys.tags })
+    },
+  })
+}
+
+export function useCreateTag() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { name: string; color: string | null }) => api((c) => c.POST('/tags', { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.tags }),
+  })
+}
+
+export function useUpdateTag() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, name, color }: { id: number; name?: string; color?: string | null }) =>
+      api((c) => c.PATCH('/tags/{tag_id}', { params: { path: { tag_id: id } }, body: { name, color } })),
+    onSuccess: () => invalidateTagged(queryClient),
+  })
+}
+
+export function useDeleteTag() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api((c) => c.DELETE('/tags/{tag_id}', { params: { path: { tag_id: id } } })),
+    onSuccess: () => invalidateTagged(queryClient),
+  })
+}
+
+function invalidateTagged(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: keys.tags })
+  void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+  void queryClient.invalidateQueries({ queryKey: ['meeting'] })
+}
+
+export function useRenameSpeaker(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ label, displayName }: { label: string; displayName: string | null }) =>
+      api((c) =>
+        c.PUT('/meetings/{meeting_id}/speakers/{label}', {
+          params: { path: { meeting_id: id, label } },
+          body: { display_name: displayName },
+        }),
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.transcript(id) })
+      void queryClient.invalidateQueries({ queryKey: keys.meeting(id) })
+    },
+  })
+}
+
+const ENGINE_SETTINGS = ['ollama_url', 'ollama_model', 'claude_model'] as const
+
+export function useUpdateSettings() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: SettingsPatch) => api((c) => c.PATCH('/settings', { body: patch })),
+    onSuccess: (settings: Settings, patch) => {
+      queryClient.setQueryData(keys.settings, settings)
+      if (ENGINE_SETTINGS.some((key) => key in patch)) void queryClient.invalidateQueries({ queryKey: keys.engines })
+      // The device list itself does not change with a setting, only which device is chosen.
+      queryClient.setQueryData<AudioDevices>(keys.devices, (old) =>
+        old ? { ...old, mic_device: settings.mic_device, system_device: settings.system_device } : old,
+      )
+    },
+  })
+}
+
+export function useReplaceWords() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (words: string[]) => api((c) => c.PUT('/words', { body: { words } })),
+    onSuccess: (list) => queryClient.setQueryData(keys.words, list),
+  })
+}
+
+export function useUpdateTemplate() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, prompt, reset }: { id: number; prompt?: string; reset?: boolean }) =>
+      api((c) =>
+        reset
+          ? c.POST('/templates/{template_id}/reset', { params: { path: { template_id: id } } })
+          : c.PATCH('/templates/{template_id}', { params: { path: { template_id: id } }, body: { prompt: prompt ?? '' } }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.templates }),
+  })
+}
+
+export interface StartRecordingInput {
+  title: string | null
+  space: Space
+  engine: EngineName
+}
+
+export function useRecordingControls() {
+  const queryClient = useQueryClient()
+  const settle = () => {
+    void queryClient.invalidateQueries({ queryKey: keys.state })
+    void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+  }
+  const start = useMutation({
+    mutationFn: (input: StartRecordingInput) => api((c) => c.POST('/recording/start', { body: input })),
+    onSuccess: settle,
+  })
+  const pause = useMutation({ mutationFn: () => api((c) => c.POST('/recording/pause')), onSuccess: settle })
+  const resume = useMutation({ mutationFn: () => api((c) => c.POST('/recording/resume')), onSuccess: settle })
+  const stop = useMutation({ mutationFn: () => api((c) => c.POST('/recording/stop')), onSuccess: settle })
+  return { start, pause, resume, stop }
+}

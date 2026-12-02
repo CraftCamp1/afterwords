@@ -1,0 +1,123 @@
+import { useState, type SubmitEvent } from 'react'
+import { useRecordingControls, useSettings } from '../../api/queries'
+import { errorText } from '../../api/errors'
+import type { EngineName, Space } from '../../api/types'
+import { Button } from '../../components/Button'
+import { CloudNotice } from '../../components/CloudNotice'
+import { Dialog } from '../../components/Dialog'
+import { EngineSelect } from '../../components/EngineSelect'
+import { Field } from '../../components/Field'
+import { Icon } from '../../components/Icon'
+import { SPACES } from '../../lib/engines'
+import controls from '../../styles/controls.module.css'
+import styles from './NewRecordingDialog.module.css'
+
+interface Props {
+  open: boolean
+  onClose: () => void
+  onStarted: (meetingId: number | null) => void
+}
+
+export function NewRecordingDialog({ open, onClose, onStarted }: Props) {
+  return (
+    <Dialog
+      open={open}
+      title="New recording"
+      onClose={onClose}
+    >
+      {open && <StartForm onCancel={onClose} onStarted={onStarted} />}
+    </Dialog>
+  )
+}
+
+function StartForm({ onCancel, onStarted }: { onCancel: () => void; onStarted: Props['onStarted'] }) {
+  const settings = useSettings()
+  const { start } = useRecordingControls()
+  const [title, setTitle] = useState('')
+  const [space, setSpace] = useState<Space | null>(null)
+  const [engine, setEngine] = useState<EngineName | null>(null)
+  // The defaults come from the settings; until they are here nothing can start, so a missing answer
+  // can never pick the cloud engine.
+  const ready = settings.data != null
+  const chosenSpace = space ?? settings.data?.default_space ?? 'work'
+  const chosenEngine = engine ?? settings.data?.default_engine ?? 'ollama'
+
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault()
+    if (!ready) return
+    start.mutate(
+      { title: title.trim() || null, space: chosenSpace, engine: chosenEngine },
+      { onSuccess: (status) => onStarted(status.meeting_id) },
+    )
+  }
+
+  return (
+    <form onSubmit={submit} className={styles.form}>
+      <Field label="Title" hint="Optional. You can change it later.">
+        {(id, hint) => (
+          <input
+            id={id}
+            aria-describedby={hint}
+            className={controls.input}
+            value={title}
+            maxLength={300}
+            autoFocus
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        )}
+      </Field>
+      <fieldset className={styles.spaces}>
+        <legend className={styles.legend}>Space</legend>
+        <div className={styles.radios}>
+        {SPACES.map((s) => (
+          <label key={s.value} className={styles.radio}>
+            <input
+              type="radio"
+              name="space"
+              value={s.value}
+              checked={chosenSpace === s.value}
+              onChange={() => setSpace(s.value)}
+            />
+            {s.label}
+          </label>
+        ))}
+        </div>
+      </fieldset>
+      <Field label="Summary engine">
+        {(id) => (
+          <>
+            <EngineSelect
+              id={id}
+              value={chosenEngine}
+              onChange={setEngine}
+              describedBy="new-recording-engine-note"
+              disabled={!ready}
+            />
+            {ready && <CloudNotice engine={chosenEngine} id="new-recording-engine-note" />}
+          </>
+        )}
+      </Field>
+      <p className={styles.consent}>Tell the other participants that the meeting is recorded.</p>
+      {settings.isPending && <p className={styles.consent}>Loading your default space and engine…</p>}
+      {settings.isError && (
+        <p className={styles.error} role="alert">
+          Your settings could not be loaded, so the recording cannot start yet. {errorText(settings.error)}{' '}
+          <Button size="sm" onClick={() => void settings.refetch()}>
+            Try again
+          </Button>
+        </p>
+      )}
+      {start.error && (
+        <p className={styles.error} role="alert">
+          {errorText(start.error)}
+        </p>
+      )}
+      <div className={styles.actions}>
+        <Button onClick={onCancel}>Cancel</Button>
+        <Button type="submit" variant="primary" icon={<Icon name="record" />} disabled={!ready || start.isPending}>
+          {start.isPending ? 'Starting…' : 'Start recording'}
+        </Button>
+      </div>
+    </form>
+  )
+}

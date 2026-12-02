@@ -1,0 +1,19 @@
+.app {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-width: 900px;
+}
+
+.main {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) var(--list-width) minmax(0, 1fr);
+  min-height: 0;
+}
+
+@media (max-width: 1180px) {
+  .main {
+    --sidebar-width: 184px;
+    --list-width: 292px;
+  }
+}

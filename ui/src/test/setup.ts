@@ -1,0 +1,30 @@
+import '@testing-library/jest-dom/vitest'
+
+// jsdom lacks these browser APIs; small stand-ins are enough for the components under test.
+Object.defineProperty(window, 'matchMedia', {
+  writable: true,
+  value: (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }),
+})
+
+Object.assign(HTMLDialogElement.prototype, {
+  showModal(this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+  },
+  close(this: HTMLDialogElement) {
+    this.removeAttribute('open')
+    this.dispatchEvent(new Event('close'))
+  },
+})
+
+Element.prototype.scrollIntoView = () => undefined
+
+// Tests talk to the MSW mock service, never to a configured one.
+vi.mock('../api/connection', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../api/connection')>()
+  return { ...actual, getConnection: () => Promise.resolve(actual.MOCK_CONNECTION) }
+})

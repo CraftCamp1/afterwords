@@ -1,0 +1,49 @@
+.tab {
+  display: grid;
+  gap: var(--space-3);
+  max-width: var(--prose-width);
+}
+
+.bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.hint {
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+}
+
+.status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.saved {
+  color: var(--success);
+}
+
+.failed {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.editor {
+  min-height: 360px;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--fs-prose);
+  line-height: var(--lh-prose);
+  resize: vertical;
+}
+
+.failure {
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}

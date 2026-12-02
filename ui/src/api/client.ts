@@ -1,0 +1,76 @@
+import createClient, { type Client } from 'openapi-fetch'
+import { getConnection } from './connection'
+import { ApiError, problemText } from './errors'
+import type { paths } from './schema'
+
+export type ApiClient = Client<paths>
+
+let client: Promise<ApiClient> | null = null
+
+export function getClient(): Promise<ApiClient> {
+  client ??= getConnection().then(
+    ({ baseUrl, token }) =>
+      createClient<paths>({
+        baseUrl,
+        headers: { Authorization: `Bearer ${token}` },
+        fetch: timedFetch(REQUEST_TIMEOUT_MS),
+      }),
+    (error: unknown) => {
+      client = null
+      throw error
+    },
+  )
+  return client
+}
+
+export const REQUEST_TIMEOUT_MS = 20_000
+
+export class TimeoutError extends Error {
+  constructor() {
+    super('The service did not answer in time.')
+    this.name = 'TimeoutError'
+  }
+}
+
+/** A fetch that gives up after `ms`, so a hung request cannot hold up the ones after it. */
+export function timedFetch(ms: number) {
+  return (request: Request): Promise<Response> => {
+    const controller = new AbortController()
+    const abort = () => controller.abort()
+    request.signal.addEventListener('abort', abort)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort()
+        reject(new TimeoutError())
+      }, ms)
+    })
+    // Looked up per request, so a fetch replaced later (test mocks, a shell plugin) is used.
+    return Promise.race([globalThis.fetch(request, { signal: controller.signal }), timeout]).finally(() => {
+      clearTimeout(timer)
+      request.signal.removeEventListener('abort', abort)
+    })
+  }
+}
+
+/** For tests: forget the client so the next call connects again. */
+export function resetClient() {
+  client = null
+}
+
+interface FetchResult<T> {
+  data?: T
+  error?: unknown
+  response: Response
+}
+
+/** The response data, or an ApiError with readable text. */
+export async function unwrap<T>(request: Promise<FetchResult<T>>): Promise<T> {
+  const { data, error, response } = await request
+  if (!response.ok) throw new ApiError(response.status, problemText(response.status, error))
+  return data as T
+}
+
+export async function api<T>(run: (client: ApiClient) => Promise<FetchResult<T>>): Promise<T> {
+  return unwrap(run(await getClient()))
+}

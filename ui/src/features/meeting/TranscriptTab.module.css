@@ -1,0 +1,97 @@
+.tab {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.speakers {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.speakersHeading {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-faint);
+}
+
+.speakerList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.speakerItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.speakerItem input {
+  width: 180px;
+}
+
+.speakerName {
+  font-weight: 600;
+}
+
+.originalLabel {
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+}
+
+.lines {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  max-width: calc(var(--prose-width) + 180px);
+  list-style: none;
+  font-size: var(--fs-prose);
+  line-height: var(--lh-prose);
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 56px 120px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: 1px 0;
+}
+
+.turn {
+  margin-top: var(--space-3);
+}
+
+.line:first-child {
+  margin-top: 0;
+}
+
+.time {
+  padding-top: 2px;
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+  text-align: right;
+}
+
+.speaker {
+  overflow: hidden;
+  font-weight: 600;
+  font-size: var(--fs-base);
+  padding-top: 1px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.me {
+  color: var(--accent);
+}
+
+.text {
+  overflow-wrap: anywhere;
+}
+
+.error {
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}

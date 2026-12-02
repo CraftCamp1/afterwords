@@ -1,0 +1,19 @@
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+}
+
+.notice svg {
+  margin-top: 2px;
+}
+
+.cloud {
+  color: var(--warning);
+}
+
+.compact {
+  font-size: var(--fs-xs);
+}
