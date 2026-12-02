@@ -1,0 +1,427 @@
+import ctypes
+import logging
+import threading
+import time
+from datetime import timedelta
+
+import pytest
+
+from fakes import (
+    SECRET_SPEECH,
+    SECRET_SUMMARY,
+    T0,
+    FakeEngine,
+    FakeTranscriber,
+    make_ctx,
+    queue_meeting,
+    summary_count,
+)
+from meetingnotes import jobqueue, pipeline, priority, store
+from meetingnotes.core.summarize import SummarizeError
+from meetingnotes.db.connection import connect
+from meetingnotes.engines import EngineError
+from meetingnotes.models import STEPS
+from meetingnotes.pipeline import NoAudioError
+from meetingnotes.transcribe import AudioFormatError
+
+
+def runner(ctx, **kwargs):
+    kwargs.setdefault("is_recording", lambda: False)
+    kwargs.setdefault("set_low_priority", lambda low: None)
+    return jobqueue.JobRunner(ctx, **kwargs)
+
+
+def test_run_next_with_empty_queue_returns_false(conn):
+    assert runner(make_ctx(conn)).run_next() is False
+
+
+def test_full_run_end_to_end(conn, tmp_path):
+    ctx = make_ctx(conn, retention=0)
+    meeting, job = queue_meeting(conn, tmp_path / "a")
+    assert runner(ctx).run_next() is True
+
+    done = store.get_meeting(conn, meeting.id)
+    assert done.status == "done"
+    assert done.ended_at == "2026-03-02T08:59:00+00:00"
+    assert done.audio_deleted_at is not None
+    assert not (tmp_path / "a").exists()
+    assert [(s.speaker, s.track) for s in store.get_segments(conn, meeting.id)] == [
+        ("me", "mic"),
+        ("others", "system"),
+        ("me", "mic"),
+    ]
+    assert store.latest_summary(conn, meeting.id).body_markdown == SECRET_SUMMARY
+    assert [step for step, _ in store.step_timings(conn, meeting.id)] == list(STEPS)
+    assert all(seconds >= 0 for _, seconds in store.step_timings(conn, meeting.id))
+    finished = store.get_job(conn, job.id)
+    assert (finished.state, finished.progress, finished.error, finished.attempts) == ("done", 1.0, None, 1)
+    assert runner(ctx).run_next() is False
+
+
+def crash_at(conn, ctx, meeting_id, job_id, step):
+    """Run the steps before `step` as a crashed run would have, and leave the job running there."""
+    for earlier in STEPS[: STEPS.index(step)]:
+        pipeline.STEP_FUNCTIONS[earlier](ctx, meeting_id, lambda p: None)
+    store.update_job(conn, job_id, state="running", step=step, progress=0.4)
+    store.update_meeting(conn, meeting_id, status="processing")
+
+
+@pytest.mark.parametrize("step", STEPS)
+def test_resume_after_crash_runs_only_the_remaining_steps(conn, tmp_path, step):
+    transcriber, engine = FakeTranscriber(), FakeEngine()
+    ctx = make_ctx(conn, transcriber, engine, retention=0)
+    meeting, job = queue_meeting(conn, tmp_path / "a")
+    crash_at(conn, ctx, meeting.id, job.id, step)
+    transcriber.calls.clear()
+    engine.calls.clear()
+
+    assert runner(ctx).run_next() is True
+
+    index = STEPS.index(step)
+    assert [s for s, _ in store.step_timings(conn, meeting.id)] == list(STEPS[index:])
+    assert len(transcriber.calls) == (2 if step == "transcribe" else 0)
+    assert len(engine.calls) == (1 if index <= STEPS.index("summarize") else 0)
+    assert store.get_job(conn, job.id).state == "done"
+    assert store.get_meeting(conn, meeting.id).status == "done"
+    assert summary_count(conn, meeting.id) == 1
+    assert [s.speaker for s in store.get_segments(conn, meeting.id)] == ["me", "others", "me"]
+
+
+def test_crash_after_summary_was_stored_does_not_add_a_second(conn, tmp_path):
+    engine = FakeEngine()
+    ctx = make_ctx(conn, engine=engine)
+    meeting, job = queue_meeting(conn, tmp_path / "a")
+    crash_at(conn, ctx, meeting.id, job.id, "summarize")
+    pipeline.summarize(ctx, meeting.id, lambda p: None)
+    runner(ctx).run_next()
+    assert summary_count(conn, meeting.id) == 1
+    assert len(engine.calls) == 1
+
+
+def test_a_failed_job_does_not_block_the_next(conn, tmp_path):
+    ctx = make_ctx(conn)
+    broken, broken_job = queue_meeting(conn, tmp_path / "broken", tracks=())
+    good, good_job = queue_meeting(conn, tmp_path / "good")
+    jobs = runner(ctx)
+
+    assert jobs.run_next() is True
+    failed = store.get_job(conn, broken_job.id)
+    assert (failed.state, failed.step) == ("failed", "transcribe")
+    assert failed.error.startswith("NoAudioError: ")
+    assert store.get_meeting(conn, broken.id).status == "failed"
+
+    assert jobs.run_next() is True
+    assert store.get_job(conn, good_job.id).state == "done"
+    assert store.get_meeting(conn, good.id).status == "done"
+    assert jobs.run_next() is False
+
+
+def test_error_is_short_and_keeps_the_failed_step(conn, tmp_path):
+    ctx = make_ctx(conn, engine=FakeEngine(error=EngineError("x" * 5000)))
+    meeting, job = queue_meeting(conn, tmp_path / "a")
+    runner(ctx).run_next()
+    failed = store.get_job(conn, job.id)
+    assert failed.step == "summarize"
+    assert failed.error.startswith("EngineError: xxx")
+    assert len(failed.error) <= jobqueue.MAX_ERROR_CHARS
+    assert [s for s, _ in store.step_timings(conn, meeting.id)] == ["transcribe", "label", "merge"]
+
+
+def test_error_text_without_message_is_the_class_name():
+    assert jobqueue.error_text(EngineError()) == "EngineError"
+
+
+def test_a_foreign_error_is_stored_as_its_class_name_only(conn, tmp_path):
+    ctx = make_ctx(conn, engine=FakeEngine(error=RuntimeError(f"bad reply: {SECRET_SPEECH}")))
+    _, job = queue_meeting(conn, tmp_path / "a")
+    runner(ctx).run_next()
+    assert store.get_job(conn, job.id).error == "RuntimeError"
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        RuntimeError(f"failed on {SECRET_SPEECH}"),
+        OSError(2, "No such file", r"C:\Users\someone\AppData\Local\MeetingNotes\audio\1\mic.wav"),
+        ValueError("transcript said: " + SECRET_SPEECH),
+        KeyError("x"),
+    ],
+)
+def test_error_text_of_other_exceptions_is_only_the_class_name(exc):
+    assert jobqueue.error_text(exc) == type(exc).__name__
+
+
+def test_error_text_keeps_the_message_of_our_own_errors():
+    assert jobqueue.error_text(NoAudioError("meeting 3 has no audio tracks")) == (
+        "NoAudioError: meeting 3 has no audio tracks"
+    )
+    audio = jobqueue.error_text(AudioFormatError("mic.wav: expected 16000 Hz"))
+    assert audio == "AudioFormatError: mic.wav: expected 16000 Hz"
+    assert jobqueue.error_text(SummarizeError("transcript is empty")) == "SummarizeError: transcript is empty"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        r"C:\Users\someone\.ollama\models\blobs\sha256-abc",
+        "C:/Users/someone/.ollama/models",
+        r"\\server\share\someone\model.bin",
+        "/home/someone/.ollama/models/blobs/sha256-abc",
+    ],
+)
+def test_error_text_removes_paths_from_engine_messages(path):
+    text = jobqueue.error_text(EngineError(f"Ollama returned HTTP 500: error loading model {path} (bad)"))
+    assert "someone" not in text
+    assert text == "EngineError: Ollama returned HTTP 500: error loading model <path> (bad)"
+
+
+def test_error_text_keeps_urls_and_model_names():
+    message = "Ollama is not running at http://127.0.0.1:11434. Run `ollama pull qwen3:8b/x` first."
+    assert jobqueue.error_text(EngineError(message)) == f"EngineError: {message}"
+
+
+def test_unknown_step_fails_the_job(conn, tmp_path):
+    ctx = make_ctx(conn)
+    meeting, job = queue_meeting(conn, tmp_path / "a")
+    store.update_job(conn, job.id, step="index")
+    runner(ctx).run_next()
+    assert store.get_job(conn, job.id).state == "failed"
+    assert store.get_meeting(conn, meeting.id).status == "failed"
+
+
+def test_retry_requeues_at_the_failed_step(conn, tmp_path):
+    transcriber, engine = FakeTranscriber(), FakeEngine(error=RuntimeError("engine down"))
+    ctx = make_ctx(conn, transcriber, engine)
+    meeting, job = queue_meeting(conn, tmp_path / "a")
+    runner(ctx).run_next()
+    assert store.get_job(conn, job.id).state == "failed"
+
+    requeued = jobqueue.retry(conn, meeting.id)
+    assert (requeued.id, requeued.state, requeued.step) == (job.id, "queued", "summarize")
+    assert (requeued.error, requeued.attempts) == (None, 0)
+    assert store.get_meeting(conn, meeting.id).status == "queued"
+
+    engine.error = None
+    runner(ctx).run_next()
+    assert store.get_job(conn, job.id).state == "done"
+    assert len(transcriber.calls) == 2
+    assert summary_count(conn, meeting.id) == 1
+
+
+def test_retry_refuses_a_job_that_did_not_fail(conn, tmp_path):
+    meeting, _ = queue_meeting(conn, tmp_path / "a")
+    with pytest.raises(ValueError):
+        jobqueue.retry(conn, meeting.id)
+    other = store.create_meeting(conn, title="none", space="work", engine="fake")
+    with pytest.raises(ValueError):
+        jobqueue.retry(conn, other.id)
+
+
+def test_one_track_meeting_runs_through(conn, tmp_path):
+    ctx = make_ctx(conn)
+    meeting, job = queue_meeting(conn, tmp_path / "a", tracks=("system",))
+    runner(ctx).run_next()
+    assert store.get_job(conn, job.id).state == "done"
+    assert [s.speaker for s in store.get_segments(conn, meeting.id)] == ["others"]
+
+
+def test_meeting_without_speech_is_done_without_summary(conn, tmp_path):
+    engine = FakeEngine()
+    ctx = make_ctx(conn, FakeTranscriber(segments={}), engine)
+    meeting, job = queue_meeting(conn, tmp_path / "a")
+    runner(ctx).run_next()
+    assert store.get_job(conn, job.id).state == "done"
+    assert store.get_meeting(conn, meeting.id).status == "done"
+    assert store.latest_summary(conn, meeting.id) is None
+    assert engine.calls == []
+
+
+def test_progress_writes_are_throttled(conn, tmp_path):
+    ctx = make_ctx(conn, FakeTranscriber(progress_steps=5000))
+    queue_meeting(conn, tmp_path / "a")
+    writes: list[str] = []
+
+    def trace(sql: str) -> None:
+        if sql.startswith("UPDATE jobs SET progress"):
+            writes.append(sql)
+
+    conn.set_trace_callback(trace)
+    runner(ctx).run_next()
+    conn.set_trace_callback(None)
+    # About 1 / delta writes for the long transcription, plus one at the end of each other step.
+    assert 0 < len(writes) <= 1 / jobqueue.PROGRESS_WRITE_DELTA + len(STEPS)
+
+
+def test_priority_drops_while_recording_and_returns_after(conn, tmp_path):
+    recording = {"on": False}
+    calls: list[bool] = []
+
+    def start_recording(track):
+        recording["on"] = True
+
+    def stop_recording():
+        recording["on"] = False
+
+    ctx = make_ctx(conn, FakeTranscriber(hook=start_recording), FakeEngine(hook=stop_recording))
+    queue_meeting(conn, tmp_path / "a")
+    jobs = runner(ctx, is_recording=lambda: recording["on"], set_low_priority=calls.append)
+    jobs.run_next()
+    assert calls == [True, False]
+
+
+def test_default_recording_check_reads_meeting_status(conn, tmp_path):
+    calls: list[bool] = []
+    ctx = make_ctx(conn)
+    queue_meeting(conn, tmp_path / "a")
+    store.create_meeting(conn, title="live", space="work", engine="fake")
+    jobqueue.JobRunner(ctx, set_low_priority=calls.append).run_next()
+    assert calls == [True]
+
+
+def test_run_forever_processes_jobs_until_stopped(conn, tmp_path):
+    ctx = make_ctx(conn)
+    meeting, job = queue_meeting(conn, tmp_path / "a")
+    stop = threading.Event()
+    worker = threading.Thread(target=runner(ctx).run_forever, args=(stop,), kwargs={"idle_seconds": 0.01})
+    worker.start()
+    # The worker thread owns conn; a connection shared between threads mixes their reads.
+    watcher = connect(tmp_path / "test.db")
+    deadline = time.monotonic() + 10
+    while store.get_job(watcher, job.id).state != "done" and time.monotonic() < deadline:
+        time.sleep(0.01)
+    watcher.close()
+    stop.set()
+    worker.join(timeout=5)
+    assert not worker.is_alive()
+    assert store.get_meeting(conn, meeting.id).status == "done"
+
+
+def test_logs_never_contain_transcript_or_summary_text(conn, tmp_path, caplog):
+    caplog.set_level(logging.DEBUG)
+    ctx = make_ctx(conn)
+    queue_meeting(conn, tmp_path / "a")
+    store.save_note(conn, 1, "private note")
+    runner(ctx).run_next()
+    assert SECRET_SPEECH not in caplog.text
+    assert SECRET_SUMMARY not in caplog.text
+    assert "private note" not in caplog.text
+    assert "step summarize took" in caplog.text
+
+
+class FakeFunction:
+    def __init__(self, name, result, calls):
+        self.name, self.result, self.calls = name, result, calls
+
+    def __call__(self, *args):
+        self.calls.append((self.name, *args))
+        return self.result
+
+
+class FakeKernel32:
+    """Stands in for kernel32 so the test never changes the priority of the pytest process."""
+
+    def __init__(self, ok=True):
+        self.calls: list[tuple] = []
+        self.GetCurrentProcess = FakeFunction("GetCurrentProcess", "process-handle", self.calls)
+        self.SetPriorityClass = FakeFunction("SetPriorityClass", 1 if ok else 0, self.calls)
+
+
+def fake_kernel32(monkeypatch, kernel32):
+    monkeypatch.setattr(priority.sys, "platform", "win32")
+    monkeypatch.setattr(ctypes, "WinDLL", lambda name, use_last_error=False: kernel32, raising=False)
+
+
+def test_set_low_priority_passes_the_priority_class_to_the_current_process(monkeypatch):
+    kernel32 = FakeKernel32()
+    fake_kernel32(monkeypatch, kernel32)
+    priority.set_low_priority(True)
+    priority.set_low_priority(False)
+    assert [c for c in kernel32.calls if c[0] == "SetPriorityClass"] == [
+        ("SetPriorityClass", "process-handle", priority.BELOW_NORMAL_PRIORITY_CLASS),
+        ("SetPriorityClass", "process-handle", priority.NORMAL_PRIORITY_CLASS),
+    ]
+
+
+def test_set_low_priority_logs_a_refusal_instead_of_raising(monkeypatch, caplog):
+    fake_kernel32(monkeypatch, FakeKernel32(ok=False))
+    priority.set_low_priority(True)
+    assert "SetPriorityClass failed" in caplog.text
+
+
+def test_set_low_priority_does_nothing_off_windows(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError("kernel32 must not be loaded")
+
+    monkeypatch.setattr(priority.sys, "platform", "linux")
+    monkeypatch.setattr(ctypes, "WinDLL", refuse, raising=False)
+    priority.set_low_priority(True)
+
+
+def test_each_start_counts_an_attempt(conn, tmp_path):
+    ctx = make_ctx(conn)
+    meeting, job = queue_meeting(conn, tmp_path / "a")
+    crash_at(conn, ctx, meeting.id, job.id, "merge")
+    store.update_job(conn, job.id, attempts=1)
+    runner(ctx).run_next()
+    finished = store.get_job(conn, job.id)
+    assert (finished.state, finished.attempts) == ("done", 2)
+
+
+def test_a_job_that_kept_killing_the_process_is_failed_and_the_queue_moves_on(conn, tmp_path):
+    transcriber = FakeTranscriber()
+    ctx = make_ctx(conn, transcriber)
+    stuck, stuck_job = queue_meeting(conn, tmp_path / "stuck")
+    good, good_job = queue_meeting(conn, tmp_path / "good")
+    store.update_job(conn, stuck_job.id, state="running", step="transcribe", attempts=jobqueue.MAX_ATTEMPTS)
+    jobs = runner(ctx)
+
+    assert jobs.run_next() is True
+    failed = store.get_job(conn, stuck_job.id)
+    assert (failed.state, failed.step) == ("failed", "transcribe")
+    assert f"after {jobqueue.MAX_ATTEMPTS} attempts" in failed.error
+    assert store.get_meeting(conn, stuck.id).status == "failed"
+    assert transcriber.calls == []
+
+    assert jobs.run_next() is True
+    assert store.get_job(conn, good_job.id).state == "done"
+
+    requeued = jobqueue.retry(conn, stuck.id)
+    assert (requeued.state, requeued.attempts) == ("queued", 0)
+    assert jobs.run_next() is True
+    assert store.get_job(conn, stuck_job.id).state == "done"
+
+
+def test_an_interrupted_step_gives_its_attempt_back_and_resumes(conn, tmp_path):
+    def interrupt(track):
+        raise KeyboardInterrupt
+
+    ctx = make_ctx(conn, FakeTranscriber(hook=interrupt))
+    meeting, job = queue_meeting(conn, tmp_path / "a")
+    with pytest.raises(KeyboardInterrupt):
+        runner(ctx).run_next()
+    left = store.get_job(conn, job.id)
+    assert (left.state, left.step, left.attempts) == ("running", "transcribe", 0)
+    assert not conn.in_transaction
+
+    runner(make_ctx(conn)).run_next()
+    assert store.get_job(conn, job.id).state == "done"
+
+
+def test_run_forever_deletes_due_audio_while_the_queue_is_empty(conn, tmp_path):
+    ctx = make_ctx(conn)
+    folder = tmp_path / "a"
+    meeting, job = queue_meeting(conn, folder)
+    runner(ctx).run_next()
+    assert (folder / "mic.wav").exists()
+
+    ctx.now = lambda: T0 + timedelta(hours=25)
+    stop = threading.Event()
+    worker = threading.Thread(target=runner(ctx).run_forever, args=(stop,), kwargs={"idle_seconds": 0.01})
+    worker.start()
+    deadline = time.monotonic() + 10
+    while folder.exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    stop.set()
+    worker.join(timeout=5)
+    assert not folder.exists()
+    assert store.get_meeting(conn, meeting.id).audio_deleted_at is not None
