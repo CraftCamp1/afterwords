@@ -206,7 +206,7 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
     WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
         .title("Meeting notes")
         .inner_size(1280.0, 820.0)
-        .min_inner_size(900.0, 600.0)
+        .min_inner_size(720.0, 600.0)
         .on_navigation(|url| {
             let allowed = is_app_url(url, tauri::is_dev());
             if !allowed {
