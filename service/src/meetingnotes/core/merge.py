@@ -4,6 +4,8 @@ from meetingnotes.models import ME_LABEL, OTHERS_LABEL, Segment
 from meetingnotes.ports import TrackTranscript
 
 JOIN_GAP_MS = 2000
+# One speaker talking without a pause would otherwise give a single line with one timestamp.
+MAX_LINE_CHARS = 600
 
 _DEFAULT_LABELS = {"mic": ME_LABEL, "system": OTHERS_LABEL}
 _TRACK_ORDER = {"mic": 0, "system": 1}
@@ -42,7 +44,12 @@ def format_transcript(segments: list[Segment]) -> str:
             lines.append(f"[{format_timestamp(start_ms)}] {speaker}: {' '.join(texts)}")
 
     for segment in segments:
-        if texts and segment.speaker == speaker and segment.start_ms - end_ms < JOIN_GAP_MS:
+        if (
+            texts
+            and segment.speaker == speaker
+            and segment.start_ms - end_ms < JOIN_GAP_MS
+            and sum(map(len, texts)) + len(texts) + len(segment.text) <= MAX_LINE_CHARS
+        ):
             texts.append(segment.text)
             end_ms = max(end_ms, segment.end_ms)
             continue

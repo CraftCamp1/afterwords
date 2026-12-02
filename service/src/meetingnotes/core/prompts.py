@@ -11,8 +11,8 @@ Sections, in this order. Leave a section out if it has no content.
 4. Open questions: things raised but not resolved.
 5. Topics: a short paragraph per main topic, in the order discussed.
 
-The user's own notes follow the transcript. Treat them as the most important
-points and make sure each one is covered."""
+If the user's own notes follow the transcript, treat them as the most important
+points and make sure each one is covered. If there are none, do not mention that."""
 
 DEFAULT_CODE_INSIGHT_PROMPT = """\
 Below are a meeting summary and code snippets found by searching the repo

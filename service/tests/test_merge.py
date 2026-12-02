@@ -109,3 +109,9 @@ def test_format_keeps_norwegian_text():
 
 def test_format_of_no_segments_is_empty():
     assert format_transcript([]) == ""
+
+
+def test_format_starts_a_new_line_when_one_speaker_goes_on(monkeypatch):
+    monkeypatch.setattr("meetingnotes.core.merge.MAX_LINE_CHARS", 9)
+    segments = [mic(i * 1000, i * 1000 + 900, "word", ME_LABEL) for i in range(3)]
+    assert format_transcript(segments).splitlines() == ["[00:00:00] me: word word", "[00:00:02] me: word"]
