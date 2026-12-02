@@ -37,6 +37,11 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
   by triggers (migration 003); `POST /search` with the list filters; `meetingnotes reindex`; search
   box, results by meeting and a jump to the transcript line in the interface. Reviewed, findings
   fixed, 764 service and 120 interface tests. The migration was tried on a copy of the real database.
+- Phase 3, speaker labels: optional labelling of the computer-audio track with pyannote behind a
+  `speakers` extra (CPU torch), a per-meeting switch, "add labels afterwards" as its own job,
+  remove labels, token in the Windows Credential Manager, models loaded offline after one download
+  (migration 004). Reviewed, findings fixed, 929 service and 129 interface tests. Built and tested
+  with a stand-in for the models only.
 
 ## Not verified
 - The Ollama engine against a real Ollama (not installed).
@@ -51,6 +56,8 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
 - OpenVINO: the retry on the CPU when the graphics fail during a run, and an interrupted model
   download (both tested with fakes only); a 90-minute track; a real two-track meeting; the load on
   a PC that is in a call.
+- Speaker labels with the real pyannote models: never run (no token yet). Speed, accuracy and
+  memory on a long meeting are unknown.
 
 ## Phase 1 "done when"
 Not met yet: it needs a real one-hour meeting from recording to stored summary. Phase 2 was started
@@ -66,6 +73,10 @@ before that check, as agreed.
   tray icon and Quit, and check that a notification shows.
 - Approve the look of the interface (screenshots: run `npm run screenshots` in `ui/`, or
   `npm run dev:mock` to click through it with sample data).
+- Speaker labels: create a free Hugging Face token (read access), accept the terms of
+  `pyannote/speaker-diarization-community-1` on huggingface.co, then in `service/` run
+  `uv sync --all-extras`, `uv run meetingnotes speakers set-token` and
+  `uv run python scripts/speakers_check.py` (see `service/README.md`).
 - Open questions from the plan: employer policy, Logseq graph folder, speaker labelling default.
 
 ## Known follow-ups
@@ -73,7 +84,6 @@ before that check, as agreed.
   (it is only written when missing).
 - The search text is kept in the interface's address (`#/?q=`); check whether WebView2 stores that
   in its on-disk history, and keep it out if so.
-- Speaker labels (phase 3) are not started: they need a Hugging Face token and the pyannote terms.
 - Meeting ids can be reused after a delete; an import should clear leftover audio in its folder.
 - NB-Whisper needs an OpenVINO conversion to be fast enough; not tested.
 - A packaged desktop build needs bundled Python and a default service command, an installer, code
