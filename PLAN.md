@@ -190,6 +190,18 @@ The goal is the features Jamie does not have. Rough effort: 2 to 3 weekends. Cop
 - [ ] Export button: save a meeting as a Markdown file, copy just the summary, or send it to Logseq. The Logseq export writes a page into your graph folder as outline bullets, with tags as page links and a link from that day's journal.
 - [ ] Export several meetings at once, by tag or date range.
 
+**Compare and combine notes**
+
+Someone else sends their notes from the same meeting. The app compares them with yours and writes one shared version to send on. It runs after export, since the combined version is something you export.
+
+- [ ] Several notes per meeting, each with an author name. Your own note stays the one you write in during the meeting.
+- [ ] Notes-only meetings: create a meeting without a recording, so the feature also works when nobody recorded.
+- [ ] Add someone else's notes to a meeting by pasting text or dropping a Markdown or text file.
+- [ ] Compare: what both have, what only one has, and where they disagree, each point marked with its source. The comparison logic is pure Python in `core`.
+- [ ] When the meeting has a transcript, use it as evidence for disagreements and show the timestamp. Evidence, not truth: the transcript can be wrong too.
+- [ ] Combined draft: one shared note written by the summary engine from a "combine" template, editable before export.
+- [ ] The other person's notes follow the same privacy rules as the transcript: with the cloud engine they are sent to Claude, with the local engine nothing leaves the PC. Say which one applies before the first run.
+
 **Where in the code**
 
 - [ ] Link one or more repo folders in settings, each assigned to the work or personal space.
