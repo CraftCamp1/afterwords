@@ -215,6 +215,8 @@ Someone else sends their notes from the same meeting. The app compares them with
 - [ ] First-run setup: each person picks their own engine and signs in or enters their own key. Nothing is shared between people; every PC has its own database.
 - [ ] Rename "Copy for LLM" to "Copy" with a choice of parts.
 - [ ] Sharing the app: an installer, a short README for setup, and a check that the repo holds no data or secrets.
+- [ ] Backup: "back up everything" (database and audio) to a chosen folder, and an automatic database backup before each upgrade.
+- [ ] Before the repo goes public: pick a licence, and check the licences of the models and libraries.
 
 **Where in the code**
 
