@@ -202,6 +202,17 @@ Someone else sends their notes from the same meeting. The app compares them with
 - [x] Combined draft: one shared note written by the summary engine from a "combine" template, editable before export.
 - [x] The other person's notes follow the same privacy rules as the transcript: with the cloud engine they are sent to Claude, with the local engine nothing leaves the PC. Say which one applies before the first run.
 
+**Comparison view**
+
+- [ ] The comparison is its own view, opened from the top bar, not a section under the notes.
+- [ ] Disagreements first, side by side per person, with what the transcript supports.
+- [ ] Filter on disagreements, only in one and in both; "in both" is folded away by default.
+
+**Engines and connectors**
+
+- [ ] A general engine for any OpenAI-compatible service (address, model name, key in Windows Credential Manager), and a key option for the cloud engine besides the sign-in.
+- [ ] Export connectors as small adapters next to the Markdown file export. First: Logseq database graphs through the local API (the folder export only fits file graphs).
+
 **Where in the code**
 
 - [ ] Link one or more repo folders in settings, each assigned to the work or personal space.
