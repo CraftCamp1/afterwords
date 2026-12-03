@@ -25,6 +25,7 @@ from meetingnotes.engines.openai_compat import check_base_url
 from meetingnotes.models import (
     ActionItemSource,
     ArchivedFilter,
+    CodeInsightState,
     JobKind,
     JobState,
     LabelsState,
@@ -43,7 +44,9 @@ SpaceName = Literal["work", "personal"]
 EngineName = Literal["ollama", "claude", "claude_api", "openai"]
 EngineLabel = Literal["free", "fast", "custom"]
 KeyEngineName = Literal["claude_api", "openai"]
-StepName = Literal["transcribe", "label", "merge", "summarize", "cleanup", "compare", "ask"]
+StepName = Literal[
+    "transcribe", "label", "merge", "summarize", "cleanup", "compare", "ask", "code_insights"
+]
 RecorderState = Literal["idle", "recording", "paused", "stopped"]
 TranscriberName = Literal["openvino", "faster-whisper"]
 SpeakerBackend = Literal["sherpa-onnx", "pyannote"]
@@ -162,7 +165,8 @@ class Job(BaseModel):
     kind: JobKind = Field(
         description="redo: a summary redo of a processed meeting; label: speaker labels added to one;"
         " compare: compare and combine the meeting's notes (one step, compare); ask: answer one question"
-        " about the meeting (one step, ask; it does not change the meeting's status). Only process jobs"
+        " about the meeting (one step, ask; it does not change the meeting's status); code_insights: write"
+        " code insights from its code matches (one step, code_insights; like ask). Only process jobs"
         " fail the meeting; the others leave it done"
     )
     with_summary: bool = Field(description="A label job that also writes the summary again")
@@ -171,7 +175,8 @@ class Job(BaseModel):
     progress_known: bool = Field(
         default=True,
         description="Whether the current step reports progress as it goes. False for steps that are one"
-        " call with nothing to measure (merge, summarize, compare, ask): show the step without a percent"
+        " call with nothing to measure (merge, summarize, compare, ask, code_insights): show the step"
+        " without a percent"
         " then."
         " Always sent",
     )
@@ -1214,6 +1219,90 @@ class CodeMatches(BaseModel):
     topic_count: int = Field(description="Topics found in the summary, with or without a match")
     threshold: float = Field(description="The lowest score a match needs")
     topics: list[CodeTopic] = Field(description="Only topics with a match strong enough, in summary order")
+
+
+class CodeInsightsRequest(Request):
+    engine: EngineName | None = Field(
+        default=None, description="Engine for this run; null uses the meeting's"
+    )
+
+
+class SentFile(BaseModel):
+    repo_id: int
+    repo_name: str
+    path: str = Field(description="Relative to the repo folder, with forward slashes")
+    symbol: str | None = Field(description="The symbol the match named; null for a file")
+    start_line: int = Field(description="1-based first line sent")
+    end_line: int = Field(description="Last line sent")
+
+
+class CodeInsight(BaseModel):
+    id: int
+    meeting_id: int
+    job_id: int | None = Field(
+        description="The job that writes it, or wrote it last; null once that job is gone"
+    )
+    state: CodeInsightState = Field(
+        description="pending: queued or being written (see job_state); failed: see error"
+    )
+    job_state: Literal["queued", "running"] | None = Field(
+        None, description="While pending: queued, waiting for other work of the queue, or running"
+    )
+    body_markdown: str | None = Field(description="The answer; set when done, empty when nothing_found")
+    nothing_found: bool = Field(description="The engine found nothing in the snippets worth saying")
+    partial: bool = Field(description="Some snippets were left out to fit the engine's input limit")
+    files: list[SentFile] = Field(description="The snippets that were sent; empty until done")
+    referenced: list[str] = Field(
+        description="Paths of sent files that the answer names, in its order. Only these may be shown as"
+        " links; any other path in the answer is the model's own and stays plain text"
+    )
+    summary_changed: bool = Field(description="Written from an earlier summary than the latest")
+    error: str | None = Field(description="Why it failed, as a sentence to show; never the engine's own text")
+    note: str | None = Field(
+        None,
+        description="When done: our own sentence on matched code that was not sent, such as a folder whose"
+        " ignored files git could not check; null when everything matched was sent",
+    )
+    engine: str | None = Field(description="The engine that wrote it; null until done")
+    asked_engine: EngineName | None = Field(
+        None, description="The engine its job uses, which a retry uses again; null once that job is gone"
+    )
+    model: str | None
+    engine_display_name: str | None = Field(None, description="The engine's name when it wrote it")
+    destination: str | None = Field(
+        None, description="Where the engine sent the text when it wrote it, in words"
+    )
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class CodeInsights(BaseModel):
+    meeting_id: int
+    versions: list[CodeInsight] = Field(description="Newest first")
+    has_strong_matches: bool = Field(
+        description="The stored matches hold at least one at or above threshold. False: there is nothing to"
+        " send, so no engine is asked and the interface offers no button"
+    )
+    threshold: float = Field(description="The lowest match score whose code is sent")
+    can_write: bool
+    reason: str | None = Field(description="Why code insights cannot be written now")
+    engine: EngineName = Field(description="The engine a new run would use: the meeting's")
+    label: EngineLabel
+    is_local: bool = Field(
+        description="False: the summary, the topics and code snippets from the linked folders are sent to"
+        " the engine's service; true: nothing leaves this PC. The transcript and the notes are never sent"
+    )
+    destination: str = Field(
+        description='Who would get the text, in words: "this PC", or the service and its host'
+    )
+    host: str | None = Field(
+        description="The host the text is sent to; null for Ollama and the Claude Code sign-in"
+    )
+
+
+class CodeInsightQueued(BaseModel):
+    insight: CodeInsight
+    job: Job
 
 
 # Backup

@@ -273,9 +273,10 @@ The running service does not serve the schema.
 | Transcript | `GET /meetings/{id}/transcript`, `GET /meetings/{id}/speakers`, `PUT /meetings/{id}/speakers/{label}` (display name), `POST /meetings/{id}/speaker-labels` (add labels afterwards, optional `with_summary`; 409 once the audio is deleted), `DELETE /meetings/{id}/speaker-labels` |
 | Speakers | `GET /speakers` (whether labelling can run with the chosen backend and why not, and `download_bytes` still to fetch for the built-in one; this PC only, no network), `PUT /speakers/token` (write-only), `DELETE /speakers/token` |
 | Tags | `GET`, `POST /tags`; `PATCH`, `DELETE /tags/{id}`; `PUT`, `DELETE /meetings/{id}/tags/{tag_id}` |
-| Settings | `GET`, `PATCH /settings` (409 with a sentence when delete days are not more than archive days); `GET /settings/devices`; `GET /retention` (the saved rules and the last run), `GET /retention/preview?archive_days=&delete_days=` (how many meetings those rules would archive and delete now; a rule left out is off; changes nothing), `POST /retention/run` (`allow_deletes`, the number of meetings the person confirmed; runs the saved rules once in the background, 202; 409 when both rules are off or a run is going on; see Old meetings); `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `GET`, `PATCH /templates/{id}`, `POST /templates/{id}/reset` |
+| Settings | `GET`, `PATCH /settings` (409 with a sentence when delete days are not more than archive days, or when the export or Logseq folder is, holds or sits in a linked repo folder); `GET /settings/devices`; `GET /retention` (the saved rules and the last run), `GET /retention/preview?archive_days=&delete_days=` (how many meetings those rules would archive and delete now; a rule left out is off; changes nothing), `POST /retention/run` (`allow_deletes`, the number of meetings the person confirmed; runs the saved rules once in the background, 202; 409 when both rules are off or a run is going on; see Old meetings); `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `GET`, `PATCH /templates/{id}`, `POST /templates/{id}/reset` |
 | Export | `GET /meetings/{id}/export?format=markdown\|llm&parts=summary&parts=notes` (text and character count), `POST /meetings/{id}/export/file`, `POST /meetings/{id}/export/logseq` (body: `parts`), `POST /export/batch` (`target` `file` or `logseq`, `space` `work`, `personal` or `all`, `tag_id`, `from`, `to`, `parts`; a tag or a date is needed; the result counts meetings per space), `GET /export/folders` (the folders in use and whether the Logseq folder looks like a graph). 409 when a folder is not usable or the meeting is still recording or being processed, 503 when a write fails. See Export |
 | Where in the code | `GET /code/repos?space=`, `POST /code/repos` (`path`, `space`, optional `name`, `index`; 201, indexing starts in the background; 409 when the folder is missing, a drive root, on a network share or linked already; 422 for a relative or network path), `GET`, `DELETE /code/repos/{id}`, `POST /code/repos/{id}/index` (202; poll `GET /code/repos/{id}` until `index_state` leaves `indexing`), `GET /meetings/{id}/code-matches` (stored matches, with `stale`), `POST /meetings/{id}/code-matches` (make them again now). See Where in the code |
+| Code insights | `GET /meetings/{id}/code-insights` (the versions, newest first, each waiting one with its `job_state`; `has_strong_matches`, `threshold`, whether a new run can start now and why not, and where its text would go; reads no file, no network), `POST /meetings/{id}/code-insights` (optional `engine`; 202 with the version and its job, `kind: "code_insights"`; 409 with the reason, also when no match is strong enough), `POST /meetings/{id}/code-insights/{iid}/retry` (a failed one; 202, 409), `DELETE /meetings/{id}/code-insights/{iid}` (204; 409 while it is being written). See Code insights |
 | Backup | `GET /backup` (the chosen folder and `folder_problem`, a running backup with `bytes_done`, `bytes_total` and `progress`, the last finished one, the last failure when it came after that, and the copies made before upgrades), `PUT /backup/folder` (`folder`, a full path; a network share is allowed; empty forgets it; 422 for a relative path, 409 for the data folder, a Windows system folder or the export and Logseq folders), `POST /backup` (202; runs in the background, poll `GET /backup`; 409 with a sentence when no usable folder is chosen, there is not enough space, the database cannot be read, or a backup runs already). While a backup runs, `GET /backup` does not look at the folder and `folder_problem` is null. See Backup and restore |
 | Recording | `POST /recording/start` (title, space, engine, label_speakers, all optional), `/pause`, `/resume`, `/stop`; `GET /recording/status`; `GET /recording/levels` (server-sent events, about ten a second while recording: per source a level from 0 to 1 and whether sound arrives, false after 5 s of silence from the microphone or 15 s from the computer audio; numbers only, never stored or logged; the stream ends when the recording stops) |
 
@@ -533,9 +534,11 @@ and counts only.
 ## Where in the code
 
 Link repo folders on this PC (full local paths; relative and network paths are refused, and so is a
-folder that is, holds or sits in the data folder or an export folder), each to the work or the
+folder that is, holds or sits in the data folder, an export folder or the Logseq folder), each to the work or the
 personal space. A meeting is only ever matched against repos of its own space, also when
 it is moved to the other space later: stored matches from the other space are hidden at once.
+The reverse holds too: Settings refuses an export or Logseq folder inside a linked repo, and files in
+the app's own folders are never indexed or sent, also when such a folder ends up in a repo later.
 
 **The index** lives in the same database (SQLite FTS5) and never leaves the PC. For each file it
 holds the path, the symbols (Python through its syntax tree; TypeScript/JavaScript, Rust, Go,
@@ -568,6 +571,59 @@ Matches are stored when the job runs (and with `POST /meetings/{id}/code-matches
 --refresh`), so the interface shows them without waiting; they say `stale` when the summary, the
 meeting's space or the index of a repo in that space changed since. The logs hold repo and meeting
 ids and counts, never code, file names or summary text.
+
+## Code insights
+
+Only when the person asks (`POST /meetings/{id}/code-insights`), a job (`kind: "code_insights"`, one
+step `code_insights`, no percent) sends the latest summary, its topics and snippets of the strongest
+matches to the summary engine, which names the files and symbols likely to change and the risks and
+open questions. The destination is fixed when it is queued, as for a question; the instructions are
+the `code_insights` template (editable in Settings, with reset), and the answer format is fixed by the
+app. The transcript and the notes are never sent.
+
+What is sent, and the limits (`core/code_insights.py`):
+
+- Only matches scoring at least 0.75 (stricter than the 0.6 that shows a match). Without one there is
+  no run and no engine call: the GET says `has_strong_matches: false` and the POST is refused.
+- At most 6 topics, the strongest first, and 2 snippets per topic; code found for two topics is sent
+  once.
+- A snippet starts 3 lines above the matched line: at most 30 lines and 2,000 characters, a line cut
+  at 300 characters. Each snippet has its path relative to the repo, the repo's name, the symbol and
+  the line numbers, never the folder's full path.
+- Obvious secrets are left out by pattern, after invisible characters are removed and ignoring
+  case: a line is replaced with a note saying it was left out when it assigns a literal value to a
+  name holding pass, pwd, secret, token, apikey, credential, auth, or the word key or sig
+  (`token = request.token`, `for key in keys:` and `def get_password(user):` stay); when it holds a
+  URL with a user name or password, `Authorization:`, a bearer or basic value, a connection-string
+  password, `AccountKey=`, `SharedAccessSignature` or `sig=`; or when it holds a known token shape
+  (AWS, GitHub, Slack and its hook URLs, OpenAI, Google, JWT-like strings, quoted 40-character
+  base64 or 32+ hex strings, a private key header). When such a line opens a value (a bracket, a
+  quote or a trailing backslash), the following lines go too until it closes, at most 20. Runs of 3
+  or more lines of 40+ base64 characters go as well. Patterns cannot catch everything: a repo with
+  secrets in its code should not be linked when a cloud engine is used.
+- Each file is read again when the job runs: only a file still in the index and allowed by the index
+  rules today, not in the app's own folders, not ignored by git today, with no link anywhere on its
+  path, really inside the repo folder, a regular file of at most 512 KB, not binary and holding no
+  private key. The file is opened once, without following a link; the open handle is then checked to
+  be that same regular file (the final path on Windows and Linux, the file id everywhere) and read.
+  A file that fails a check is not sent.
+- Which files git ignores is asked in one `git check-ignore` call per repo, with the same safe
+  settings as the index. When git is missing for a git work tree or the call fails, nothing from
+  that repo is sent. The version's `note` says what was not sent (a folder git could not check,
+  files that are ignored, moved or not safe to read); when nothing at all is left, the run fails.
+- When it all does not fit the engine's input limit, snippets are left out from the end (the order
+  above) and the version is marked `partial`; the summary always goes.
+
+The answer is Markdown. Only the file paths in it that match a sent file are listed in `referenced`,
+which the interface may show as links; any other path stays text. An answer of NONE is stored as
+`nothing_found`. The matches are made again first when they are stale.
+
+Versions are kept per meeting, newest first, at most 50. One run at a time per meeting, and not while
+another job of the meeting is queued or running or before processing is done. A run never changes the
+meeting's status and is never the meeting's `job`. A failed one keeps our own sentence (`error`); its
+retry uses the same engine. The interface sends the engine it showed the cloud notice for, so a
+meeting switched to another engine meanwhile is not sent elsewhere. A version can be deleted (not while it is being written); deleting the
+meeting deletes its versions. Not part of export.
 
 ## Where data lives
 
@@ -720,7 +776,10 @@ no service and download no model.
 - Nothing about transcripts, notes, summaries, comparisons, questions, answers or authors is written to the logs; they hold ids, counts and
   durations only.
 - Speaker labels run on the CPU and can take a long time on long meetings; see Speaker labels.
-- A database opened by this version is upgraded in place (schema version 12) after a copy is made in
+- Code insights leave secrets out by pattern only, which cannot catch every secret: do not link a
+  repo with secrets in its code when a cloud engine is used. A file reached through a hard link from
+  outside the repo is not detected.
+- A database opened by this version is upgraded in place (schema version 13) after a copy is made in
   `backups/` (see Backup and restore). Older versions of the app refuse to open it: going back means
   restoring that copy, and any change made since is then lost.
 - OpenVINO's usage statistics come from its model conversion tools, which the app does not use; the

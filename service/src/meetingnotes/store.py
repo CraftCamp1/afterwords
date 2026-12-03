@@ -6,6 +6,7 @@ import sqlite3
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import asdict
 from datetime import UTC, date, datetime
 
 from meetingnotes.core import action_items, compare
@@ -15,9 +16,11 @@ from meetingnotes.models import (
     ENGINE_NAMES,
     ME_LABEL,
     OTHERS_LABEL,
+    SIDE_JOB_KINDS,
     STEPS,
     ActionItem,
     ArchivedFilter,
+    CodeInsight,
     CodeMatchRun,
     CodeSnippet,
     Comparison,
@@ -31,6 +34,7 @@ from meetingnotes.models import (
     SearchHit,
     SearchPage,
     Segment,
+    SentSnippet,
     Speaker,
     StoredCodeMatch,
     Summary,
@@ -961,6 +965,104 @@ def delete_question(conn: sqlite3.Connection, meeting_id: int, question_id: int)
     return cur.rowcount > 0
 
 
+# Code insights
+
+
+def _code_insight(row: sqlite3.Row) -> CodeInsight:
+    data = dict(row)
+    data["files"] = tuple(SentSnippet(**f) for f in json.loads(data.pop("files_json")))
+    data["referenced"] = tuple(json.loads(data.pop("referenced_json")))
+    data["nothing_found"] = bool(data["nothing_found"])
+    data["partial"] = bool(data["partial"])
+    return CodeInsight(**data)
+
+
+def add_code_insight(
+    conn: sqlite3.Connection, meeting_id: int, job_id: int, summary_id: int | None
+) -> CodeInsight:
+    cur = conn.execute(
+        "INSERT INTO code_insights (meeting_id, job_id, summary_id, created_at) VALUES (?, ?, ?, ?)",
+        (meeting_id, job_id, summary_id, now_iso()),
+    )
+    return get_code_insight(conn, meeting_id, cur.lastrowid)
+
+
+def get_code_insight(conn: sqlite3.Connection, meeting_id: int, insight_id: int) -> CodeInsight:
+    row = conn.execute(
+        "SELECT * FROM code_insights WHERE id = ? AND meeting_id = ?", (insight_id, meeting_id)
+    ).fetchone()
+    if row is None:
+        raise KeyError(f"code insights {insight_id}")
+    return _code_insight(row)
+
+
+def list_code_insights(conn: sqlite3.Connection, meeting_id: int) -> list[CodeInsight]:
+    """Newest first."""
+    rows = conn.execute("SELECT * FROM code_insights WHERE meeting_id = ? ORDER BY id DESC", (meeting_id,))
+    return [_code_insight(r) for r in rows]
+
+
+def count_code_insights(conn: sqlite3.Connection, meeting_id: int) -> int:
+    row = conn.execute("SELECT COUNT(*) FROM code_insights WHERE meeting_id = ?", (meeting_id,)).fetchone()
+    return row[0]
+
+
+def code_insight_for_job(conn: sqlite3.Connection, job_id: int) -> CodeInsight | None:
+    row = conn.execute("SELECT * FROM code_insights WHERE job_id = ?", (job_id,)).fetchone()
+    return _code_insight(row) if row else None
+
+
+def finish_code_insight(
+    conn: sqlite3.Connection,
+    insight_id: int,
+    *,
+    summary_id: int | None,
+    body_markdown: str,
+    nothing_found: bool,
+    partial: bool,
+    files: list[SentSnippet],
+    referenced: list[str],
+    engine: str,
+    model: str,
+    engine_display_name: str | None = None,
+    destination: str | None = None,
+    note: str | None = None,
+) -> None:
+    conn.execute(
+        "UPDATE code_insights SET state = 'done', summary_id = ?, body_markdown = ?, nothing_found = ?,"
+        " partial = ?, files_json = ?, referenced_json = ?, error = NULL, engine = ?, model = ?,"
+        " engine_display_name = ?, destination = ?, note = ?, finished_at = ? WHERE id = ?",
+        (
+            summary_id, body_markdown, int(nothing_found), int(partial),
+            json.dumps([asdict(f) for f in files]), json.dumps(referenced), engine, model,
+            engine_display_name, destination, note, now_iso(), insight_id,
+        ),
+    )
+
+
+def fail_code_insight(conn: sqlite3.Connection, job_id: int, error: str) -> None:
+    conn.execute(
+        "UPDATE code_insights SET state = 'failed', error = ?, finished_at = ?"
+        " WHERE job_id = ? AND state = 'pending'",
+        (error, now_iso(), job_id),
+    )
+
+
+def requeue_code_insight(
+    conn: sqlite3.Connection, insight_id: int, job_id: int, summary_id: int | None
+) -> None:
+    conn.execute(
+        "UPDATE code_insights SET state = 'pending', error = NULL, note = NULL, finished_at = NULL,"
+        " job_id = ?, summary_id = ? WHERE id = ?",
+        (job_id, summary_id, insight_id),
+    )
+
+
+def delete_code_insight(conn: sqlite3.Connection, meeting_id: int, insight_id: int) -> bool:
+    cur = conn.execute("DELETE FROM code_insights WHERE id = ? AND meeting_id = ?", (insight_id, meeting_id))
+    return cur.rowcount > 0
+
+
 def rank_segments(conn: sqlite3.Connection, meeting_id: int, match: str, limit: int) -> list[int]:
     """This meeting's segment ids that match, best first."""
     rows = conn.execute(
@@ -1034,22 +1136,25 @@ def get_job(conn: sqlite3.Connection, job_id: int) -> Job:
     return _job(row)
 
 
-def latest_job(conn: sqlite3.Connection, meeting_id: int, *, with_ask: bool = True) -> Job | None:
-    """Without ask jobs: the meeting's own job, which a question never hides."""
+_NOT_SIDE_JOB = f"kind NOT IN ({', '.join(repr(k) for k in SIDE_JOB_KINDS)})"
+
+
+def latest_job(conn: sqlite3.Connection, meeting_id: int, *, with_side_jobs: bool = True) -> Job | None:
+    """Without side jobs (questions, code insights): the meeting's own job, which they never hide."""
     row = conn.execute(
-        "SELECT * FROM jobs WHERE meeting_id = ? AND (? OR kind != 'ask') ORDER BY id DESC LIMIT 1",
-        (meeting_id, int(with_ask)),
+        f"SELECT * FROM jobs WHERE meeting_id = ? AND (? OR {_NOT_SIDE_JOB}) ORDER BY id DESC LIMIT 1",
+        (meeting_id, int(with_side_jobs)),
     ).fetchone()
     return _job(row) if row else None
 
 
 def latest_jobs(conn: sqlite3.Connection, meeting_ids: list[int]) -> dict[int, Job]:
-    """Each meeting's own latest job, leaving out ask jobs."""
+    """Each meeting's own latest job, leaving out side jobs."""
     if not meeting_ids:
         return {}
     rows = conn.execute(
         "SELECT * FROM jobs WHERE id IN (SELECT MAX(id) FROM jobs"
-        " WHERE meeting_id IN (SELECT value FROM json_each(?)) AND kind != 'ask' GROUP BY meeting_id)",
+        f" WHERE meeting_id IN (SELECT value FROM json_each(?)) AND {_NOT_SIDE_JOB} GROUP BY meeting_id)",
         (json.dumps(meeting_ids),),
     )
     return {r["meeting_id"]: _job(r) for r in rows}
@@ -1454,6 +1559,14 @@ def code_candidates(
         ):
             symbols[s["file_id"]].append(Symbol(s["name"], s["kind"], s["line"]))
     return [(r, symbols[r["file_id"]]) for r in rows]
+
+
+def code_file_indexed(conn: sqlite3.Connection, repo_id: int, path: str) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM code_files f JOIN repos r ON r.id = f.repo_id"
+        " WHERE f.repo_id = ? AND f.path = ? AND r.deleting = 0",
+        (repo_id, path),
+    ).fetchone() is not None
 
 
 def code_snippet(

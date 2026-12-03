@@ -114,7 +114,8 @@ def test_a_missing_or_linked_folder_is_409(deps, shop, tmp_path):
         for folder in (deps.data_dir, tmp_path, deps.data_dir / "audio"):
             folder.mkdir(parents=True, exist_ok=True)
             app_folder = client.post("/code/repos", json={"path": str(folder), "space": "work"})
-            assert app_folder.status_code == 409 and "data or export folder" in app_folder.json()["detail"]
+            assert app_folder.status_code == 409
+            assert "data, export or Logseq folder" in app_folder.json()["detail"]
 
 
 def test_meeting_code_matches_are_stored_and_found_again(deps, shop):

@@ -31,7 +31,7 @@ from meetingnotes import backup, coderepos, config, exporter, jobqueue, models, 
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.app import delete_meeting as app_delete_meeting
 from meetingnotes.config import Settings
-from meetingnotes.core import action_items, code_match
+from meetingnotes.core import action_items, code_insights, code_match
 from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
@@ -357,6 +357,27 @@ def _questions(
             }
         )
         for q in questions
+    ]
+
+
+def _code_insights(
+    conn: sqlite3.Connection, meeting_id: int, insights: list[models.CodeInsight]
+) -> list[m.CodeInsight]:
+    latest = store.latest_summary(conn, meeting_id)
+    latest_id = latest.id if latest else None
+    jobs = {i.job_id: store.get_job(conn, i.job_id) for i in insights if i.job_id is not None}
+    return [
+        m.CodeInsight.model_validate(
+            asdict(i)
+            | {
+                "job_state": job.state
+                if i.state == "pending" and (job := jobs.get(i.job_id)) and job.state in ("queued", "running")
+                else None,
+                "asked_engine": job.engine if (job := jobs.get(i.job_id)) else None,
+                "summary_changed": i.summary_id is not None and i.summary_id != latest_id,
+            }
+        )
+        for i in insights
     ]
 
 
@@ -1532,7 +1553,8 @@ def create_app(
     async def update_settings(body: m.SettingsPatch) -> m.SettingsOut:
         """Change some settings. Unknown or non-editable keys are refused (422). Choosing the default
         engine also finishes the first-run setup. 409 with a sentence when delete_after_days would not be
-        more than archive_after_days."""
+        more than archive_after_days, and when the export or Logseq folder would be, hold or sit in a
+        linked repo folder."""
         changes = body.model_dump()
         if "archive_after_days" in changes or "delete_after_days" in changes:
             problem = retention.days_problem(
@@ -1541,10 +1563,23 @@ def create_app(
             )
             if problem:
                 raise HTTPException(409, problem)
+        if (problem := app_folder_problem(changes)) is not None:
+            raise HTTPException(409, problem)
         if "default_engine" in changes:
             changes["setup_done"] = True
         save_settings(changes)
         return _settings(deps.settings)
+
+    def app_folder_problem(changes: dict[str, Any]) -> str | None:
+        # Exported meetings must never become part of a linked repo, nor a repo part of an export.
+        updated = dataclasses.replace(deps.settings, **changes)
+        db = conn()
+        if "export_dir" in changes and coderepos.linked_repo_clash(db, exporter.export_dir(updated)):
+            return "the export folder is, holds or sits in a linked repo folder; choose another folder"
+        graph = updated.logseq_graph_dir
+        if "logseq_graph_dir" in changes and graph and coderepos.linked_repo_clash(db, Path(graph)):
+            return "the Logseq folder is, holds or sits in a linked repo folder; choose another folder"
+        return None
 
     settings_writing = threading.Lock()
 
@@ -1923,7 +1958,10 @@ def create_app(
         def run() -> None:
             db = deps.connect()
             try:
-                coderepos.index_repo(db, repo_id, claimed=True, stop=state.stop_indexing)
+                coderepos.index_repo(
+                    db, repo_id, claimed=True, stop=state.stop_indexing,
+                    keep_out=coderepos.app_folders(deps.data_dir, deps.settings),
+                )
             except BaseException:
                 pass  # index_repo recorded the reason on the repo and logged it
             finally:
@@ -1943,7 +1981,7 @@ def create_app(
     async def add_code_repo(body: m.CodeRepoCreate) -> m.CodeRepo:
         """Link a repo folder to one space and, unless index is false, start indexing it in the
         background. 409 when the folder does not exist, is a drive root, sits on a network share, is
-        linked already, or is, holds or sits in the app's data or export folder."""
+        linked already, or is, holds or sits in the app's data, export or Logseq folder."""
         try:
             repo = coderepos.add_repo(
                 conn(), body.path, body.space, body.name,
@@ -2024,6 +2062,111 @@ def create_app(
             return _code_matches(db, meeting_id)
         finally:
             db.close()
+
+    def code_insight_or_404(meeting_id: int, insight_id: int) -> models.CodeInsight:
+        meeting_or_404(meeting_id)
+        try:
+            return store.get_code_insight(conn(), meeting_id, insight_id)
+        except KeyError:
+            raise HTTPException(404, f"meeting {meeting_id} has no code insights {insight_id}") from None
+
+    @app.get(
+        "/meetings/{meeting_id}/code-insights",
+        operation_id="getCodeInsights",
+        tags=["code"],
+        responses=NOT_FOUND,
+    )
+    async def get_code_insights(meeting_id: m.DbId) -> m.CodeInsights:
+        """The meeting's code insights, newest first, whether strong enough matches exist, whether a new
+        run can start now and where it would send the text. Contacts nothing and reads no file."""
+        meeting = meeting_or_404(meeting_id)
+        db = conn()
+        try:
+            jobqueue.check_can_write_code_insights(db, meeting_id)
+            reason = None
+        except ValueError as exc:
+            reason = str(exc)
+        strong = store.get_code_match_run(db, meeting_id) is not None and bool(
+            code_insights.strong_matches(store.get_code_matches(db, meeting_id))
+        )
+        name = meeting.engine
+        where, host = engine_status.destination(deps.settings, name)
+        return m.CodeInsights(
+            meeting_id=meeting_id,
+            versions=_code_insights(db, meeting_id, store.list_code_insights(db, meeting_id)),
+            has_strong_matches=strong,
+            threshold=code_insights.STRONG_MATCH,
+            can_write=reason is None,
+            reason=reason,
+            engine=name,
+            label=engine_status.ENGINE_LABELS[name],
+            is_local=engine_status.is_local(deps.settings, name),
+            destination=where,
+            host=host,
+        )
+
+    @app.post(
+        "/meetings/{meeting_id}/code-insights",
+        operation_id="writeCodeInsights",
+        tags=["code"],
+        status_code=202,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def write_code_insights(
+        meeting_id: m.DbId, body: m.CodeInsightsRequest | None = None
+    ) -> m.CodeInsightQueued:
+        """Queue a new version of the code insights: the latest summary, its topics and the snippets of
+        their strongest matches go to the engine; never the transcript or the notes. 409 while the
+        meeting records, is processed or runs another side job, before processing is done, without a
+        summary, without stored matches, and when no match is strong enough."""
+        meeting_or_404(meeting_id)
+        body = body or m.CodeInsightsRequest()
+        db = conn()
+        try:
+            insight, job = jobqueue.write_code_insights(db, meeting_id, body.engine, settings=deps.settings)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d code insights %d queued as job %d", meeting_id, insight.id, job.id)
+        return m.CodeInsightQueued(insight=_code_insights(db, meeting_id, [insight])[0], job=_job(job))
+
+    @app.post(
+        "/meetings/{meeting_id}/code-insights/{insight_id}/retry",
+        operation_id="retryCodeInsights",
+        tags=["code"],
+        status_code=202,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def retry_code_insights(meeting_id: m.DbId, insight_id: m.DbId) -> m.CodeInsightQueued:
+        """Write a failed version again, with the engine it was asked with. 409 when it did not fail or
+        a new run cannot start now."""
+        code_insight_or_404(meeting_id, insight_id)
+        db = conn()
+        try:
+            insight, job = jobqueue.retry_code_insights(db, meeting_id, insight_id, settings=deps.settings)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d code insights %d queued again as job %d", meeting_id, insight_id, job.id)
+        return m.CodeInsightQueued(insight=_code_insights(db, meeting_id, [insight])[0], job=_job(job))
+
+    @app.delete(
+        "/meetings/{meeting_id}/code-insights/{insight_id}",
+        operation_id="deleteCodeInsights",
+        tags=["code"],
+        status_code=204,
+        response_class=Response,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def delete_code_insights(meeting_id: m.DbId, insight_id: m.DbId) -> Response:
+        """Deletes one version; one still waiting leaves the queue. 409 while it is being written."""
+        code_insight_or_404(meeting_id, insight_id)
+        try:
+            jobqueue.delete_code_insights(conn(), meeting_id, insight_id)
+        except KeyError:
+            raise HTTPException(404, f"meeting {meeting_id} has no code insights {insight_id}") from None
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d code insights %d deleted", meeting_id, insight_id)
+        return Response(status_code=204)
 
     # Backup
 

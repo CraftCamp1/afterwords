@@ -80,6 +80,7 @@ class Deps:
             transcriber=self.transcriber,
             engine_for=self.engine_for,
             diarizer=self.diarizer,
+            data_dir=self.data_dir,
         )
 
     def job_runner(self, conn: sqlite3.Connection) -> JobRunner:

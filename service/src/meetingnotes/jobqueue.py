@@ -9,6 +9,7 @@ from collections.abc import Callable
 from meetingnotes import priority, store
 from meetingnotes.config import Settings
 from meetingnotes.core.ask import MAX_QUESTIONS, AskError, clean_question
+from meetingnotes.core.code_insights import MAX_INSIGHTS, CodeInsightError, strong_matches
 from meetingnotes.core.compare import (
     CompareError,
     applied_choices,
@@ -19,7 +20,16 @@ from meetingnotes.core.compare import (
 )
 from meetingnotes.core.summarize import SummarizeError
 from meetingnotes.engines import EngineError
-from meetingnotes.models import ASK_STEP, COMPARE_STEP, Comparison, Job, Question
+from meetingnotes.models import (
+    ASK_STEP,
+    CODE_INSIGHTS_STEP,
+    COMPARE_STEP,
+    SIDE_JOB_KINDS,
+    CodeInsight,
+    Comparison,
+    Job,
+    Question,
+)
 from meetingnotes.pipeline import (
     STEP_FUNCTIONS,
     PipelineContext,
@@ -50,6 +60,7 @@ SAFE_ERRORS = (
     SummarizeError,
     CompareError,
     AskError,
+    CodeInsightError,
     AudioFormatError,
     RecorderStateError,
     DeviceLost,
@@ -67,15 +78,18 @@ def redact_paths(text: str) -> str:
 _SERVER_TEXT = re.compile(r"^(Ollama returned HTTP \d+|Ollama error)\s*:.*", re.DOTALL)
 QUESTION_FAILED = "The question could not be answered because of an unexpected error."
 QUESTION_GAVE_UP = "Answering stopped the worker each time, so it was given up."
+INSIGHTS_FAILED = "The code insights could not be written because of an unexpected error."
+INSIGHTS_GAVE_UP = "Writing the code insights stopped the worker each time, so it was given up."
 
 
-def question_error(exc: BaseException) -> str:
-    """The sentence shown under a question whose answer failed: our own words, never the engine's."""
-    if not isinstance(exc, (EngineError, PipelineError, AskError)):
-        return QUESTION_FAILED
+def question_error(exc: BaseException, fallback: str = QUESTION_FAILED) -> str:
+    """The sentence shown under a question or code insights that failed: our own words, never the
+    engine's."""
+    if not isinstance(exc, (EngineError, PipelineError, AskError, CodeInsightError)):
+        return fallback
     message = _SERVER_TEXT.sub(r"\1", redact_paths(str(exc)).strip())
     if not message:
-        return QUESTION_FAILED
+        return fallback
     if len(message) > MAX_ERROR_CHARS:
         message = message[: MAX_ERROR_CHARS - 3].rstrip() + "..."
     message = message[0].upper() + message[1:]
@@ -141,11 +155,12 @@ class JobRunner:
         conn = self.ctx.conn
         if job.attempts >= MAX_ATTEMPTS:
             gave_up = f"gave up after {MAX_ATTEMPTS} attempts: processing stopped in this step each time"
-            self._fail(job, job.step, gave_up, QUESTION_GAVE_UP)
+            insights = job.kind == "code_insights"
+            self._fail(job, job.step, gave_up, INSIGHTS_GAVE_UP if insights else QUESTION_GAVE_UP)
             return
         job = store.start_job_attempt(conn, job.id)
-        # A question leaves the meeting as it is: its transcript and summary stay usable meanwhile.
-        if job.kind != "ask":
+        # A side job leaves the meeting as it is: its transcript and summary stay usable meanwhile.
+        if job.kind not in SIDE_JOB_KINDS:
             store.update_meeting(conn, job.meeting_id, status="processing")
         step = job.step
         steps = job.steps
@@ -157,7 +172,8 @@ class JobRunner:
                 self._run_step(job, step, steps, index)
         except Exception as exc:
             self._rollback()
-            self._fail(job, step, error_text(exc), question_error(exc))
+            fallback = INSIGHTS_FAILED if job.kind == "code_insights" else QUESTION_FAILED
+            self._fail(job, step, error_text(exc), question_error(exc, fallback))
         except BaseException:
             # Ctrl+C or a supervised stop is not a crash: give the attempt back, the step runs again.
             self._rollback()
@@ -168,20 +184,22 @@ class JobRunner:
         if self.ctx.conn.in_transaction:
             self.ctx.conn.execute("ROLLBACK")
 
-    def _fail(self, job: Job, step: str, error: str, question_error: str = QUESTION_FAILED) -> None:
+    def _fail(self, job: Job, step: str, error: str, side_error: str = QUESTION_FAILED) -> None:
         conn = self.ctx.conn
         # A failed redo or label job leaves the transcript and the earlier summaries usable; the job
         # shows the error.
         status = "failed" if job.kind == "process" else "done"
         # The job is shown too, so it carries the same sentence, never the engine's own text.
-        if job.kind == "ask":
-            error = question_error
+        if job.kind in SIDE_JOB_KINDS:
+            error = side_error
         # One transaction: a redo accepted between the two writes would have its "queued" overwritten.
         conn.execute("BEGIN IMMEDIATE")
         try:
             store.update_job(conn, job.id, state="failed", error=error)
             if job.kind == "ask":
-                store.fail_question(conn, job.id, question_error)
+                store.fail_question(conn, job.id, side_error)
+            elif job.kind == "code_insights":
+                store.fail_code_insight(conn, job.id, side_error)
             else:
                 store.update_meeting(conn, job.meeting_id, status=status)
             conn.execute("COMMIT")
@@ -216,7 +234,7 @@ class JobRunner:
             store.update_job(conn, job.id, step=steps[index + 1], progress=0.0)
         else:
             store.update_job(conn, job.id, state="done", progress=1.0)
-            if job.kind != "ask":
+            if job.kind not in SIDE_JOB_KINDS:
                 store.update_meeting(conn, job.meeting_id, status="done")
         conn.execute("COMMIT")
         log.info("job %d meeting %d step %s took %.2f s", job.id, job.meeting_id, step, seconds)
@@ -243,12 +261,12 @@ def refresh_destination(conn: sqlite3.Connection, meeting_id: int, settings: Set
 
 def retry(conn: sqlite3.Connection, meeting_id: int, settings: Settings | None = None) -> Job:
     """A retry is the person's own choice, so the job takes the address its engine has now."""
-    latest = store.latest_job(conn, meeting_id, with_ask=False)
+    latest = store.latest_job(conn, meeting_id, with_side_jobs=False)
     if latest is None or latest.state != "failed":
         raise ValueError(f"meeting {meeting_id} has no failed job")
     active = store.latest_job(conn, meeting_id)
     if active is not None and active.state in ("queued", "running"):
-        raise ValueError(f"meeting {meeting_id} is answering a question; try again when it is done")
+        raise ValueError(f"meeting {meeting_id} {_side_work(active)}; try again when it is done")
     if latest.kind == "compare":
         check_draft_not_edited(conn, latest)
     fields: dict = {"state": "queued", "progress": 0.0, "error": None, "attempts": 0}
@@ -285,11 +303,15 @@ def _check_recorded(recorded: bool, meeting_id: int, what: str) -> None:
         raise ValueError(f"meeting {meeting_id} has no recording, so it has {what}")
 
 
+def _side_work(job: Job) -> str:
+    return "is writing code insights" if job.kind == "code_insights" else "is answering a question"
+
+
 def _check_processed(conn: sqlite3.Connection, meeting_id: int, what: str) -> None:
     active = store.latest_job(conn, meeting_id)
-    if active is not None and active.kind == "ask" and active.state in ("queued", "running"):
-        raise ValueError(f"meeting {meeting_id} is answering a question; try again when it is done")
-    latest = store.latest_job(conn, meeting_id, with_ask=False)
+    if active is not None and active.kind in SIDE_JOB_KINDS and active.state in ("queued", "running"):
+        raise ValueError(f"meeting {meeting_id} {_side_work(active)}; try again when it is done")
+    latest = store.latest_job(conn, meeting_id, with_side_jobs=False)
     failed_rework = latest is not None and latest.state == "failed" and latest.kind != "process"
     if latest is None or (latest.state != "done" and not failed_rework):
         state = latest.state if latest else "not started"
@@ -459,8 +481,8 @@ def check_can_ask(conn: sqlite3.Connection, meeting_id: int) -> None:
         raise ValueError(f"meeting {meeting_id} is recording; stop it first")
     latest = store.latest_job(conn, meeting_id)
     if latest is not None and latest.state in ("queued", "running"):
-        if latest.kind == "ask":
-            raise ValueError(f"meeting {meeting_id} is answering a question; ask again when it is done")
+        if latest.kind in SIDE_JOB_KINDS:
+            raise ValueError(f"meeting {meeting_id} {_side_work(latest)}; ask again when it is done")
         raise ValueError(f"meeting {meeting_id} is being processed; try again when it is done")
     if meeting.recorded:
         _check_processed(conn, meeting_id, "can be asked about")
@@ -540,6 +562,108 @@ def delete_question(conn: sqlite3.Connection, meeting_id: int, question_id: int)
                 f"meeting {meeting_id}: question {question_id} is being answered; try again when it is done"
             )
         store.delete_question(conn, meeting_id, question_id)
+        if job is not None and job.state in ("queued", "failed"):
+            store.delete_job(conn, job.id)
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+
+
+def check_can_write_code_insights(conn: sqlite3.Connection, meeting_id: int) -> None:
+    """ValueError saying why code insights cannot be written now. Contacts nothing and reads no file."""
+    meeting = store.get_meeting(conn, meeting_id)
+    if meeting.status == "recording":
+        raise ValueError(f"meeting {meeting_id} is recording; stop it first")
+    latest = store.latest_job(conn, meeting_id)
+    if latest is not None and latest.state in ("queued", "running"):
+        if latest.kind in SIDE_JOB_KINDS:
+            raise ValueError(f"meeting {meeting_id} {_side_work(latest)}; try again when it is done")
+        raise ValueError(f"meeting {meeting_id} is being processed; try again when it is done")
+    if meeting.recorded:
+        _check_processed(conn, meeting_id, "can get code insights")
+    if store.latest_summary(conn, meeting_id) is None:
+        raise ValueError(f"meeting {meeting_id} has no summary to write code insights from")
+    if not store.count_repos(conn, meeting.space):
+        raise ValueError(f"meeting {meeting_id}: no repo folder is linked to its space")
+    if store.get_code_match_run(conn, meeting_id) is None:
+        raise ValueError(f"meeting {meeting_id} was not looked up in the code yet; look in the code first")
+    if not strong_matches(store.get_code_matches(conn, meeting_id)):
+        raise ValueError(
+            f"meeting {meeting_id}: no match in the code is strong enough to write code insights"
+        )
+
+
+def _queue_code_insights(
+    conn: sqlite3.Connection, meeting_id: int, engine: str | None, settings: Settings | None
+) -> Job:
+    # Fixed now, so a later change of the meeting's engine cannot send the code elsewhere.
+    engine = engine or store.get_meeting(conn, meeting_id).engine
+    destination = fixed_destination(conn, meeting_id, engine, settings)
+    return store.enqueue_job(
+        conn, meeting_id, step=CODE_INSIGHTS_STEP, engine=engine, kind="code_insights",
+        destination=destination,
+    )
+
+
+def write_code_insights(
+    conn: sqlite3.Connection, meeting_id: int, engine: str | None = None, *, settings: Settings | None = None
+) -> tuple[CodeInsight, Job]:
+    """Queue a new version of the meeting's code insights. Only when the person asks: the snippets of
+    work code may leave the PC."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        check_can_write_code_insights(conn, meeting_id)
+        if store.count_code_insights(conn, meeting_id) >= MAX_INSIGHTS:
+            raise ValueError(
+                f"meeting {meeting_id} has {MAX_INSIGHTS} versions of code insights; delete some first"
+            )
+        job = _queue_code_insights(conn, meeting_id, engine, settings)
+        summary = store.latest_summary(conn, meeting_id)
+        added = store.add_code_insight(conn, meeting_id, job.id, summary.id if summary else None)
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    return added, job
+
+
+def retry_code_insights(
+    conn: sqlite3.Connection, meeting_id: int, insight_id: int, *, settings: Settings | None = None
+) -> tuple[CodeInsight, Job]:
+    """Write a failed version again with the engine it was asked with, at the address it has now.
+    KeyError when there is no such version."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        insight = store.get_code_insight(conn, meeting_id, insight_id)
+        if insight.state != "failed":
+            raise ValueError(f"meeting {meeting_id}: code insights {insight_id} did not fail")
+        check_can_write_code_insights(conn, meeting_id)
+        old = store.get_job(conn, insight.job_id) if insight.job_id is not None else None
+        job = _queue_code_insights(conn, meeting_id, old.engine if old else None, settings)
+        summary = store.latest_summary(conn, meeting_id)
+        store.requeue_code_insight(conn, insight_id, job.id, summary.id if summary else None)
+        if old is not None:
+            store.delete_job(conn, old.id)
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    return store.get_code_insight(conn, meeting_id, insight_id), job
+
+
+def delete_code_insights(conn: sqlite3.Connection, meeting_id: int, insight_id: int) -> None:
+    """KeyError when there is no such version; ValueError while it is being written. One still waiting
+    leaves the queue with its job, a failed one goes with its failed job."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        insight = store.get_code_insight(conn, meeting_id, insight_id)
+        job = store.get_job(conn, insight.job_id) if insight.job_id is not None else None
+        if insight.state == "pending" and job is not None and job.state == "running":
+            raise ValueError(
+                f"meeting {meeting_id}: code insights {insight_id} are being written; try again when done"
+            )
+        store.delete_code_insight(conn, meeting_id, insight_id)
         if job is not None and job.state in ("queued", "failed"):
             store.delete_job(conn, job.id)
         conn.execute("COMMIT")

@@ -10,12 +10,21 @@ from pathlib import Path
 from meetingnotes import coderepos, store
 from meetingnotes.config import Settings
 from meetingnotes.core import ask as ask_notes
+from meetingnotes.core import code_insights as insights
 from meetingnotes.core import compare as compare_notes
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.speakers import assign_speakers, final_labels
 from meetingnotes.core.summarize import summarize as summarize_segments
-from meetingnotes.models import ASK_STEP, COMPARE_STEP, OTHERS_LABEL, Job, Meeting, Track
+from meetingnotes.models import (
+    ASK_STEP,
+    CODE_INSIGHTS_STEP,
+    COMPARE_STEP,
+    OTHERS_LABEL,
+    Job,
+    Meeting,
+    Track,
+)
 from meetingnotes.ports import Diarizer, Progress, SummaryEngine, TrackTranscript, Transcriber
 
 log = logging.getLogger(__name__)
@@ -41,6 +50,8 @@ class PipelineContext:
     # None when speaker labelling is not set up; a meeting that asks for it then gets the reason.
     diarizer: Diarizer | None = None
     now: Callable[[], datetime] = field(default=utc_now)
+    # Its files are never indexed or sent, like the export and Logseq folders.
+    data_dir: Path | None = None
 
 
 class PipelineError(RuntimeError):
@@ -431,6 +442,116 @@ def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     on_progress(1.0)
 
 
+NO_STRONG_MATCH = "no match in the code is strong enough any more; nothing was sent"
+NOTHING_READABLE = "none of the matched files could be read safely; nothing was sent"
+NOT_CHECKED = "git could not check which matched files are ignored; nothing was sent"
+
+
+def unsent_note(unchecked_folders: int, unsent_files: int) -> str | None:
+    """Our own sentence on matched code that was left out, shown with the version."""
+    if unchecked_folders:
+        folders = "one linked folder" if unchecked_folders == 1 else f"{unchecked_folders} linked folders"
+        return f"Nothing was sent from {folders}: git could not check which files are ignored."
+    if unsent_files:
+        files = "One matched file was" if unsent_files == 1 else f"{unsent_files} matched files were"
+        return f"{files} not sent: ignored, moved or not safe to read."
+    return None
+
+
+def code_insights(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
+    """Write code insights from the latest summary and the snippets of its strongest code matches. The
+    transcript and the notes are never sent."""
+    job = store.latest_job(ctx.conn, meeting_id)
+    insight = store.code_insight_for_job(ctx.conn, job.id) if job is not None else None
+    if insight is None or insight.state != "pending":
+        # Deleted while queued, or written before a crash.
+        log.info("meeting %d: no code insights waiting for job %s", meeting_id, job.id if job else None)
+        on_progress(1.0)
+        return
+    meeting = store.get_meeting(ctx.conn, meeting_id)
+    engine = engine_for_job(ctx, job, meeting)
+    run = store.get_code_match_run(ctx.conn, meeting_id)
+    if run is None or store.code_matches_stale(ctx.conn, meeting_id, run):
+        coderepos.refresh_matches(ctx.conn, meeting_id)
+    summary = store.latest_summary(ctx.conn, meeting_id)
+    if summary is None:
+        raise insights.CodeInsightError("the meeting has no summary to write code insights from")
+    picked = insights.strong_matches(store.get_code_matches(ctx.conn, meeting_id))
+    if not picked:
+        raise insights.CodeInsightError(NO_STRONG_MATCH)
+    repos = {r.id: r for r in store.list_repos(ctx.conn, space=meeting.space)}
+    keep_out = coderepos.app_folders(ctx.data_dir, ctx.settings)
+    # Ignored files are checked now, one git call per folder; a folder that cannot be checked sends nothing.
+    wanted: dict[int, set[str]] = {}
+    for m in picked:
+        if m.repo_id in repos:
+            wanted.setdefault(m.repo_id, set()).add(m.path)
+    ignored = {
+        repo_id: coderepos.ignored_paths(Path(repos[repo_id].path), sorted(paths))
+        for repo_id, paths in wanted.items()
+    }
+    unchecked = sum(1 for found in ignored.values() if found is None)
+    snippets: list[insights.Snippet] = []
+    unread = 0
+    for match in picked:
+        repo = repos.get(match.repo_id)
+        found = ignored.get(match.repo_id)
+        lines = (
+            coderepos.read_indexed_file(ctx.conn, repo, match.path, keep_out=keep_out)
+            if repo is not None and found is not None and match.path not in found
+            else None
+        )
+        snippet = insights.cut_snippet(match, lines) if lines else None
+        if snippet is None:
+            unread += 1
+        else:
+            snippets.append(snippet)
+    if not snippets:
+        raise insights.CodeInsightError(NOT_CHECKED if unchecked else NOTHING_READABLE)
+    note = unsent_note(unchecked, unread)
+    _, template = store.get_template(ctx.conn, "code_insights")
+    request = insights.build_request(
+        template, summary.body_markdown, snippets, engine.input_limit(insights.OUTPUT_TOKENS)
+    )
+    on_progress(0.1)
+    output_tokens = insights.OUTPUT_TOKENS
+    reply = engine.complete(system=request.system, user=request.user, max_output_tokens=output_tokens)
+    sent = [s.sent() for s in request.sent]
+    answer = insights.parse_reply(reply, [f.path for f in sent])
+    store.finish_code_insight(
+        ctx.conn,
+        insight.id,
+        summary_id=summary.id,
+        body_markdown=answer.text,
+        nothing_found=answer.nothing_found,
+        partial=request.partial,
+        files=sent,
+        referenced=list(answer.referenced),
+        engine=engine.name,
+        model=engine.model,
+        note=note,
+        **writer(ctx.settings, engine.name),
+    )
+    log.info(
+        "meeting %d code insights %d written with %s: %d of %d snippets sent, %d unread, %d lines left"
+        " out as secrets, %d chars out, %d files named, %d references dropped, nothing found %s, %d folders"
+        " unchecked",
+        meeting_id,
+        insight.id,
+        engine.name,
+        len(request.sent),
+        len(picked),
+        unread,
+        sum(s.dropped_lines for s in request.sent),
+        len(answer.text),
+        len(answer.referenced),
+        answer.dropped,
+        answer.nothing_found,
+        unchecked,
+    )
+    on_progress(1.0)
+
+
 def delete_audio(audio_dir: str | None) -> int:
     """Delete only the two track files, then the folder if it is empty. Returns files deleted."""
     deleted = 0
@@ -466,7 +587,9 @@ def find_code(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     """Re-index the repos of the meeting's space and store "Where in the code" for its summary. A
     missing repo or any other trouble here never fails the meeting: the repo records its own status."""
     try:
-        coderepos.update_for_meeting(ctx.conn, meeting_id, on_progress)
+        coderepos.update_for_meeting(
+            ctx.conn, meeting_id, on_progress, coderepos.app_folders(ctx.data_dir, ctx.settings)
+        )
     except Exception as exc:
         if ctx.conn.in_transaction:
             ctx.conn.execute("ROLLBACK")
@@ -490,4 +613,5 @@ STEP_FUNCTIONS: dict[str, StepFunction] = {
     "cleanup": code_and_cleanup,
     COMPARE_STEP: compare,
     ASK_STEP: ask,
+    CODE_INSIGHTS_STEP: code_insights,
 }

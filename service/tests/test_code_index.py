@@ -125,7 +125,7 @@ def test_add_repo_refuses_the_data_and_export_folders(conn, tmp_path, documents)
     keep_out = coderepos.app_folders(tmp_path / "data", settings)
     for folder in (tmp_path / "data", documents, documents / "Meeting notes" / "x", tmp_path / "graph"):
         folder.mkdir(parents=True, exist_ok=True)
-        with pytest.raises(coderepos.RepoError, match="data or export folder"):
+        with pytest.raises(coderepos.RepoError, match="data, export or Logseq folder"):
             coderepos.add_repo(conn, str(folder), "work", keep_out=keep_out)
     (tmp_path / "datafile").mkdir()
     assert coderepos.add_repo(conn, str(tmp_path / "datafile"), "work", keep_out=keep_out).id
@@ -522,7 +522,9 @@ def test_the_jobs_indexing_is_stopped_after_its_time(conn, shop, monkeypatch):
     monkeypatch.setattr(coderepos, "JOB_INDEX_LIMIT_S", 0.01)
     stopped = []
     monkeypatch.setattr(
-        coderepos, "index_space", lambda conn, space, progress, stop: stopped.append(stop.wait(5))
+        coderepos,
+        "index_space",
+        lambda conn, space, progress, stop, keep_out=(): stopped.append(stop.wait(5)),
     )
     coderepos.update_for_meeting(conn, meeting.id, lambda p: None)
     assert stopped == [True]
@@ -605,7 +607,7 @@ def test_migration_7_keeps_a_version_6_database(tmp_path, monkeypatch):
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 12
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 13
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert store.get_meeting(conn, 1).title == "Kept"
@@ -613,7 +615,8 @@ def test_migration_7_keeps_a_version_6_database(tmp_path, monkeypatch):
     assert store.get_note(conn, 1) == "gammelt notat"
     repo = store.get_repo(conn, 3)
     assert (repo.path, repo.space, repo.index_state, repo.file_count) == ("C:/old/repo", "personal", "new", 0)
-    assert conn.execute("SELECT repo_id FROM code_insights").fetchone()[0] == 3
+    # 013 replaced the unused code_insights table from 001.
+    assert conn.execute("SELECT COUNT(*) FROM code_insights").fetchone()[0] == 0
     assert store.search(conn, '"gammelt"*').total == 1
     assert store.check_search_index(conn) == []
     conn.close()

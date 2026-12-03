@@ -5,6 +5,7 @@ import logging
 import os
 import shutil
 import sqlite3
+import stat
 import subprocess
 import sys
 import threading
@@ -12,7 +13,7 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from meetingnotes import exporter, store
 from meetingnotes.config import Settings, is_local_folder
@@ -72,12 +73,34 @@ def check_folder(path_text: str) -> Path:
     return folder
 
 
-def app_folders(data_dir: Path, settings: Settings) -> list[Path]:
-    """Folders holding meetings of both spaces, which a repo must neither be nor hold."""
-    folders = [data_dir, exporter.export_dir(settings)]
+def app_folders(data_dir: Path | None, settings: Settings) -> list[Path]:
+    """Folders holding meetings of both spaces, which a repo must neither be nor hold, and whose files
+    are never indexed or sent, also when a setting moves one into a linked repo later."""
+    folders = [exporter.export_dir(settings)]
+    if data_dir is not None:
+        folders.insert(0, data_dir)
     if settings.logseq_graph_dir:
         folders.append(Path(settings.logseq_graph_dir))
     return folders
+
+
+def _folder_keys(folders: Iterable[Path]) -> list[str]:
+    return [os.path.normcase(os.path.realpath(f)) for f in folders]
+
+
+def _overlap(a: str, b: str) -> bool:
+    return a == b or within(a, b) or within(b, a)
+
+
+def in_app_folder(path_key: str, app_keys: Iterable[str]) -> bool:
+    """The normcased real path is, or sits in, one of the app's folders."""
+    return any(path_key == k or within(path_key, k) for k in app_keys)
+
+
+def linked_repo_clash(conn: sqlite3.Connection, folder: Path) -> bool:
+    """The folder is, holds or sits in a linked repo folder."""
+    key = os.path.normcase(os.path.realpath(folder))
+    return any(_overlap(key, os.path.normcase(os.path.realpath(r.path))) for r in store.list_repos(conn))
 
 
 def add_repo(
@@ -92,10 +115,8 @@ def add_repo(
         raise RepoError(f"space must be one of {', '.join(SPACES)}")
     folder = check_folder(path_text)
     key = os.path.normcase(str(folder))
-    for other in keep_out:
-        other_key = os.path.normcase(os.path.realpath(other))
-        if other_key == key or within(other_key, key) or within(key, other_key):
-            raise RepoError("this folder is, holds or sits in the app's data or export folder")
+    if any(_overlap(key, other) for other in _folder_keys(keep_out)):
+        raise RepoError("this folder is, holds or sits in the app's data, export or Logseq folder")
     if any(os.path.normcase(r.path) == key for r in store.list_repos(conn)):
         raise RepoError("this folder is linked already")
     # An unlinked row still holds the path until its index is gone.
@@ -142,23 +163,29 @@ def list_files(root: Path, stop: threading.Event | None = None) -> tuple[list[st
     return _walk_files(root, stop or threading.Event()), "walk"
 
 
+def _run_git(
+    git: str, root: Path, *args: str, given: bytes | None = None
+) -> subprocess.CompletedProcess[bytes]:
+    options: dict = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+    # The folder's own git config must not run anything: ls-files would start its fsmonitor hook.
+    # English messages, so a folder outside any work tree can be told from a failure.
+    return subprocess.run(
+        [git, "-c", "core.fsmonitor=false", "-C", str(root), *args],
+        capture_output=True,
+        timeout=GIT_TIMEOUT_S,
+        **({"input": given} if given is not None else {"stdin": subprocess.DEVNULL}),
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C", "LANGUAGE": "C"},
+        **options,
+    )
+
+
 def _git_files(root: Path) -> list[str] | None:
     git = shutil.which("git")
     if git is None:
         return None
     own_repo = (root / ".git").exists()
-    options: dict = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
     try:
-        # The folder's own git config must not run anything: ls-files would start its fsmonitor hook.
-        done = subprocess.run(
-            [git, "-c", "core.fsmonitor=false", "-C", str(root),
-             "ls-files", "-co", "--exclude-standard", "-z"],
-            capture_output=True,
-            timeout=GIT_TIMEOUT_S,
-            stdin=subprocess.DEVNULL,
-            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
-            **options,
-        )
+        done = _run_git(git, root, "ls-files", "-co", "--exclude-standard", "-z")
     except (OSError, subprocess.SubprocessError):
         if own_repo:
             raise GitListFailed from None
@@ -188,8 +215,97 @@ def _walk_files(root: Path, stop: threading.Event) -> list[str]:
     return found
 
 
-def _inside(root_real: str, path: Path) -> bool:
-    return within(os.path.normcase(os.path.realpath(path)), os.path.normcase(root_real))
+def ignored_paths(root: Path, rels: list[str]) -> set[str] | None:
+    """Which of these files git ignores now, in one call; empty for a folder outside any git work tree,
+    which the index walks. None when that cannot be checked: git is missing for a folder with its own
+    .git, or git fails."""
+    if not rels:
+        return set()
+    own_repo = (root / ".git").exists()
+    git = shutil.which("git")
+    if git is None:
+        return None if own_repo else set()
+    try:
+        done = _run_git(git, root, "check-ignore", "-z", "--stdin", given="\0".join(rels).encode("utf-8"))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    # 0: some are ignored, 1: none is.
+    if done.returncode in (0, 1):
+        return {p for p in done.stdout.decode("utf-8", errors="replace").split("\0") if p}
+    outside = b"not a git repository" in done.stderr.lower()
+    return set() if outside and not own_repo else None
+
+
+def _final_path(fd: int) -> str | None:
+    """Where an open file really is, from its handle; None where the platform cannot say."""
+    if sys.platform != "win32":
+        try:
+            return os.readlink(f"/proc/self/fd/{fd}")
+        except OSError:
+            return None
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    size = 32_768
+    buffer = ctypes.create_unicode_buffer(size)
+    got = ctypes.windll.kernel32.GetFinalPathNameByHandleW(
+        wintypes.HANDLE(msvcrt.get_osfhandle(fd)), buffer, size, 0
+    )
+    if got == 0 or got >= size:
+        return None
+    path = buffer.value
+    if path.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + path[8:]
+    return path.removeprefix("\\\\?\\")
+
+
+def read_indexed_file(
+    conn: sqlite3.Connection, repo: Repo, rel: str, *, keep_out: Iterable[Path] = ()
+) -> list[str] | None:
+    """The lines of one indexed file, read now, for a snippet that leaves the PC. None when any rule of
+    the index would leave it out today, when it is no longer in the index, when its path or a folder
+    on the way is a link or ends up outside the repo folder or in one of the app's folders (keep_out),
+    or when the file opened is not the regular file that was checked. Ignored files are checked by the
+    caller with ignored_paths."""
+    parts = PurePosixPath(rel).parts
+    if not parts or PurePosixPath(rel).is_absolute() or ".." in parts or ":" in rel or "\\" in rel:
+        return None
+    if code_index.skip_reason(rel) is not None or not store.code_file_indexed(conn, repo.id, rel):
+        return None
+    root = Path(repo.path)
+    try:
+        if is_link(root) or not root.is_dir():
+            return None
+        here = root
+        for part in parts:
+            here = here / part
+            if is_link(here):
+                return None
+        real = os.path.realpath(here)
+        real_key = os.path.normcase(real)
+        if not within(real_key, os.path.normcase(os.path.realpath(root))):
+            return None
+        if in_app_folder(real_key, _folder_keys(keep_out)):
+            return None
+        # Opened once and checked through the handle, so a swap after the checks above is not read.
+        fd = os.open(real, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(fd, "rb") as f:
+            opened = os.fstat(f.fileno())
+            now = os.stat(real, follow_symlinks=False)
+            final = _final_path(f.fileno())
+            if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (now.st_dev, now.st_ino):
+                return None
+            if final is not None and os.path.normcase(final) != real_key:
+                return None
+            if opened.st_size == 0 or opened.st_size > code_index.MAX_FILE_BYTES:
+                return None
+            data = f.read(code_index.MAX_FILE_BYTES + 1)
+    except OSError:
+        return None
+    if len(data) > code_index.MAX_FILE_BYTES or code_index.content_skip_reason(data):
+        return None
+    return code_index.decode(data).splitlines()
 
 
 # Indexing
@@ -230,16 +346,20 @@ def index_repo(
     claimed: bool = False,
     stop: threading.Event | None = None,
     on_progress: Progress | None = None,
+    keep_out: Iterable[Path] = (),
 ) -> IndexResult:
     """Bring the repo's index up to date: new and changed files (size and time first, then a content
-    hash) are parsed again, rows of files gone or now skipped are removed. A missing or unreadable
-    folder is recorded on the repo, not raised; IndexBusy when another run holds the repo."""
+    hash) are parsed again, rows of files gone or now skipped are removed. Files in the app's own
+    folders (keep_out) are skipped. A missing or unreadable folder is recorded on the repo, not raised;
+    IndexBusy when another run holds the repo."""
     if not claimed and not claim(conn, repo_id):
         raise IndexBusy(f"repo {repo_id} is being indexed")
     t0 = time.perf_counter()
     try:
         repo = store.get_repo(conn, repo_id)
-        result = _index(conn, repo, stop or threading.Event(), on_progress or (lambda p: None))
+        result = _index(
+            conn, repo, stop or threading.Event(), on_progress or (lambda p: None), _folder_keys(keep_out)
+        )
     except BaseException as exc:
         if conn.in_transaction:
             conn.execute("ROLLBACK")
@@ -259,7 +379,9 @@ def index_repo(
     return replace(result, seconds=seconds)
 
 
-def _index(conn: sqlite3.Connection, repo: Repo, stop: threading.Event, on_progress: Progress) -> IndexResult:
+def _index(
+    conn: sqlite3.Connection, repo: Repo, stop: threading.Event, on_progress: Progress, app_keys: list[str]
+) -> IndexResult:
     root = Path(repo.path)
     if not root.is_dir():
         store.finish_repo_index(conn, repo.id, state="missing", error="the folder is not there")
@@ -276,7 +398,7 @@ def _index(conn: sqlite3.Connection, repo: Repo, stop: threading.Event, on_progr
         )
         return IndexResult(repo.id, "failed")
 
-    root_real = os.path.realpath(root)
+    root_key = os.path.normcase(os.path.realpath(root))
     known = store.code_file_states(conn, repo.id)
     kept: set[str] = set()
     skipped = 0
@@ -299,7 +421,8 @@ def _index(conn: sqlite3.Connection, repo: Repo, stop: threading.Event, on_progr
             written_at = time.monotonic()
         full = root / rel
         try:
-            if is_link(full) or not _inside(root_real, full):
+            real_key = os.path.normcase(os.path.realpath(full))
+            if is_link(full) or not within(real_key, root_key) or in_app_folder(real_key, app_keys):
                 skipped += 1
                 continue
             info = full.stat()
@@ -385,6 +508,7 @@ def index_space(
     space: str,
     on_progress: Progress | None = None,
     stop: threading.Event | None = None,
+    keep_out: Iterable[Path] = (),
 ) -> list[IndexResult]:
     """Index every repo of a space; a repo another run holds is left to it."""
     repos = store.list_repos(conn, space=space)
@@ -396,7 +520,8 @@ def index_space(
         try:
             results.append(
                 index_repo(
-                    conn, repo.id, stop=stop, on_progress=lambda p, i=i: progress((i + p) / len(repos))
+                    conn, repo.id, stop=stop, on_progress=lambda p, i=i: progress((i + p) / len(repos)),
+                    keep_out=keep_out,
                 )
             )
         except IndexBusy:
@@ -473,7 +598,9 @@ def refresh_matches(conn: sqlite3.Connection, meeting_id: int) -> MatchResult:
     return result
 
 
-def update_for_meeting(conn: sqlite3.Connection, meeting_id: int, on_progress: Progress) -> None:
+def update_for_meeting(
+    conn: sqlite3.Connection, meeting_id: int, on_progress: Progress, keep_out: Iterable[Path] = ()
+) -> None:
     """The job's code step: index the repos of the meeting's space for at most JOB_INDEX_LIMIT_S, then
     store its matches. With no repo in the space nothing is stored."""
     space = store.get_meeting(conn, meeting_id).space
@@ -485,7 +612,7 @@ def update_for_meeting(conn: sqlite3.Connection, meeting_id: int, on_progress: P
     timer.daemon = True
     timer.start()
     try:
-        index_space(conn, space, lambda p: on_progress(p * 0.9), stop)
+        index_space(conn, space, lambda p: on_progress(p * 0.9), stop, keep_out)
     finally:
         timer.cancel()
     refresh_matches(conn, meeting_id)

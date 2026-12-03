@@ -11,11 +11,13 @@ MeetingStatus = Literal["recording", "queued", "processing", "done", "failed"]
 JobState = Literal["queued", "running", "done", "failed"]
 # "redo" runs from the summarize step for a meeting that is already processed; "label" adds speaker
 # labels to one, and summarizes again only when asked; "compare" compares and combines its notes;
-# "ask" answers one question about it.
-JobKind = Literal["process", "redo", "label", "compare", "ask"]
+# "ask" answers one question about it; "code_insights" writes code insights from its code matches.
+JobKind = Literal["process", "redo", "label", "compare", "ask", "code_insights"]
+# Jobs beside the meeting's own: they never change its status and are never its `job`.
+SIDE_JOB_KINDS = ("ask", "code_insights")
 # How speaker labelling went for a meeting; None when it was not asked for.
 LabelsState = Literal["done", "skipped", "failed"]
-TemplateKind = Literal["summary", "code", "combine", "ask", "resolve"]
+TemplateKind = Literal["summary", "code_insights", "combine", "ask", "resolve"]
 SearchSource = Literal["transcript", "summary", "note", "other_note", "combined"]
 ExportTarget = Literal["file", "logseq"]
 
@@ -23,8 +25,9 @@ ExportTarget = Literal["file", "logseq"]
 STEPS = ("transcribe", "label", "merge", "summarize", "cleanup")
 COMPARE_STEP = "compare"
 ASK_STEP = "ask"
-ALL_STEPS = (*STEPS, COMPARE_STEP, ASK_STEP)
-# Steps that report progress as they go; merge is instant, summarize, compare and ask are one engine call.
+CODE_INSIGHTS_STEP = "code_insights"
+ALL_STEPS = (*STEPS, COMPARE_STEP, ASK_STEP, CODE_INSIGHTS_STEP)
+# Steps that report progress as they go; merge is instant, the others are one engine call.
 MEASURED_STEPS = frozenset({"transcribe", "label", "cleanup"})
 
 ME_LABEL = "me"
@@ -39,6 +42,8 @@ def job_steps(kind: str, with_summary: bool = False) -> tuple[str, ...]:
         return (COMPARE_STEP,)
     if kind == "ask":
         return (ASK_STEP,)
+    if kind == "code_insights":
+        return (CODE_INSIGHTS_STEP,)
     return STEPS
 
 
@@ -231,6 +236,47 @@ class Question:
     answered_at: str | None
     engine_display_name: str | None = None
     destination: str | None = None
+
+
+CodeInsightState = Literal["pending", "done", "failed"]
+
+
+@dataclass(frozen=True)
+class SentSnippet:
+    """A piece of a file that was sent with a code insights request."""
+
+    repo_id: int
+    repo_name: str
+    path: str
+    symbol: str | None
+    start_line: int
+    end_line: int
+
+
+@dataclass(frozen=True)
+class CodeInsight:
+    """One version of a meeting's code insights. files are the snippets sent; referenced the sent paths
+    the answer names. error is our own sentence."""
+
+    id: int
+    meeting_id: int
+    job_id: int | None
+    summary_id: int | None
+    state: CodeInsightState
+    body_markdown: str | None
+    nothing_found: bool
+    partial: bool
+    files: tuple[SentSnippet, ...]
+    referenced: tuple[str, ...]
+    error: str | None
+    engine: str | None
+    model: str | None
+    created_at: str
+    finished_at: str | None
+    engine_display_name: str | None = None
+    destination: str | None = None
+    # Our own sentence on matched code that was not sent, such as a folder git could not check.
+    note: str | None = None
 
 
 @dataclass(frozen=True)
