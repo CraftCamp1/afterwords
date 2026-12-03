@@ -1,7 +1,7 @@
 import { useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useSpeakersStatus, useSpeakersToken } from '../../api/queries'
-import type { Settings } from '../../api/types'
+import type { Settings, SpeakerBackend } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Checkbox } from '../../components/Checkbox'
 import { Field } from '../../components/Field'
@@ -18,12 +18,33 @@ export function SpeakersSettings({ settings }: { settings: Settings }) {
       id="speakers"
       title="Speaker labels"
       settings={settings}
-      keys={['label_speakers_default', 'speaker_labels_max_minutes']}
+      keys={['label_speakers_default', 'speaker_labels_max_minutes', 'speaker_backend']}
       description="Splits the computer audio by voice on this PC, so lines say Speaker 1, Speaker 2 and so on instead of others. Your microphone is always me. Nothing about a meeting leaves this PC."
-      extra={<SpeakersStatusPanel />}
     >
       {(d) => (
         <div className={styles.grid}>
+          <fieldset className={cx(styles.themes, styles.wide)}>
+            <legend className={styles.sectionText}>Speaker model</legend>
+            {BACKENDS.map(({ value, label }) => (
+              <label key={value} className={styles.radio}>
+                <input
+                  type="radio"
+                  className={controls.radio}
+                  name="speaker_backend"
+                  checked={d.get('speaker_backend') === value}
+                  onChange={() => d.choose('speaker_backend', value)}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          <p className={cx(styles.hint, styles.wide)}>
+            Built in is the default, also on a PC that used pyannote before. pyannote is still here: choose it above to
+            switch back. A saved token and downloaded pyannote models are kept.
+          </p>
+          <div className={styles.wide}>
+            <SpeakersStatusPanel />
+          </div>
           <div className={styles.wide}>
             <Checkbox
               label="Label speakers in new meetings"
@@ -48,11 +69,33 @@ export function SpeakersSettings({ settings }: { settings: Settings }) {
   )
 }
 
+const BACKENDS: readonly { value: SpeakerBackend; label: string }[] = [
+  { value: 'sherpa-onnx', label: 'Built in (no account)' },
+  { value: 'pyannote', label: 'pyannote (needs a Hugging Face account)' },
+]
+
 function SpeakersStatusPanel() {
   const status = useSpeakersStatus()
   if (status.isPending) return <Loading label="Checking speaker labels" />
   if (status.isError) return <ErrorState title="Speaker label status unknown" error={status.error} />
   const s = status.data
+  if (s.backend === 'sherpa-onnx') {
+    return (
+      <div className={styles.engines}>
+        <div className={styles.engine}>
+          <span className={cx(styles.dot, s.usable ? styles.ready : styles.notReady)} aria-hidden="true" />
+          <div>
+            <p className={styles.engineName}>
+              Built in<span className={styles.engineModel}>{s.model}</span>
+            </p>
+            <p className={styles.engineText}>
+              {s.usable ? 'Ready.' : 'Not ready.'} {s.reason ?? s.note ?? ''}
+            </p>
+          </div>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className={styles.engines}>
       <div className={styles.engine}>

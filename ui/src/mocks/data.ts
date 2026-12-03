@@ -97,6 +97,8 @@ export interface MockDb {
   engines: MockEngines
   /** Whether a Hugging Face token is set; the mock never keeps the value. */
   speakersToken: boolean
+  /** Whether the built-in speaker models were downloaded already. */
+  speakerModelsPresent: boolean
   words: string[]
   templates: Template[]
   devices: AudioDevices
@@ -760,6 +762,7 @@ export const DEFAULT_SETTINGS: Settings = {
   default_engine: 'claude',
   label_speakers_default: false,
   speaker_labels_max_minutes: 180,
+  speaker_backend: 'sherpa-onnx',
   audio_retention_hours: 24,
   default_language: 'en',
   transcriber: 'openvino',
@@ -1025,6 +1028,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     settings: { ...DEFAULT_SETTINGS },
     engines: createEngines(scenario),
     speakersToken: false,
+    speakerModelsPresent: false,
     words: ['Kubernetes', 'Grafana', 'OpenVINO', 'Logseq'],
     templates: [
       { id: 1, name: 'summary', kind: 'summary', prompt: DEFAULT_SUMMARY_PROMPT, is_default: true, has_default: true },

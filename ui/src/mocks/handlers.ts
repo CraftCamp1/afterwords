@@ -45,10 +45,13 @@ const STEPS = ['transcribe', 'label', 'merge', 'summarize', 'cleanup']
 /** How long a mock step takes, so progress visibly moves. */
 const STEP_MS = 20_000
 const REDO_MS = 4_000
+const DOWNLOAD_MS = 3_000
 const COMPARE_MS = 6_000
 const ASK_MS = 3_500
 const MAX_QUESTION_CHARS = 2000
 const SPEAKER_MODEL = 'pyannote/speaker-diarization-community-1'
+const OPEN_SPEAKER_MODEL = 'pyannote segmentation 3.0 + 3D-Speaker ERes2Net'
+const OPEN_SPEAKER_BYTES = 33_443_708
 const EXPORT_PARTS: readonly ExportPart[] = ['summary', 'combined', 'notes', 'other_notes', 'transcript']
 const MAX_AUTHOR_CHARS = 100
 const MAX_NOTE_CHARS = 100_000
@@ -207,17 +210,36 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     return job.step === 'transcribe' || (job.step === 'label' && job.state !== 'running')
   }
 
-  const speakersStatus = () => ({
-    usable: db.speakersToken,
-    reason: db.speakersToken ? null : 'No Hugging Face token is set. Set one in Settings or with `meetingnotes speakers set-token`.',
-    installed: true,
-    token_set: db.speakersToken,
-    models_present: false,
-    model: SPEAKER_MODEL,
-    model_pages: [`https://huggingface.co/${SPEAKER_MODEL}`],
-    token_page: 'https://huggingface.co/settings/tokens',
-    note: null,
-  })
+  const speakersStatus = () =>
+    db.settings.speaker_backend === 'pyannote'
+      ? {
+          usable: db.speakersToken,
+          reason: db.speakersToken ? null : 'No Hugging Face token is set. Set one in Settings or with `meetingnotes speakers set-token`.',
+          installed: true,
+          token_set: db.speakersToken,
+          models_present: false,
+          model: SPEAKER_MODEL,
+          model_pages: [`https://huggingface.co/${SPEAKER_MODEL}`],
+          token_page: 'https://huggingface.co/settings/tokens',
+          note: null,
+          backend: 'pyannote' as const,
+          download_bytes: 0,
+        }
+      : {
+          usable: true,
+          reason: null,
+          installed: true,
+          token_set: db.speakersToken,
+          models_present: db.speakerModelsPresent,
+          model: OPEN_SPEAKER_MODEL,
+          model_pages: [],
+          token_page: 'https://huggingface.co/settings/tokens',
+          note: db.speakerModelsPresent
+            ? 'The models are on this PC; labelling runs without the internet.'
+            : 'The first labelling downloads the speaker models once (about 33 MB, from GitHub). The audio stays on this PC.',
+          backend: 'sherpa-onnx' as const,
+          download_bytes: db.speakerModelsPresent ? 0 : OPEN_SPEAKER_BYTES,
+        }
 
   const find = (id: unknown) => db.meetings.find((m) => m.id === Number(id))
 
@@ -269,6 +291,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     }
   }
 
+  const downloadsSpeakerModels = (job: Job) =>
+    job.step === 'label' && db.settings.speaker_backend !== 'pyannote' && !db.speakerModelsPresent
+
   /** Moves running mock jobs along: process jobs loop through their steps, redo jobs finish. */
   const advanceJobs = () => {
     for (const job of db.jobs) {
@@ -276,6 +301,18 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const started = db.jobStarted.get(job.id) ?? Date.now()
       db.jobStarted.set(job.id, started)
       const elapsed = Date.now() - started
+      if (job.kind === 'label' && downloadsSpeakerModels(job)) {
+        // As the service: the download's own progress first, then labelling from 0.
+        job.activity = 'downloading_speaker_model'
+        job.progress = Math.min(0.95, elapsed / DOWNLOAD_MS)
+        if (elapsed >= DOWNLOAD_MS) {
+          db.speakerModelsPresent = true
+          job.activity = null
+          job.progress = 0
+          db.jobStarted.set(job.id, Date.now())
+        }
+        continue
+      }
       if (job.kind === 'redo' || job.kind === 'label') {
         job.progress = Math.min(0.95, elapsed / REDO_MS)
         if (elapsed >= REDO_MS) {

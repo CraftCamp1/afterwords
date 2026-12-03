@@ -92,8 +92,39 @@ describe('speaker labels', () => {
     expect(db.meetings.at(-1)?.label_speakers).toBe(true)
   })
 
+  it('says once that the built-in models are downloaded, and not after', async () => {
+    const { user, db } = renderApp('default', '#/meetings/5')
+    const meeting = db.meetings.find((m) => m.id === 5)
+    if (!meeting) throw new Error('no meeting')
+    meeting.has_audio = true
+    await user.click(await screen.findByRole('button', { name: 'Add speaker labels' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add speaker labels?' })
+    expect(within(dialog).getByText(/about 33 MB of speaker models is downloaded once from GitHub. The audio stays on this PC./)).toBeInTheDocument()
+    stop?.()
+    const next = renderApp('default', '#/meetings/5')
+    next.db.speakerModelsPresent = true
+    const again = next.db.meetings.find((m) => m.id === 5)
+    if (again) again.has_audio = true
+    await next.user.click(await screen.findByRole('button', { name: 'Add speaker labels' }))
+    const plain = screen.getByRole('dialog', { name: 'Add speaker labels?' })
+    expect(within(plain).queryByText(/downloaded once/)).not.toBeInTheDocument()
+  })
+
+  it('uses the built-in model by default and asks for a token only for pyannote', async () => {
+    const { user, db } = renderApp('default', '#/settings')
+    const section = await screen.findByRole('region', { name: 'Speaker labels' })
+    expect(await within(section).findByRole('radio', { name: 'Built in (no account)' })).toBeChecked()
+    expect(await within(section).findByText(/about 33 MB, from GitHub/)).toBeInTheDocument()
+    expect(within(section).queryByLabelText('Hugging Face token')).not.toBeInTheDocument()
+    expect(within(section).getByText(/pyannote is still here: choose it above to switch back/)).toBeInTheDocument()
+    await user.click(within(section).getByRole('radio', { name: 'pyannote (needs a Hugging Face account)' }))
+    expect(await within(section).findByLabelText('Hugging Face token')).toBeInTheDocument()
+    expect(db.settings.speaker_backend).toBe('pyannote')
+  })
+
   it('saves the token write-only and never shows it again', async () => {
     const { user, db, client } = renderApp('default', '#/settings')
+    db.settings.speaker_backend = 'pyannote'
     const section = await screen.findByRole('region', { name: 'Speaker labels' })
     await within(section).findByText(/No Hugging Face token is set/)
     expect(within(section).getByText(/huggingface\.co\/pyannote\/speaker-diarization-community-1/)).toBeInTheDocument()
@@ -113,6 +144,7 @@ describe('speaker labels', () => {
 
   it('shows why a token was refused', async () => {
     const { user, db, client } = renderApp('default', '#/settings')
+    db.settings.speaker_backend = 'pyannote'
     const section = await screen.findByRole('region', { name: 'Speaker labels' })
     await user.type(await within(section).findByLabelText('Hugging Face token'), 'hf_bad-token')
     await user.click(within(section).getByRole('button', { name: 'Save token' }))

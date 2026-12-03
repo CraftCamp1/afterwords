@@ -144,6 +144,24 @@ describe('meetingState', () => {
     })
   })
 
+  it('says when the label step downloads the speaker model, with the download progress', () => {
+    const downloading = job({
+      kind: 'label',
+      step: 'label',
+      step_index: 0,
+      step_count: 2,
+      progress: 0.4,
+      activity: 'downloading_speaker_model',
+    })
+    expect(meetingState(meeting({ status: 'processing' }), downloading)).toMatchObject({
+      kind: 'processing',
+      step: 'Downloading the speaker model',
+      detail: 'Step 1 of 2, 20% done',
+    })
+    const labelling = { ...downloading, activity: null, progress: 0 }
+    expect(meetingState(meeting({ status: 'processing' }), labelling)).toMatchObject({ step: 'Labelling speakers' })
+  })
+
   it('shows recording before anything else', () => {
     expect(meetingState(meeting({ status: 'recording' }), job())).toEqual({ kind: 'recording' })
   })

@@ -88,7 +88,7 @@ export function meetingState(meeting: Meeting, live?: Job): MeetingState {
       kind: 'processing',
       redo,
       labels,
-      step: stepLabel(job.step),
+      step: job.activity === 'downloading_speaker_model' ? 'Downloading the speaker model' : stepLabel(job.step),
       detail: [position, done].filter(Boolean).join(', '),
       percent,
       progress,

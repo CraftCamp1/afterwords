@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent } from 'react'
-import { useRecordingControls, useSettings } from '../../api/queries'
+import { useRecordingControls, useSettings, useSpeakersStatus } from '../../api/queries'
 import { errorText } from '../../api/errors'
 import type { EngineName, Space } from '../../api/types'
 import { Button } from '../../components/Button'
@@ -9,6 +9,7 @@ import { Dialog } from '../../components/Dialog'
 import { EngineSelect } from '../../components/EngineSelect'
 import { Field } from '../../components/Field'
 import { SPACES } from '../../lib/engines'
+import { speakerDownloadNote } from '../../lib/speakers'
 import controls from '../../styles/controls.module.css'
 import styles from './NewRecordingDialog.module.css'
 
@@ -43,6 +44,7 @@ function StartForm({ onCancel, onStarted }: { onCancel: () => void; onStarted: P
   const chosenSpace = space ?? settings.data?.default_space ?? 'work'
   const chosenEngine = engine ?? settings.data?.default_engine ?? 'ollama'
   const chosenLabels = labelSpeakers ?? settings.data?.label_speakers_default ?? false
+  const downloadNote = speakerDownloadNote(useSpeakersStatus().data)
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault()
@@ -105,7 +107,12 @@ function StartForm({ onCancel, onStarted }: { onCancel: () => void; onStarted: P
         checked={chosenLabels}
         onChange={setLabelSpeakers}
         disabled={!ready}
-        hint="Tells the other participants apart on the computer audio. Takes extra time after the meeting."
+        hint={
+          <>
+            Tells the other participants apart on the computer audio. Takes extra time after the meeting.
+            {chosenLabels && downloadNote && <> {downloadNote}</>}
+          </>
+        }
       />
       <p className={styles.consent}>Tell the other participants that the meeting is recorded.</p>
       {settings.isPending && <p className={styles.consent}>Loading your default space and engine…</p>}

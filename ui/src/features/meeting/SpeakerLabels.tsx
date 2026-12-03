@@ -6,6 +6,7 @@ import { Button } from '../../components/Button'
 import { Checkbox } from '../../components/Checkbox'
 import { Dialog } from '../../components/Dialog'
 import { formatDateTime } from '../../lib/format'
+import { speakerDownloadNote } from '../../lib/speakers'
 import type { MeetingState } from '../../lib/status'
 import styles from './SpeakerLabels.module.css'
 
@@ -17,7 +18,9 @@ export function SpeakerLabels({ meeting, state }: { meeting: Meeting; state: Mee
   const update = useUpdateMeeting(meeting.id)
   const status = useSpeakersStatus()
   const setupNote =
-    status.data && !status.data.usable ? `Not set up yet: ${status.data.reason ?? 'see Settings.'}` : null
+    status.data && !status.data.usable
+      ? `Not set up yet: ${status.data.reason ?? 'see Settings.'}`
+      : speakerDownloadNote(status.data)
 
   if (meeting.label_speakers_editable) {
     return (

@@ -2025,6 +2025,11 @@ export interface components {
              * @default true
              */
             progress_known: boolean;
+            /**
+             * Activity
+             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker models once (progress is then the download's, and starts again from 0 for the labelling). Always sent
+             */
+            activity?: "downloading_speaker_model" | null;
             /** Error */
             error: string | null;
             /** Attempts */
@@ -2643,6 +2648,12 @@ export interface components {
             label_speakers_default: boolean;
             /** Speaker Labels Max Minutes */
             speaker_labels_max_minutes: number;
+            /**
+             * Speaker Backend
+             * @description sherpa-onnx: built in, no account (the default); pyannote: needs the speakers extra and a Hugging Face token
+             * @enum {string}
+             */
+            speaker_backend: "sherpa-onnx" | "pyannote";
             /** Audio Retention Hours */
             audio_retention_hours: number;
             /** Default Language */
@@ -2707,6 +2718,11 @@ export interface components {
             label_speakers_default?: boolean;
             /** Speaker Labels Max Minutes */
             speaker_labels_max_minutes?: number;
+            /**
+             * Speaker Backend
+             * @enum {string}
+             */
+            speaker_backend?: "sherpa-onnx" | "pyannote";
             /** Audio Retention Hours */
             audio_retention_hours?: number;
             /** Default Language */
@@ -2845,7 +2861,7 @@ export interface components {
             reason: string | null;
             /**
              * Installed
-             * @description The speakers extra is installed
+             * @description What the backend needs is installed (pyannote: the speakers extra)
              */
             installed: boolean;
             /**
@@ -2855,7 +2871,7 @@ export interface components {
             token_set: boolean;
             /**
              * Models Present
-             * @description The models are on this PC, so no network is needed
+             * @description The backend's models are on this PC, so no network is needed
              */
             models_present: boolean;
             /** Model */
@@ -2872,6 +2888,17 @@ export interface components {
             token_page: string;
             /** Note */
             note: string | null;
+            /**
+             * Backend
+             * @description The backend these fields describe (speaker_backend)
+             * @enum {string}
+             */
+            backend: "sherpa-onnx" | "pyannote";
+            /**
+             * Download Bytes
+             * @description sherpa-onnx: bytes the next labelling downloads once from GitHub before it starts; 0 when the models are on this PC. Always 0 for pyannote
+             */
+            download_bytes: number;
         };
         /** SpeakersToken */
         SpeakersToken: {

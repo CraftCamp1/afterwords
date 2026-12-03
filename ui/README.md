@@ -185,6 +185,21 @@ in notes from others scrolls to that person's notes and a combined-notes hit to 
 and the opened hit are part of the address (`#/meetings/12?q=budget&tab=transcript&line=345`), so
 back, forward and reload keep them. Highlights come from the service as plain-text parts, never HTML.
 
+## Speaker labels
+
+Settings > Speaker labels chooses the speaker model (`speaker_backend`): "Built in (no account)", the
+default, or "pyannote (needs a Hugging Face account)". The Hugging Face token field, the model terms
+page and the token page show only for pyannote. The status under the choice comes from `GET /speakers`
+for the chosen backend and is fetched again when the choice is saved.
+
+The built-in model is downloaded once at the first labelling, the one download in the app that no
+install step announces. While `GET /speakers` says `download_bytes` is above 0, the "Label speakers"
+checkbox (meeting header and new recording) and the "Add speaker labels" dialog say in one line how
+much is downloaded from GitHub and that the audio stays on this PC; after the download nothing is
+said. While the label step downloads, the live job carries `activity: "downloading_speaker_model"` and
+its progress is the download's: the status reads "Downloading the speaker model", then "Labelling
+speakers" from 0 (`src/lib/status.ts`). Mock mode downloads for a few seconds at the first label job.
+
 ## Desktop app
 
 The Tauri 2 shell in `src-tauri/` runs the interface as a window with a tray icon and no terminal. It

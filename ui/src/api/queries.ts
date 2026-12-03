@@ -579,6 +579,7 @@ export function useUpdateSettings() {
       queryClient.setQueryData(keys.settings, settings)
       if (ENGINE_SETTINGS.some((key) => key in patch)) invalidateEngines(queryClient)
       if (EXPORT_SETTINGS.some((key) => key in patch)) void queryClient.invalidateQueries({ queryKey: keys.exportFolders })
+      if ('speaker_backend' in patch) void queryClient.invalidateQueries({ queryKey: keys.speakers })
       // The device list itself does not change with a setting, only which device is chosen.
       queryClient.setQueryData<AudioDevices>(keys.devices, (old) =>
         old ? { ...old, mic_device: settings.mic_device, system_device: settings.system_device } : old,
