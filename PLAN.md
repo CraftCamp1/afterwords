@@ -334,8 +334,8 @@ The engine interface from phase 1 already allows this: each engine is a plug-in,
 - [x] First-run setup: choose an engine, test it, pick audio devices, choose where data is stored.
 - [ ] Remove everything specific to your PC: paths, model choices, and the Logseq folder become settings.
 - [ ] Hardware check on first run that picks a speech model the PC can handle, including PCs with a graphics card.
-- [ ] Download models on first run with progress, not bundled in the installer.
-- [ ] A speaker model that needs no account, or a guided step for the Hugging Face token.
+- [x] Download models on first run with progress, not bundled in the installer.
+- [x] A speaker model that needs no account, or a guided step for the Hugging Face token.
 - [ ] Windows installer, code signing, and an update check.
 - [ ] A recording-consent reminder shown to every new user.
 - [ ] A license for the code, a check of the licenses of every bundled model and library, and a short privacy statement saying what leaves the PC.
