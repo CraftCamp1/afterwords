@@ -210,9 +210,9 @@ Someone else sends their notes from the same meeting. The app compares them with
 
 **Engines and connectors**
 
-- [ ] A general engine for any OpenAI-compatible service (address, model name, key in Windows Credential Manager), and a key option for the cloud engine besides the sign-in.
+- [x] A general engine for any OpenAI-compatible service (address, model name, key in Windows Credential Manager), and a key option for the cloud engine besides the sign-in.
 - [ ] Export connectors as small adapters next to the Markdown file export. First: Logseq database graphs through the local API (the folder export only fits file graphs).
-- [ ] First-run setup: each person picks their own engine and signs in or enters their own key. Nothing is shared between people; every PC has its own database.
+- [x] First-run setup: each person picks their own engine and signs in or enters their own key. Nothing is shared between people; every PC has its own database.
 - [x] Rename "Copy for LLM" to "Copy" with a choice of parts.
 - [ ] Sharing the app: an installer, a short README for setup, and a check that the repo holds no data or secrets.
 - [ ] Backup: "back up everything" (database and audio) to a chosen folder, and an automatic database backup before each upgrade.
@@ -330,7 +330,7 @@ The engine interface from phase 1 already allows this: each engine is a plug-in,
 
 **Tasks**
 
-- [ ] First-run setup: choose an engine, test it, pick audio devices, choose where data is stored.
+- [x] First-run setup: choose an engine, test it, pick audio devices, choose where data is stored.
 - [ ] Remove everything specific to your PC: paths, model choices, and the Logseq folder become settings.
 - [ ] Hardware check on first run that picks a speech model the PC can handle, including PCs with a graphics card.
 - [ ] Download models on first run with progress, not bundled in the installer.
