@@ -42,6 +42,10 @@ ROUTES = [
     ("GET", "/backup"),
     ("PUT", "/backup/folder"),
     ("POST", "/backup"),
+    ("GET", "/action-items"),
+    ("POST", "/meetings/1/action-items"),
+    ("PATCH", "/meetings/1/action-items/1"),
+    ("DELETE", "/meetings/1/action-items/1"),
 ]
 
 

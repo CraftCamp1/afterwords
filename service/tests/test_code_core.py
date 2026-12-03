@@ -227,6 +227,20 @@ def test_topics_are_deterministic_and_bounded():
     assert len(first) == cm.MAX_TOPICS
 
 
+def test_a_sub_heading_starts_a_section_of_its_own_and_a_note_in_brackets_is_part_of_the_name():
+    summary = (
+        "## Decisions\n### Billing\n- Rework the invoice widget\n"
+        "## Summary (short)\n- Tidy the ledger widget\n"
+        "## Action items\n### Speaker 1\n- Fix the retry widget - Speaker 1 - Friday\n"
+    )
+    topics = topics_by_text(summary)
+    # "Billing" is not a known section, so its bullets are topics; "Summary (short)" is not the
+    # skipped summary section; bullets under a sub-heading keep their owner and deadline.
+    assert topics["Rework the invoice widget"].kind == "topic"
+    assert topics["Tidy the ledger widget"].kind == "topic"
+    assert topics["Fix the retry widget - Speaker 1 - Friday"].kind == "topic"
+
+
 def test_code_blocks_in_a_summary_are_not_topics():
     assert cm.extract_topics("## Topics\n```\n- not_a_topic here\n```\n") == []
 

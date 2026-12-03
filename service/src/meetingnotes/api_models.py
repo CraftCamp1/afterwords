@@ -1,5 +1,5 @@
 """Request and response bodies of the local API. The app's TypeScript types are generated from these."""
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -17,12 +17,13 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from meetingnotes.config import is_local_folder
-from meetingnotes.core import ask, compare
+from meetingnotes.core import action_items, ask, compare
 from meetingnotes.engines import EngineConfigError
 from meetingnotes.engines.keys import MAX_KEY_CHARS, check_key_format
 from meetingnotes.engines.ollama import MIN_NUM_CTX, check_loopback_url
 from meetingnotes.engines.openai_compat import check_base_url
 from meetingnotes.models import (
+    ActionItemSource,
     JobKind,
     JobState,
     LabelsState,
@@ -241,6 +242,18 @@ class Summary(BaseModel):
     destination: str | None = Field(
         None, description="Where the engine sent the text when it wrote this, in words; null when not kept"
     )
+    action_item_lines: list["LineRange"] = Field(
+        default_factory=list,
+        description="Lines of body_markdown (from 0, end exclusive) holding action item sections that"
+        " became action items whole, every line an item or a line saying there are none; the latest"
+        " version's items are shown on their own (listActionItems), so these lines can be left out. Empty"
+        " unless the meeting's items were taken from this very summary. Always sent",
+    )
+
+
+class LineRange(BaseModel):
+    start: int
+    end: int
 
 
 class SummaryVersion(BaseModel):
@@ -1114,3 +1127,61 @@ class BackupStatus(BaseModel):
     automatic_folder: str = Field(description="Where the copies made before an upgrade are kept")
     automatic_count: int
     automatic_keep: int = Field(description="How many of those copies are kept")
+
+
+# Action items
+
+TaskText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=action_items.MAX_TASK_CHARS)
+]
+ItemField = Annotated[str, StringConstraints(strip_whitespace=True, max_length=action_items.MAX_FIELD_CHARS)]
+
+
+def _blank_is_none(value: str | None) -> str | None:
+    return value or None
+
+
+OptionalItemField = Annotated[ItemField | None, AfterValidator(_blank_is_none)]
+
+
+class ActionItem(BaseModel):
+    id: int
+    meeting_id: int
+    meeting_title: str
+    meeting_started_at: datetime
+    meeting_space: SpaceName
+    position: int = Field(description="Order within the meeting: the summary's order, then the rest")
+    task: str
+    owner: str | None = Field(description="As written; null when not stated")
+    due_text: str | None = Field(description="The deadline as written; null when not stated")
+    due_date: date | None = Field(
+        description="The day due_text names, when that is clear; null for text such as \"soon\" or 3/4"
+    )
+    due_approximate: bool = Field(
+        description="due_date was worked out from the meeting's day (\"Friday\", \"next week\")"
+    )
+    done: bool
+    done_at: datetime | None
+    source: ActionItemSource = Field(description="summary: taken from a summary; manual: added by hand")
+    summary_id: int | None = Field(description="The summary version the item was last found in")
+    edited: bool = Field(description="Task, owner or due changed by hand; a new summary leaves it alone")
+    in_summary: bool = Field(
+        description="The latest summary has the item; false for items added by hand, and for done or"
+        " edited items that a newer summary no longer has"
+    )
+    created_at: datetime
+    updated_at: datetime
+
+
+class ActionItemCreate(Request):
+    task: TaskText
+    owner: OptionalItemField = None
+    due_text: OptionalItemField = Field(default=None, description="The deadline in words or as a date")
+
+
+class ActionItemPatch(Request):
+    task: TaskText | MISSING = MISSING
+    owner: OptionalItemField | MISSING = Field(default=MISSING, description="Empty or null clears it")
+    due_text: OptionalItemField | MISSING = Field(default=MISSING, description="Empty or null clears it")
+    done: bool | MISSING = MISSING
+

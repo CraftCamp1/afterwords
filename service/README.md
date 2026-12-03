@@ -240,12 +240,13 @@ The running service does not serve the schema.
 
 | Area | Routes |
 | --- | --- |
-| Service | `GET /health`; `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries or tags change). A job's `progress_known` is false while its step has nothing to measure (merge, summarize, compare, ask: one call); show such a step without a percent |
+| Service | `GET /health`; `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries, tags or action items change). A job's `progress_known` is false while its step has nothing to measure (merge, summarize, compare, ask: one call); show such a step without a percent |
 | Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=` (newest first, with tags and latest job), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `GET`, `PATCH` (title, started_at, space, engine; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
 | Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine`; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
 | Notes from others | `GET`, `POST /meetings/{id}/other-notes` (`author` 1 to 100 characters, `body_markdown` up to 100,000; at most 20 per meeting, 409 then); `GET`, `PATCH`, `DELETE /meetings/{id}/other-notes/{note_id}` |
 | Compare | `GET /meetings/{id}/compare-info?engine=` (engine, model, whether it runs on this PC, the notes and transcript it would get, whether it can run and why not; no network), `POST /meetings/{id}/comparisons` (optional `engine`, `after_edit`; 202 with the job, `kind: "compare"`; 409 with the reason), `GET /meetings/{id}/comparisons` (versions), `GET /meetings/{id}/comparison` (latest; 404 when none), `GET /meetings/{id}/comparisons/{cid}`, `PUT /meetings/{id}/comparisons/{cid}/draft` (save the edited combined draft). See Compare notes |
 | Ask | `GET /meetings/{id}/questions` (the thread, oldest first, each waiting question with its `job_state`, `queued` or `running`, and the engine it was asked with, `asked_engine`; with whether a question can be asked now and why not, and the engine that would answer; no network), `POST /meetings/{id}/questions` (`question` up to 2,000 characters, optional `engine`; 202 with the question and its job, `kind: "ask"`; 409 with the reason), `POST /meetings/{id}/questions/{qid}/retry` (a failed one; 202, 409), `DELETE /meetings/{id}/questions/{qid}` (204; 409 while it is being answered). See Ask about a meeting |
+| Action items | `GET /action-items?space=&state=&owner=&due_from=&due_to=&meeting_id=` (`state` `open`, `done` or `all`, the default; `owner` matches whatever the case; `due_from` inclusive, `due_to` exclusive, both `YYYY-MM-DD`; open items first by due day, items without one last, then done ones latest ticked first; each item carries its meeting's title, start and space), `POST /meetings/{id}/action-items` (`task` 1 to 500 characters, optional `owner` and `due_text` up to 100; 201, made by hand), `PATCH /meetings/{id}/action-items/{item_id}` (any of `task`, `owner`, `due_text`, `done`; an empty owner or due clears it), `DELETE /meetings/{id}/action-items/{item_id}` (204). See Action items |
 | Search | `POST /search` (body: `q` and the same filters as `GET /meetings`, `limit`, `offset`; see Search below) |
 | Transcript | `GET /meetings/{id}/transcript`, `GET /meetings/{id}/speakers`, `PUT /meetings/{id}/speakers/{label}` (display name), `POST /meetings/{id}/speaker-labels` (add labels afterwards, optional `with_summary`; 409 once the audio is deleted), `DELETE /meetings/{id}/speaker-labels` |
 | Speakers | `GET /speakers` (whether labelling can run with the chosen backend and why not, and `download_bytes` still to fetch for the built-in one; this PC only, no network), `PUT /speakers/token` (write-only), `DELETE /speakers/token` |
@@ -393,6 +394,48 @@ meeting's status and is never the meeting's `job`, so a failed redo or label job
 our own sentence (`error`); the question's own retry asks it again with the same engine. A question can
 be deleted on its own (not while it is being answered), with its job when that is queued or failed;
 deleting the meeting deletes its questions. At most 200 per meeting.
+
+## Action items
+
+Action items come from the latest summary's own section, with no engine call. Any heading level and
+numbering counts, in English or Norwegian (`Action items`, `Next steps`, `Oppgaver`,
+`Aksjonspunkter` and the like, also with a note in brackets after the name). Each bullet, numbered
+line or table row with a task column is one item; a line such as `None` or `Ingen` means there are
+none. A line is split as `task - owner - deadline` (also with `–`, `—` or `|`, or as
+`task (Owner: x, Deadline: y)`); `not stated`, `ikke oppgitt` and empty count as missing. A line that
+does not split cleanly into exactly those parts is all task: nothing is guessed. The section runs to
+the next heading as high as its own, or to a known section such as `Decisions`; a lower heading or a
+bold line inside it groups the items, often by owner (`### Speaker 1`). Such a label becomes the
+owner of the items under it when none of them names one and the label is short and not a generic
+word (`Other`, `Annet`) or a time (`Next week`); otherwise it is left out, and never made a task.
+
+The deadline is kept as written. It becomes a date only when that is clear: an ISO date, a day and
+month in either language (a day already a month past at the meeting is next year's), `31.12`,
+`today` or `i morgen`. A note in brackets is left aside (`Friday (tentative)` is Friday). A weekday
+is the first one after the meeting's day; `next Friday` or `neste fredag` could mean either Friday,
+so it gets no date. `next week` is the Friday
+of the week after, `this week` that week's Friday, `end of month` its last day and `in 3 days` just
+that; these are marked `due_approximate`. A slashed date that could be read two ways, or any other
+text, gets no date.
+
+When a summary is redone, its items are matched to the stored ones by their task text (case, marks
+of punctuation and spacing aside), in order. A matched item keeps its tick and takes the new owner
+and deadline. An item that is gone is removed when it was open and kept with `in_summary: false`
+when it was done. Items added by hand, and items whose task, owner or deadline was edited, are never
+changed or removed by a redo; an edited one still matches its old task, so it is not added twice.
+Moving a meeting to another start time reads the relative deadlines again.
+
+Items are filled in when a summary is stored. Meetings summarized before this existed, or whose
+filling-in failed, are filled in by a background thread the service starts, one short transaction
+per meeting, so the start does not wait for it and the lists fill in through the revision
+(`action_item_runs` records which summary each meeting was read from, so this happens once, and a
+newer summary is never overwritten by an older one). A summary's `action_item_lines` names the lines
+(0-based, end exclusive, lines split on LF or CRLF) of each action item section that became items in
+full, so the interface can show the items in place of that section. It is empty when any line of the
+section did not become an item, and when the meeting's items were not taken from this summary (not
+yet, or the run failed). Action items are not searched or exported on their own;
+the summary text they come from is. They are in the database, so backups hold them. Logs hold ids
+and counts only.
 
 ## Where in the code
 

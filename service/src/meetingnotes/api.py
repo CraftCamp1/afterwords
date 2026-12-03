@@ -13,7 +13,7 @@ import threading
 from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import IO, Annotated, Any, Protocol, TypeVar, cast
 from urllib.parse import urlsplit
@@ -30,7 +30,7 @@ from meetingnotes import api_models as m
 from meetingnotes import backup, coderepos, exporter, jobqueue, models, speakers, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.config import Settings
-from meetingnotes.core import code_match
+from meetingnotes.core import action_items, code_match
 from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
@@ -78,6 +78,8 @@ LEVELS_INTERVAL_S = 0.1
 INDEX_STOP_TIMEOUT_S = 10.0
 # A backup stops between two chunks of a file; its unfinished folder is then removed.
 BACKUP_STOP_TIMEOUT_S = 10.0
+# Taking older summaries' action items stops between two meetings.
+BACKFILL_STOP_TIMEOUT_S = 10.0
 
 # Editable through the API; the others stay in settings.json for people who know what they change.
 EDITABLE_SETTINGS = tuple(m.SettingsOut.model_fields)
@@ -126,6 +128,8 @@ class _State:
     backup: "_Backup | None" = None
     backup_starting: threading.Lock = dataclasses.field(default_factory=threading.Lock)
     stop_backup: threading.Event = dataclasses.field(default_factory=threading.Event)
+    backfill: threading.Thread | None = None
+    stop_backfill: threading.Event = dataclasses.field(default_factory=threading.Event)
 
 
 @dataclass
@@ -288,6 +292,19 @@ def _settings(settings: Settings) -> m.SettingsOut:
     return m.SettingsOut.model_validate({k: getattr(settings, k) for k in EDITABLE_SETTINGS})
 
 
+def _summary(conn: sqlite3.Connection, summary: models.Summary) -> m.Summary:
+    # Only when the items were taken from this very summary can they stand in for its section.
+    taken = store.action_items_taken_from(conn, summary.meeting_id) == summary.id
+    lines = action_items.whole_sections(summary.body_markdown) if taken else []
+    return m.Summary.model_validate(
+        asdict(summary) | {"action_item_lines": [{"start": a, "end": b} for a, b in lines]}
+    )
+
+
+def _action_item(item: models.ActionItem) -> m.ActionItem:
+    return m.ActionItem.model_validate(asdict(item))
+
+
 def _other_note(note: models.OtherNote) -> m.OtherNote:
     return m.OtherNote.model_validate(asdict(note))
 
@@ -396,12 +413,26 @@ def create_app(
         finally:
             db.close()
 
+    def _backfill_action_items() -> None:
+        db = deps.connect()
+        try:
+            taken = store.backfill_action_items(db, state.stop_backfill)
+            if taken:
+                log.info("action items taken from %d summaries", taken)
+        except sqlite3.Error as exc:
+            log.warning("action items not taken from older summaries: %s", type(exc).__name__)
+        finally:
+            db.close()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # Handlers that use the connection are async and never await, so they run one at a time on
         # the loop thread and can share it. Sync handlers (run in a thread) must not touch it.
         state.conn = deps.connect()
         store.seed_templates(state.conn)
+        # Off the start: the lists fill in as it goes, through the revision.
+        state.backfill = threading.Thread(target=_backfill_action_items, name="action-items", daemon=True)
+        state.backfill.start()
         if store.repos_being_deleted(state.conn):
             threading.Thread(target=_finish_removals, name="code-removals", daemon=True).start()
         if worker is not None or run_jobs:
@@ -418,6 +449,9 @@ def create_app(
                     log.error("recording not stopped at shutdown: %s", type(exc).__name__)
                 state.session = None
             state.stop_indexing.set()
+            state.stop_backfill.set()
+            if state.backfill is not None:
+                state.backfill.join(BACKFILL_STOP_TIMEOUT_S)
             for thread in list(state.index_threads.values()):
                 thread.join(INDEX_STOP_TIMEOUT_S)
             state.stop_backup.set()
@@ -553,7 +587,7 @@ def create_app(
         comparison = store.latest_comparison(conn(), meeting_id)
         return m.MeetingDetail(
             meeting=meeting,
-            summary=m.Summary.model_validate(asdict(summary)) if summary else None,
+            summary=_summary(conn(), summary) if summary else None,
             note=store.get_note(conn(), meeting_id),
             timings=[m.StepTiming(step=step, seconds=seconds) for step, seconds in timings],
             total_seconds=sum(seconds for _, seconds in timings),
@@ -964,6 +998,89 @@ def create_app(
         log.info("meeting %d question %d deleted", meeting_id, question_id)
         return Response(status_code=204)
 
+    # Action items
+
+    def action_item_or_404(meeting_id: int, item_id: int) -> models.ActionItem:
+        meeting_or_404(meeting_id)
+        try:
+            return store.get_action_item(conn(), meeting_id, item_id)
+        except KeyError:
+            raise HTTPException(404, f"meeting {meeting_id} has no action item {item_id}") from None
+
+    @app.get("/action-items", operation_id="listActionItems", tags=["action items"])
+    async def list_action_items(
+        space: m.SpaceName | None = None,
+        state: models.ActionItemState = "all",
+        owner: Annotated[
+            str | None, Query(max_length=action_items.MAX_FIELD_CHARS, description="The whole name, any case")
+        ] = None,
+        due_from: Annotated[
+            date | None, Query(description="Inclusive; items without a due date are left out")
+        ] = None,
+        due_to: Annotated[
+            date | None, Query(description="Exclusive; items without a due date are left out")
+        ] = None,
+        meeting_id: m.DbId | None = None,
+    ) -> list[m.ActionItem]:
+        """Action items across meetings with their meeting's title, start and space: open ones first by
+        due date (none last), then done ones, latest ticked first."""
+        found = store.list_action_items(
+            conn(),
+            space=space,
+            state=state,
+            owner=owner,
+            due_from=due_from.isoformat() if due_from else None,
+            due_before=due_to.isoformat() if due_to else None,
+            meeting_id=meeting_id,
+        )
+        return [_action_item(i) for i in found]
+
+    @app.post(
+        "/meetings/{meeting_id}/action-items",
+        operation_id="addActionItem",
+        tags=["action items"],
+        status_code=201,
+        responses=NOT_FOUND,
+    )
+    async def add_action_item(meeting_id: m.DbId, body: m.ActionItemCreate) -> m.ActionItem:
+        """An item written by hand; a new summary never changes or removes it."""
+        meeting_or_404(meeting_id)
+        item = store.add_action_item(
+            conn(), meeting_id, task=body.task, owner=body.owner, due_text=body.due_text
+        )
+        log.info("meeting %d action item %d added", meeting_id, item.id)
+        return _action_item(item)
+
+    @app.patch(
+        "/meetings/{meeting_id}/action-items/{item_id}",
+        operation_id="updateActionItem",
+        tags=["action items"],
+        responses=NOT_FOUND,
+    )
+    async def update_action_item(
+        meeting_id: m.DbId, item_id: m.DbId, body: m.ActionItemPatch
+    ) -> m.ActionItem:
+        """Tick or untick, or change task, owner or due; fields left out stay. Changing a text marks the
+        item edited, so a new summary leaves it alone."""
+        action_item_or_404(meeting_id, item_id)
+        item = store.update_action_item(conn(), meeting_id, item_id, **body.model_dump())
+        return _action_item(item)
+
+    @app.delete(
+        "/meetings/{meeting_id}/action-items/{item_id}",
+        operation_id="deleteActionItem",
+        tags=["action items"],
+        status_code=204,
+        response_class=Response,
+        responses=NOT_FOUND,
+    )
+    async def delete_action_item(meeting_id: m.DbId, item_id: m.DbId) -> Response:
+        """Deletes the item. A new summary that has it again brings it back, not ticked."""
+        action_item_or_404(meeting_id, item_id)
+        store.delete_action_item(conn(), meeting_id, item_id)
+        log.info("meeting %d action item %d deleted", meeting_id, item_id)
+        return Response(status_code=204)
+
     # Search
 
     # POST, so the words searched for stay out of URLs and the access log.
@@ -1046,7 +1163,7 @@ def create_app(
         summary = store.latest_summary(conn(), meeting_id)
         if summary is None:
             raise HTTPException(404, f"meeting {meeting_id} has no summary yet")
-        return m.Summary.model_validate(asdict(summary))
+        return _summary(conn(), summary)
 
     @app.get(
         "/meetings/{meeting_id}/summaries",
@@ -1071,7 +1188,7 @@ def create_app(
             summary = store.get_summary(conn(), meeting_id, summary_id)
         except KeyError:
             raise HTTPException(404, f"summary {summary_id} not found") from None
-        return m.Summary.model_validate(asdict(summary))
+        return _summary(conn(), summary)
 
     @app.post(
         "/meetings/{meeting_id}/summaries",

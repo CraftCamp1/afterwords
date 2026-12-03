@@ -281,3 +281,32 @@ class CodeSnippet:
     start_line: int
     end_line: int
     text: str
+
+
+ActionItemSource = Literal["summary", "manual"]
+ActionItemState = Literal["open", "done", "all"]
+
+
+@dataclass(frozen=True)
+class ActionItem:
+    """One action item with its meeting's title, start and space. due_date is YYYY-MM-DD."""
+
+    id: int
+    meeting_id: int
+    position: int
+    task: str
+    owner: str | None
+    due_text: str | None
+    due_date: str | None
+    due_approximate: bool
+    done: bool
+    done_at: str | None
+    source: ActionItemSource
+    summary_id: int | None
+    edited: bool
+    in_summary: bool
+    created_at: str
+    updated_at: str
+    meeting_title: str
+    meeting_started_at: str
+    meeting_space: Space

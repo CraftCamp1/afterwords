@@ -1,10 +1,14 @@
 """All SQL lives here. Functions take a connection and return plain dataclasses."""
 import hashlib
 import json
+import logging
 import sqlite3
-from datetime import UTC, datetime
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, date, datetime
 
-from meetingnotes.core import compare
+from meetingnotes.core import action_items, compare
 from meetingnotes.core.code_index import Symbol
 from meetingnotes.core.prompts import DEFAULT_TEMPLATES
 from meetingnotes.models import (
@@ -12,6 +16,7 @@ from meetingnotes.models import (
     ME_LABEL,
     OTHERS_LABEL,
     STEPS,
+    ActionItem,
     CodeMatchRun,
     CodeSnippet,
     Comparison,
@@ -30,6 +35,8 @@ from meetingnotes.models import (
     Tag,
     Template,
 )
+
+log = logging.getLogger(__name__)
 
 
 def now_iso() -> str:
@@ -195,7 +202,10 @@ def update_meeting(conn: sqlite3.Connection, meeting_id: int, **fields) -> Meeti
     if fields:
         sets = ", ".join(f"{k} = ?" for k in fields)
         conn.execute(f"UPDATE meetings SET {sets} WHERE id = ?", (*fields.values(), meeting_id))
-    return get_meeting(conn, meeting_id)
+    meeting = get_meeting(conn, meeting_id)
+    if "started_at" in fields:
+        _redate_action_items(conn, meeting)
+    return meeting
 
 
 def delete_meeting(conn: sqlite3.Connection, meeting_id: int) -> None:
@@ -518,7 +528,13 @@ def add_summary(
         ),
     )
     row = conn.execute("SELECT * FROM summaries WHERE id = ?", (cur.lastrowid,)).fetchone()
-    return Summary(**dict(row))
+    summary = Summary(**dict(row))
+    try:
+        sync_action_items(conn, meeting_id, summary.id, body_markdown)
+    except Exception as exc:
+        # The summary is kept; the next start takes its items again (backfill_action_items).
+        log.warning("meeting %d action items not taken: %s", meeting_id, type(exc).__name__)
+    return summary
 
 
 def latest_summary(conn: sqlite3.Connection, meeting_id: int) -> Summary | None:
@@ -1359,3 +1375,274 @@ def code_matches_stale(conn: sqlite3.Connection, meeting_id: int, run: CodeMatch
         (meeting.space, run.computed_at, run.computed_at),
     ).fetchone()
     return row is not None
+
+
+# Action items
+
+
+@contextmanager
+def _writing(conn: sqlite3.Connection) -> Iterator[None]:
+    """One write transaction, or a savepoint inside the caller's."""
+    nested = conn.in_transaction
+    conn.execute("SAVEPOINT action_items" if nested else "BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        conn.execute("ROLLBACK TO action_items" if nested else "ROLLBACK")
+        if nested:
+            conn.execute("RELEASE action_items")
+        raise
+    conn.execute("RELEASE action_items" if nested else "COMMIT")
+
+
+_ACTION_ITEM_SELECT = (
+    "SELECT a.*, g.title AS meeting_title, g.started_at AS meeting_started_at, g.space AS meeting_space"
+    " FROM action_items a JOIN meetings g ON g.id = a.meeting_id"
+)
+
+
+def _action_item(row: sqlite3.Row) -> ActionItem:
+    data = {k: row[k] for k in row.keys() if k != "match_key"}
+    for flag in ("due_approximate", "done", "edited", "in_summary"):
+        data[flag] = bool(data[flag])
+    return ActionItem(**data)
+
+
+def _due_columns(due_text: str | None, day: date) -> tuple[str | None, str | None, int]:
+    due = action_items.parse_due(due_text, day)
+    return due_text, due.date.isoformat() if due.date else None, int(due.approximate)
+
+
+def sync_action_items(
+    conn: sqlite3.Connection, meeting_id: int, summary_id: int, body_markdown: str, only_latest: bool = False
+) -> bool:
+    """Take the items of a new summary version. Items found again (same task once normalised) keep
+    their tick; old items that are gone are removed unless done or edited, which stay marked as no
+    longer in the summary. Items added or edited by hand are never changed. With only_latest, nothing
+    is done (False) when a newer summary came meanwhile, or another run took these items already."""
+    meeting = get_meeting(conn, meeting_id)
+    found = action_items.extract(body_markdown, action_items.meeting_date(meeting.started_at)).items
+    now = now_iso()
+    with _writing(conn):
+        if only_latest:
+            latest = conn.execute(
+                "SELECT MAX(id) FROM summaries WHERE meeting_id = ?", (meeting_id,)
+            ).fetchone()[0]
+            if latest != summary_id or action_items_taken_from(conn, meeting_id) == summary_id:
+                return False
+        rows = conn.execute(
+            "SELECT id, match_key, done, edited FROM action_items WHERE meeting_id = ? AND source = 'summary'"
+            " ORDER BY position, id",
+            (meeting_id,),
+        ).fetchall()
+        waiting: dict[str, list[sqlite3.Row]] = {}
+        for row in rows:
+            waiting.setdefault(row["match_key"], []).append(row)
+        kept: set[int] = set()
+        for position, item in enumerate(found):
+            key = action_items.match_key(item.task)
+            same = waiting.get(key)
+            row = same.pop(0) if same else None
+            due_date = item.due.date.isoformat() if item.due.date else None
+            if row is None:
+                conn.execute(
+                    "INSERT INTO action_items (meeting_id, position, task, owner, due_text, due_date,"
+                    " due_approximate, source, summary_id, match_key, in_summary, created_at, updated_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, 'summary', ?, ?, 1, ?, ?)",
+                    (meeting_id, position, item.task, item.owner, item.due_text, due_date,
+                     int(item.due.approximate), summary_id, key, now, now),
+                )
+                continue
+            kept.add(row["id"])
+            if row["edited"]:
+                conn.execute(
+                    "UPDATE action_items SET position = ?, summary_id = ?, in_summary = 1 WHERE id = ?",
+                    (position, summary_id, row["id"]),
+                )
+            else:
+                conn.execute(
+                    "UPDATE action_items SET position = ?, task = ?, owner = ?, due_text = ?, due_date = ?,"
+                    " due_approximate = ?, summary_id = ?, in_summary = 1, updated_at = ? WHERE id = ?",
+                    (position, item.task, item.owner, item.due_text, due_date, int(item.due.approximate),
+                     summary_id, now, row["id"]),
+                )
+        for row in rows:
+            if row["id"] in kept:
+                continue
+            if row["done"] or row["edited"]:
+                conn.execute("UPDATE action_items SET in_summary = 0 WHERE id = ?", (row["id"],))
+            else:
+                conn.execute("DELETE FROM action_items WHERE id = ?", (row["id"],))
+        rest = conn.execute(
+            "SELECT id FROM action_items WHERE meeting_id = ? AND in_summary = 0 ORDER BY position, id",
+            (meeting_id,),
+        ).fetchall()
+        conn.executemany(
+            "UPDATE action_items SET position = ? WHERE id = ? AND position != ?",
+            [(len(found) + i, r["id"], len(found) + i) for i, r in enumerate(rest)],
+        )
+        conn.execute(
+            "INSERT INTO action_item_runs (meeting_id, summary_id, extracted_at) VALUES (?, ?, ?)"
+            " ON CONFLICT (meeting_id) DO UPDATE SET summary_id = excluded.summary_id,"
+            " extracted_at = excluded.extracted_at",
+            (meeting_id, summary_id, now),
+        )
+    return True
+
+
+def action_items_taken_from(conn: sqlite3.Connection, meeting_id: int) -> int | None:
+    """The summary the meeting's items were last taken from, if any; a failed run leaves it as it was."""
+    row = conn.execute(
+        "SELECT summary_id FROM action_item_runs WHERE meeting_id = ?", (meeting_id,)
+    ).fetchone()
+    return row["summary_id"] if row else None
+
+
+def backfill_action_items(conn: sqlite3.Connection, stop: threading.Event | None = None) -> int:
+    """Take the items of every latest summary not taken yet, as after the upgrade that added them, one
+    short transaction per meeting. Returns the number of meetings done."""
+    rows = conn.execute(
+        "SELECT s.meeting_id, s.id, s.body_markdown FROM summaries s"
+        " LEFT JOIN action_item_runs r ON r.meeting_id = s.meeting_id"
+        " WHERE s.id = (SELECT MAX(l.id) FROM summaries l WHERE l.meeting_id = s.meeting_id)"
+        "   AND (r.meeting_id IS NULL OR r.summary_id IS NOT s.id)"
+        " ORDER BY s.meeting_id"
+    ).fetchall()
+    done = 0
+    for row in rows:
+        if stop is not None and stop.is_set():
+            break
+        try:
+            if sync_action_items(conn, row["meeting_id"], row["id"], row["body_markdown"], True) is not False:
+                done += 1
+        except Exception as exc:
+            # One summary must not stop the others, nor the service's start.
+            log.warning("meeting %d action items not taken: %s", row["meeting_id"], type(exc).__name__)
+    return done
+
+
+def list_action_items(
+    conn: sqlite3.Connection,
+    *,
+    space: str | None = None,
+    state: str = "all",
+    owner: str | None = None,
+    due_from: str | None = None,
+    due_before: str | None = None,
+    meeting_id: int | None = None,
+) -> list[ActionItem]:
+    """Open items first, by due date (none last), then done ones, latest ticked first. due_from is
+    inclusive, due_before exclusive, both YYYY-MM-DD; owner matches the whole name, any case."""
+    where: list[str] = []
+    args: list = []
+    if space:
+        where.append("g.space = ?")
+        args.append(space)
+    if state == "open":
+        where.append("a.done = 0")
+    elif state == "done":
+        where.append("a.done = 1")
+    if owner is not None:
+        where.append("lower(trim(a.owner)) = lower(trim(?))")
+        args.append(owner)
+    if due_from:
+        where.append("a.due_date >= ?")
+        args.append(due_from)
+    if due_before:
+        where.append("a.due_date < ?")
+        args.append(due_before)
+    if meeting_id is not None:
+        where.append("a.meeting_id = ?")
+        args.append(meeting_id)
+    sql = _ACTION_ITEM_SELECT + (" WHERE " + " AND ".join(where) if where else "")
+    sql += (
+        " ORDER BY a.done, CASE WHEN a.done THEN a.done_at END DESC, a.due_date IS NULL, a.due_date,"
+        " g.started_at DESC, a.meeting_id, a.position, a.id"
+    )
+    return [_action_item(r) for r in conn.execute(sql, args)]
+
+
+def get_action_item(conn: sqlite3.Connection, meeting_id: int, item_id: int) -> ActionItem:
+    row = conn.execute(
+        _ACTION_ITEM_SELECT + " WHERE a.id = ? AND a.meeting_id = ?", (item_id, meeting_id)
+    ).fetchone()
+    if row is None:
+        raise KeyError(f"action item {item_id}")
+    return _action_item(row)
+
+
+def add_action_item(
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    *,
+    task: str,
+    owner: str | None = None,
+    due_text: str | None = None,
+) -> ActionItem:
+    """An item written by hand, after the meeting's other items."""
+    meeting = get_meeting(conn, meeting_id)
+    now = now_iso()
+    with _writing(conn):
+        position = conn.execute(
+            "SELECT COALESCE(MAX(position) + 1, 0) FROM action_items WHERE meeting_id = ?", (meeting_id,)
+        ).fetchone()[0]
+        due = _due_columns(due_text, action_items.meeting_date(meeting.started_at))
+        cur = conn.execute(
+            "INSERT INTO action_items (meeting_id, position, task, owner, due_text, due_date,"
+            " due_approximate, source, in_summary, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, 'manual', 0, ?, ?)",
+            (meeting_id, position, task, owner, *due, now, now),
+        )
+    return get_action_item(conn, meeting_id, cur.lastrowid)
+
+
+_ITEM_TEXT_FIELDS = {"task", "owner", "due_text"}
+
+
+def update_action_item(conn: sqlite3.Connection, meeting_id: int, item_id: int, **fields) -> ActionItem:
+    """Change task, owner, due_text or done. A changed text marks the item edited, so a new summary
+    leaves it alone; ticking does not."""
+    unknown = set(fields) - _ITEM_TEXT_FIELDS - {"done"}
+    if unknown:
+        raise ValueError(f"cannot update {sorted(unknown)}")
+    with _writing(conn):
+        item = get_action_item(conn, meeting_id, item_id)
+        sets: dict = {}
+        for name in _ITEM_TEXT_FIELDS & set(fields):
+            if fields[name] != getattr(item, name):
+                sets[name] = fields[name]
+        if "due_text" in sets:
+            day = action_items.meeting_date(item.meeting_started_at)
+            _, sets["due_date"], sets["due_approximate"] = _due_columns(sets["due_text"], day)
+        if sets:
+            sets["edited"] = 1
+        if "done" in fields and fields["done"] != item.done:
+            sets["done"] = int(fields["done"])
+            sets["done_at"] = now_iso() if fields["done"] else None
+        if sets:
+            sets["updated_at"] = now_iso()
+            assignments = ", ".join(f"{k} = ?" for k in sets)
+            conn.execute(f"UPDATE action_items SET {assignments} WHERE id = ?", (*sets.values(), item_id))
+    return get_action_item(conn, meeting_id, item_id)
+
+
+def delete_action_item(conn: sqlite3.Connection, meeting_id: int, item_id: int) -> bool:
+    cur = conn.execute("DELETE FROM action_items WHERE id = ? AND meeting_id = ?", (item_id, meeting_id))
+    return cur.rowcount == 1
+
+
+def _redate_action_items(conn: sqlite3.Connection, meeting: Meeting) -> None:
+    # "Friday" and "next week" count from the meeting's day, which just moved.
+    day = action_items.meeting_date(meeting.started_at)
+    rows = conn.execute(
+        "SELECT id, due_text, due_date, due_approximate FROM action_items WHERE meeting_id = ?"
+        " AND due_text IS NOT NULL",
+        (meeting.id,),
+    ).fetchall()
+    for row in rows:
+        _, due_date, approximate = _due_columns(row["due_text"], day)
+        if (due_date, approximate) != (row["due_date"], row["due_approximate"]):
+            conn.execute(
+                "UPDATE action_items SET due_date = ?, due_approximate = ? WHERE id = ?",
+                (due_date, approximate, row["id"]),
+            )

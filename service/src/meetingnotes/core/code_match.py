@@ -74,7 +74,8 @@ for _kind, _names in (
 _HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$")
 _BOLD_LINE = re.compile(r"^\s*(?:\d+[.)]\s*)?\*\*([^*]{1,60})\*\*\s*:?\s*$")
 _PLAIN_HEADING = re.compile(r"^\s*(?:\d+[.)]\s*)?([^\W\d][\w /&-]{1,40}?)\s*:\s*$")
-_BULLET = re.compile(r"^\s*(?:[-*+•]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$")
+PSEUDO_LEVEL = 7
+BULLET = re.compile(r"^\s*(?:[-*+•]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$")
 _LEAD = re.compile(r"^\s*\*\*([^*]{1,80})\*\*\s*:?\s*(.*)$")
 _OWNER_SPLIT = re.compile(r"\s+[-–—|]\s+")
 _CODE_SPAN = re.compile(r"`([^`\n]{1,120})`")
@@ -152,46 +153,75 @@ def extract_topics(summary_markdown: str) -> list[Topic]:
     open questions, topics), then identifiers, file names and quoted terms found anywhere. Topics
     with no words worth searching are left out."""
     topics: list[Topic] = []
-    section: TopicKind | None = "topic"
-    lines = _outside_fences(summary_markdown)
-    for raw in lines:
-        if not raw.strip():
+    kept: list[str] = []
+    for line in summary_lines(summary_markdown):
+        if line.fenced:
             continue
-        heading = _section_name(raw)
-        if heading is not None:
-            section = _SECTIONS.get(heading, "topic")
+        kept.append(line.text)
+        if not line.text.strip() or line.heading is not None or line.section is None:
             continue
-        bullet = _BULLET.match(raw)
-        if section is None:
-            continue
+        bullet = BULLET.match(line.text)
         if bullet:
             text = bullet.group(1)
-        elif section == "topic":
-            text = _paragraph_lead(raw)
+        elif line.section == "topic":
+            text = _paragraph_lead(line.text)
         else:
             continue
-        if section == "action":
+        if line.section == "action":
             # "task - owner - deadline": the owner and date say nothing about the code.
             text = _OWNER_SPLIT.split(text)[0]
-        topic = make_topic(text, section)
+        topic = make_topic(text, line.section)
         if topic:
             topics.append(topic)
-    topics.extend(_named_topics("\n".join(lines)))
+    topics.extend(_named_topics("\n".join(kept)))
     return _dedupe(topics)[:MAX_TOPICS]
 
 
-def _outside_fences(markdown: str) -> list[str]:
-    kept: list[str] = []
+@dataclass(frozen=True)
+class SummaryLine:
+    index: int
+    text: str
+    # The kind of section the line is in; a heading line starts its own section.
+    section: TopicKind | None
+    # The section's name, lowercased, when the line is a heading.
+    heading: str | None = None
+    # Inside a code fence, or the fence line itself.
+    fenced: bool = False
+    # A heading's level: 1 to 6 for "#" headings, PSEUDO_LEVEL for a bold line or "Name:".
+    level: int | None = None
+
+
+def summary_lines(summary_markdown: str) -> list[SummaryLine]:
+    """Every line of a summary with the section it belongs to. Text before the first heading is a topic."""
+    lines: list[SummaryLine] = []
+    section: TopicKind | None = "topic"
     in_fence = False
-    for line in markdown.splitlines():
-        if line.lstrip().startswith(("```", "~~~")):
+    for index, raw in enumerate(summary_markdown.splitlines()):
+        if raw.lstrip().startswith(("```", "~~~")):
             in_fence = not in_fence
-        elif not in_fence:
-            kept.append(line)
-    return kept
+            lines.append(SummaryLine(index, raw, section, fenced=True))
+            continue
+        if in_fence:
+            lines.append(SummaryLine(index, raw, section, fenced=True))
+            continue
+        found = _section_name(raw) if raw.strip() else None
+        heading, level = found if found else (None, None)
+        if heading is not None:
+            section = _SECTIONS.get(heading, "topic")
+        lines.append(SummaryLine(index, raw, section, heading, level=level))
+    return lines
 
 
-def _section_name(line: str) -> str | None:
+def section_kind(name: str) -> TopicKind | None:
+    """The kind of a known section name; "topic" for any other heading."""
+    return _SECTIONS.get(name, "topic")
+
+
+def is_known_section(name: str) -> bool:
+    return name in _SECTIONS
+
+
+def _section_name(line: str) -> tuple[str, int] | None:
     for pattern in (_HEADING, _BOLD_LINE, _PLAIN_HEADING):
         match = pattern.match(line)
         if match:
@@ -199,7 +229,9 @@ def _section_name(line: str) -> str | None:
             name = re.sub(r"^\d+[.)]\s*", "", name).strip().lower()
             if pattern is _PLAIN_HEADING and name not in _SECTIONS:
                 return None
-            return name
+            text = line.lstrip()
+            level = len(text) - len(text.lstrip("#")) if pattern is _HEADING else PSEUDO_LEVEL
+            return name, level
     return None
 
 
@@ -214,7 +246,7 @@ def _paragraph_lead(line: str) -> str:
     return " ".join(first.split()[:15])
 
 
-def _plain(text: str) -> str:
+def plain_text(text: str) -> str:
     # Emphasis marks go; the underscores inside snake_case names stay.
     text = _LINK.sub(r"\1", text)
     text = re.sub(r"\*\*|__|`|(?<!\w)[*_](?=\S)|(?<=\S)[*_](?!\w)", "", text)
@@ -223,7 +255,7 @@ def _plain(text: str) -> str:
 
 def make_topic(text: str, kind: TopicKind) -> Topic | None:
     names = [n.lower() for n in _names_in(text)]
-    plain = _plain(text).rstrip(" :")[:MAX_TOPIC_CHARS]
+    plain = plain_text(text).rstrip(" :")[:MAX_TOPIC_CHARS]
     terms = topic_terms(plain)
     if not terms:
         return None
