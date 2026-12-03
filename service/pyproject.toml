@@ -2,6 +2,7 @@
 name = "meetingnotes"
 version = "0.1.0"
 description = "Local service for the meeting notes app: recording, transcription, summaries"
+license = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi==0.165.0",
