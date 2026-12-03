@@ -85,7 +85,8 @@ export function markWords(text: string, phrases: readonly Phrase[]): TextPart[] 
   return parts
 }
 
-export type HitTab = 'summary' | 'transcript' | 'notes' | 'others' | 'combined'
+/** 'comparison' is the comparison view; no hit opens it yet, but the address can. */
+export type HitTab = 'summary' | 'transcript' | 'notes' | 'others' | 'combined' | 'comparison'
 
 /** Where a hit opens: the part, and the transcript line or the added note it points at. */
 export interface HitFocus {

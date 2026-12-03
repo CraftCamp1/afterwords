@@ -47,14 +47,14 @@ async function openMore(user: ReturnType<typeof userEvent.setup>) {
   return screen.getByRole('menu', { name: 'More actions' })
 }
 
-describe('copy for LLM', () => {
+describe('copy', () => {
   it('copies the chosen parts with the header, and remembers the choice', async () => {
     const { user } = renderApp('default', '#/meetings/1')
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
     const more = await screen.findByRole('button', { name: 'More actions' })
     await user.click(more)
-    await user.click(screen.getByRole('menuitem', { name: 'Copy for LLM…' }))
-    const dialog = screen.getByRole('dialog', { name: 'Copy for LLM' })
+    await user.click(screen.getByRole('menuitem', { name: 'Copy…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Copy' })
     expect(within(dialog).getByRole('checkbox', { name: 'Summary' })).toHaveFocus()
     await within(dialog).findByText(/^[\d,]+ characters$/)
 
@@ -64,18 +64,18 @@ describe('copy for LLM', () => {
     await waitFor(() => expect(copy).toBeEnabled())
     await user.click(copy)
 
-    await screen.findByText('Copied for LLM')
+    await screen.findByText('Copied')
     const text = String(writeText.mock.calls[0]?.[0])
     expect(text).toMatch(/^Below is one meeting exported/)
     expect(text).toContain('## My notes')
     expect(text).not.toContain('## Transcript')
     expect(text).not.toContain('## Summary')
-    expect(screen.queryByRole('dialog', { name: 'Copy for LLM' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Copy' })).not.toBeInTheDocument()
     expect(more).toHaveFocus()
 
     await user.click(more)
-    await user.click(screen.getByRole('menuitem', { name: 'Copy for LLM…' }))
-    const again = screen.getByRole('dialog', { name: 'Copy for LLM' })
+    await user.click(screen.getByRole('menuitem', { name: 'Copy…' }))
+    const again = screen.getByRole('dialog', { name: 'Copy' })
     expect(within(again).getByRole('checkbox', { name: 'Transcript' })).not.toBeChecked()
     expect(within(again).getByRole('checkbox', { name: 'My notes' })).toBeChecked()
   })
@@ -95,8 +95,8 @@ describe('copy for LLM', () => {
     const editor = await screen.findByRole('textbox', { name: 'Your notes' })
     await user.type(editor, 'Typed just now')
     await user.click(await screen.findByRole('button', { name: 'More actions' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Copy for LLM…' }))
-    const dialog = screen.getByRole('dialog', { name: 'Copy for LLM' })
+    await user.click(screen.getByRole('menuitem', { name: 'Copy…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Copy' })
     await within(dialog).findByText(/This is long\..*Leave out the transcript/, undefined, WAIT)
     expect(meeting.note).toContain('Typed just now')
 
@@ -109,8 +109,8 @@ describe('copy for LLM', () => {
     const meeting = db.meetings.find((m) => m.id === 1)
     if (meeting) meeting.note = ''
     await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Copy for LLM…' }))
-    const dialog = screen.getByRole('dialog', { name: 'Copy for LLM' })
+    await user.click(screen.getByRole('menuitem', { name: 'Copy…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Copy' })
     await within(dialog).findByText('Nothing here yet')
     for (const name of ['Summary', 'My notes', 'Transcript']) {
       await user.click(within(dialog).getByRole('checkbox', { name }))
@@ -148,8 +148,8 @@ describe('copy for LLM', () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
     await user.type(await screen.findByRole('textbox', { name: 'Your notes' }), ' more')
     await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Copy for LLM…' }))
-    const dialog = screen.getByRole('dialog', { name: 'Copy for LLM' })
+    await user.click(screen.getByRole('menuitem', { name: 'Copy…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Copy' })
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/^Notes not saved, so nothing can be copied/)
     expect(within(dialog).getByRole('button', { name: 'Copy' })).toBeDisabled()
     expect(writeText).not.toHaveBeenCalled()
@@ -162,7 +162,7 @@ describe('copy for LLM', () => {
     meeting.note = ''
     meeting.segments = []
     const menu = await openMore(user)
-    const item = within(menu).getByRole('menuitem', { name: /Copy for LLM/ })
+    const item = within(menu).getByRole('menuitem', { name: /^Copy…/ })
     expect(item).toHaveAttribute('aria-disabled', 'true')
     expect(item).toHaveTextContent('Nothing to copy yet')
   })

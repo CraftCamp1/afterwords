@@ -33,7 +33,6 @@ export function CompareControls({ detail, liveJob, addButton }: Props) {
   const info = useCompareInfo(meeting.id, true)
   const run = compareRun(meeting, liveJob)
   const compare = useCompareNotes(meeting.id)
-  const retry = useRetryMeeting(meeting.id)
   const notes = useNoteDrafts()
   const combined = useCombinedDrafts()
   const combinedDraft = useCombinedDraft(combinedKey(meeting.id, comparison?.id ?? -1))
@@ -62,14 +61,6 @@ export function CompareControls({ detail, liveJob, addButton }: Props) {
     }
     compare.mutate(afterEdit, { onError: (e) => setProblem(`The comparison did not start: ${errorText(e)}`) })
   }
-  const retryRun = async () => {
-    const unsaved = await saveTypedText(notes, combined, meeting.id, comparison?.id ?? null)
-    if (unsaved) {
-      setProblem(`${unsaved.what} not saved, so the comparison was not retried: ${errorText(unsaved.error)}`)
-      return
-    }
-    retry.mutate()
-  }
   const next = (step: 'cloud' | 'edited') => {
     if (step === 'cloud' && cloud && !acknowledged) setAsk('cloud')
     else if (edited) setAsk('edited')
@@ -78,15 +69,6 @@ export function CompareControls({ detail, liveJob, addButton }: Props) {
 
   // aria-disabled, not disabled: the button keeps focus once the run it started is under way.
   const blocked = !info.data?.can_compare || working || compare.isPending
-  const failed = run.kind === 'failed' && !compare.isPending ? run.error : null
-  const statusText =
-    run.kind === 'queued'
-      ? 'Comparison queued, starts after the current job.'
-      : run.kind === 'running'
-        ? 'Comparing the notes'
-        : failed != null
-          ? `The comparison could not be written: ${failed.replace(/\.$/, '')}.`
-          : null
 
   // One tree either way, so "Add notes" keeps its place, and focus, when the first note arrives.
   const offered = hasOthers || comparison != null
@@ -178,27 +160,75 @@ export function CompareControls({ detail, liveJob, addButton }: Props) {
               <span>{cloudText(info.data)}</span>
             </p>
           )}
-          {/* Only the status words are live; the bar carries the percent. */}
-          <div className={cx(styles.run, statusText != null && styles.runShown, failed != null && styles.runFailed)}>
-            <div aria-live="polite">{statusText && <p>{statusText}</p>}</div>
-            {run.kind === 'running' && <span className="num">{run.percent}</span>}
-            {failed != null && !editedSinceStarted(failed) && (
-              <Button size="sm" variant="accent" disabled={retry.isPending} onClick={() => void retryRun()}>
-                {retry.isPending ? 'Retrying…' : 'Retry'}
-              </Button>
-            )}
-          </div>
-          {run.kind === 'running' && (
-            <div className={styles.progress}>
-              <ProgressBar value={run.progress} label="Comparison progress" />
-            </div>
-          )}
-          {(problem ?? retry.error) && (
+          <CompareRunStatus detail={detail} liveJob={liveJob} starting={compare.isPending} />
+          {problem && (
             <p className={styles.error} role="alert">
-              {problem ?? `Not retried: ${errorText(retry.error)}`}
+              {problem}
             </p>
           )}
         </>
+      )}
+    </>
+  )
+}
+
+interface RunProps {
+  detail: MeetingDetail
+  liveJob: Job | undefined
+  /** A new run is being started, so the last failure is no longer the news. */
+  starting?: boolean
+}
+
+/** Queued, running with its progress, or failed with Retry; nothing when no run is under way. */
+export function CompareRunStatus({ detail, liveJob, starting = false }: RunProps) {
+  const { meeting, comparison } = detail
+  const run = compareRun(meeting, liveJob)
+  const retry = useRetryMeeting(meeting.id)
+  const notes = useNoteDrafts()
+  const combined = useCombinedDrafts()
+  const [problem, setProblem] = useState<string | null>(null)
+
+  const retryRun = async () => {
+    setProblem(null)
+    const unsaved = await saveTypedText(notes, combined, meeting.id, comparison?.id ?? null)
+    if (unsaved) {
+      setProblem(`${unsaved.what} not saved, so the comparison was not retried: ${errorText(unsaved.error)}`)
+      return
+    }
+    retry.mutate()
+  }
+
+  const failed = run.kind === 'failed' && !starting ? run.error : null
+  const statusText =
+    run.kind === 'queued'
+      ? 'Comparison queued, starts after the current job.'
+      : run.kind === 'running'
+        ? 'Comparing the notes'
+        : failed != null
+          ? `The comparison could not be written: ${failed.replace(/\.$/, '')}.`
+          : null
+
+  return (
+    <>
+      {/* Only the status words are live; the bar carries the percent. */}
+      <div className={cx(styles.run, statusText != null && styles.runShown, failed != null && styles.runFailed)}>
+        <div aria-live="polite">{statusText && <p>{statusText}</p>}</div>
+        {run.kind === 'running' && <span className="num">{run.percent}</span>}
+        {failed != null && !editedSinceStarted(failed) && (
+          <Button size="sm" variant="accent" disabled={retry.isPending} onClick={() => void retryRun()}>
+            {retry.isPending ? 'Retrying…' : 'Retry'}
+          </Button>
+        )}
+      </div>
+      {run.kind === 'running' && (
+        <div className={styles.progress}>
+          <ProgressBar value={run.progress} label="Comparison progress" />
+        </div>
+      )}
+      {(problem ?? retry.error) && (
+        <p className={styles.error} role="alert">
+          {problem ?? `Not retried: ${errorText(retry.error)}`}
+        </p>
       )}
     </>
   )

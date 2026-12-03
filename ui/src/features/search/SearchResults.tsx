@@ -122,7 +122,7 @@ function Result({ result, now, selected, selectedFocus, onOpen }: ResultProps) {
   const started = new Date(meeting.started_at)
   const more = hit_count - hits.length
   const headingId = `result-${meeting.id}`
-  const meetingCurrent = selected && !selectedFocus
+  const meetingCurrent = selected && (!selectedFocus || selectedFocus.tab === 'comparison')
   const tags = tagText(meeting.tags)
   return (
     <section aria-labelledby={headingId} className={styles.group}>

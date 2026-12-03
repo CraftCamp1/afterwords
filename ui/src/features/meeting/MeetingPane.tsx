@@ -14,6 +14,7 @@ import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineMenu } from './EngineMenu'
 import { CompareResult } from './CompareResult'
 import { CodeSection } from './CodeSection'
+import { ComparisonView } from './ComparisonView'
 import { MeetingTopBar, type Flash } from './MeetingTopBar'
 import { NotesSection } from './NotesSection'
 import { OtherNotesSection } from './OtherNotesSection'
@@ -22,12 +23,14 @@ import styles from './MeetingPane.module.css'
 import { StartTimeEditor } from './StartTimeEditor'
 import { SummarySection } from './SummarySection'
 import { TitleEditor } from './TitleEditor'
+import { COMPARISON_TOGGLE_ID } from './transcriptToggle'
+import { useShownComparison } from './useShownComparison'
 
 const LANGUAGES: Record<string, string> = { en: 'English', no: 'Norwegian', nb: 'Norwegian', nn: 'Norwegian' }
 
 interface Props {
   meetingId: number | null
-  /** Set when a search hit opened the meeting: the part to show, and the transcript line to mark. */
+  /** Set when a search hit opened the meeting, or the comparison view is open: the part to show, and the transcript line to mark. */
   focus: HitFocus | null
   /** The search's words, to mark in the notes' neighbours; empty when not searching. */
   searchPhrases: readonly Phrase[]
@@ -44,8 +47,10 @@ interface Props {
   onDelete: (meetingId: number, title: string) => void
   drawerOpen: boolean
   onToggleDrawer: () => void
-  /** Opens the transcript drawer at a line. */
+  /** Opens the transcript drawer at a line, from the comparison view. */
   onOpenLine: (segmentId: number) => void
+  /** Switches between the notes page and the comparison view. */
+  onShowComparison: (show: boolean) => void
 }
 
 export function MeetingPane(props: Props) {
@@ -102,8 +107,8 @@ export function MeetingPane(props: Props) {
   return (
     <MeetingView
       // Opening another hit starts the view again at that hit; a transcript line opens in the drawer,
-      // so the page stays where it is.
-      key={props.focus && props.focus.tab !== 'transcript' ? `${meetingId}:${props.focus.tab}:${props.focus.line ?? ''}` : meetingId}
+      // so the page stays where it is, and the comparison view keeps the version picked on the notes page.
+      key={props.focus && props.focus.tab !== 'transcript' && props.focus.tab !== 'comparison' ? `${meetingId}:${props.focus.tab}:${props.focus.line ?? ''}` : meetingId}
       detail={detail.data}
       {...props}
     />
@@ -131,6 +136,7 @@ function MeetingView({
   drawerOpen,
   onToggleDrawer,
   onOpenLine,
+  onShowComparison,
 }: Props & { detail: MeetingDetail }) {
   const { meeting } = detail
   const state = meetingState(meeting, liveJob)
@@ -144,6 +150,9 @@ function MeetingView({
   const othersRef = useRef<HTMLElement>(null)
   const combinedRef = useRef<HTMLElement>(null)
   const pageRef = useRef<HTMLElement>(null)
+  const comparisonHeading = useRef<HTMLHeadingElement>(null)
+  const version = useShownComparison(meeting.id, detail.comparison ?? null)
+  const comparisonOpen = focus?.tab === 'comparison' && detail.comparison != null && state.kind !== 'recording'
   const language = meeting.language ? (LANGUAGES[meeting.language] ?? meeting.language) : null
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
 
@@ -152,7 +161,7 @@ function MeetingView({
   useEffect(() => {
     const note = focusTab === 'others' && focusLine != null ? document.getElementById(otherNoteId(focusLine)) : null
     const parts = { notes: notesRef, summary: summaryRef, others: othersRef, combined: combinedRef }
-    const target = note ?? (focusTab && focusTab !== 'transcript' ? parts[focusTab].current : null)
+    const target = note ?? (focusTab && focusTab !== 'transcript' && focusTab !== 'comparison' ? parts[focusTab].current : null)
     const page = pageRef.current
     // Only the page scrolls: scrollIntoView would also shift the hidden overflow of the frame around
     // it when the part sits near the end.
@@ -161,6 +170,17 @@ function MeetingView({
     page.scrollTop += target.getBoundingClientRect().top - page.getBoundingClientRect().top - margin
   }, [focusTab, focusLine])
 
+  // Each view starts at its top; focus goes to the view that opened, or back to its toggle (not when a
+  // transcript hit closed it from the sidebar).
+  const wasOpen = useRef(comparisonOpen)
+  useEffect(() => {
+    if (wasOpen.current === comparisonOpen) return
+    wasOpen.current = comparisonOpen
+    if (pageRef.current) pageRef.current.scrollTop = 0
+    if (comparisonOpen) comparisonHeading.current?.focus()
+    else if (focusTab == null) document.getElementById(COMPARISON_TOGGLE_ID)?.focus()
+  }, [comparisonOpen, focusTab])
+
   return (
     <>
       <MeetingTopBar
@@ -168,6 +188,8 @@ function MeetingView({
         state={state}
         drawerOpen={drawerOpen}
         onToggleDrawer={onToggleDrawer}
+        comparison={detail.comparison ? { open: comparisonOpen, disagreements: (version.shown ?? detail.comparison).disagreements.length } : null}
+        onToggleComparison={() => onShowComparison(!comparisonOpen)}
         onDelete={() => onDelete(meeting.id, meeting.title)}
         onError={setActionError}
         flash={flash}
@@ -206,23 +228,42 @@ function MeetingView({
             </p>
           )}
 
-          <NotesSection
-            ref={notesRef}
-            meetingId={meeting.id}
-            saved={detail.note}
-            recording={state.kind === 'recording'}
-          />
-          {state.kind !== 'recording' && (
+          {comparisonOpen ? (
+            <ComparisonView
+              detail={detail}
+              liveJob={liveJob}
+              version={version}
+              onOpenLine={onOpenLine}
+              headingRef={comparisonHeading}
+            />
+          ) : (
             <>
-              <OtherNotesSection ref={othersRef} detail={detail} liveJob={liveJob} />
-              {detail.comparison && (
-                <CompareResult ref={combinedRef} meetingId={meeting.id} latest={detail.comparison} onOpenLine={onOpenLine} paused={state.kind === 'comparing'} />
-              )}
-              {meeting.recorded && (
-                <SummarySection ref={summaryRef} detail={detail} state={state} searchPhrases={searchPhrases} />
-              )}
-              {meeting.recorded && detail.summary && (
-                <CodeSection meetingId={meeting.id} onFlash={setFlash} onError={setActionError} />
+              <NotesSection
+                ref={notesRef}
+                meetingId={meeting.id}
+                saved={detail.note}
+                recording={state.kind === 'recording'}
+              />
+              {state.kind !== 'recording' && (
+                <>
+                  <OtherNotesSection ref={othersRef} detail={detail} liveJob={liveJob} />
+                  {detail.comparison && (
+                    <CompareResult
+                      ref={combinedRef}
+                      meetingId={meeting.id}
+                      latest={detail.comparison}
+                      version={version}
+                      onOpenComparison={() => onShowComparison(true)}
+                      paused={state.kind === 'comparing'}
+                    />
+                  )}
+                  {meeting.recorded && (
+                    <SummarySection ref={summaryRef} detail={detail} state={state} searchPhrases={searchPhrases} />
+                  )}
+                  {meeting.recorded && detail.summary && (
+                    <CodeSection meetingId={meeting.id} onFlash={setFlash} onError={setActionError} />
+                  )}
+                </>
               )}
             </>
           )}

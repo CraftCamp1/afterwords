@@ -79,8 +79,9 @@ export function App() {
   const drawerShown = route.view === 'meetings' && selectedId != null && drawerOpen && selected?.recorded !== false
   const firstRun = meetings.data?.length === 0 && filters === NO_FILTERS && !searching
 
-  // A transcript hit opens the drawer at its line.
-  const transcriptHit = focus?.tab === 'transcript' ? JSON.stringify(focus) : null
+  // A transcript hit opens the drawer at its line, as does a line opened from the comparison view.
+  const lineFocus = focus?.tab === 'transcript' || (focus?.tab === 'comparison' && focus.line != null) ? focus : null
+  const transcriptHit = lineFocus ? JSON.stringify(lineFocus) : null
   const [openedFor, setOpenedFor] = useState<string | null>(null)
   if (transcriptHit !== openedFor) {
     setOpenedFor(transcriptHit)
@@ -118,7 +119,7 @@ export function App() {
     setNotice(null)
     setSidebarOpen(false)
     // Also when the same hit is chosen again after the drawer was closed.
-    if (hit?.tab === 'transcript') setDrawerOpen(true)
+    if (hit?.tab === 'transcript' || (hit?.tab === 'comparison' && hit.line != null)) setDrawerOpen(true)
     navigate(meetingsRoute(id, q, hit))
   }
   const leaveMeeting = (message: string | null) => {
@@ -186,7 +187,8 @@ export function App() {
                 }}
                 drawerOpen={drawerOpen}
                 onToggleDrawer={() => setDrawerOpen(!drawerOpen)}
-                onOpenLine={(line) => openMeeting(selectedId, { tab: 'transcript', line })}
+                onOpenLine={(line) => openMeeting(selectedId, { tab: 'comparison', line })}
+                onShowComparison={(show) => navigate(meetingsRoute(selectedId, q, show ? { tab: 'comparison', line: null } : null))}
               />
             )}
           </div>
@@ -201,7 +203,7 @@ export function App() {
             <TranscriptDrawer
               key={selectedId}
               meetingId={selectedId}
-              focusLine={focus?.tab === 'transcript' ? focus.line : null}
+              focusLine={lineFocus?.line ?? null}
               searchPhrases={searching ? searchPhrases : []}
               liveJob={liveJobs.get(selectedId)}
               overlay={drawerOverlay}

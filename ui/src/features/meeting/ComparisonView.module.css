@@ -1,0 +1,313 @@
+/* The comparison view. Text sits on the page's column; filled pills hang 4 px past it, as in the sidebar. */
+.view {
+  container: comparison / inline-size;
+  margin-top: var(--space-6);
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.heading:focus-visible {
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.muted {
+  margin-top: 8px;
+  font-size: var(--fs-label);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.text {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Filters */
+.filters {
+  display: grid;
+  gap: 6px;
+  margin: var(--space-4) -4px 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chip {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-ui);
+  white-space: nowrap;
+}
+
+.chip:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.chipOn,
+.chipOn:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.chip:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Groups */
+.group {
+  margin-top: var(--space-6);
+}
+
+.groupTitle {
+  margin: 0 0 12px;
+  font-size: var(--fs-label);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.count {
+  margin-left: 4px;
+  color: var(--text);
+}
+
+.group > .muted {
+  margin-top: 0;
+}
+
+/* The disclosure's text lines up with the other group titles; its chevron hangs to the left. */
+.disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  margin-left: -22px;
+  padding: 0 10px 0 4px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-label);
+  font-weight: 500;
+}
+
+.disclosure:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.disclosure svg {
+  transform: rotate(-90deg);
+  transition: transform var(--hover-time) ease;
+}
+
+.disclosureOpen svg {
+  transform: none;
+}
+
+/* Disagreements */
+.disagreements {
+  display: grid;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topic {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.claims {
+  display: grid;
+  gap: 12px var(--space-5);
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.stacked {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.col1 {
+  grid-column: 1;
+}
+
+.col2 {
+  grid-column: 2;
+}
+
+.col3 {
+  grid-column: 3;
+}
+
+/* Rows of one column keep the source order, without gaps for notes that say nothing here. */
+@container comparison (max-width: 640px) {
+  .three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .three > .claim {
+    grid-column: auto;
+  }
+}
+
+@container comparison (max-width: 440px) {
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .two > .claim {
+    grid-column: auto;
+  }
+}
+
+.claim {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.claimHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.supported {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent-text);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+}
+
+.verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 12px;
+  font-size: var(--fs-meta-lg);
+  color: var(--muted);
+}
+
+/* A transcript line; 28 px to look like a tag, with a 32 px target. */
+.chipLine {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: var(--fs-label);
+  font-weight: 500;
+}
+
+.chipLine::before {
+  content: '';
+  position: absolute;
+  inset: -2px 0;
+}
+
+.chipLine:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.comment {
+  flex-basis: 100%;
+  font-size: var(--fs-label);
+}
+
+/* Only in one, and in both */
+.bySource + .bySource {
+  margin-top: var(--space-4);
+}
+
+.sourceHeading {
+  margin-bottom: 6px;
+}
+
+.compact {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sharedPoint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+/* Whose notes a point comes from: warm for yours, neutral for others. */
+.tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--field);
+  color: var(--text);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tagMine {
+  background: var(--warm-tint);
+  color: var(--warm-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .disclosure svg {
+    transition: none;
+  }
+}

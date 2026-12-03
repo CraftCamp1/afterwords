@@ -21,8 +21,8 @@ const closeDrawer = (page) => page.getByRole('button', { name: 'Transcript', exa
 
 const openCopyForLlm = async (page) => {
   await page.getByRole('button', { name: 'More actions' }).click()
-  await page.getByRole('menuitem', { name: 'Copy for LLM…' }).click()
-  await page.getByRole('dialog', { name: 'Copy for LLM' }).getByText(/ characters$/).waitFor()
+  await page.getByRole('menuitem', { name: 'Copy…' }).click()
+  await page.getByRole('dialog', { name: 'Copy' }).getByText(/ characters$/).waitFor()
 }
 
 const COMPARE_CLOUD_KEY = 'meetingnotes.compareCloudAcknowledged'
@@ -161,15 +161,19 @@ const SHOTS = [
   },
   { name: 'compare-running', path: '/#/meetings/11', act: startCompare },
   {
-    name: 'compare-result',
+    name: 'compare-notes-pointer',
     path: '/#/meetings/10',
-    act: (page) => scrollPageTo(page.getByRole('region', { name: 'Combined notes and comparison' })),
+    act: (page) => scrollPageTo(page.getByRole('region', { name: 'Combined notes' })),
   },
+  { name: 'comparison-view', path: '/#/meetings/10?tab=comparison' },
+  { name: 'comparison-view-no-drawer', path: '/#/meetings/10?tab=comparison', act: closeDrawer },
+  { name: 'comparison-three-sources', path: '/#/meetings/14?tab=comparison' },
   {
-    name: 'compare-result-disagreements',
-    path: '/#/meetings/10',
-    act: (page) => scrollPageTo(page.getByRole('heading', { name: 'Comparison' })),
+    name: 'comparison-filter-only-in-one',
+    path: '/#/meetings/14?tab=comparison',
+    act: (page) => page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Only in one/ }).click(),
   },
+  { name: 'comparison-none-failed', path: '/#/meetings/13?tab=comparison' },
   {
     name: 'compare-edited-confirm',
     path: '/#/meetings/10',
@@ -191,12 +195,8 @@ const SHOTS = [
       await page.getByText('The notes have changed since this comparison was made.').waitFor()
     },
   },
-  {
-    name: 'narrow-720-compare-result',
-    path: '/#/meetings/10',
-    size: { width: 720, height: 700 },
-    act: (page) => scrollPageTo(page.getByRole('heading', { name: 'Comparison' })),
-  },
+  { name: 'narrow-720-comparison', path: '/#/meetings/10?tab=comparison', size: { width: 720, height: 700 } },
+  { name: 'narrow-720-comparison-three', path: '/#/meetings/14?tab=comparison', size: { width: 720, height: 700 } },
   { name: 'narrow-720-notes-only', path: '/#/meetings/11', size: { width: 720, height: 700 } },
   {
     name: 'new-meeting-popover',

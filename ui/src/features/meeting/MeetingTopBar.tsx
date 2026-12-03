@@ -28,13 +28,16 @@ import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
 import { TagPicker } from './TagPicker'
 import styles from './MeetingTopBar.module.css'
 import { TriggerText } from './TriggerText'
-import { TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
+import { COMPARISON_TOGGLE_ID, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
 
 interface Props {
   detail: MeetingDetail
   state: MeetingState
   drawerOpen: boolean
   onToggleDrawer: () => void
+  /** Set when the meeting has a comparison: whether its view is open, and how many disagreements it found. */
+  comparison: { open: boolean; disagreements: number } | null
+  onToggleComparison: () => void
   onDelete: () => void
   onError: (message: string | null) => void
   /** A moment of status text, set here or by the page, such as after Copy path. */
@@ -42,7 +45,18 @@ interface Props {
   onFlash: (flash: Flash | null) => void
 }
 
-export function MeetingTopBar({ detail, state, drawerOpen, onToggleDrawer, onDelete, onError, flash, onFlash }: Props) {
+export function MeetingTopBar({
+  detail,
+  state,
+  drawerOpen,
+  onToggleDrawer,
+  comparison,
+  onToggleComparison,
+  onDelete,
+  onError,
+  flash,
+  onFlash,
+}: Props) {
   const { meeting } = detail
   const update = useUpdateMeeting(meeting.id)
   const cloud = ENGINES[meeting.engine].cloud
@@ -89,6 +103,27 @@ export function MeetingTopBar({ detail, state, drawerOpen, onToggleDrawer, onDel
         <SaveStatus meetingId={meeting.id} flash={flash} />
       </div>
       <div className={styles.right}>
+        {comparison && (
+          <button
+            id={COMPARISON_TOGGLE_ID}
+            type="button"
+            className={cx(styles.transcript, comparison.open && styles.transcriptOn, 'press')}
+            aria-pressed={comparison.open}
+            title="Comparison"
+            onClick={onToggleComparison}
+          >
+            <Icon name="compare" size={16} />
+            <span className={styles.transcriptText}>Comparison</span>
+            {comparison.disagreements > 0 && (
+              <span className={cx(styles.toggleCount, 'num')}>
+                <span aria-hidden="true">{comparison.disagreements}</span>
+                <span className="visually-hidden">
+                  , {comparison.disagreements} {comparison.disagreements === 1 ? 'disagreement' : 'disagreements'}
+                </span>
+              </span>
+            )}
+          </button>
+        )}
         {meeting.recorded && (
           <button
             id={TRANSCRIPT_TOGGLE_ID}
@@ -254,7 +289,7 @@ function MoreMenu({
   const items: MenuItem[] = [
     {
       key: 'copy-llm',
-      label: 'Copy for LLM…',
+      label: 'Copy…',
       disabled: nothingToCopy,
       hint: nothingToCopy ? 'Nothing to copy yet' : undefined,
       onSelect: () => setOpen('copy'),
@@ -337,7 +372,7 @@ function MoreMenu({
           onClose={() => setOpen(null)}
           onCopied={() => {
             setOpen(null)
-            onFlash({ text: 'Copied for LLM' })
+            onFlash({ text: 'Copied' })
             trigger.current?.focus()
           }}
         />

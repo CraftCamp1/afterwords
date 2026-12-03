@@ -185,7 +185,7 @@ describe('the app against the mock service', () => {
     const more = await screen.findByRole('button', { name: 'More actions' })
     await user.click(more)
     const menu = screen.getByRole('menu', { name: 'More actions' })
-    expect(within(menu).getByRole('menuitem', { name: 'Copy for LLM…' })).toHaveFocus()
+    expect(within(menu).getByRole('menuitem', { name: 'Copy…' })).toHaveFocus()
     await user.keyboard('{ArrowDown}')
     expect(within(menu).getByRole('menuitem', { name: 'Copy summary' })).toHaveFocus()
     await user.keyboard('{Escape}')

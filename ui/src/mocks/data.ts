@@ -297,6 +297,22 @@ const WORKSHOP_OTHER_B = `- Monthly report takes two days by hand
 - Decision next Wednesday
 `
 
+const KICKOFF_NOTE = `- Sprint starts Monday the 12th, two weeks
+- Interviews first, five users
+- I book the rooms
+`
+
+const KICKOFF_OTHER_A = `- Start Wednesday the 14th
+- Interview eight users, two per segment
+- Test the prototype on tablets too
+- Incentive budget approved
+`
+
+const KICKOFF_OTHER_B = `- Kickoff Monday afternoon, sprint is two weeks
+- User interviews first, five or six
+- Check-in every Thursday
+`
+
 const source = (label: string, author: string, noteId: number | null): NoteSource => ({
   label,
   mine: noteId == null,
@@ -387,6 +403,109 @@ function addRolloutComparisons(db: MockDb, meeting: MockMeeting, first: Date, se
       generated_markdown: draft,
     },
   )
+}
+
+/** A run without a transcript and without disagreements, for the retro. */
+function addRetroComparison(db: MockDb, meeting: MockMeeting, created: Date) {
+  const me = source('N1', 'Me', null)
+  const other = meeting.otherNotes[0]
+  const them = source('N2', other?.author ?? 'Colleague B', other?.id ?? null)
+  const draft = `## Retro
+
+- Reviews were slow this sprint.
+- Keep the Friday demo.
+- Try pairing on the larger changes.
+`
+  db.comparisons.push({
+    id: Math.max(0, ...db.comparisons.map((c) => c.id)) + 1,
+    meeting_id: meeting.id,
+    job_id: null,
+    engine: 'ollama',
+    model: 'qwen3:14b',
+    template_id: 3,
+    created_at: iso(created),
+    edited: false,
+    edited_at: null,
+    transcript_used: false,
+    notes_changed: false,
+    sources: [me, them],
+    shared: [{ text: 'Reviews were slow this sprint.', sources: [me, them] }],
+    only_in_one: [
+      { text: 'Keep the Friday demo.', source: me },
+      { text: 'Try pairing on the larger changes.', source: them },
+    ],
+    disagreements: [],
+    body_markdown: draft,
+    generated_markdown: draft,
+  })
+}
+
+/** Three notes and no transcript, so the claims sit in three columns without a verdict. */
+function addKickoffComparison(db: MockDb, meeting: MockMeeting, created: Date) {
+  const [a, b] = meeting.otherNotes
+  const me = source('N1', 'Me', null)
+  const colleagueA = source('N2', a?.author ?? 'Colleague A', a?.id ?? null)
+  const colleagueB = source('N3', b?.author ?? 'Colleague B', b?.id ?? null)
+  const none = { status: 'no_transcript' as const, supports: null, lines: [], comment: '' }
+  const draft = `## Design sprint kickoff
+
+- The sprint runs two weeks and starts with user interviews.
+- Start day and the number of interviews are still to agree.
+`
+  db.comparisons.push({
+    id: Math.max(0, ...db.comparisons.map((c) => c.id)) + 1,
+    meeting_id: meeting.id,
+    job_id: null,
+    engine: 'claude',
+    model: 'claude-sonnet',
+    template_id: 3,
+    created_at: iso(created),
+    edited: false,
+    edited_at: null,
+    transcript_used: false,
+    notes_changed: false,
+    sources: [me, colleagueA, colleagueB],
+    shared: [
+      { text: 'The sprint runs two weeks.', sources: [me, colleagueA, colleagueB] },
+      { text: 'User interviews come first.', sources: [me, colleagueB] },
+    ],
+    only_in_one: [
+      { text: 'I book the interview rooms.', source: me },
+      { text: 'The prototype is tested on tablets too.', source: colleagueA },
+      { text: 'The budget for incentives is approved.', source: colleagueA },
+      { text: 'A short check-in every Thursday.', source: colleagueB },
+    ],
+    disagreements: [
+      {
+        topic: 'When the sprint starts',
+        claims: [
+          { source: colleagueA, text: 'Wednesday the 14th.' },
+          { source: me, text: 'Monday the 12th.' },
+          { source: colleagueB, text: 'Monday the 12th, with the kickoff in the afternoon.' },
+        ],
+        transcript: none,
+      },
+      {
+        topic: 'How many users to interview',
+        claims: [
+          { source: me, text: 'Five.' },
+          { source: colleagueA, text: 'Eight, two per segment.' },
+          { source: colleagueB, text: 'Five or six.' },
+        ],
+        transcript: none,
+      },
+      {
+        topic: 'Who runs the interviews',
+        claims: [
+          { source: me, text: 'Colleague B, and I take notes.' },
+          { source: colleagueB, text: 'Colleague A.' },
+        ],
+        transcript: none,
+      },
+    ],
+    body_markdown: draft,
+    generated_markdown: draft,
+  })
 }
 
 function speakers(labels: string[]): Speaker[] {
@@ -936,6 +1055,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     note: '- Reviews took too long this sprint\n- Keep the Friday demo\n',
     others: [['Colleague B', '- Reviews were slow\n- Try pairing on the larger changes\n']],
   })
+  addRetroComparison(db, retro, at(7, 15, 0, now))
   job(retro.id, {
     kind: 'compare',
     step: 'compare',
@@ -946,6 +1066,26 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     engine: 'ollama',
     error: 'Ollama is not running at http://127.0.0.1:11434.',
   })
+
+  const kickoff = add({
+    id: 14,
+    title: 'Design sprint kickoff',
+    start: at(9, 10, 0, now),
+    duration_ms: null,
+    language: null,
+    space: 'work',
+    status: 'done',
+    recorded: false,
+    engine: 'claude',
+    tagIds: [3],
+    note: KICKOFF_NOTE,
+    others: [
+      ['Colleague A', KICKOFF_OTHER_A],
+      ['Colleague B', KICKOFF_OTHER_B],
+    ],
+  })
+  addKickoffComparison(db, kickoff, at(9, 11, 0, now))
+  job(kickoff.id, { kind: 'compare', step: 'compare', step_index: 0, step_count: 1 })
 
   addCode(db, now, (id) => db.summaries.filter((s) => s.meeting_id === id).at(-1)?.id ?? null)
 

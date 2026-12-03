@@ -29,4 +29,11 @@ describe('routes', () => {
     expect(focusOf('#/meetings/3?tab=others&line=7')).toEqual({ tab: 'others', line: 7 })
     expect(focusOf('#/meetings/3?tab=combined&line=7')).toEqual({ tab: 'combined', line: null })
   })
+
+  it('keeps the comparison view and the transcript line opened from it', () => {
+    expect(routeHash(meetingsRoute(10, '', { tab: 'comparison', line: null }))).toBe('#/meetings/10?tab=comparison')
+    expect(focusOf('#/meetings/10?tab=comparison')).toEqual({ tab: 'comparison', line: null })
+    expect(focusOf('#/meetings/10?tab=comparison&line=4')).toEqual({ tab: 'comparison', line: 4 })
+    expect(focusOf('#/?tab=comparison')).toBeNull()
+  })
 })

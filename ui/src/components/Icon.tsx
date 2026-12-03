@@ -36,6 +36,12 @@ const PATHS = {
       <path d="M15 4v16" />
     </>
   ),
+  compare: (
+    <>
+      <rect x="3" y="4" width="7.5" height="16" rx="2.5" />
+      <rect x="13.5" y="4" width="7.5" height="16" rx="2.5" />
+    </>
+  ),
   sidebar: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="3" />

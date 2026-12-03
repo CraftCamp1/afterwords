@@ -97,9 +97,9 @@ export function CopyForLlm({ detail, anchor, trigger, onClose, onCopied }: Props
   const long = current && chosen.length > 0 && current.chars > LONG_COPY_CHARS
 
   return (
-    <Popover label="Copy for LLM" anchor={anchor} trigger={trigger} align="end" onClose={onClose}>
+    <Popover label="Copy" anchor={anchor} trigger={trigger} align="end" onClose={onClose}>
       <div className={styles.box}>
-        <p className={styles.title}>Copy for LLM</p>
+        <p className={styles.title}>Copy</p>
         <p className={styles.text}>One Markdown block with a short header saying what it is.</p>
         <div className={styles.parts}>
           {shown.map(({ part, label }) => {

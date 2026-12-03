@@ -58,7 +58,7 @@ progress), `?scenario=empty` (a new install) and `?scenario=nomic` (no microphon
 | `npm run build` | Type check and production build into `dist/` |
 | `npm run api:types` | Regenerates `src/api/schema.d.ts` from `../service/openapi.json` |
 | `npm run api:check` | Fails when `src/api/schema.d.ts` is older than `../service/openapi.json` |
-| `npm run screenshots` | Mock-mode screenshots of the main states at 1440x900, and narrow widths 1000 and 760, light and dark, into `screenshots/` (not committed) |
+| `npm run screenshots` | Mock-mode screenshots of the main states at 1440x900, and narrow widths 1000, 760 and 720, light and dark, into `screenshots/` (not committed) |
 
 After the API changes: run `uv run meetingnotes openapi --out openapi.json` in `../service`, then
 `npm run api:types` here, and fix what the type check reports.
@@ -74,7 +74,7 @@ set `PW_CHANNEL=chromium` to use a browser downloaded by Playwright instead.
 | `src/api` | Connection seam (`connection.ts`), typed client (`client.ts`), generated `schema.d.ts`, type aliases, error text, and all TanStack Query hooks (`queries.ts`) |
 | `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, batch export request and result text, compare limits and reason text, code folder states and match paths |
 | `src/components` | Small shared parts: button, dialog, tabs, Markdown view, engine picker, cloud notice, empty and error states |
-| `src/features` | The screens: `recording` (top bar, new recording), `sidebar` (with the search box and the new meeting without a recording), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined notes, where in the code), `settings` |
+| `src/features` | The screens: `recording` (top bar, new recording), `sidebar` (with the search box and the new meeting without a recording), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined notes, the comparison view, where in the code), `settings` |
 | `src/app` | App shell, providers, hash route, theme hook |
 | `src/shell` | Desktop app only: the gate that waits for the service and shows the error screen with Retry, and the bridge to the shell's commands and events |
 | `src-tauri` | The Tauri shell (Rust), see below |
@@ -83,9 +83,10 @@ set `PW_CHANNEL=chromium` to use a browser downloaded by Playwright instead.
 
 ## Export
 
-The meeting's More menu has Copy for LLM (a popover to pick summary, combined notes, your notes, notes
-from others and transcript, with the
-size, and a note when the text may be too long to paste; the choice is remembered), Copy summary,
+The meeting's More menu has Copy (a popover to pick summary, combined notes, your notes, notes from
+others and transcript, copied as one Markdown block with a short header for pasting into an LLM or a
+notes app, with the size, and a note when the text may be too long to paste; the choice is
+remembered), Copy summary,
 Save as Markdown file (the path shows in the status text next to the menu) and Send to Logseq
 (unavailable until the Logseq folder is set). Saving and sending wait until a meeting is recorded and
 processed, and nothing is copied or exported while the typed notes cannot be saved. Settings > Export
@@ -95,6 +96,20 @@ gives up on it. The service renders all text and writes all files; the interface
 gets back. Only the parts a meeting has are offered: one without a recording has no summary or
 transcript, and the combined notes are the latest version, edits included. See Export in
 `../service/README.md`.
+
+## Compare notes
+
+Notes from others are added on the meeting page; Compare and combine writes the combined notes
+(editable, with versions) and a comparison. The notes page shows the combined notes and one line on
+what the comparison found, with Open comparison. The comparison is its own view, opened with the
+Comparison toggle in the top bar (shown once a meeting has a comparison, with the number of
+disagreements): disagreements first, each topic with the claims side by side, yours first, and what
+the transcript supports with its lines (a line opens the transcript drawer there); then what only one
+note has, by person; then what both have, folded away. Chips filter on one group, and on one person
+when more than two notes were compared; the choice is not kept. The view shows the version picked on
+the notes page and the state of a running or failed run. It is part of the address
+(`#/meetings/10?tab=comparison`, with `&line=` for a transcript line opened from it), so Back leaves
+it; opening another meeting goes to its notes page.
 
 ## Where in the code
 

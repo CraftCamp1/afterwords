@@ -5,14 +5,17 @@ export interface MeetingsRoute {
   meetingId: number | null
   /** The search box's text; empty when not searching. */
   q: string
-  /** Set when a search hit opened the meeting: the part to show, and the transcript line or added note. */
+  /**
+   * Set when a search hit opened the meeting: the part to show, and the transcript line or added note.
+   * The comparison view is a tab too; its line is the transcript line opened from it.
+   */
   focus: { tab: HitTab; line: number | null } | null
 }
 
 export type Route = MeetingsRoute | { view: 'settings' }
 
-const TABS: readonly HitTab[] = ['summary', 'transcript', 'notes', 'others', 'combined']
-const WITH_LINE: readonly HitTab[] = ['transcript', 'others']
+const TABS: readonly HitTab[] = ['summary', 'transcript', 'notes', 'others', 'combined', 'comparison']
+const WITH_LINE: readonly HitTab[] = ['transcript', 'others', 'comparison']
 
 export function meetingsRoute(meetingId: number | null, q = '', focus: MeetingsRoute['focus'] = null): MeetingsRoute {
   return { view: 'meetings', meetingId, q, focus }
