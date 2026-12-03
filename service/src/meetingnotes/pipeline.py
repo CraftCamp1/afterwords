@@ -45,6 +45,25 @@ class PipelineError(RuntimeError):
     """A processing failure whose message is safe to store: ids and step names only."""
 
 
+DESTINATION_CHANGED = "the service address changed after this was queued; start it again"
+
+
+def destination_now(settings: Settings, engine: str) -> str:
+    from meetingnotes.engines.status import destination_key
+
+    return destination_key(settings, engine)
+
+
+def engine_for_job(ctx: PipelineContext, job: Job | None, meeting: Meeting) -> SummaryEngine:
+    """The job's engine, refused (nothing sent) when it now points somewhere else than when queued."""
+    name = (job.engine if job else None) or meeting.engine
+    fixed = job.destination if job is not None else None
+    if fixed is not None and destination_now(ctx.settings, name) != fixed:
+        log.warning("job %d not sent: the engine's address changed after it was queued", job.id)
+        raise PipelineError(DESTINATION_CHANGED)
+    return ctx.engine_for(name)
+
+
 class NoAudioError(PipelineError):
     pass
 
@@ -190,7 +209,7 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     meeting = store.get_meeting(ctx.conn, meeting_id)
     template_id, template = store.get_template(ctx.conn, "summary")
     notes = store.get_note(ctx.conn, meeting_id)
-    engine = ctx.engine_for((job.engine if job else None) or meeting.engine)
+    engine = engine_for_job(ctx, job, meeting)
     body = summarize_segments(engine, template, store.get_segments(ctx.conn, meeting_id), notes)
     store.add_summary(
         ctx.conn,
@@ -228,7 +247,7 @@ def compare(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> Non
     own = store.get_note(ctx.conn, meeting_id)
     others = [(n.id, n.author, n.body_markdown) for n in store.list_other_notes(ctx.conn, meeting_id)]
     notes = compare_notes.label_notes(own, others)
-    engine = ctx.engine_for((job.engine if job else None) or meeting.engine)
+    engine = engine_for_job(ctx, job, meeting)
     output_tokens = compare_notes.COMPARE_OUTPUT_TOKENS
     request = compare_notes.build_request(
         template, notes, store.get_segments(ctx.conn, meeting_id), engine.input_limit(output_tokens)

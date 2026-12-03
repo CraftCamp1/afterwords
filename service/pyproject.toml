@@ -25,6 +25,8 @@ openvino = [
   "huggingface-hub==2.5.0",
 ]
 claude = ["claude-agent-sdk==0.2.189"]
+# Own-key Claude engine (official SDK).
+claude-api = ["anthropic==2.16.0"]
 secrets = ["keyring==25.7.0"]
 # Speaker labels with pyannote on the CPU. torch and torchaudio come from PyTorch's CPU-only index
 # (tool.uv.sources below), so no CUDA build is pulled on any platform.

@@ -3,7 +3,7 @@ from meetingnotes.config import Settings
 from meetingnotes.models import ENGINE_NAMES
 from meetingnotes.ports import SummaryEngine
 
-__all__ = ["ENGINE_NAMES", "EngineConfigError", "EngineError", "get_engine"]
+__all__ = ["ENGINE_NAMES", "AnswerCutOff", "EngineConfigError", "EngineError", "get_engine"]
 
 
 class EngineError(RuntimeError):
@@ -12,6 +12,10 @@ class EngineError(RuntimeError):
 
 class EngineConfigError(EngineError, ValueError):
     """A summary engine setting is invalid."""
+
+
+class AnswerCutOff(EngineError):
+    """The model stopped at its answer length limit."""
 
 
 def get_engine(name: str, settings: Settings) -> SummaryEngine:
@@ -29,4 +33,23 @@ def get_engine(name: str, settings: Settings) -> SummaryEngine:
         from meetingnotes.engines.claude import ClaudeEngine
 
         return ClaudeEngine(settings.claude_model)
+    if name == "claude_api":
+        from meetingnotes.engines.claude_api import ClaudeApiEngine
+        from meetingnotes.engines.keys import read_key
+
+        return ClaudeApiEngine(
+            settings.claude_api_model, read_key(name, settings), timeout_s=settings.claude_api_timeout_s
+        )
+    if name == "openai":
+        from meetingnotes.engines.keys import read_key
+        from meetingnotes.engines.openai_compat import OpenAICompatibleEngine
+
+        return OpenAICompatibleEngine(
+            settings.openai_base_url,
+            settings.openai_model,
+            read_key(name, settings),
+            display_name=settings.openai_name,
+            context_tokens=settings.openai_context_tokens,
+            timeout_s=settings.openai_timeout_s,
+        )
     raise EngineConfigError(f"Unknown summary engine {name!r}; valid names: {', '.join(ENGINE_NAMES)}")

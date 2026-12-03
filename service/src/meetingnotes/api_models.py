@@ -17,7 +17,9 @@ from pydantic import (
 from meetingnotes.config import is_local_folder
 from meetingnotes.core import compare
 from meetingnotes.engines import EngineConfigError
-from meetingnotes.engines.ollama import check_loopback_url
+from meetingnotes.engines.keys import MAX_KEY_CHARS, check_key_format
+from meetingnotes.engines.ollama import MIN_NUM_CTX, check_loopback_url
+from meetingnotes.engines.openai_compat import check_base_url
 from meetingnotes.models import (
     JobKind,
     JobState,
@@ -30,9 +32,11 @@ from meetingnotes.models import (
 from meetingnotes.speakers import check_token_format
 
 SpaceName = Literal["work", "personal"]
-# "ollama" is shown as "free" and "claude" as "fast" (see EngineStatus.label).
-EngineName = Literal["ollama", "claude"]
-EngineLabel = Literal["free", "fast"]
+# "ollama" is shown as "free", "claude" and "claude_api" as "fast", and "openai" (any OpenAI-compatible
+# service) as "custom" (see EngineStatus.label).
+EngineName = Literal["ollama", "claude", "claude_api", "openai"]
+EngineLabel = Literal["free", "fast", "custom"]
+KeyEngineName = Literal["claude_api", "openai"]
 StepName = Literal["transcribe", "label", "merge", "summarize", "cleanup", "compare"]
 RecorderState = Literal["idle", "recording", "paused", "stopped"]
 TranscriberName = Literal["openvino", "faster-whisper"]
@@ -85,6 +89,19 @@ FolderSetting = Annotated[
 ]
 
 
+def _base_url(value: str) -> str:
+    if not value:
+        return value
+    try:
+        return check_base_url(value).url
+    except EngineConfigError as exc:
+        raise ValueError(str(exc)) from None
+
+
+BaseUrl = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300), AfterValidator(_base_url)]
+ContextTokens = Annotated[int, Field(ge=MIN_NUM_CTX, le=10_000_000)]
+
+
 class Request(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -126,6 +143,11 @@ class Job(BaseModel):
     error: str | None
     attempts: int
     engine: EngineName | None = Field(description="Summary engine for this job only; null uses the meeting's")
+    destination: str | None = Field(
+        None,
+        description="Where this job sends the text, fixed when it was queued (and again by a retry):"
+        " scheme://host:port, or claude-code for the Claude sign-in. Null when not known",
+    )
 
 
 class Tag(BaseModel):
@@ -397,6 +419,15 @@ class CompareInfo(BaseModel):
         " cloud provider; true: nothing leaves this PC"
     )
     model: str = Field(description="The configured model; empty uses the engine's default")
+    destination: str | None = Field(
+        default=None,
+        description='Who would get the text, in words: "this PC", or the service and its host name.'
+        " Always set; optional only for older clients",
+    )
+    host: str | None = Field(
+        default=None,
+        description="The host the text is sent to; null for Ollama and the Claude Code sign-in",
+    )
     own_note: bool = Field(description="The owner's note has text")
     other_notes: int = Field(description="Added notes with text")
     has_transcript: bool
@@ -616,11 +647,65 @@ class TemplatePatch(Request):
 class EngineStatus(BaseModel):
     name: EngineName
     label: EngineLabel
-    is_local: bool
+    is_local: bool = Field(description="True: the text stays on this PC; false: it goes to the destination")
     model: str
-    usable: bool
-    reason: str | None = Field(description="Why the engine cannot be used now")
+    usable: bool = Field(description="Ready to run: set up, signed in or key set, and a local server answers")
+    reason: str | None = Field(description="Why the engine cannot be used now, in one sentence")
     note: str | None
+    # The fields below are always set; they are optional only so older clients' types stay valid.
+    display_name: str | None = Field(default=None, description="The engine's name for people")
+    destination: str | None = Field(
+        default=None, description='Who gets the text: "this PC", or the service and its host name'
+    )
+    host: str | None = Field(default=None, description="The host the text is sent to, when known")
+    uses_key: bool | None = Field(
+        default=None, description="The engine takes an API key (PUT /engines/{name}/key)"
+    )
+    key_set: bool | None = Field(default=None, description="A key is stored; the key is never returned")
+    base_url: str | None = Field(default=None, description="openai: the service's base URL, or empty")
+    context_tokens: int | None = Field(
+        default=None, description="ollama and openai: the model's context window in tokens"
+    )
+
+
+KeyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_KEY_CHARS)]
+
+
+class EngineKey(Request):
+    key: KeyText = Field(description="Write-only: kept in the Windows Credential Manager, never returned")
+
+    @field_validator("key")
+    @classmethod
+    def _format(cls, value: str) -> str:
+        return check_key_format(value)
+
+
+class EnginePatch(Request):
+    """Settings of one engine. Which fields apply depends on the engine; others are refused (422)."""
+
+    model: SettingText | MISSING = MISSING
+    base_url: BaseUrl | MISSING = Field(default=MISSING, description="openai only")
+    display_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] | MISSING = Field(
+        default=MISSING, description="openai only"
+    )
+    context_tokens: ContextTokens | MISSING = Field(default=MISSING, description="openai and ollama")
+
+
+class EngineTest(BaseModel):
+    ok: bool
+    reason: str | None = Field(description="Why the test failed, in one sentence")
+    elapsed_ms: int
+
+
+class SetupStatus(BaseModel):
+    setup_done: bool = Field(description="The first-run setup was finished")
+    default_engine: EngineName
+    any_ready: bool = Field(description="At least one engine is ready")
+    engines: list[EngineStatus]
+
+
+class SetupDone(Request):
+    default_engine: EngineName = Field(description="The engine new meetings use; it must be ready")
 
 
 class SpeakersStatus(BaseModel):

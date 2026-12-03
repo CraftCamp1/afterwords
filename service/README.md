@@ -15,8 +15,9 @@ uv sync --all-extras
 ```
 
 The extras are `audio` (recording, Windows only), `openvino` (the default transcriber),
-`transcribe` (faster-whisper, the other transcriber), `claude` (the Claude engine), `secrets`
-(Windows Credential Manager) and `speakers` (speaker labels, about 0.9 GB with a CPU-only torch).
+`transcribe` (faster-whisper, the other transcriber), `claude` (the Claude engine with the Claude
+Code sign-in), `claude-api` (the `claude_api` engine, the official `anthropic` SDK), `secrets`
+(Windows Credential Manager, needed for API keys) and `speakers` (speaker labels, about 0.9 GB with a CPU-only torch).
 Without them the rest still installs and the tests run. Only the transcriber you choose needs its
 extra, for example `uv sync --extra audio --extra openvino`.
 
@@ -130,6 +131,7 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `devices` | Names of the microphones and outputs, for the settings file. | `meetingnotes devices` |
 | `words` | Shows or replaces the custom word list that helps transcription with names and terms. | `meetingnotes words --set "Kubernetes,Grafana"` |
 | `speakers` | Speaker labels: `status [--online]`, `set-token`, `remove-token`, `download`, and `label ID [--summary]` to label a processed meeting while its audio is kept (see Speaker labels). | `meetingnotes speakers label 12 --summary` |
+| `engines` | Summary engines: `list` (where each sends the text, whether it is ready), `set NAME [--model] [--base-url] [--name] [--context-tokens]`, `set-key NAME` (asked for hidden, or read from stdin; kept in the Windows Credential Manager), `delete-key NAME`, `test NAME` (one tiny fixed prompt, no meeting text) and `use NAME [--force]` (the default for new meetings). | `meetingnotes engines set openai --base-url http://127.0.0.1:1234/v1 --model m` |
 | `code` | Where in the code: `add PATH --space work\|personal [--name N] [--no-index]` links a repo folder and indexes it, `list`, `remove ID` (deletes the index, not the folder), `index [ID]` re-indexes changed files, `matches ID [--refresh] [--topics]` shows the files and symbols per topic of a meeting's summary (topic text only with `--topics`). See Where in the code. | `meetingnotes code add C:\src\shop --space work` |
 | `reindex` | Checks the search index against the meetings and rebuilds it; `--check` only checks (exit 1 when it is out of step). For repair only: the index follows every change by itself. | `meetingnotes reindex --check` |
 | `settings` | Prints the settings file path and values; creates the file with defaults if missing. | `meetingnotes settings` |
@@ -187,19 +189,23 @@ The running service does not serve the schema.
 | Transcript | `GET /meetings/{id}/transcript`, `GET /meetings/{id}/speakers`, `PUT /meetings/{id}/speakers/{label}` (display name), `POST /meetings/{id}/speaker-labels` (add labels afterwards, optional `with_summary`; 409 once the audio is deleted), `DELETE /meetings/{id}/speaker-labels` |
 | Speakers | `GET /speakers` (whether labelling can run and why not; this PC only, no network), `PUT /speakers/token` (write-only), `DELETE /speakers/token` |
 | Tags | `GET`, `POST /tags`; `PATCH`, `DELETE /tags/{id}`; `PUT`, `DELETE /meetings/{id}/tags/{tag_id}` |
-| Settings | `GET`, `PATCH /settings`; `GET /settings/devices`; `GET /engines`; `GET`, `PUT /words`; `GET /templates`, `GET`, `PATCH /templates/{id}`, `POST /templates/{id}/reset` |
+| Settings | `GET`, `PATCH /settings`; `GET /settings/devices`; `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `GET`, `PATCH /templates/{id}`, `POST /templates/{id}/reset` |
 | Export | `GET /meetings/{id}/export?format=markdown\|llm&parts=summary&parts=notes` (text and character count), `POST /meetings/{id}/export/file`, `POST /meetings/{id}/export/logseq` (body: `parts`), `POST /export/batch` (`target` `file` or `logseq`, `space` `work`, `personal` or `all`, `tag_id`, `from`, `to`, `parts`; a tag or a date is needed; the result counts meetings per space), `GET /export/folders` (the folders in use and whether the Logseq folder looks like a graph). 409 when a folder is not usable or the meeting is still recording or being processed, 503 when a write fails. See Export |
 | Where in the code | `GET /code/repos?space=`, `POST /code/repos` (`path`, `space`, optional `name`, `index`; 201, indexing starts in the background; 409 when the folder is missing, a drive root, on a network share or linked already; 422 for a relative or network path), `GET`, `DELETE /code/repos/{id}`, `POST /code/repos/{id}/index` (202; poll `GET /code/repos/{id}` until `index_state` leaves `indexing`), `GET /meetings/{id}/code-matches` (stored matches, with `stale`), `POST /meetings/{id}/code-matches` (make them again now). See Where in the code |
 | Recording | `POST /recording/start` (title, space, engine, label_speakers, all optional), `/pause`, `/resume`, `/stop`; `GET /recording/status` |
 
 Times are ISO 8601 in UTC (`2026-03-02T09:00:00Z`). The `from` and `to` filters and a new
 `started_at` must carry a UTC offset; `from` is inclusive, `to` exclusive. Engines are `ollama` (shown
-as "free") and `claude` ("fast"). Errors are `{"detail": ...}` and never hold transcript, note,
+as "free"), `claude` and `claude_api` ("fast"), and `openai`, any OpenAI-compatible service ("custom"). Errors are `{"detail": ...}` and never hold transcript, note,
 summary or comparison text, author names or file paths; a 422 lists the fields that failed, without the values sent.
 
 `PATCH /settings` takes only the fields `GET /settings` returns and saves `settings.json`; the job
-worker reads the file again before each job. `GET /engines` contacts only Ollama on this PC; the
-Claude sign-in is checked at the first summary.
+worker reads the file again before each job. `GET /engines` contacts only servers on this PC; the
+Claude sign-in and API keys are checked at the first summary or by `POST /engines/{name}/test`. A
+queued job keeps the address its engine had when it was queued and fails rather than send elsewhere;
+`POST /meetings/{id}/retry` is the person's own choice, so it takes the address the engine has now
+and the job it returns names it (`destination`). An API key belongs to one address (scheme, host and
+port) and is never sent to a server on this PC just to see whether it answers.
 
 Cross-origin requests are allowed only from the Tauri app (`tauri://localhost`,
 `http(s)://tauri.localhost`) and from dev servers named with `serve --dev-origin
@@ -379,6 +385,14 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `ollama_num_ctx` | `8192` | Ollama context size |
 | `ollama_timeout_s` | `900` | Seconds before an Ollama call gives up |
 | `claude_model` | empty | Claude model; empty uses the Claude Code default |
+| `claude_api_model` | `claude-opus-5-5` | Model for the `claude_api` engine (own API key, kept in the Windows Credential Manager) |
+| `claude_api_timeout_s` | `600` | Seconds before a `claude_api` call gives up |
+| `openai_base_url` | empty | Base URL of an OpenAI-compatible service, such as `https://api.example.com/v1`; `https://` unless it is on this PC. Its key belongs to this address (scheme, host and port): a new address needs its key again, and the old address's key is deleted |
+| `openai_model` | empty | Model name; needed for the `openai` engine |
+| `openai_name` | empty | Shown instead of the host name |
+| `openai_context_tokens` | `32768` | The model's context window (at least 4096) |
+| `openai_timeout_s` | `600` | Seconds before an `openai` call gives up |
+| `setup_done` | `false` | The first-run setup was finished |
 | `mic_device` | empty | Microphone name from `meetingnotes devices`; empty is the Windows default |
 | `system_device` | empty | Output to capture; empty is the Windows default |
 | `export_dir` | empty | Folder for Markdown files; empty uses `Meeting notes` in the user's Documents folder. Must be a full path on this PC, not a network path |

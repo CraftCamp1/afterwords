@@ -1,0 +1,158 @@
+"""Summaries through the Anthropic Messages API with the person's own API key, using the official SDK."""
+import logging
+import re
+import time
+from typing import Any
+
+from meetingnotes.engines import AnswerCutOff, EngineError
+from meetingnotes.engines.claude import MAX_INPUT_CHARS
+
+log = logging.getLogger(__name__)
+
+API_BASE_URL = "https://api.anthropic.com"
+API_HOST = "api.anthropic.com"
+DEFAULT_MODEL = "claude-opus-5-5"
+PROVIDER = "Claude (API key)"
+INSTALL_HINT = "The anthropic package is missing: run uv sync --extra claude-api."
+# Streamed, so a long answer cannot hit the HTTP timeout; thinking shares this room with the answer.
+MAX_TOKENS = 64000
+EFFORT = "high"
+MAX_RETRIES = 2
+# On a refusal the API re-runs the request on a fallback model it picks by the refusal's category.
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+_TOO_LONG = re.compile(r"prompt is too long|too many (input )?tokens|context window", re.IGNORECASE)
+_CATEGORY = re.compile(r"^[a-z_]{1,40}$")
+
+
+def load_sdk() -> Any:
+    try:
+        import anthropic
+    except ImportError:
+        raise EngineError(INSTALL_HINT) from None
+    # The SDK's debug log holds the request body, so the prompt; keep it quiet whatever ANTHROPIC_LOG says.
+    logging.getLogger("anthropic").setLevel(logging.INFO)
+    return anthropic
+
+
+class ClaudeApiEngine:
+    name = "claude_api"
+    is_local = False
+    host = API_HOST
+    provider = PROVIDER
+    max_input_chars = MAX_INPUT_CHARS
+
+    def __init__(
+        self,
+        model: str,
+        api_key: str | None,
+        *,
+        timeout_s: float = 600.0,
+        max_retries: int = MAX_RETRIES,
+        http_client: Any = None,
+    ) -> None:
+        self.model = model.strip() or DEFAULT_MODEL
+        self._key = (api_key or "").strip() or None
+        self._timeout_s = timeout_s
+        self._max_retries = max_retries
+        self._http_client = http_client
+
+    def input_limit(self, max_output_tokens: int | None = None) -> int:
+        return self.max_input_chars
+
+    def client(self) -> Any:
+        sdk = load_sdk()
+        # base_url is explicit so ANTHROPIC_BASE_URL cannot send the key elsewhere; the SDK's own
+        # client follows redirects, ours does not.
+        http_client = self._http_client or sdk.DefaultHttpxClient(follow_redirects=False)
+        return sdk.Anthropic(
+            api_key=self._key,
+            base_url=API_BASE_URL,
+            timeout=sdk.Timeout(self._timeout_s, connect=10.0),
+            max_retries=self._max_retries,
+            http_client=http_client,
+            open_telemetry=False,
+        )
+
+    def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str:
+        if self._key is None:
+            raise EngineError("No Claude API key is set. Add it in settings.")
+        size = len(system) + len(user)
+        if size > self.max_input_chars:
+            raise EngineError(f"Input is {size} chars, over this engine's limit of {self.max_input_chars}")
+        sdk = load_sdk()
+        started = time.monotonic()
+        try:
+            with self.client().beta.messages.stream(
+                model=self.model,
+                max_tokens=MAX_TOKENS,
+                system=system,
+                messages=[{"role": "user", "content": user}],
+                thinking={"type": "adaptive"},
+                output_config={"effort": EFFORT},
+                betas=[FALLBACK_BETA],
+                fallbacks="default",
+            ) as stream:
+                message = stream.get_final_message()
+        except sdk.AnthropicError as exc:
+            raise _error(sdk, exc, self.model) from None
+        text = _answer(message)
+        if any(getattr(i, "type", None) == "fallback_message" for i in message.usage.iterations or []):
+            log.info("claude api answer came from the fallback model %s", message.model)
+        elapsed = time.monotonic() - started
+        log.info("claude api call done: %d chars in, %d chars out, %.1f s", size, len(text), elapsed)
+        return text
+
+
+def _error(sdk: Any, exc: Exception, model: str) -> EngineError:
+    """Our own sentence for an SDK error. The SDK's text can hold the request or the service's answer,
+    so it is never passed on."""
+    status = getattr(exc, "status_code", None)
+    log.warning("claude api call failed: %s%s", type(exc).__name__, f" (HTTP {status})" if status else "")
+    if isinstance(exc, sdk.AuthenticationError):
+        return EngineError("Claude: the key was refused (HTTP 401). Check the API key in settings.")
+    if isinstance(exc, sdk.PermissionDeniedError):
+        return EngineError("Claude: the key was refused for this request (HTTP 403).")
+    if isinstance(exc, sdk.PaymentRequiredError):
+        return EngineError("Claude refused the call because of billing on this API key (HTTP 402).")
+    if isinstance(exc, sdk.NotFoundError):
+        return EngineError(f"Claude does not know the model {model!r}, or this key cannot use it (HTTP 404).")
+    if isinstance(exc, sdk.ContentTooLargeError):
+        return EngineError("The text is too long for this Claude model (HTTP 413).")
+    if isinstance(exc, sdk.RateLimitError):
+        return EngineError("Claude rate limit or spend limit reached (HTTP 429). Try again later.")
+    if isinstance(exc, sdk.BadRequestError):
+        if _TOO_LONG.search(_message(exc)):
+            return EngineError("The text is too long for this Claude model.")
+        return EngineError("Claude refused the request as invalid (HTTP 400).")
+    if isinstance(exc, sdk.InternalServerError):
+        return EngineError(f"Claude is overloaded or failed (HTTP {status}). Try again later.")
+    if isinstance(exc, sdk.APIStatusError):
+        return EngineError(f"Claude returned HTTP {status}.")
+    if isinstance(exc, sdk.APITimeoutError):
+        return EngineError("Claude did not answer in time.")
+    if isinstance(exc, sdk.APIConnectionError):
+        return EngineError("Claude could not be reached. Check the network.")
+    return EngineError(f"Claude call failed: {type(exc).__name__}")
+
+
+def _message(exc: Exception) -> str:
+    # Read only to recognise a too-long prompt; never passed on.
+    body = getattr(exc, "body", None)
+    error = body.get("error") if isinstance(body, dict) else None
+    message = error.get("message") if isinstance(error, dict) else None
+    return message if isinstance(message, str) else ""
+
+
+def _answer(message: Any) -> str:
+    if message.stop_reason == "refusal":
+        details = getattr(message, "stop_details", None)
+        category = getattr(details, "category", None)
+        shown = f", {category}" if isinstance(category, str) and _CATEGORY.match(category) else ""
+        raise EngineError(f"Claude declined to answer this request (refusal{shown}).")
+    if message.stop_reason == "max_tokens":
+        raise AnswerCutOff("Claude stopped at its answer length limit; the answer was cut off")
+    parts = [block.text for block in message.content if getattr(block, "type", None) == "text"]
+    text = "\n\n".join(p.strip() for p in parts if p.strip())
+    if not text:
+        raise EngineError("Claude returned an empty answer")
+    return text

@@ -1054,7 +1054,9 @@
                 {
                   "enum": [
                     "ollama",
-                    "claude"
+                    "claude",
+                    "claude_api",
+                    "openai"
                   ],
                   "type": "string"
                 },
@@ -2788,7 +2790,7 @@
           "settings"
         ],
         "summary": "List Engines",
-        "description": "Each summary engine and whether it can run now. Contacts only Ollama on this PC.",
+        "description": "Each summary engine and whether it can run now. Contacts only servers on this PC: a hosted\nservice is reached only by POST /engines/{name}/test.",
         "operationId": "listEngines",
         "responses": {
           "200": {
@@ -2821,6 +2823,408 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/engines/{name}": {
+      "patch": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Update Engine",
+        "description": "Change one engine's settings. A field the engine does not have is refused (422). A key\nbelongs to one address (scheme, host and port): moving the OpenAI-compatible service's address\ndeletes the old address's key, and the new one needs its key set again (503 when the\ncredential store fails; nothing is saved then).",
+        "operationId": "updateEngine",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ollama",
+                "claude",
+                "claude_api",
+                "openai"
+              ],
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnginePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/engines/{name}/key": {
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Set Engine Key",
+        "description": "Store the engine's API key in the Windows Credential Manager. It is never returned. The\nOpenAI-compatible engine's key belongs to its address (scheme, host and port): set the address\nfirst (409 otherwise).",
+        "operationId": "setEngineKey",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "claude_api",
+                "openai"
+              ],
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngineKey"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Remove Engine Key",
+        "description": "Remove the stored key (for the OpenAI-compatible engine: the key of its current address).",
+        "operationId": "removeEngineKey",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "claude_api",
+                "openai"
+              ],
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/engines/{name}/test": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Test Engine",
+        "description": "Send one tiny fixed prompt (no meeting text) and say whether it worked, within about 30 s in\nall, retries included. This contacts the engine's service, which for a cloud engine is off this PC.",
+        "operationId": "testEngine",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ollama",
+                "claude",
+                "claude_api",
+                "openai"
+              ],
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineTest"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/setup": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get Setup",
+        "description": "First-run state: whether setup was finished, the default engine, and which engines are ready.",
+        "operationId": "getSetup",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Complete Setup",
+        "description": "Choose the default engine and mark the first-run setup done. The engine must be ready (409).",
+        "operationId": "completeSetup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupDone"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -5085,7 +5489,9 @@
             "type": "string",
             "enum": [
               "ollama",
-              "claude"
+              "claude",
+              "claude_api",
+              "openai"
             ],
             "title": "Engine",
             "description": "The engine a run would use: the one asked for, or the meeting's"
@@ -5094,7 +5500,8 @@
             "type": "string",
             "enum": [
               "free",
-              "fast"
+              "fast",
+              "custom"
             ],
             "title": "Label"
           },
@@ -5107,6 +5514,30 @@
             "type": "string",
             "title": "Model",
             "description": "The configured model; empty uses the engine's default"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination",
+            "description": "Who would get the text, in words: \"this PC\", or the service and its host name. Always set; optional only for older clients"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host",
+            "description": "The host the text is sent to; null for Ollama and the Claude Code sign-in"
           },
           "own_note": {
             "type": "boolean",
@@ -5167,7 +5598,9 @@
                 "type": "string",
                 "enum": [
                   "ollama",
-                  "claude"
+                  "claude",
+                  "claude_api",
+                  "openai"
                 ]
               },
               {
@@ -5456,13 +5889,64 @@
         ],
         "title": "DisagreementClaim"
       },
+      "EngineKey": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Key",
+            "description": "Write-only: kept in the Windows Credential Manager, never returned"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "EngineKey"
+      },
+      "EnginePatch": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Model"
+          },
+          "base_url": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Base Url",
+            "description": "openai only"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Display Name",
+            "description": "openai only"
+          },
+          "context_tokens": {
+            "type": "integer",
+            "maximum": 10000000.0,
+            "minimum": 4096.0,
+            "title": "Context Tokens",
+            "description": "openai and ollama"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "EnginePatch",
+        "description": "Settings of one engine. Which fields apply depends on the engine; others are refused (422)."
+      },
       "EngineStatus": {
         "properties": {
           "name": {
             "type": "string",
             "enum": [
               "ollama",
-              "claude"
+              "claude",
+              "claude_api",
+              "openai"
             ],
             "title": "Name"
           },
@@ -5470,13 +5954,15 @@
             "type": "string",
             "enum": [
               "free",
-              "fast"
+              "fast",
+              "custom"
             ],
             "title": "Label"
           },
           "is_local": {
             "type": "boolean",
-            "title": "Is Local"
+            "title": "Is Local",
+            "description": "True: the text stays on this PC; false: it goes to the destination"
           },
           "model": {
             "type": "string",
@@ -5484,7 +5970,8 @@
           },
           "usable": {
             "type": "boolean",
-            "title": "Usable"
+            "title": "Usable",
+            "description": "Ready to run: set up, signed in or key set, and a local server answers"
           },
           "reason": {
             "anyOf": [
@@ -5496,7 +5983,7 @@
               }
             ],
             "title": "Reason",
-            "description": "Why the engine cannot be used now"
+            "description": "Why the engine cannot be used now, in one sentence"
           },
           "note": {
             "anyOf": [
@@ -5508,6 +5995,90 @@
               }
             ],
             "title": "Note"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name",
+            "description": "The engine's name for people"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination",
+            "description": "Who gets the text: \"this PC\", or the service and its host name"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host",
+            "description": "The host the text is sent to, when known"
+          },
+          "uses_key": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uses Key",
+            "description": "The engine takes an API key (PUT /engines/{name}/key)"
+          },
+          "key_set": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Set",
+            "description": "A key is stored; the key is never returned"
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url",
+            "description": "openai: the service's base URL, or empty"
+          },
+          "context_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Tokens",
+            "description": "ollama and openai: the model's context window in tokens"
           }
         },
         "type": "object",
@@ -5521,6 +6092,37 @@
           "note"
         ],
         "title": "EngineStatus"
+      },
+      "EngineTest": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why the test failed, in one sentence"
+          },
+          "elapsed_ms": {
+            "type": "integer",
+            "title": "Elapsed Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "reason",
+          "elapsed_ms"
+        ],
+        "title": "EngineTest"
       },
       "ExportFolders": {
         "properties": {
@@ -5772,7 +6374,9 @@
                 "type": "string",
                 "enum": [
                   "ollama",
-                  "claude"
+                  "claude",
+                  "claude_api",
+                  "openai"
                 ]
               },
               {
@@ -5781,6 +6385,18 @@
             ],
             "title": "Engine",
             "description": "Summary engine for this job only; null uses the meeting's"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination",
+            "description": "Where this job sends the text, fixed when it was queued (and again by a retry): scheme://host:port, or claude-code for the Claude sign-in. Null when not known"
           }
         },
         "type": "object",
@@ -5913,7 +6529,9 @@
             "type": "string",
             "enum": [
               "ollama",
-              "claude"
+              "claude",
+              "claude_api",
+              "openai"
             ],
             "title": "Engine"
           },
@@ -6126,7 +6744,9 @@
             "type": "string",
             "enum": [
               "ollama",
-              "claude"
+              "claude",
+              "claude_api",
+              "openai"
             ],
             "title": "Engine"
           },
@@ -6183,7 +6803,9 @@
                 "type": "string",
                 "enum": [
                   "ollama",
-                  "claude"
+                  "claude",
+                  "claude_api",
+                  "openai"
                 ]
               },
               {
@@ -6459,7 +7081,9 @@
                 "type": "string",
                 "enum": [
                   "ollama",
-                  "claude"
+                  "claude",
+                  "claude_api",
+                  "openai"
                 ]
               },
               {
@@ -6818,7 +7442,9 @@
             "type": "string",
             "enum": [
               "ollama",
-              "claude"
+              "claude",
+              "claude_api",
+              "openai"
             ],
             "title": "Default Engine"
           },
@@ -6953,7 +7579,9 @@
             "type": "string",
             "enum": [
               "ollama",
-              "claude"
+              "claude",
+              "claude_api",
+              "openai"
             ],
             "title": "Default Engine"
           },
@@ -7086,6 +7714,66 @@
         "additionalProperties": false,
         "type": "object",
         "title": "SettingsPatch"
+      },
+      "SetupDone": {
+        "properties": {
+          "default_engine": {
+            "type": "string",
+            "enum": [
+              "ollama",
+              "claude",
+              "claude_api",
+              "openai"
+            ],
+            "title": "Default Engine",
+            "description": "The engine new meetings use; it must be ready"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "default_engine"
+        ],
+        "title": "SetupDone"
+      },
+      "SetupStatus": {
+        "properties": {
+          "setup_done": {
+            "type": "boolean",
+            "title": "Setup Done",
+            "description": "The first-run setup was finished"
+          },
+          "default_engine": {
+            "type": "string",
+            "enum": [
+              "ollama",
+              "claude",
+              "claude_api",
+              "openai"
+            ],
+            "title": "Default Engine"
+          },
+          "any_ready": {
+            "type": "boolean",
+            "title": "Any Ready",
+            "description": "At least one engine is ready"
+          },
+          "engines": {
+            "items": {
+              "$ref": "#/components/schemas/EngineStatus"
+            },
+            "type": "array",
+            "title": "Engines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "setup_done",
+          "default_engine",
+          "any_ready",
+          "engines"
+        ],
+        "title": "SetupStatus"
       },
       "SharedPoint": {
         "properties": {
@@ -7312,7 +8000,9 @@
                 "type": "string",
                 "enum": [
                   "ollama",
-                  "claude"
+                  "claude",
+                  "claude_api",
+                  "openai"
                 ]
               },
               {

@@ -31,7 +31,7 @@ def check_loopback_url(url: str) -> str:
     if parts.username is not None or parts.password is not None or "@" in parts.netloc:
         raise EngineConfigError("Ollama URL must not contain a user name or password")
     host = (parts.hostname or "").lower()
-    if not _is_loopback(host):
+    if not is_loopback_host(host):
         raise EngineConfigError(
             f"Ollama URL host {host!r} is not this machine. The local engine only talks to "
             "127.0.0.1, localhost or ::1, so a transcript never leaves the PC."
@@ -43,7 +43,7 @@ def check_loopback_url(url: str) -> str:
     return f"{parts.scheme}://{parts.netloc}{parts.path}".rstrip("/")
 
 
-def _is_loopback(host: str) -> bool:
+def is_loopback_host(host: str) -> bool:
     if host == "localhost":
         return True
     try:

@@ -64,6 +64,20 @@ class Settings:
     ollama_num_ctx: int = 8192
     ollama_timeout_s: float = 900.0
     claude_model: str = ""
+    # Claude with the person's own API key (the claude_api engine); the key is in the credential store.
+    claude_api_model: str = "claude-opus-5-5"
+    claude_api_timeout_s: float = 600.0
+    # Any OpenAI-compatible service (the openai engine), e.g. https://api.example.com/v1 or a local
+    # server such as http://127.0.0.1:1234/v1. The key, if it needs one, is in the credential store.
+    openai_base_url: str = ""
+    openai_model: str = ""
+    # Shown instead of the host name; empty shows the host.
+    openai_name: str = ""
+    # The model's context window, which the service does not report.
+    openai_context_tokens: int = 32768
+    openai_timeout_s: float = 600.0
+    # The first-run setup was finished (an engine was chosen).
+    setup_done: bool = False
 
     mic_device: str = ""
     system_device: str = ""
@@ -167,6 +181,19 @@ def _folder(value: Any) -> Any:
     return value if not value or is_local_folder(value) else _INVALID
 
 
+def _base_url(value: Any) -> Any:
+    if not isinstance(value, str):
+        return _INVALID
+    if not value.strip():
+        return ""
+    from meetingnotes.engines.openai_compat import check_base_url
+
+    try:
+        return check_base_url(value).url
+    except ValueError:
+        return _INVALID
+
+
 def _models_by_language(value: Any) -> Any:
     if not isinstance(value, dict) or not all(
         isinstance(k, str) and isinstance(v, str) for k, v in value.items()
@@ -185,6 +212,10 @@ _CHECKS: dict[str, Callable[[Any], Any]] = {
     "whisper_batch_size": _int_at_least(1),
     "ollama_num_ctx": _int_at_least(1),
     "ollama_timeout_s": _positive_number,
+    "claude_api_timeout_s": _positive_number,
+    "openai_timeout_s": _positive_number,
+    "openai_context_tokens": _int_at_least(4096),
+    "openai_base_url": _base_url,
     "whisper_models_by_language": _models_by_language,
     "export_dir": _folder,
     "logseq_graph_dir": _folder,

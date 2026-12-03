@@ -559,11 +559,106 @@ export interface paths {
         };
         /**
          * List Engines
-         * @description Each summary engine and whether it can run now. Contacts only Ollama on this PC.
+         * @description Each summary engine and whether it can run now. Contacts only servers on this PC: a hosted
+         *     service is reached only by POST /engines/{name}/test.
          */
         get: operations["listEngines"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/engines/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Engine
+         * @description Change one engine's settings. A field the engine does not have is refused (422). A key
+         *     belongs to one address (scheme, host and port): moving the OpenAI-compatible service's address
+         *     deletes the old address's key, and the new one needs its key set again (503 when the
+         *     credential store fails; nothing is saved then).
+         */
+        patch: operations["updateEngine"];
+        trace?: never;
+    };
+    "/engines/{name}/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Engine Key
+         * @description Store the engine's API key in the Windows Credential Manager. It is never returned. The
+         *     OpenAI-compatible engine's key belongs to its address (scheme, host and port): set the address
+         *     first (409 otherwise).
+         */
+        put: operations["setEngineKey"];
+        post?: never;
+        /**
+         * Remove Engine Key
+         * @description Remove the stored key (for the OpenAI-compatible engine: the key of its current address).
+         */
+        delete: operations["removeEngineKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/engines/{name}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Engine
+         * @description Send one tiny fixed prompt (no meeting text) and say whether it worked, within about 30 s in
+         *     all, retries included. This contacts the engine's service, which for a cloud engine is off this PC.
+         */
+        post: operations["testEngine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Setup
+         * @description First-run state: whether setup was finished, the default engine, and which engines are ready.
+         */
+        get: operations["getSetup"];
+        put?: never;
+        /**
+         * Complete Setup
+         * @description Choose the default engine and mark the first-run setup done. The engine must be ready (409).
+         */
+        post: operations["completeSetup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1276,12 +1371,12 @@ export interface components {
              * @description The engine a run would use: the one asked for, or the meeting's
              * @enum {string}
              */
-            engine: "ollama" | "claude";
+            engine: "ollama" | "claude" | "claude_api" | "openai";
             /**
              * Label
              * @enum {string}
              */
-            label: "free" | "fast";
+            label: "free" | "fast" | "custom";
             /**
              * Is Local
              * @description False: the notes, the other people's notes and the transcript are sent to the cloud provider; true: nothing leaves this PC
@@ -1292,6 +1387,16 @@ export interface components {
              * @description The configured model; empty uses the engine's default
              */
             model: string;
+            /**
+             * Destination
+             * @description Who would get the text, in words: "this PC", or the service and its host name. Always set; optional only for older clients
+             */
+            destination?: string | null;
+            /**
+             * Host
+             * @description The host the text is sent to; null for Ollama and the Claude Code sign-in
+             */
+            host?: string | null;
             /**
              * Own Note
              * @description The owner's note has text
@@ -1323,7 +1428,7 @@ export interface components {
              * Engine
              * @description Engine for this run only; null uses the meeting's
              */
-            engine?: ("ollama" | "claude") | null;
+            engine?: ("ollama" | "claude" | "claude_api" | "openai") | null;
             /**
              * After Edit
              * @description Needed when the latest combined draft was edited (CompareInfo.latest_edited): the run then adds a new latest version and the edited one stays as an earlier version
@@ -1449,31 +1554,115 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** EngineKey */
+        EngineKey: {
+            /**
+             * Key
+             * @description Write-only: kept in the Windows Credential Manager, never returned
+             */
+            key: string;
+        };
+        /**
+         * EnginePatch
+         * @description Settings of one engine. Which fields apply depends on the engine; others are refused (422).
+         */
+        EnginePatch: {
+            /** Model */
+            model?: string;
+            /**
+             * Base Url
+             * @description openai only
+             */
+            base_url?: string;
+            /**
+             * Display Name
+             * @description openai only
+             */
+            display_name?: string;
+            /**
+             * Context Tokens
+             * @description openai and ollama
+             */
+            context_tokens?: number;
+        };
         /** EngineStatus */
         EngineStatus: {
             /**
              * Name
              * @enum {string}
              */
-            name: "ollama" | "claude";
+            name: "ollama" | "claude" | "claude_api" | "openai";
             /**
              * Label
              * @enum {string}
              */
-            label: "free" | "fast";
-            /** Is Local */
+            label: "free" | "fast" | "custom";
+            /**
+             * Is Local
+             * @description True: the text stays on this PC; false: it goes to the destination
+             */
             is_local: boolean;
             /** Model */
             model: string;
-            /** Usable */
+            /**
+             * Usable
+             * @description Ready to run: set up, signed in or key set, and a local server answers
+             */
             usable: boolean;
             /**
              * Reason
-             * @description Why the engine cannot be used now
+             * @description Why the engine cannot be used now, in one sentence
              */
             reason: string | null;
             /** Note */
             note: string | null;
+            /**
+             * Display Name
+             * @description The engine's name for people
+             */
+            display_name?: string | null;
+            /**
+             * Destination
+             * @description Who gets the text: "this PC", or the service and its host name
+             */
+            destination?: string | null;
+            /**
+             * Host
+             * @description The host the text is sent to, when known
+             */
+            host?: string | null;
+            /**
+             * Uses Key
+             * @description The engine takes an API key (PUT /engines/{name}/key)
+             */
+            uses_key?: boolean | null;
+            /**
+             * Key Set
+             * @description A key is stored; the key is never returned
+             */
+            key_set?: boolean | null;
+            /**
+             * Base Url
+             * @description openai: the service's base URL, or empty
+             */
+            base_url?: string | null;
+            /**
+             * Context Tokens
+             * @description ollama and openai: the model's context window in tokens
+             */
+            context_tokens?: number | null;
+        };
+        /** EngineTest */
+        EngineTest: {
+            /** Ok */
+            ok: boolean;
+            /**
+             * Reason
+             * @description Why the test failed, in one sentence
+             */
+            reason: string | null;
+            /** Elapsed Ms */
+            elapsed_ms: number;
         };
         /** ExportFolders */
         ExportFolders: {
@@ -1596,7 +1785,12 @@ export interface components {
              * Engine
              * @description Summary engine for this job only; null uses the meeting's
              */
-            engine: ("ollama" | "claude") | null;
+            engine: ("ollama" | "claude" | "claude_api" | "openai") | null;
+            /**
+             * Destination
+             * @description Where this job sends the text, fixed when it was queued (and again by a retry): scheme://host:port, or claude-code for the Claude sign-in. Null when not known
+             */
+            destination?: string | null;
         };
         /** LogseqExport */
         LogseqExport: {
@@ -1653,7 +1847,7 @@ export interface components {
              * Engine
              * @enum {string}
              */
-            engine: "ollama" | "claude";
+            engine: "ollama" | "claude" | "claude_api" | "openai";
             /** Label Speakers */
             label_speakers: boolean;
             /**
@@ -1730,7 +1924,7 @@ export interface components {
              * Engine
              * @enum {string}
              */
-            engine?: "ollama" | "claude";
+            engine?: "ollama" | "claude" | "claude_api" | "openai";
             /**
              * Label Speakers
              * @description Only until processing reaches the label step (label_speakers_editable)
@@ -1755,7 +1949,7 @@ export interface components {
              * Engine
              * @description null uses default_engine
              */
-            engine?: ("ollama" | "claude") | null;
+            engine?: ("ollama" | "claude" | "claude_api" | "openai") | null;
         };
         /** NoteBody */
         NoteBody: {
@@ -1870,7 +2064,7 @@ export interface components {
              * Engine
              * @description Engine for this redo only; null uses the meeting's
              */
-            engine?: ("ollama" | "claude") | null;
+            engine?: ("ollama" | "claude" | "claude_api" | "openai") | null;
         };
         /** SearchHit */
         SearchHit: {
@@ -2022,7 +2216,7 @@ export interface components {
              * Default Engine
              * @enum {string}
              */
-            default_engine: "ollama" | "claude";
+            default_engine: "ollama" | "claude" | "claude_api" | "openai";
             /** Label Speakers Default */
             label_speakers_default: boolean;
             /** Speaker Labels Max Minutes */
@@ -2086,7 +2280,7 @@ export interface components {
              * Default Engine
              * @enum {string}
              */
-            default_engine?: "ollama" | "claude";
+            default_engine?: "ollama" | "claude" | "claude_api" | "openai";
             /** Label Speakers Default */
             label_speakers_default?: boolean;
             /** Speaker Labels Max Minutes */
@@ -2135,6 +2329,35 @@ export interface components {
             export_dir?: string;
             /** Logseq Graph Dir */
             logseq_graph_dir?: string;
+        };
+        /** SetupDone */
+        SetupDone: {
+            /**
+             * Default Engine
+             * @description The engine new meetings use; it must be ready
+             * @enum {string}
+             */
+            default_engine: "ollama" | "claude" | "claude_api" | "openai";
+        };
+        /** SetupStatus */
+        SetupStatus: {
+            /**
+             * Setup Done
+             * @description The first-run setup was finished
+             */
+            setup_done: boolean;
+            /**
+             * Default Engine
+             * @enum {string}
+             */
+            default_engine: "ollama" | "claude" | "claude_api" | "openai";
+            /**
+             * Any Ready
+             * @description At least one engine is ready
+             */
+            any_ready: boolean;
+            /** Engines */
+            engines: components["schemas"]["EngineStatus"][];
         };
         /** SharedPoint */
         SharedPoint: {
@@ -2230,7 +2453,7 @@ export interface components {
             /** Space */
             space?: ("work" | "personal") | null;
             /** Engine */
-            engine?: ("ollama" | "claude") | null;
+            engine?: ("ollama" | "claude" | "claude_api" | "openai") | null;
             /**
              * Label Speakers
              * @description null uses label_speakers_default
@@ -3141,7 +3364,7 @@ export interface operations {
     getCompareInfo: {
         parameters: {
             query?: {
-                engine?: ("ollama" | "claude") | null;
+                engine?: ("ollama" | "claude" | "claude_api" | "openai") | null;
             };
             header?: never;
             path: {
@@ -4445,6 +4668,308 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    updateEngine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: "ollama" | "claude" | "claude_api" | "openai";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnginePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    setEngineKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: "claude_api" | "openai";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngineKey"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeEngineKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: "claude_api" | "openai";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    testEngine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: "ollama" | "claude" | "claude_api" | "openai";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineTest"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    completeSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupDone"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

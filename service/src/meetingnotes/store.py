@@ -44,6 +44,7 @@ def _meeting(row: sqlite3.Row) -> Meeting:
 
 _JOB_COLUMNS = (
     "id", "meeting_id", "step", "state", "progress", "error", "attempts", "engine", "kind", "with_summary",
+    "destination",
 )
 
 
@@ -714,13 +715,14 @@ def enqueue_job(
     kind: str = "process",
     with_summary: bool = False,
     compare_base: Comparison | None = None,
+    destination: str | None = None,
 ) -> Job:
     _check_engine(engine)
     base_id, base_draft = (compare_base.id, draft_hash(compare_base)) if compare_base else (None, None)
     cur = conn.execute(
         "INSERT INTO jobs (meeting_id, step, state, created_at, engine, kind, with_summary,"
-        " compare_base_id, compare_base_draft) VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?)",
-        (meeting_id, step, now_iso(), engine, kind, int(with_summary), base_id, base_draft),
+        " compare_base_id, compare_base_draft, destination) VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)",
+        (meeting_id, step, now_iso(), engine, kind, int(with_summary), base_id, base_draft, destination),
     )
     return get_job(conn, cur.lastrowid)
 
@@ -768,7 +770,7 @@ def next_job(conn: sqlite3.Connection) -> Job | None:
 
 
 def update_job(conn: sqlite3.Connection, job_id: int, **fields) -> Job:
-    unknown = set(fields) - {"step", "state", "progress", "error", "attempts"}
+    unknown = set(fields) - {"step", "state", "progress", "error", "attempts", "destination"}
     if unknown:
         raise ValueError(f"cannot update {sorted(unknown)}")
     sets = ", ".join(f"{k} = ?" for k in fields)

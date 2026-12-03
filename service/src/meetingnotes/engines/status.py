@@ -1,19 +1,53 @@
-"""Whether each summary engine can run right now. Only the loopback Ollama server is contacted."""
+"""The summary engines: what each is called, where it sends the text, and whether it can run now.
+Only servers on this PC are contacted; a hosted service is reached only by an explicit test."""
+import dataclasses
 import importlib.util
+import logging
+import threading
+import time
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 import httpx
 
 from meetingnotes.config import Settings
-from meetingnotes.engines import EngineConfigError
+from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, get_engine
+from meetingnotes.engines import keys as engine_keys
+from meetingnotes.engines.claude_api import API_HOST, INSTALL_HINT
+from meetingnotes.engines.claude_api import PROVIDER as CLAUDE_API_PROVIDER
 from meetingnotes.engines.ollama import check_loopback_url
 from meetingnotes.engines.ollama import input_chars as ollama_input_chars
+from meetingnotes.engines.openai_compat import Endpoint, check_base_url, origin_of
+from meetingnotes.models import ENGINE_NAMES
+
+log = logging.getLogger(__name__)
 
 # The interface's names for the engines.
-ENGINE_LABELS = {"ollama": "free", "claude": "fast"}
-# Whether an engine keeps the text on this PC; the cloud one sends it to the provider.
-ENGINE_IS_LOCAL = {"ollama": True, "claude": False}
-OLLAMA_PROBE_TIMEOUT_S = 2.0
+ENGINE_LABELS = {"ollama": "free", "claude": "fast", "claude_api": "fast", "openai": "custom"}
+PROBE_TIMEOUT_S = 2.0
+# Per call and for the whole test.
+TEST_TIMEOUT_S = 30.0
+# A fixed prompt with no user text, so a test sends nothing of the person's.
+TEST_SYSTEM = "You are a connection test. Answer with one word."
+TEST_USER = "Reply with the word OK."
+TEST_OUTPUT_TOKENS = 64
+# PATCH /engines/{name} and `engines set`: the fields and the settings they change, per engine.
+SETTING_FIELDS: dict[str, dict[str, str]] = {
+    "ollama": {"model": "ollama_model", "context_tokens": "ollama_num_ctx"},
+    "claude": {"model": "claude_model"},
+    "claude_api": {"model": "claude_api_model"},
+    "openai": {
+        "model": "openai_model",
+        "base_url": "openai_base_url",
+        "display_name": "openai_name",
+        "context_tokens": "openai_context_tokens",
+    },
+}
+CONTEXT_TOKENS = {
+    "ollama": lambda s: s.ollama_num_ctx,
+    "openai": lambda s: s.openai_context_tokens,
+}
+KEY_CHECKED_LATER = "The key is checked at the first summary, or by a test."
 
 
 @dataclass(frozen=True)
@@ -25,69 +59,264 @@ class EngineStatus:
     usable: bool
     reason: str | None = None
     note: str | None = None
+    display_name: str = ""
+    # Who gets the text: "this PC", or the service and its host.
+    destination: str = "this PC"
+    host: str | None = None
+    uses_key: bool = False
+    key_set: bool = False
+    base_url: str | None = None
+    context_tokens: int | None = None
+
+
+@dataclass(frozen=True)
+class TestResult:
+    ok: bool
+    reason: str | None
+    elapsed_ms: int
 
 
 class OllamaUnreachable(Exception):
     pass
 
 
+def openai_endpoint(settings: Settings) -> Endpoint | None:
+    try:
+        return check_base_url(settings.openai_base_url) if settings.openai_base_url.strip() else None
+    except EngineConfigError:
+        return None
+
+
+def is_local(settings: Settings, name: str) -> bool:
+    """Whether the engine keeps the text on this PC, from the settings now."""
+    if name == "ollama":
+        return True
+    if name == "openai":
+        endpoint = openai_endpoint(settings)
+        return endpoint is not None and endpoint.is_local
+    return False
+
+
+def display_name(settings: Settings, name: str) -> str:
+    if name == "ollama":
+        return "Ollama on this PC"
+    if name == "claude":
+        return "Claude (Claude Code sign-in)"
+    if name == "claude_api":
+        return CLAUDE_API_PROVIDER
+    endpoint = openai_endpoint(settings)
+    return settings.openai_name.strip() or (endpoint.host if endpoint else "OpenAI-compatible service")
+
+
+def destination(settings: Settings, name: str) -> tuple[str, str | None]:
+    """Who receives the text, in words, and the host it goes to (None for the sign-in engine)."""
+    if name == "ollama":
+        return "this PC", None
+    if name == "claude":
+        return "Anthropic (Claude)", None
+    if name == "claude_api":
+        return f"Anthropic ({API_HOST})", API_HOST
+    endpoint = openai_endpoint(settings)
+    if endpoint is None:
+        return "an OpenAI-compatible service (no address set)", None
+    if endpoint.is_local:
+        return f"this PC ({endpoint.host})", endpoint.host
+    shown = settings.openai_name.strip()
+    return (f"{shown} ({endpoint.host})" if shown else endpoint.host), endpoint.host
+
+
+def destination_key(settings: Settings, name: str) -> str:
+    """Where the engine sends the text now, as scheme://host:port, for fixing it on a queued job."""
+    if name == "claude":
+        return "claude-code"
+    if name == "claude_api":
+        return f"https://{API_HOST}:443"
+    if name == "openai":
+        endpoint = openai_endpoint(settings)
+        return endpoint.origin if endpoint else ""
+    try:
+        parts = urlsplit(check_loopback_url(settings.ollama_url))
+        return origin_of(parts.scheme, parts.hostname or "", parts.port)
+    except (EngineConfigError, ValueError):
+        return ""
+
+
 def input_limit(settings: Settings, name: str, max_output_tokens: int | None = None) -> int:
     """What the engine would accept, from the settings alone, as its input_limit says."""
     if name == "ollama":
         return ollama_input_chars(settings.ollama_num_ctx, max_output_tokens)
+    if name == "openai":
+        return ollama_input_chars(settings.openai_context_tokens, max_output_tokens)
     from meetingnotes.engines.claude import MAX_INPUT_CHARS
 
     return MAX_INPUT_CHARS
 
 
+def engine_model(settings: Settings, name: str) -> str:
+    models = {
+        "ollama": settings.ollama_model,
+        "claude": settings.claude_model,
+        "claude_api": settings.claude_api_model,
+        "openai": settings.openai_model,
+    }
+    return models[name].strip()
+
+
 def ollama_models(base_url: str) -> list[str]:
     try:
         # trust_env=False: never through a proxy.
-        with httpx.Client(timeout=OLLAMA_PROBE_TIMEOUT_S, trust_env=False) as client:
+        with httpx.Client(timeout=PROBE_TIMEOUT_S, trust_env=False) as client:
             response = client.get(f"{base_url}/api/tags")
             response.raise_for_status()
             return [m.get("name", "") for m in response.json().get("models", [])]
-    except (httpx.HTTPError, ValueError) as exc:
+    except (httpx.HTTPError, ValueError, AttributeError) as exc:
         raise OllamaUnreachable(type(exc).__name__) from None
+
+
+def local_server_reachable(base_url: str) -> bool:
+    """A local OpenAI-compatible server answers its model list (any answer below 500, also 401). Never
+    used for a hosted service, and never with the key."""
+    try:
+        with httpx.Client(timeout=PROBE_TIMEOUT_S, trust_env=False) as client:
+            return client.get(f"{base_url}/models").status_code < 500
+    except httpx.HTTPError:
+        return False
 
 
 def claude_sdk_installed() -> bool:
     return importlib.util.find_spec("claude_agent_sdk") is not None
 
 
+def anthropic_sdk_installed() -> bool:
+    return importlib.util.find_spec("anthropic") is not None
+
+
+def _status(
+    settings: Settings, name: str, reason: str | None, note: str | None = None, **extra: bool
+) -> EngineStatus:
+    where, host = destination(settings, name)
+    return EngineStatus(
+        name=name,
+        label=ENGINE_LABELS[name],
+        is_local=is_local(settings, name),
+        model=engine_model(settings, name),
+        usable=reason is None,
+        reason=reason,
+        note=note,
+        display_name=display_name(settings, name),
+        destination=where,
+        host=host,
+        base_url=settings.openai_base_url if name == "openai" else None,
+        context_tokens=CONTEXT_TOKENS[name](settings) if name in CONTEXT_TOKENS else None,
+        **extra,
+    )
+
+
 def ollama_status(settings: Settings) -> EngineStatus:
     model = settings.ollama_model.strip()
-
-    def status(reason: str | None) -> EngineStatus:
-        return EngineStatus("ollama", ENGINE_LABELS["ollama"], True, model, reason is None, reason)
-
     try:
         url = check_loopback_url(settings.ollama_url)
     except EngineConfigError as exc:
-        return status(str(exc))
+        return _status(settings, "ollama", str(exc))
     if not model:
-        return status("No Ollama model is set (ollama_model).")
+        return _status(settings, "ollama", "No Ollama model is set (ollama_model).")
     try:
         names = ollama_models(url)
     except OllamaUnreachable:
-        return status(f"Ollama is not running at {url}.")
+        return _status(settings, "ollama", f"Ollama is not running at {url}.")
     if model not in names and f"{model}:latest" not in names:
-        return status(f"The model {model!r} is not pulled in Ollama: run `ollama pull {model}`.")
-    return status(None)
+        reason = f"The model {model!r} is not pulled in Ollama: run `ollama pull {model}`."
+        return _status(settings, "ollama", reason)
+    return _status(settings, "ollama", None)
 
 
 def claude_status(settings: Settings) -> EngineStatus:
-    model = settings.claude_model.strip()
     if not claude_sdk_installed():
         reason = "The claude-agent-sdk package is missing: run uv sync --extra claude."
-        return EngineStatus("claude", ENGINE_LABELS["claude"], False, model, False, reason)
-    note = "The Claude Code sign-in is checked at the first summary."
-    return EngineStatus("claude", ENGINE_LABELS["claude"], False, model, True, None, note)
+        return _status(settings, "claude", reason)
+    return _status(settings, "claude", None, "The Claude Code sign-in is checked at the first summary.")
 
 
-def engine_model(settings: Settings, name: str) -> str:
-    return (settings.ollama_model if name == "ollama" else settings.claude_model).strip()
+def claude_api_status(settings: Settings) -> EngineStatus:
+    key_set, problem = engine_keys.key_state("claude_api", settings)
+    extra = {"uses_key": True, "key_set": key_set}
+    if not anthropic_sdk_installed():
+        return _status(settings, "claude_api", INSTALL_HINT, **extra)
+    if problem:
+        return _status(settings, "claude_api", problem, **extra)
+    if not key_set:
+        return _status(settings, "claude_api", "No Claude API key is set.", **extra)
+    return _status(settings, "claude_api", None, KEY_CHECKED_LATER, **extra)
+
+
+def openai_status(settings: Settings, *, probe: bool = True) -> EngineStatus:
+    if not settings.openai_base_url.strip():
+        return _status(settings, "openai", "No service address is set (openai_base_url).", uses_key=True)
+    try:
+        endpoint = check_base_url(settings.openai_base_url)
+    except EngineConfigError as exc:
+        return _status(settings, "openai", str(exc), uses_key=True)
+    key_set, problem = engine_keys.key_state("openai", settings)
+    extra = {"uses_key": True, "key_set": key_set}
+    if not settings.openai_model.strip():
+        return _status(settings, "openai", "No model is set (openai_model).", **extra)
+    if endpoint.is_local:
+        # A local server often needs no key.
+        if probe and not local_server_reachable(endpoint.url):
+            reason = f"No server answers at {endpoint.url}. Start it and try again."
+            return _status(settings, "openai", reason, **extra)
+        return _status(settings, "openai", None, **extra)
+    if problem:
+        return _status(settings, "openai", problem, **extra)
+    if not key_set:
+        return _status(settings, "openai", f"No API key is set for {endpoint.host}.", **extra)
+    return _status(settings, "openai", None, KEY_CHECKED_LATER, **extra)
+
+
+def engine_status(settings: Settings, name: str) -> EngineStatus:
+    if name == "ollama":
+        return ollama_status(settings)
+    if name == "claude":
+        return claude_status(settings)
+    if name == "claude_api":
+        return claude_api_status(settings)
+    return openai_status(settings)
 
 
 def engine_statuses(settings: Settings) -> list[EngineStatus]:
-    return [ollama_status(settings), claude_status(settings)]
+    return [engine_status(settings, name) for name in ENGINE_NAMES]
+
+
+def run_test(settings: Settings, name: str) -> TestResult:
+    """Send one fixed, tiny prompt, with one deadline for the whole test, retries included. The reason
+    never holds a key or any text."""
+    short = dataclasses.replace(
+        settings,
+        ollama_timeout_s=TEST_TIMEOUT_S,
+        claude_api_timeout_s=TEST_TIMEOUT_S,
+        openai_timeout_s=TEST_TIMEOUT_S,
+    )
+    started = time.monotonic()
+    outcome: list[str | None] = []
+    # A daemon thread: a call that outlives the deadline is left to its own timeout, not waited for.
+    worker = threading.Thread(target=lambda: outcome.append(_try(short, name)), daemon=True)
+    worker.start()
+    worker.join(TEST_TIMEOUT_S)
+    reason = outcome[0] if outcome else f"No answer within {TEST_TIMEOUT_S:.0f} s."
+    elapsed = int((time.monotonic() - started) * 1000)
+    log.info("engine test %s: %s in %d ms", name, "ok" if reason is None else "failed", elapsed)
+    return TestResult(reason is None, reason, elapsed)
+
+
+def _try(settings: Settings, name: str) -> str | None:
+    try:
+        engine = get_engine(name, settings)
+        engine.complete(TEST_SYSTEM, TEST_USER, max_output_tokens=TEST_OUTPUT_TOKENS)
+    except AnswerCutOff:
+        # A thinking model can use the small answer room up; the service did answer.
+        return None
+    except EngineError as exc:
+        return str(exc)
+    except Exception as exc:
+        return f"The test failed: {type(exc).__name__}"
+    return None

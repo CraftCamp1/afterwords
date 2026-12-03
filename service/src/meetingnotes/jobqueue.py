@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable
 
 from meetingnotes import priority, store
+from meetingnotes.config import Settings
 from meetingnotes.core.compare import CompareError, build_request, label_notes
 from meetingnotes.core.summarize import SummarizeError
 from meetingnotes.engines import EngineError
@@ -18,6 +19,7 @@ from meetingnotes.pipeline import (
     audio_minutes,
     check_draft_not_edited,
     cleanup,
+    destination_now,
     iso,
     track_paths,
 )
@@ -182,18 +184,43 @@ class JobRunner:
         log.info("job %d meeting %d step %s took %.2f s", job.id, job.meeting_id, step, seconds)
 
 
-def retry(conn: sqlite3.Connection, meeting_id: int) -> Job:
+def fixed_destination(
+    conn: sqlite3.Connection, meeting_id: int, engine: str | None, settings: Settings | None
+) -> str | None:
+    """Where the job's engine sends the text now, to fix on the job; None without settings."""
+    if settings is None:
+        return None
+    return destination_now(settings, engine or store.get_meeting(conn, meeting_id).engine)
+
+
+def refresh_destination(conn: sqlite3.Connection, meeting_id: int, settings: Settings) -> None:
+    """After the owner changed a meeting's engine: a waiting job that uses it goes to the new one."""
+    job = store.latest_job(conn, meeting_id)
+    if job is None or job.engine is not None or job.destination is None:
+        return
+    if job.state in ("queued", "running"):
+        destination = fixed_destination(conn, meeting_id, None, settings)
+        store.update_job(conn, job.id, destination=destination)
+
+
+def retry(conn: sqlite3.Connection, meeting_id: int, settings: Settings | None = None) -> Job:
+    """A retry is the person's own choice, so the job takes the address its engine has now."""
     latest = store.latest_job(conn, meeting_id)
     if latest is None or latest.state != "failed":
         raise ValueError(f"meeting {meeting_id} has no failed job")
     if latest.kind == "compare":
         check_draft_not_edited(conn, latest)
-    job = store.update_job(conn, latest.id, state="queued", progress=0.0, error=None, attempts=0)
+    fields: dict = {"state": "queued", "progress": 0.0, "error": None, "attempts": 0}
+    if settings is not None:
+        fields["destination"] = fixed_destination(conn, meeting_id, latest.engine, settings)
+    job = store.update_job(conn, latest.id, **fields)
     store.update_meeting(conn, meeting_id, status="queued")
     return job
 
 
-def redo_summary(conn: sqlite3.Connection, meeting_id: int, engine: str | None = None) -> Job:
+def redo_summary(
+    conn: sqlite3.Connection, meeting_id: int, engine: str | None = None, *, settings: Settings | None = None
+) -> Job:
     """Queue a job that runs from the summarize step; earlier summaries stay as versions.
 
     Only after processing finished, or after a failed redo (the earlier summary is still there). A
@@ -204,7 +231,10 @@ def redo_summary(conn: sqlite3.Connection, meeting_id: int, engine: str | None =
     _check_processed(conn, meeting_id, "can be summarized again")
     if not store.has_transcript(conn, meeting_id):
         raise ValueError(f"meeting {meeting_id} has no transcript to summarize")
-    job = store.enqueue_job(conn, meeting_id, step="summarize", engine=engine, kind="redo")
+    destination = fixed_destination(conn, meeting_id, engine, settings)
+    job = store.enqueue_job(
+        conn, meeting_id, step="summarize", engine=engine, kind="redo", destination=destination
+    )
     store.update_meeting(conn, meeting_id, status="queued")
     return job
 
@@ -224,7 +254,12 @@ def _check_processed(conn: sqlite3.Connection, meeting_id: int, what: str) -> No
 
 
 def add_speaker_labels(
-    conn: sqlite3.Connection, meeting_id: int, *, with_summary: bool = False, max_minutes: int | None = None
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    *,
+    with_summary: bool = False,
+    max_minutes: int | None = None,
+    settings: Settings | None = None,
 ) -> Job:
     """Queue labelling of a processed meeting's computer audio, while that audio is still kept.
 
@@ -252,7 +287,10 @@ def add_speaker_labels(
         )
     if with_summary and not store.has_transcript(conn, meeting_id):
         raise ValueError(f"meeting {meeting_id} has no transcript to summarize")
-    job = store.enqueue_job(conn, meeting_id, step="label", kind="label", with_summary=with_summary)
+    destination = fixed_destination(conn, meeting_id, None, settings) if with_summary else None
+    job = store.enqueue_job(
+        conn, meeting_id, step="label", kind="label", with_summary=with_summary, destination=destination
+    )
     store.update_meeting(conn, meeting_id, status="queued")
     return job
 
@@ -293,7 +331,12 @@ def check_notes_fit(conn: sqlite3.Connection, meeting_id: int, input_limit: int)
 
 
 def compare_notes(
-    conn: sqlite3.Connection, meeting_id: int, engine: str | None = None, *, after_edit: bool = False
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    engine: str | None = None,
+    *,
+    after_edit: bool = False,
+    settings: Settings | None = None,
 ) -> Job:
     """Queue a comparison of the meeting's notes, with its transcript when it has one. Each run adds a
     version and never changes an earlier draft; after an edit the run must be asked for with
@@ -308,7 +351,13 @@ def compare_notes(
     # Fixed now, so a later change of the meeting's engine cannot send the notes elsewhere.
     engine = engine or store.get_meeting(conn, meeting_id).engine
     job = store.enqueue_job(
-        conn, meeting_id, step=COMPARE_STEP, engine=engine, kind="compare", compare_base=previous
+        conn,
+        meeting_id,
+        step=COMPARE_STEP,
+        engine=engine,
+        kind="compare",
+        compare_base=previous,
+        destination=fixed_destination(conn, meeting_id, engine, settings),
     )
     store.update_meeting(conn, meeting_id, status="queued")
     return job

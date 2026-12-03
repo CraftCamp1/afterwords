@@ -160,7 +160,7 @@ def test_migration_6_keeps_every_row_of_a_version_5_database(tmp_path, monkeypat
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 7
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     first, second = store.get_meeting(conn, 1), store.get_meeting(conn, 2)
@@ -579,6 +579,8 @@ def test_compare_info_says_which_engine_and_whether_the_notes_leave_the_pc(cdeps
             "label": "fast",
             "is_local": False,
             "model": "",
+            "destination": "Anthropic (Claude)",
+            "host": None,
             "own_note": False,
             "other_notes": 0,
             "has_transcript": False,
@@ -867,7 +869,7 @@ def test_cli_new_notes_and_compare(cdeps, tmp_path, caplog):
     conn.close()
 
     code, out = run(cdeps, "compare", str(meeting_id))
-    assert code == 0 and "are sent to the cloud engine" in out and "--parts combined" in out
+    assert code == 0 and "are sent to Anthropic (Claude)" in out and "--parts combined" in out
     assert "COMBINED-DRAFT" not in out
     code, out = run(cdeps, "export", str(meeting_id), "--parts", "combined")
     assert code == 0 and "COMBINED-DRAFT" in out

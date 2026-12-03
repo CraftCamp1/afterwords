@@ -12,7 +12,7 @@ from typing import Any
 from meetingnotes import priority, store
 from meetingnotes.config import Settings, data_dir
 from meetingnotes.db.connection import connect
-from meetingnotes.jobqueue import JobRunner
+from meetingnotes.jobqueue import JobRunner, fixed_destination
 from meetingnotes.locks import FileLock
 from meetingnotes.models import Job, Meeting
 from meetingnotes.pipeline import PipelineContext, cleanup, delete_audio
@@ -234,6 +234,7 @@ class RecordingSession:
         label_speakers: bool | None = None,
     ) -> None:
         self.conn = conn
+        self._settings = deps.settings
         self._lock = deps.recorder_lock()
         if not self._lock.acquire(RECORDER_LOCK_WAIT_S):
             raise RecordingBusyError("another recording is running")
@@ -286,7 +287,8 @@ class RecordingSession:
             duration_ms=self._result.duration_ms,
             status="queued",
         )
-        job = store.enqueue_job(self.conn, self.meeting_id)
+        destination = fixed_destination(self.conn, self.meeting_id, None, self._settings)
+        job = store.enqueue_job(self.conn, self.meeting_id, destination=destination)
         self._lock.release()
         log.info("meeting %d stopped after %d ms, job %d queued", meeting.id, meeting.duration_ms, job.id)
         return meeting, job
@@ -297,7 +299,7 @@ def default_title() -> str:
 
 
 def recover(deps: Deps, conn: sqlite3.Connection) -> list[int]:
-    return recover_recordings(conn, deps.recorder_lock(), deps.audio_dir_for)
+    return recover_recordings(conn, deps.recorder_lock(), deps.audio_dir_for, deps.settings)
 
 
 def delete_due_audio(deps: Deps, conn: sqlite3.Connection) -> None:

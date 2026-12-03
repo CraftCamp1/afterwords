@@ -1,6 +1,7 @@
 """Command-line tool: record, import, list, show, and run the worker or the local API."""
 import _thread
 import argparse
+import dataclasses
 import getpass
 import json
 import logging
@@ -15,8 +16,10 @@ from typing import IO
 
 from meetingnotes import app, coderepos, exporter, jobqueue, speakers, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession, build_deps
+from meetingnotes.config import Settings
 from meetingnotes.core import compare, export
 from meetingnotes.core.merge import format_timestamp, format_transcript
+from meetingnotes.engines.keys import KEY_ENGINES
 from meetingnotes.models import ENGINE_NAMES, SPACES
 from meetingnotes.pipeline import TRACK_FILES, delete_audio, iso
 from meetingnotes.recorder import RecorderStatus
@@ -240,6 +243,31 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--no-process", action="store_true", help="only queue the job; `worker` runs it")
     q.set_defaults(func=cmd_speakers_label)
 
+    p = sub.add_parser("engines", help="summary engines: status, API keys, a connection test, the default")
+    engine_sub = p.add_subparsers(dest="engines_command", required=True)
+    q = engine_sub.add_parser("list", help="each engine, where it sends the text, and whether it is ready")
+    q.set_defaults(func=cmd_engines_list)
+    q = engine_sub.add_parser("set", help="change an engine's model, address, name or context size")
+    q.add_argument("name", choices=ENGINE_NAMES)
+    q.add_argument("--model")
+    q.add_argument("--base-url", help="openai: e.g. https://api.example.com/v1 or http://127.0.0.1:1234/v1")
+    q.add_argument("--name", dest="display_name", help="openai: shown instead of the host name")
+    q.add_argument("--context-tokens", type=int, help="ollama and openai: the model's context window")
+    q.set_defaults(func=cmd_engines_set)
+    q = engine_sub.add_parser("set-key", help="store an engine's API key (asked for hidden, or from stdin)")
+    q.add_argument("name", choices=KEY_ENGINES)
+    q.set_defaults(func=cmd_engines_set_key)
+    q = engine_sub.add_parser("delete-key", help="remove an engine's stored API key")
+    q.add_argument("name", choices=KEY_ENGINES)
+    q.set_defaults(func=cmd_engines_delete_key)
+    q = engine_sub.add_parser("test", help="send one tiny fixed prompt (no meeting text) and report")
+    q.add_argument("name", choices=ENGINE_NAMES)
+    q.set_defaults(func=cmd_engines_test)
+    q = engine_sub.add_parser("use", help="make an engine the default for new meetings (finishes the setup)")
+    q.add_argument("name", choices=ENGINE_NAMES)
+    q.add_argument("--force", action="store_true", help="also when the engine is not ready yet")
+    q.set_defaults(func=cmd_engines_use)
+
     p = sub.add_parser("code", help="where in the code: linked repo folders, their index, meeting matches")
     code_sub = p.add_subparsers(dest="code_command", required=True)
     q = code_sub.add_parser("add", help="link a repo folder to the work or personal space and index it")
@@ -445,7 +473,8 @@ def cmd_import(args: argparse.Namespace, io: Io) -> int:
             duration_ms=duration_ms,
             status="queued",
         )
-        job = store.enqueue_job(conn, meeting.id)
+        destination = jobqueue.fixed_destination(conn, meeting.id, None, io.deps.settings)
+        job = store.enqueue_job(conn, meeting.id, destination=destination)
         what = " + ".join(tracks)
         io.say(f"Imported as meeting {meeting.id} ({what}, {format_timestamp(duration_ms)})")
         return _after_queued(args, io, conn, meeting.id, job.id)
@@ -743,16 +772,21 @@ def cmd_compare(args: argparse.Namespace, io: Io) -> int:
     conn = io.deps.connect()
     try:
         try:
-            job = jobqueue.compare_notes(conn, args.id, args.engine, after_edit=args.new_version)
+            job = jobqueue.compare_notes(
+                conn, args.id, args.engine, after_edit=args.new_version, settings=io.deps.settings
+            )
         except KeyError:
             io.fail(f"no meeting {args.id}")
             return 1
         except ValueError as exc:
             io.fail(str(exc))
             return 1
-        from meetingnotes.engines.status import ENGINE_IS_LOCAL
+        from meetingnotes.engines import status as engine_status
 
-        where = "stay on this PC" if ENGINE_IS_LOCAL.get(job.engine) else "are sent to the cloud engine"
+        settings = io.deps.settings
+        sent_to = engine_status.destination(settings, job.engine)[0] if job.engine else "the cloud engine"
+        local = job.engine is not None and engine_status.is_local(settings, job.engine)
+        where = "stay on this PC" if local else f"are sent to {sent_to}"
         io.say(f"Comparison of meeting {args.id} queued with {job.engine}: the notes {where}.")
         if args.no_process:
             return 0
@@ -825,7 +859,7 @@ def cmd_retry(args: argparse.Namespace, io: Io) -> int:
     conn = io.deps.connect()
     try:
         try:
-            store.get_meeting(conn, args.id)
+            meeting = store.get_meeting(conn, args.id)
         except KeyError:
             io.fail(f"no meeting {args.id}")
             return 1
@@ -837,8 +871,11 @@ def cmd_retry(args: argparse.Namespace, io: Io) -> int:
             io.fail(f"meeting {args.id} is already processed")
             return 1
         if job.state == "failed":
-            job = jobqueue.retry(conn, args.id)
-            io.say(f"Meeting {args.id} queued again at step {job.step}.")
+            from meetingnotes.engines.status import destination
+
+            job = jobqueue.retry(conn, args.id, io.deps.settings)
+            where, _ = destination(io.deps.settings, job.engine or meeting.engine)
+            io.say(f"Meeting {args.id} queued again at step {job.step}; the text goes to {where}.")
         else:
             io.say(f"Meeting {args.id} is already queued at step {job.step}.")
         if args.no_process:
@@ -941,6 +978,124 @@ def cmd_speakers_status(args: argparse.Namespace, io: Io) -> int:
     return 0 if status.usable else 1
 
 
+def cmd_engines_list(args: argparse.Namespace, io: Io) -> int:
+    from meetingnotes.engines import status as engine_status
+
+    settings = io.deps.settings
+    for s in engine_status.engine_statuses(settings):
+        default = "  (default)" if s.name == settings.default_engine else ""
+        io.say(f"{s.name}: {s.display_name}{default}")
+        io.say(f"  Ready:     {'yes' if s.usable else 'no'}" + (f": {s.reason}" if s.reason else ""))
+        io.say(f"  Text goes: {s.destination}")
+        if s.model:
+            io.say(f"  Model:     {s.model}")
+        if s.uses_key:
+            io.say(f"  Key set:   {'yes' if s.key_set else 'no'}")
+    return 0
+
+
+def cmd_engines_set(args: argparse.Namespace, io: Io) -> int:
+    import pydantic
+
+    from meetingnotes import api_models
+    from meetingnotes.engines import status as engine_status
+
+    given = {
+        field: getattr(args, field)
+        for field in ("model", "base_url", "display_name", "context_tokens")
+        if getattr(args, field) is not None
+    }
+    if not given:
+        io.fail("give at least one of --model, --base-url, --name, --context-tokens")
+        return 1
+    allowed = engine_status.SETTING_FIELDS[args.name]
+    options = {"model": "--model", "base_url": "--base-url", "display_name": "--name"}
+    wrong = [options.get(field, "--context-tokens") for field in given if field not in allowed]
+    if wrong:
+        io.fail(f"the {args.name} engine has no {', '.join(wrong)} setting")
+        return 1
+    try:
+        checked = api_models.EnginePatch.model_validate(given).model_dump()
+    except pydantic.ValidationError as exc:
+        # The messages only: the input could be a URL with a key in it.
+        io.fail("; ".join(f"{e['loc'][-1]}: {e['msg']}" for e in exc.errors()))
+        return 1
+    from meetingnotes.engines import keys as engine_keys
+
+    before = Settings.load(io.deps.data_dir)
+    settings = dataclasses.replace(before, **{allowed[f]: value for f, value in checked.items()})
+    if args.name == "openai":
+        try:
+            engine_keys.forget_moved_key(before, settings)
+        except engine_keys.KeyStoreError as exc:
+            io.fail(str(exc))
+            return 1
+    settings.save(io.deps.data_dir)
+    for f in dataclasses.fields(Settings):
+        setattr(io.deps.settings, f.name, getattr(settings, f.name))
+    status = engine_status.engine_status(io.deps.settings, args.name)
+    ready = "ready" if status.usable else f"not ready: {status.reason}"
+    io.say(f"{args.name} saved; the text goes to {status.destination}. It is {ready}")
+    return 0
+
+
+def cmd_engines_set_key(args: argparse.Namespace, io: Io) -> int:
+    from meetingnotes.engines import keys as engine_keys
+
+    # Never an argument: it would end up in the shell history and the process list.
+    if io.stdin.isatty():
+        key = getpass.getpass(f"API key for {args.name} (input hidden): ")
+    else:
+        key = io.stdin.readline()
+    try:
+        engine_keys.save_key(args.name, io.deps.settings, key)
+    except (ValueError, engine_keys.KeyStoreError) as exc:
+        io.fail(str(exc))
+        return 1
+    io.say("Key saved in the Windows Credential Manager.")
+    return 0
+
+
+def cmd_engines_delete_key(args: argparse.Namespace, io: Io) -> int:
+    from meetingnotes.engines import keys as engine_keys
+
+    try:
+        engine_keys.delete_key(args.name, io.deps.settings)
+    except engine_keys.KeyStoreError as exc:
+        io.fail(str(exc))
+        return 1
+    io.say("Key removed.")
+    return 0
+
+
+def cmd_engines_test(args: argparse.Namespace, io: Io) -> int:
+    from meetingnotes.engines import status as engine_status
+
+    sent_to = engine_status.destination(io.deps.settings, args.name)[0]
+    io.say(f"Sending a short test prompt (no meeting text) to {sent_to}...")
+    result = engine_status.run_test(io.deps.settings, args.name)
+    if not result.ok:
+        io.fail(result.reason or "the test failed")
+        return 1
+    io.say(f"OK, answered in {result.elapsed_ms / 1000:.1f} s.")
+    return 0
+
+
+def cmd_engines_use(args: argparse.Namespace, io: Io) -> int:
+    from meetingnotes.engines import status as engine_status
+
+    settings = io.deps.settings
+    status = engine_status.engine_status(settings, args.name)
+    if not status.usable and not args.force:
+        io.fail(f"the {args.name} engine is not ready: {status.reason} (use --force to choose it anyway)")
+        return 1
+    saved = dataclasses.replace(Settings.load(io.deps.data_dir), default_engine=args.name, setup_done=True)
+    saved.save(io.deps.data_dir)
+    settings.default_engine, settings.setup_done = args.name, True
+    io.say(f"New meetings now use {status.display_name}; the text goes to {status.destination}.")
+    return 0
+
+
 def cmd_speakers_set_token(args: argparse.Namespace, io: Io) -> int:
     # Never an argument: it would end up in the shell history and the process list.
     if io.stdin.isatty():
@@ -995,6 +1150,7 @@ def cmd_speakers_label(args: argparse.Namespace, io: Io) -> int:
                 args.id,
                 with_summary=args.summary,
                 max_minutes=io.deps.settings.speaker_labels_max_minutes,
+                settings=io.deps.settings,
             )
         except KeyError:
             io.fail(f"no meeting {args.id}")

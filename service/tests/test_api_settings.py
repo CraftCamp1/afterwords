@@ -178,7 +178,7 @@ def test_an_edited_template_is_used_by_the_next_summary(deps):
 def test_engines_report_what_is_missing(deps, monkeypatch):
     monkeypatch.setattr(engine_status, "claude_sdk_installed", lambda: False)
     with client_for(deps) as client:
-        ollama, claude = client.get("/engines").json()
+        ollama, claude, *_ = client.get("/engines").json()
     assert (ollama["name"], ollama["label"], ollama["usable"]) == ("ollama", "free", False)
     assert "ollama_model" in ollama["reason"]
     assert (claude["name"], claude["label"], claude["usable"]) == ("claude", "fast", False)
@@ -196,7 +196,7 @@ def test_engines_report_usable_when_ready(deps, monkeypatch):
     monkeypatch.setattr(engine_status, "claude_sdk_installed", lambda: True)
     deps.settings.ollama_model = "llama3.1"
     with client_for(deps) as client:
-        ollama, claude = client.get("/engines").json()
+        ollama, claude, *_ = client.get("/engines").json()
     assert ollama["usable"] is True and ollama["reason"] is None and ollama["model"] == "llama3.1"
     assert claude["usable"] is True and claude["note"]
     assert seen == ["http://127.0.0.1:11434"]

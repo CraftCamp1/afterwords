@@ -1,0 +1,110 @@
+"""API keys of the summary engines, in the Windows Credential Manager. Never in settings or logs."""
+import logging
+import re
+
+from meetingnotes import secrets
+from meetingnotes.config import Settings
+
+log = logging.getLogger(__name__)
+
+KEY_ENGINES = ("claude_api", "openai")
+MAX_KEY_CHARS = 500
+_KEY = re.compile(r"^[\x21-\x7e]{8,500}$")
+
+
+class KeyStoreError(RuntimeError):
+    """The credential store failed. Names only the exception's class: its text could hold the key."""
+
+
+class NoAddressError(ValueError):
+    pass
+
+
+def check_key_format(key: str) -> str:
+    key = key.strip()
+    if not _KEY.fullmatch(key):
+        # Never echo the value.
+        raise ValueError("That does not look like an API key: 8 to 500 characters, no spaces.")
+    return key
+
+
+def secret_name(engine: str, settings: Settings) -> str:
+    if engine == "claude_api":
+        return "engine_key_claude_api"
+    if engine == "openai":
+        # Bound to scheme, host and port, so a changed address never gets the key of another one.
+        from meetingnotes.engines.openai_compat import check_base_url
+
+        if not settings.openai_base_url.strip():
+            raise NoAddressError("Set the service's address (openai_base_url) before its key.")
+        try:
+            origin = check_base_url(settings.openai_base_url).origin
+        except ValueError as exc:
+            raise NoAddressError(str(exc)) from None
+        return f"engine_key_openai:{origin}"
+    raise ValueError(f"The {engine} engine does not use an API key")
+
+
+def save_key(engine: str, settings: Settings, key: str) -> None:
+    value = check_key_format(key)
+    name = secret_name(engine, settings)
+    try:
+        secrets.set_secret(name, value)
+    except Exception as exc:
+        raise _store_error(engine, "stored in", exc) from None
+    log.info("%s key saved", engine)
+
+
+def delete_key(engine: str, settings: Settings) -> None:
+    try:
+        name = secret_name(engine, settings)
+    except NoAddressError:
+        return
+    try:
+        secrets.delete_secret(name)
+    except Exception as exc:
+        raise _store_error(engine, "removed from", exc) from None
+    log.info("%s key removed", engine)
+
+
+def forget_moved_key(before: Settings, after: Settings) -> None:
+    """Delete the OpenAI-compatible service's key when its address moves to another destination."""
+    try:
+        old = secret_name("openai", before)
+    except NoAddressError:
+        return
+    try:
+        if secret_name("openai", after) == old:
+            return
+    except NoAddressError:
+        pass
+    try:
+        secrets.delete_secret(old)
+    except Exception as exc:
+        raise _store_error("openai", "removed from", exc) from None
+    log.info("openai key of the old address removed")
+
+
+def read_key(engine: str, settings: Settings) -> str | None:
+    try:
+        return secrets.get_secret(secret_name(engine, settings))
+    except Exception:
+        return None
+
+
+def key_state(engine: str, settings: Settings) -> tuple[bool, str | None]:
+    """Whether a key is stored, and why that cannot be known."""
+    try:
+        return secrets.get_secret(secret_name(engine, settings)) is not None, None
+    except NoAddressError as exc:
+        return False, str(exc)
+    except RuntimeError as exc:
+        return False, str(exc)
+    except Exception as exc:
+        return False, f"The credential store could not be read ({type(exc).__name__})."
+
+
+def _store_error(engine: str, what: str, exc: Exception) -> KeyStoreError:
+    name = type(exc).__name__
+    log.warning("%s key not %s the credential store: %s", engine, what, name)
+    return KeyStoreError(f"The key could not be {what} the credential store ({name}).")

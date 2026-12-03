@@ -442,7 +442,7 @@ def test_get_engine_builds_each_engine_from_settings():
     claude_engine = get_engine("claude", settings)
     assert (ollama_engine.name, ollama_engine.model) == ("ollama", "llama3")
     assert (claude_engine.name, claude_engine.model) == ("claude", "opus")
-    assert set(ENGINE_NAMES) == {"ollama", "claude"}
+    assert set(ENGINE_NAMES) == {"ollama", "claude", "claude_api", "openai"}
 
 
 def test_get_engine_unknown_name_lists_valid_names():

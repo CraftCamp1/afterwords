@@ -34,6 +34,7 @@ from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
 from meetingnotes.core.merge import format_transcript
+from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
 from meetingnotes.pipeline import delete_audio, iso, track_paths
 from meetingnotes.recorder import RecorderStateError
@@ -524,6 +525,8 @@ def create_app(
                     "use addSpeakerLabels or removeSpeakerLabels",
                 )
             store.update_meeting(db, meeting_id, **changes)
+            if "engine" in changes:
+                jobqueue.refresh_destination(db, meeting_id, deps.settings)
             db.execute("COMMIT")
         except BaseException:
             db.execute("ROLLBACK")
@@ -569,7 +572,7 @@ def create_app(
         """Re-queue a failed meeting at the step that failed."""
         meeting_or_404(meeting_id)
         try:
-            job = jobqueue.retry(conn(), meeting_id)
+            job = jobqueue.retry(conn(), meeting_id, deps.settings)
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         return _job(job)
@@ -686,11 +689,14 @@ def create_app(
             reason = None
         except ValueError as exc:
             reason = str(exc)
+        where, host = engine_status.destination(deps.settings, name)
         return m.CompareInfo(
             engine=name,
             label=engine_status.ENGINE_LABELS[name],
-            is_local=engine_status.ENGINE_IS_LOCAL[name],
+            is_local=engine_status.is_local(deps.settings, name),
             model=engine_status.engine_model(deps.settings, name),
+            destination=where,
+            host=host,
             own_note=bool(store.get_note(db, meeting_id).strip()),
             other_notes=sum(1 for n in others if n.body_markdown.strip()),
             has_transcript=store.has_transcript(db, meeting_id),
@@ -714,7 +720,9 @@ def create_app(
         meeting_or_404(meeting_id)
         body = body or m.CompareRequest()
         try:
-            job = jobqueue.compare_notes(conn(), meeting_id, body.engine, after_edit=body.after_edit)
+            job = jobqueue.compare_notes(
+                conn(), meeting_id, body.engine, after_edit=body.after_edit, settings=deps.settings
+            )
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         log.info("meeting %d comparison queued as job %d", meeting_id, job.id)
@@ -894,7 +902,7 @@ def create_app(
         meeting_or_404(meeting_id)
         engine = body.engine if body else None
         try:
-            job = jobqueue.redo_summary(conn(), meeting_id, engine)
+            job = jobqueue.redo_summary(conn(), meeting_id, engine, settings=deps.settings)
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         log.info("meeting %d summary redo queued as job %d", meeting_id, job.id)
@@ -945,6 +953,7 @@ def create_app(
                 meeting_id,
                 with_summary=with_summary,
                 max_minutes=deps.settings.speaker_labels_max_minutes,
+                settings=deps.settings,
             )
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
@@ -1031,7 +1040,10 @@ def create_app(
     @app.patch("/settings", operation_id="updateSettings", tags=["settings"], responses={503: _PROBLEM})
     async def update_settings(body: m.SettingsPatch) -> m.SettingsOut:
         """Change some settings. Unknown or non-editable keys are refused (422)."""
-        changes = body.model_dump()
+        save_settings(body.model_dump())
+        return _settings(deps.settings)
+
+    def save_settings(changes: dict[str, Any]) -> None:
         try:
             # From the file, not this process's copy: an edit made to it meanwhile is kept.
             updated = dataclasses.replace(Settings.load(deps.data_dir), **changes)
@@ -1044,7 +1056,6 @@ def create_app(
         for f in dataclasses.fields(Settings):
             setattr(deps.settings, f.name, getattr(updated, f.name))
         log.info("settings updated: %s", ", ".join(sorted(changes)))
-        return _settings(deps.settings)
 
     @app.get("/settings/devices", operation_id="listAudioDevices", tags=["settings"])
     def list_devices() -> m.AudioDevices:
@@ -1065,9 +1076,95 @@ def create_app(
 
     @app.get("/engines", operation_id="listEngines", tags=["settings"])
     def list_engines() -> list[m.EngineStatus]:
-        """Each summary engine and whether it can run now. Contacts only Ollama on this PC."""
+        """Each summary engine and whether it can run now. Contacts only servers on this PC: a hosted
+        service is reached only by POST /engines/{name}/test."""
         statuses = engine_status.engine_statuses(deps.settings)
         return [m.EngineStatus.model_validate(asdict(s)) for s in statuses]
+
+    def one_engine(name: str) -> m.EngineStatus:
+        return m.EngineStatus.model_validate(asdict(engine_status.engine_status(deps.settings, name)))
+
+    @app.patch("/engines/{name}", operation_id="updateEngine", tags=["settings"], responses={503: _PROBLEM})
+    def update_engine(name: m.EngineName, body: m.EnginePatch) -> m.EngineStatus:
+        """Change one engine's settings. A field the engine does not have is refused (422). A key
+        belongs to one address (scheme, host and port): moving the OpenAI-compatible service's address
+        deletes the old address's key, and the new one needs its key set again (503 when the
+        credential store fails; nothing is saved then)."""
+        allowed = engine_status.SETTING_FIELDS[name]
+        changes = body.model_dump()
+        wrong = [field for field in changes if field not in allowed]
+        if wrong:
+            raise RequestValidationError(
+                [{"loc": ("body", f), "msg": f"the {name} engine has no {f} setting", "type": "value_error"}
+                 for f in wrong]
+            )
+        updates = {allowed[field]: value for field, value in changes.items()}
+        if "openai_base_url" in updates:
+            try:
+                engine_keys.forget_moved_key(deps.settings, dataclasses.replace(deps.settings, **updates))
+            except engine_keys.KeyStoreError as exc:
+                raise HTTPException(503, str(exc)) from None
+        save_settings(updates)
+        return one_engine(name)
+
+    @app.put(
+        "/engines/{name}/key",
+        operation_id="setEngineKey",
+        tags=["settings"],
+        responses={409: _PROBLEM, 503: _PROBLEM},
+    )
+    def set_engine_key(name: m.KeyEngineName, body: m.EngineKey) -> m.EngineStatus:
+        """Store the engine's API key in the Windows Credential Manager. It is never returned. The
+        OpenAI-compatible engine's key belongs to its address (scheme, host and port): set the address
+        first (409 otherwise)."""
+        try:
+            engine_keys.save_key(name, deps.settings, body.key)
+        except engine_keys.NoAddressError as exc:
+            raise HTTPException(409, str(exc)) from None
+        except engine_keys.KeyStoreError as exc:
+            raise HTTPException(503, str(exc)) from None
+        return one_engine(name)
+
+    @app.delete(
+        "/engines/{name}/key", operation_id="removeEngineKey", tags=["settings"], responses={503: _PROBLEM}
+    )
+    def remove_engine_key(name: m.KeyEngineName) -> m.EngineStatus:
+        """Remove the stored key (for the OpenAI-compatible engine: the key of its current address)."""
+        try:
+            engine_keys.delete_key(name, deps.settings)
+        except engine_keys.KeyStoreError as exc:
+            raise HTTPException(503, str(exc)) from None
+        return one_engine(name)
+
+    @app.post("/engines/{name}/test", operation_id="testEngine", tags=["settings"])
+    def test_engine(name: m.EngineName) -> m.EngineTest:
+        """Send one tiny fixed prompt (no meeting text) and say whether it worked, within about 30 s in
+        all, retries included. This contacts the engine's service, which for a cloud engine is off this PC."""
+        result = engine_status.run_test(deps.settings, name)
+        return m.EngineTest.model_validate(asdict(result))
+
+    @app.get("/setup", operation_id="getSetup", tags=["settings"])
+    def get_setup() -> m.SetupStatus:
+        """First-run state: whether setup was finished, the default engine, and which engines are ready."""
+        statuses = engine_status.engine_statuses(deps.settings)
+        engines = [m.EngineStatus.model_validate(asdict(s)) for s in statuses]
+        return m.SetupStatus(
+            setup_done=deps.settings.setup_done,
+            default_engine=cast(m.EngineName, deps.settings.default_engine),
+            any_ready=any(e.usable for e in engines),
+            engines=engines,
+        )
+
+    @app.post(
+        "/setup", operation_id="completeSetup", tags=["settings"], responses={409: _PROBLEM, 503: _PROBLEM}
+    )
+    def complete_setup(body: m.SetupDone) -> m.SetupStatus:
+        """Choose the default engine and mark the first-run setup done. The engine must be ready (409)."""
+        status = engine_status.engine_status(deps.settings, body.default_engine)
+        if not status.usable:
+            raise HTTPException(409, f"the {body.default_engine} engine is not ready: {status.reason}")
+        save_settings({"default_engine": body.default_engine, "setup_done": True})
+        return get_setup()
 
     @app.get("/speakers", operation_id="getSpeakersStatus", tags=["settings"])
     def speakers_status() -> m.SpeakersStatus:

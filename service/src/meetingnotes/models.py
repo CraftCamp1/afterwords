@@ -3,8 +3,9 @@ from typing import Literal
 
 Space = Literal["work", "personal"]
 SPACES = ("work", "personal")
-# Summary engines; the interface calls them "free" (ollama) and "fast" (claude).
-ENGINE_NAMES = ("ollama", "claude")
+# Summary engines; the interface calls them "free" (ollama), "fast" (claude, and claude_api with the
+# person's own key) and "custom" (openai: any OpenAI-compatible service).
+ENGINE_NAMES = ("ollama", "claude", "claude_api", "openai")
 Track = Literal["mic", "system"]
 MeetingStatus = Literal["recording", "queued", "processing", "done", "failed"]
 JobState = Literal["queued", "running", "done", "failed"]
@@ -84,6 +85,8 @@ class Job:
     kind: JobKind = "process"
     # A label job summarizes again only when this is set.
     with_summary: bool = False
+    # Where the engine sends the text, fixed when queued; None when not fixed.
+    destination: str | None = None
 
     @property
     def steps(self) -> tuple[str, ...]:
