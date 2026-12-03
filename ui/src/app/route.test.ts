@@ -26,5 +26,7 @@ describe('routes', () => {
     expect(focusOf('#/meetings/3?tab=transcript&line=x')).toEqual({ tab: 'transcript', line: null })
     expect(focusOf('#/meetings/3?tab=notes&line=7')).toEqual({ tab: 'notes', line: null })
     expect(focusOf('#/?tab=summary')).toBeNull()
+    expect(focusOf('#/meetings/3?tab=others&line=7')).toEqual({ tab: 'others', line: 7 })
+    expect(focusOf('#/meetings/3?tab=combined&line=7')).toEqual({ tab: 'combined', line: null })
   })
 })

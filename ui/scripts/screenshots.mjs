@@ -25,6 +25,21 @@ const openCopyForLlm = async (page) => {
   await page.getByRole('dialog', { name: 'Copy for LLM' }).getByText(/ characters$/).waitFor()
 }
 
+const COMPARE_CLOUD_KEY = 'meetingnotes.compareCloudAcknowledged'
+
+// Scrolls only the meeting page, as the app does; scrollIntoView would also move the frame around it.
+const scrollPageTo = (locator) =>
+  locator.evaluate((el) => {
+    const page = el.closest('article')
+    if (page) page.scrollTop += el.getBoundingClientRect().top - page.getBoundingClientRect().top - 16
+  })
+
+const startCompare = async (page) => {
+  await page.getByRole('button', { name: 'Compare and combine' }).click()
+  await page.getByRole('dialog', { name: 'Compare with Claude?' }).getByRole('button', { name: 'Continue' }).click()
+  await page.getByText(/^Comparing the notes/).waitFor()
+}
+
 const SHOTS = [
   { name: 'meeting-drawer-open', path: '/#/meetings/1' },
   { name: 'meeting-drawer-closed', path: '/#/meetings/1', act: closeDrawer },
@@ -100,6 +115,66 @@ const SHOTS = [
       await section.getByText(/^Exported /).waitFor()
       await page.locator('#export').evaluate((el) => el.scrollIntoView({ block: 'start' }))
     },
+  },
+  { name: 'notes-only-empty', path: '/#/meetings/12' },
+  {
+    name: 'notes-add-form',
+    path: '/#/meetings/12',
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Add notes' }).click()
+      await page.getByRole('textbox', { name: 'Whose notes' }).fill('Colleague A')
+      await page.getByRole('textbox', { name: 'Notes', exact: true }).fill('- Supplier can deliver in March\n- Price list follows next week')
+    },
+  },
+  { name: 'notes-ready-to-compare', path: '/#/meetings/11' },
+  {
+    name: 'compare-cloud-notice',
+    path: '/#/meetings/11',
+    act: (page) => page.getByRole('button', { name: 'Compare and combine' }).click(),
+  },
+  { name: 'compare-running', path: '/#/meetings/11', act: startCompare },
+  {
+    name: 'compare-result',
+    path: '/#/meetings/10',
+    act: (page) => scrollPageTo(page.getByRole('region', { name: 'Combined notes and comparison' })),
+  },
+  {
+    name: 'compare-result-disagreements',
+    path: '/#/meetings/10',
+    act: (page) => scrollPageTo(page.getByRole('heading', { name: 'Comparison' })),
+  },
+  {
+    name: 'compare-edited-confirm',
+    path: '/#/meetings/10',
+    act: async (page) => {
+      await page.evaluate((key) => localStorage.setItem(key, 'true'), COMPARE_CLOUD_KEY)
+      await page.getByRole('textbox', { name: 'Combined notes' }).press('End')
+      await page.getByRole('textbox', { name: 'Combined notes' }).type(' Checked with the board.')
+      await page.getByRole('button', { name: 'Compare again' }).click()
+    },
+  },
+  { name: 'compare-failed', path: '/#/meetings/13' },
+  {
+    name: 'compare-notes-changed',
+    path: '/#/meetings/10',
+    act: async (page) => {
+      await page.getByRole('textbox', { name: 'Your notes' }).press('End')
+      await page.getByRole('textbox', { name: 'Your notes' }).type('- Training dates follow')
+      await page.getByRole('textbox', { name: 'Your notes' }).blur()
+      await page.getByText('The notes have changed since this comparison was made.').waitFor()
+    },
+  },
+  {
+    name: 'narrow-720-compare-result',
+    path: '/#/meetings/10',
+    size: { width: 720, height: 700 },
+    act: (page) => scrollPageTo(page.getByRole('heading', { name: 'Comparison' })),
+  },
+  { name: 'narrow-720-notes-only', path: '/#/meetings/11', size: { width: 720, height: 700 } },
+  {
+    name: 'new-meeting-popover',
+    path: '/#/',
+    act: (page) => page.getByRole('button', { name: 'New meeting without a recording' }).click(),
   },
   { name: 'narrow-720-copy-for-llm', path: '/#/meetings/1', size: { width: 720, height: 700 }, act: openCopyForLlm },
   { name: 'narrow-1000', path: '/#/meetings/1', size: { width: 1000, height: 760 } },

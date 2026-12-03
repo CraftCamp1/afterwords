@@ -13,8 +13,14 @@ export function createNoteDrafts(queryClient: QueryClient) {
       // Note saves do not move the revision. Cancel a refetch that may carry the older note, then
       // put the saved text in the cache.
       await queryClient.cancelQueries({ queryKey: keys.meeting(meetingId) })
-      queryClient.setQueryData<MeetingDetail>(keys.meeting(meetingId), (old) => (old ? { ...old, note: text } : old))
+      queryClient.setQueryData<MeetingDetail>(keys.meeting(meetingId), (old) => {
+        if (!old) return old
+        // The service marks the comparison too; this saves fetching the whole meeting again.
+        const changed = old.comparison && old.note !== text ? { ...old.comparison, notes_changed: true } : old.comparison
+        return { ...old, note: text, comparison: changed }
+      })
       void queryClient.invalidateQueries({ queryKey: ['search'] })
+      void queryClient.invalidateQueries({ queryKey: keys.compareInfo(meetingId) })
     },
   })
 }

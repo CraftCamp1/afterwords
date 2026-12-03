@@ -7,28 +7,28 @@ export interface NoteDraft {
   error: unknown
 }
 
-interface Options {
+interface Options<K> {
   /** Sends the note. Rejects with `{ status: 404 }` (an ApiError) when the meeting is gone. */
-  save: (meetingId: number, text: string) => Promise<void>
+  save: (meetingId: K, text: string) => Promise<void>
   delayMs?: number
   retryMs?: number
 }
 
 /**
- * Notes typed but not yet stored by the service, per meeting. They live outside the editor, so a
- * tab or meeting switch cannot lose them, and a refetch cannot replace them with older text. A
- * draft is dropped once the service has its latest version.
+ * Notes typed but not yet stored by the service, per meeting (or per combined draft). They live
+ * outside the editor, so a tab or meeting switch cannot lose them, and a refetch cannot replace them
+ * with older text. A draft is dropped once the service has its latest version.
  */
-export class NoteDrafts {
-  private readonly drafts = new Map<number, NoteDraft>()
-  private readonly timers = new Map<number, ReturnType<typeof setTimeout>>()
-  private readonly inFlight = new Map<number, Promise<void>>()
+export class NoteDrafts<K = number> {
+  private readonly drafts = new Map<K, NoteDraft>()
+  private readonly timers = new Map<K, ReturnType<typeof setTimeout>>()
+  private readonly inFlight = new Map<K, Promise<void>>()
   private readonly listeners = new Set<() => void>()
-  private readonly save: Options['save']
+  private readonly save: Options<K>['save']
   private readonly delayMs: number
   private readonly retryMs: number
 
-  constructor({ save, delayMs = 800, retryMs = 5000 }: Options) {
+  constructor({ save, delayMs = 800, retryMs = 5000 }: Options<K>) {
     this.save = save
     this.delayMs = delayMs
     this.retryMs = retryMs
@@ -41,25 +41,25 @@ export class NoteDrafts {
     }
   }
 
-  get = (meetingId: number): NoteDraft | undefined => this.drafts.get(meetingId)
+  get = (meetingId: K): NoteDraft | undefined => this.drafts.get(meetingId)
 
   hasPending(): boolean {
     return [...this.drafts.values()].some((d) => d.status !== 'saved')
   }
 
-  edit(meetingId: number, text: string) {
+  edit(meetingId: K, text: string) {
     this.update(meetingId, { type: 'edit' }, { text })
     this.schedule(meetingId, this.delayMs)
   }
 
   /** Saves now instead of after the pause. */
-  flush(meetingId: number): Promise<void> {
+  flush(meetingId: K): Promise<void> {
     this.clearTimer(meetingId)
     return this.run(meetingId)
   }
 
   /** Saves the meeting's note now; true when the service has its latest text. Before an export. */
-  async saveNow(meetingId: number): Promise<boolean> {
+  async saveNow(meetingId: K): Promise<boolean> {
     for (let round = 0; round < 3; round++) {
       const status = this.drafts.get(meetingId)?.status
       if (status === undefined || status === 'saved') return true
@@ -82,12 +82,12 @@ export class NoteDrafts {
   }
 
   /** Forgets a meeting's draft and stops saving it, for a meeting that is gone. */
-  discard(meetingId: number) {
+  discard(meetingId: K) {
     this.clearTimer(meetingId)
     if (this.drafts.delete(meetingId)) this.emit()
   }
 
-  private run(meetingId: number): Promise<void> {
+  private run(meetingId: K): Promise<void> {
     const draft = this.drafts.get(meetingId)
     if (!draft || !shouldSave(draft.state)) return this.inFlight.get(meetingId) ?? Promise.resolve()
     const version = draft.state.version
@@ -114,7 +114,7 @@ export class NoteDrafts {
     return tracked
   }
 
-  private update(meetingId: number, event: AutosaveEvent, patch: Partial<Pick<NoteDraft, 'text' | 'error'>> = {}) {
+  private update(meetingId: K, event: AutosaveEvent, patch: Partial<Pick<NoteDraft, 'text' | 'error'>> = {}) {
     const old = this.drafts.get(meetingId)
     if (!old && event.type !== 'edit') return undefined
     const state = autosaveReducer(old?.state ?? INITIAL_AUTOSAVE, event)
@@ -124,7 +124,7 @@ export class NoteDrafts {
     return next
   }
 
-  private schedule(meetingId: number, ms: number) {
+  private schedule(meetingId: K, ms: number) {
     this.clearTimer(meetingId)
     this.timers.set(
       meetingId,
@@ -135,7 +135,7 @@ export class NoteDrafts {
     )
   }
 
-  private clearTimer(meetingId: number) {
+  private clearTimer(meetingId: K) {
     clearTimeout(this.timers.get(meetingId))
     this.timers.delete(meetingId)
   }

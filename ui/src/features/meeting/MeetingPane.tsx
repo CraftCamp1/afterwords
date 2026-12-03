@@ -6,13 +6,16 @@ import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
 import { ProgressBar } from '../../components/ProgressBar'
 import { CLOUD_NOTICE, ENGINES } from '../../lib/engines'
+import { otherNoteId } from '../../lib/compare'
 import { formatLength } from '../../lib/format'
 import type { HitFocus, Phrase } from '../../lib/search'
 import { meetingState, recordedTracks, type MeetingState } from '../../lib/status'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineMenu } from './EngineMenu'
+import { CompareResult } from './CompareResult'
 import { MeetingTopBar } from './MeetingTopBar'
 import { NotesSection } from './NotesSection'
+import { OtherNotesSection } from './OtherNotesSection'
 import { useNoteDrafts } from './noteDraftsContext'
 import styles from './MeetingPane.module.css'
 import { StartTimeEditor } from './StartTimeEditor'
@@ -40,6 +43,8 @@ interface Props {
   onDelete: (meetingId: number, title: string) => void
   drawerOpen: boolean
   onToggleDrawer: () => void
+  /** Opens the transcript drawer at a line. */
+  onOpenLine: (segmentId: number) => void
 }
 
 export function MeetingPane(props: Props) {
@@ -95,8 +100,9 @@ export function MeetingPane(props: Props) {
 
   return (
     <MeetingView
-      // Opening another hit starts the view again at that hit.
-      key={`${meetingId}:${props.focus?.tab ?? ''}:${props.focus?.line ?? ''}`}
+      // Opening another hit starts the view again at that hit; a transcript line opens in the drawer,
+      // so the page stays where it is.
+      key={props.focus && props.focus.tab !== 'transcript' ? `${meetingId}:${props.focus.tab}:${props.focus.line ?? ''}` : meetingId}
       detail={detail.data}
       {...props}
     />
@@ -123,6 +129,7 @@ function MeetingView({
   onDelete,
   drawerOpen,
   onToggleDrawer,
+  onOpenLine,
 }: Props & { detail: MeetingDetail }) {
   const { meeting } = detail
   const state = meetingState(meeting, liveJob)
@@ -132,12 +139,25 @@ function MeetingView({
   const [actionError, setActionError] = useState<string | null>(null)
   const notesRef = useRef<HTMLElement>(null)
   const summaryRef = useRef<HTMLElement>(null)
+  const othersRef = useRef<HTMLElement>(null)
+  const combinedRef = useRef<HTMLElement>(null)
+  const pageRef = useRef<HTMLElement>(null)
   const language = meeting.language ? (LANGUAGES[meeting.language] ?? meeting.language) : null
+  const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
 
+  const focusTab = focus?.tab
+  const focusLine = focus?.line ?? null
   useEffect(() => {
-    const target = focus?.tab === 'notes' ? notesRef.current : focus?.tab === 'summary' ? summaryRef.current : null
-    target?.scrollIntoView({ block: 'start' })
-  }, [focus?.tab])
+    const note = focusTab === 'others' && focusLine != null ? document.getElementById(otherNoteId(focusLine)) : null
+    const parts = { notes: notesRef, summary: summaryRef, others: othersRef, combined: combinedRef }
+    const target = note ?? (focusTab && focusTab !== 'transcript' ? parts[focusTab].current : null)
+    const page = pageRef.current
+    // Only the page scrolls: scrollIntoView would also shift the hidden overflow of the frame around
+    // it when the part sits near the end.
+    if (!target || !page) return
+    const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0
+    page.scrollTop += target.getBoundingClientRect().top - page.getBoundingClientRect().top - margin
+  }, [focusTab, focusLine])
 
   return (
     <>
@@ -149,18 +169,22 @@ function MeetingView({
         onDelete={() => onDelete(meeting.id, meeting.title)}
         onError={setActionError}
       />
-      <article className={styles.scroll} aria-labelledby="meeting-title">
+      <article ref={pageRef} className={styles.scroll} aria-labelledby="meeting-title">
         <div className={styles.reading}>
           <TitleEditor title={meeting.title} onSave={(title) => rename.mutateAsync({ title })} />
           <div className={styles.meta}>
             <StartTimeEditor startedAt={meeting.started_at} onSave={(started_at) => update.mutateAsync({ started_at })} />
             <StatusMeta state={state} paused={liveRecording?.state === 'paused'} />
             {liveRecording?.state === 'recording' && <Tracks status={liveRecording} />}
-            {state.kind !== 'recording' && state.kind !== 'processing' && state.kind !== 'queued' && (
-              <>
-                {meeting.duration_ms != null && <span className="num">{formatLength(meeting.duration_ms)}</span>}
-                {language && <span>{language}</span>}
-              </>
+            {!meeting.recorded ? (
+              <span>No recording</span>
+            ) : (
+              !busy && (
+                <>
+                  {meeting.duration_ms != null && <span className="num">{formatLength(meeting.duration_ms)}</span>}
+                  {language && <span>{language}</span>}
+                </>
+              )
             )}
             {meeting.has_audio && state.kind === 'done' && (
               <span title="Deleted automatically after the retention time in Settings">Audio kept on this PC</span>
@@ -185,7 +209,15 @@ function MeetingView({
             recording={state.kind === 'recording'}
           />
           {state.kind !== 'recording' && (
-            <SummarySection ref={summaryRef} detail={detail} state={state} searchPhrases={searchPhrases} />
+            <>
+              <OtherNotesSection ref={othersRef} detail={detail} liveJob={liveJob} />
+              {detail.comparison && (
+                <CompareResult ref={combinedRef} meetingId={meeting.id} latest={detail.comparison} onOpenLine={onOpenLine} paused={state.kind === 'comparing'} />
+              )}
+              {meeting.recorded && (
+                <SummarySection ref={summaryRef} detail={detail} state={state} searchPhrases={searchPhrases} />
+              )}
+            </>
           )}
         </div>
       </article>

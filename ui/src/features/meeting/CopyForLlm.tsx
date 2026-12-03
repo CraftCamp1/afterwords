@@ -1,11 +1,12 @@
 import { useEffect, useState, type RefObject } from 'react'
 import { errorText } from '../../api/errors'
 import { useExportText } from '../../api/queries'
-import type { ExportPart } from '../../api/types'
+import type { ExportPart, MeetingDetail } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Checkbox } from '../../components/Checkbox'
 import { Popover } from '../../components/Popover'
 import { useStoredFlag } from '../../lib/useStoredFlag'
+import { saveTypedText, useCombinedDrafts } from './combinedDraftsContext'
 import { useNoteDrafts } from './noteDraftsContext'
 import styles from './CopyForLlm.module.css'
 
@@ -14,12 +15,29 @@ export const LONG_COPY_CHARS = 50_000
 
 const PARTS: { part: ExportPart; label: string }[] = [
   { part: 'summary', label: 'Summary' },
+  { part: 'combined', label: 'Combined notes' },
   { part: 'notes', label: 'My notes' },
+  { part: 'other_notes', label: 'Notes from others' },
   { part: 'transcript', label: 'Transcript' },
 ]
 
+/** The parts this meeting can have: a meeting without a recording has no summary or transcript. */
+function offered(detail: MeetingDetail, part: ExportPart): boolean {
+  switch (part) {
+    case 'summary':
+    case 'transcript':
+      return detail.meeting.recorded
+    case 'combined':
+      return detail.comparison != null
+    case 'other_notes':
+      return (detail.other_notes ?? []).length > 0
+    case 'notes':
+      return true
+  }
+}
+
 interface Props {
-  meetingId: number
+  detail: MeetingDetail
   anchor: RefObject<HTMLElement | null>
   trigger: RefObject<HTMLElement | null>
   onClose: () => void
@@ -27,35 +45,42 @@ interface Props {
 }
 
 /** Choose the parts, see how long the text is, then copy the service's "for an LLM" block. */
-export function CopyForLlm({ meetingId, anchor, trigger, onClose, onCopied }: Props) {
+export function CopyForLlm({ detail, anchor, trigger, onClose, onCopied }: Props) {
+  const meetingId = detail.meeting.id
+  const comparisonId = detail.comparison?.id ?? null
   const drafts = useNoteDrafts()
-  // Typed notes go to the service first, so the copy has them; without them nothing is copied.
-  const [notes, setNotes] = useState<'saving' | 'saved' | 'failed'>('saving')
+  const combined = useCombinedDrafts()
+  // Typed text goes to the service first, so the copy has it; without it nothing is copied.
+  const [notes, setNotes] = useState<'saving' | 'saved' | { what: string; error: unknown }>('saving')
   useEffect(() => {
     let live = true
-    void drafts.saveNow(meetingId).then((saved) => {
-      if (live) setNotes(saved ? 'saved' : 'failed')
+    void saveTypedText(drafts, combined, meetingId, comparisonId).then((unsaved) => {
+      if (live) setNotes(unsaved ?? 'saved')
     })
     return () => {
       live = false
     }
-  }, [drafts, meetingId])
+  }, [drafts, combined, meetingId, comparisonId])
   const ready = notes === 'saved'
+  const failed = typeof notes === 'object' ? notes : null
 
   const choices = {
     summary: useStoredFlag('copyForLlm.summary', true),
+    combined: useStoredFlag('copyForLlm.combined', true),
     notes: useStoredFlag('copyForLlm.notes', true),
+    // Off at first: the combined notes already hold what the others wrote.
+    other_notes: useStoredFlag('copyForLlm.other_notes', false),
     transcript: useStoredFlag('copyForLlm.transcript', true),
   }
-  const chosen = PARTS.filter(({ part }) => choices[part][0]).map(({ part }) => part)
+  const shown = PARTS.filter(({ part }) => offered(detail, part))
+  const chosen = shown.filter(({ part }) => choices[part][0]).map(({ part }) => part)
   const text = useExportText(meetingId, 'llm', chosen, ready && chosen.length > 0)
   // While it recounts, the old count is not shown: it belongs to other parts or older text.
   const current = text.data && !text.isFetching ? text.data : undefined
   const [clipboardProblem, setProblem] = useState<string | null>(null)
-  const problem =
-    notes === 'failed'
-      ? `Notes not saved, so nothing can be copied: ${errorText(drafts.get(meetingId)?.error)}`
-      : clipboardProblem
+  const problem = failed
+    ? `${failed.what} not saved, so nothing can be copied: ${errorText(failed.error)}`
+    : clipboardProblem
 
   const copy = () => {
     if (!current) return
@@ -65,7 +90,7 @@ export function CopyForLlm({ meetingId, anchor, trigger, onClose, onCopied }: Pr
 
   const size =
     chosen.length === 0 ? 'Choose at least one part.'
-    : notes === 'failed' ? 'Not counted'
+    : failed ? 'Not counted'
     : text.isError ? `Could not be prepared: ${errorText(text.error)}`
     : current ? `${current.chars.toLocaleString('en-GB')} characters`
     : 'Counting…'
@@ -77,7 +102,7 @@ export function CopyForLlm({ meetingId, anchor, trigger, onClose, onCopied }: Pr
         <p className={styles.title}>Copy for LLM</p>
         <p className={styles.text}>One Markdown block with a short header saying what it is.</p>
         <div className={styles.parts}>
-          {PARTS.map(({ part, label }) => {
+          {shown.map(({ part, label }) => {
             const [checked, setChecked] = choices[part]
             const empty = checked && current != null && !current.parts.includes(part)
             return (

@@ -54,7 +54,12 @@ export interface paths {
          */
         get: operations["listMeetings"];
         put?: never;
-        post?: never;
+        /**
+         * Create Meeting
+         * @description A meeting without a recording, for notes only. It is done at once and has no audio,
+         *     transcript or job (recorded is false).
+         */
+        post: operations["createMeeting"];
         delete?: never;
         options?: never;
         head?: never;
@@ -116,6 +121,159 @@ export interface paths {
         get?: never;
         /** Save Note */
         put: operations["saveNote"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/other-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Other Notes
+         * @description Notes added from other people, oldest first.
+         */
+        get: operations["listOtherNotes"];
+        put?: never;
+        /**
+         * Add Other Note
+         * @description Adds someone else's notes from the meeting under their name. 409 when the meeting has
+         *     the most added notes already.
+         */
+        post: operations["addOtherNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/other-notes/{note_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Other Note */
+        get: operations["getOtherNote"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Other Note
+         * @description Deletes the note. Comparisons made with it keep their text and its author's name.
+         */
+        delete: operations["deleteOtherNote"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Other Note
+         * @description Change the author or the text; fields left out stay.
+         */
+        patch: operations["updateOtherNote"];
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/compare-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare Info
+         * @description What a compare run would do: which engine, whether that sends the notes off this PC, and
+         *     whether it can start now. Contacts nothing; GET /engines says whether an engine is set up.
+         */
+        get: operations["getCompareInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Comparisons
+         * @description Every comparison version, newest first, without the texts.
+         */
+        get: operations["listComparisons"];
+        put?: never;
+        /**
+         * Compare Notes
+         * @description Queue a comparison of the meeting's notes (own and added), with its transcript as evidence
+         *     when there is one. Adds a new version; earlier ones are kept. 409 while the meeting records or
+         *     is processed, after a failed first processing, with fewer than two notes, or when the latest
+         *     draft was edited and after_edit is not set.
+         */
+        post: operations["compareNotes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Latest Comparison */
+        get: operations["getLatestComparison"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/comparisons/{comparison_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Comparison */
+        get: operations["getComparison"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/comparisons/{comparison_id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Combined Draft
+         * @description Saves the combined draft of this version (for autosave). Any version can be saved; the
+         *     latest one is the one exported and searched.
+         */
+        put: operations["saveCombinedDraft"];
         post?: never;
         delete?: never;
         options?: never;
@@ -793,7 +951,7 @@ export interface components {
              * Parts
              * @description Parts to include, in any order; null or missing means all
              */
-            parts?: ("summary" | "notes" | "transcript")[] | null;
+            parts?: ("summary" | "combined" | "notes" | "other_notes" | "transcript")[] | null;
         };
         /** BatchExportResult */
         BatchExportResult: {
@@ -833,6 +991,200 @@ export interface components {
              * @description Meetings written from the personal space
              */
             personal: number;
+        };
+        /** CombinedDraftBody */
+        CombinedDraftBody: {
+            /** Body Markdown */
+            body_markdown: string;
+        };
+        /** CombinedDraftSaved */
+        CombinedDraftSaved: {
+            /** Comparison Id */
+            comparison_id: number;
+            /** Saved */
+            saved: boolean;
+            /** Edited */
+            edited: boolean;
+        };
+        /** CompareInfo */
+        CompareInfo: {
+            /**
+             * Engine
+             * @description The engine a run would use: the one asked for, or the meeting's
+             * @enum {string}
+             */
+            engine: "ollama" | "claude";
+            /**
+             * Label
+             * @enum {string}
+             */
+            label: "free" | "fast";
+            /**
+             * Is Local
+             * @description False: the notes, the other people's notes and the transcript are sent to the cloud provider; true: nothing leaves this PC
+             */
+            is_local: boolean;
+            /**
+             * Model
+             * @description The configured model; empty uses the engine's default
+             */
+            model: string;
+            /**
+             * Own Note
+             * @description The owner's note has text
+             */
+            own_note: boolean;
+            /**
+             * Other Notes
+             * @description Added notes with text
+             */
+            other_notes: number;
+            /** Has Transcript */
+            has_transcript: boolean;
+            /** Can Compare */
+            can_compare: boolean;
+            /**
+             * Reason
+             * @description Why a run cannot start now
+             */
+            reason: string | null;
+            /**
+             * Latest Edited
+             * @description The latest combined draft was edited; a run needs after_edit
+             */
+            latest_edited: boolean;
+        };
+        /** CompareRequest */
+        CompareRequest: {
+            /**
+             * Engine
+             * @description Engine for this run only; null uses the meeting's
+             */
+            engine?: ("ollama" | "claude") | null;
+            /**
+             * After Edit
+             * @description Needed when the latest combined draft was edited (CompareInfo.latest_edited): the run then adds a new latest version and the edited one stays as an earlier version
+             * @default false
+             */
+            after_edit: boolean;
+        };
+        /** Comparison */
+        Comparison: {
+            /** Id */
+            id: number;
+            /** Meeting Id */
+            meeting_id: number;
+            /** Job Id */
+            job_id: number | null;
+            /** Engine */
+            engine: string;
+            /** Model */
+            model: string;
+            /** Template Id */
+            template_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Edited
+             * @description The draft differs from what the model wrote
+             */
+            edited: boolean;
+            /**
+             * Edited At
+             * @description When the draft was last saved through the API
+             */
+            edited_at: string | null;
+            /**
+             * Transcript Used
+             * @description The transcript was sent with the notes; false when there is none or it did not fit the engine
+             */
+            transcript_used: boolean;
+            /**
+             * Notes Changed
+             * @description My note or an added note was added, changed or deleted since this version was made
+             */
+            notes_changed: boolean;
+            /**
+             * Sources
+             * @description Every note that went into the run
+             */
+            sources: components["schemas"]["NoteSource"][];
+            /** Shared */
+            shared: components["schemas"]["SharedPoint"][];
+            /** Only In One */
+            only_in_one: components["schemas"]["OnlyInOnePoint"][];
+            /** Disagreements */
+            disagreements: components["schemas"]["Disagreement"][];
+            /**
+             * Body Markdown
+             * @description The combined draft as last saved; this is what is exported
+             */
+            body_markdown: string;
+            /**
+             * Generated Markdown
+             * @description The draft as the model wrote it, to go back to
+             */
+            generated_markdown: string;
+        };
+        /** ComparisonVersion */
+        ComparisonVersion: {
+            /** Id */
+            id: number;
+            /** Meeting Id */
+            meeting_id: number;
+            /** Job Id */
+            job_id: number | null;
+            /** Engine */
+            engine: string;
+            /** Model */
+            model: string;
+            /** Template Id */
+            template_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Edited
+             * @description The draft differs from what the model wrote
+             */
+            edited: boolean;
+            /**
+             * Edited At
+             * @description When the draft was last saved through the API
+             */
+            edited_at: string | null;
+            /**
+             * Transcript Used
+             * @description The transcript was sent with the notes; false when there is none or it did not fit the engine
+             */
+            transcript_used: boolean;
+            /**
+             * Notes Changed
+             * @description My note or an added note was added, changed or deleted since this version was made
+             */
+            notes_changed: boolean;
+        };
+        /** Disagreement */
+        Disagreement: {
+            /** Topic */
+            topic: string;
+            /**
+             * Claims
+             * @description Two or more, from different notes
+             */
+            claims: components["schemas"]["DisagreementClaim"][];
+            transcript: components["schemas"]["TranscriptEvidence"];
+        };
+        /** DisagreementClaim */
+        DisagreementClaim: {
+            source: components["schemas"]["NoteSource"];
+            /** Text */
+            text: string;
         };
         /** EngineStatus */
         EngineStatus: {
@@ -888,7 +1240,7 @@ export interface components {
              * Parts
              * @description Parts to include, in any order; null or missing means all
              */
-            parts?: ("summary" | "notes" | "transcript")[] | null;
+            parts?: ("summary" | "combined" | "notes" | "other_notes" | "transcript")[] | null;
         };
         /** ExportText */
         ExportText: {
@@ -901,7 +1253,7 @@ export interface components {
              * Parts
              * @description The chosen parts that have content, in document order
              */
-            parts: ("summary" | "notes" | "transcript")[];
+            parts: ("summary" | "combined" | "notes" | "other_notes" | "transcript")[];
             /** Text */
             text: string;
             /**
@@ -954,10 +1306,10 @@ export interface components {
             step_count: number;
             /**
              * Kind
-             * @description redo: a summary redo of a processed meeting; label: speaker labels added to one
+             * @description redo: a summary redo of a processed meeting; label: speaker labels added to one; compare: compare and combine the meeting's notes (one step, compare). Only process jobs fail the meeting; the others leave it done
              * @enum {string}
              */
-            kind: "process" | "redo" | "label";
+            kind: "process" | "redo" | "label" | "compare";
             /**
              * With Summary
              * @description A label job that also writes the summary again
@@ -1057,6 +1409,12 @@ export interface components {
              */
             labels_reason: string | null;
             /**
+             * Recorded
+             * @description False for a meeting created without a recording (createMeeting): it is done from the start and never has audio, a transcript or a process job. Always sent
+             * @default true
+             */
+            recorded: boolean;
+            /**
              * Label Speakers Editable
              * @description label_speakers can still be changed with updateMeeting; after processing use addSpeakerLabels or removeSpeakerLabels
              */
@@ -1082,6 +1440,13 @@ export interface components {
             total_seconds: number;
             /** Speakers */
             speakers: components["schemas"]["Speaker"][];
+            /**
+             * Other Notes
+             * @description Notes added from other people, oldest first. Always sent
+             */
+            other_notes?: components["schemas"]["OtherNote"][];
+            /** @description The latest comparison and combined draft. Always sent */
+            comparison?: components["schemas"]["Comparison"] | null;
         };
         /** MeetingPatch */
         MeetingPatch: {
@@ -1109,6 +1474,26 @@ export interface components {
              */
             label_speakers?: boolean;
         };
+        /** NewMeeting */
+        NewMeeting: {
+            /** Title */
+            title: string;
+            /**
+             * Started At
+             * @description With a UTC offset; null is now
+             */
+            started_at?: string | null;
+            /**
+             * Space
+             * @description null uses default_space
+             */
+            space?: ("work" | "personal") | null;
+            /**
+             * Engine
+             * @description null uses default_engine
+             */
+            engine?: ("ollama" | "claude") | null;
+        };
         /** NoteBody */
         NoteBody: {
             /** Body Markdown */
@@ -1120,6 +1505,73 @@ export interface components {
             meeting_id: number;
             /** Saved */
             saved: boolean;
+        };
+        /** NoteSource */
+        NoteSource: {
+            /**
+             * Label
+             * @description The note's id in the request to the model, such as N1
+             */
+            label: string;
+            /**
+             * Mine
+             * @description The owner's own note
+             */
+            mine: boolean;
+            /**
+             * Note Id
+             * @description The added note (listOtherNotes); null for the own note. It may be deleted since
+             */
+            note_id: number | null;
+            /**
+             * Author
+             * @description "Me" for the own note, else the author name at the time of the run
+             */
+            author: string;
+        };
+        /** OnlyInOnePoint */
+        OnlyInOnePoint: {
+            /** Text */
+            text: string;
+            source: components["schemas"]["NoteSource"];
+        };
+        /** OtherNote */
+        OtherNote: {
+            /** Id */
+            id: number;
+            /** Meeting Id */
+            meeting_id: number;
+            /** Author */
+            author: string;
+            /** Body Markdown */
+            body_markdown: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** OtherNoteCreate */
+        OtherNoteCreate: {
+            /**
+             * Author
+             * @description Who wrote the notes; one line, trimmed
+             */
+            author: string;
+            /** Body Markdown */
+            body_markdown: string;
+        };
+        /** OtherNotePatch */
+        OtherNotePatch: {
+            /** Author */
+            author?: string;
+            /** Body Markdown */
+            body_markdown?: string;
         };
         /** Problem */
         Problem: {
@@ -1163,7 +1615,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "transcript" | "summary" | "note";
+            source: "transcript" | "summary" | "note" | "other_note" | "combined";
             /**
              * Snippet
              * @description Plain text in order; join the parts to read it
@@ -1174,6 +1626,21 @@ export interface components {
              * @description Transcript hits: the segment's id, as in getTranscript
              */
             segment_id: number | null;
+            /**
+             * Note Id
+             * @description other_note hits: the added note's id
+             */
+            note_id?: number | null;
+            /**
+             * Author
+             * @description other_note hits: who wrote the note
+             */
+            author?: string | null;
+            /**
+             * Comparison Id
+             * @description combined hits: the comparison's id
+             */
+            comparison_id?: number | null;
             /**
              * Start Ms
              * @description Transcript hits: where the segment starts
@@ -1190,7 +1657,7 @@ export interface components {
             meeting: components["schemas"]["Meeting"];
             /**
              * Hits
-             * @description The first hits: note, summary, then transcript in time order
+             * @description The first hits: own note, added notes, combined draft, summary, then transcript in time order
              */
             hits: components["schemas"]["SearchHit"][];
             /**
@@ -1406,6 +1873,16 @@ export interface components {
             /** Logseq Graph Dir */
             logseq_graph_dir?: string;
         };
+        /** SharedPoint */
+        SharedPoint: {
+            /** Text */
+            text: string;
+            /**
+             * Sources
+             * @description Two or more notes
+             */
+            sources: components["schemas"]["NoteSource"][];
+        };
         /** SnippetPart */
         SnippetPart: {
             /** Text */
@@ -1600,7 +2077,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "summary" | "code";
+            kind: "summary" | "code" | "combine";
             /** Prompt */
             prompt: string;
             /**
@@ -1627,6 +2104,43 @@ export interface components {
             text: string;
             /** Speakers */
             speakers: components["schemas"]["Speaker"][];
+        };
+        /** TranscriptEvidence */
+        TranscriptEvidence: {
+            /**
+             * Status
+             * @description supports: the lines support the claim of `supports`; not_settled: the transcript was used but does not settle it; no_transcript: the run had no transcript
+             * @enum {string}
+             */
+            status: "supports" | "not_settled" | "no_transcript";
+            supports: components["schemas"]["NoteSource"] | null;
+            /**
+             * Lines
+             * @description Checked to be this meeting's lines; references the model made up are dropped
+             */
+            lines: components["schemas"]["TranscriptLine"][];
+            /**
+             * Comment
+             * @description The model's short comment on the evidence; may be empty
+             */
+            comment: string;
+        };
+        /** TranscriptLine */
+        TranscriptLine: {
+            /**
+             * Segment Id
+             * @description As in getTranscript
+             */
+            segment_id: number;
+            /** Start Ms */
+            start_ms: number;
+            /** Speaker */
+            speaker: string | null;
+            /**
+             * Text
+             * @description The transcript's own text for the line, not the model's
+             */
+            text: string;
         };
         /** ValidationIssue */
         ValidationIssue: {
@@ -1756,6 +2270,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Meeting"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    createMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewMeeting"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meeting"];
                 };
             };
             /** @description Unauthorized */
@@ -2025,6 +2581,584 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoteSaved"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    listOtherNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OtherNote"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    addOtherNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OtherNoteCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OtherNote"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getOtherNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                note_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OtherNote"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    deleteOtherNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                note_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    updateOtherNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                note_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OtherNotePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OtherNote"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getCompareInfo: {
+        parameters: {
+            query?: {
+                engine?: ("ollama" | "claude") | null;
+            };
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareInfo"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    listComparisons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComparisonVersion"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    compareNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CompareRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getLatestComparison: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getComparison: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                comparison_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    saveCombinedDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                comparison_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CombinedDraftBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CombinedDraftSaved"];
                 };
             };
             /** @description Unauthorized */
@@ -3470,7 +4604,7 @@ export interface operations {
         parameters: {
             query?: {
                 format?: "markdown" | "llm";
-                parts?: ("summary" | "notes" | "transcript")[] | null;
+                parts?: ("summary" | "combined" | "notes" | "other_notes" | "transcript")[] | null;
             };
             header?: never;
             path: {

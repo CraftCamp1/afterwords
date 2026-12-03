@@ -115,7 +115,7 @@ function Content({
           <ErrorState error={transcript.error} onRetry={() => void transcript.refetch()} />
         ) : transcript.data.segments.length === 0 ? (
           <p className={styles.note}>
-            {meeting.status === 'done' || meeting.status === 'failed'
+            {meeting.status === 'done' || meeting.status === 'failed' || state.kind === 'comparing'
               ? 'No speech was found in this recording.'
               : 'The transcript appears here when transcription is done.'}
           </p>
@@ -139,9 +139,10 @@ function Lines({
   const focusRef = useRef<HTMLLIElement>(null)
   const hasFocus = segments.some((s) => s.id === focusLine)
 
+  // Again for each new line: a comparison's chips open lines of the same meeting one after another.
   useEffect(() => {
     if (hasFocus && focusRef.current) scrollToMiddle(focusRef.current)
-  }, [hasFocus])
+  }, [hasFocus, focusLine])
 
   return (
     <ol className={styles.lines}>

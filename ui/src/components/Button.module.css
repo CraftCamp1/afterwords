@@ -20,7 +20,9 @@
 }
 
 /* Muted colours, not opacity, so the text stays readable. */
-.button:disabled {
+/* aria-disabled keeps a button focusable while it cannot act, such as one that just started a job. */
+.button:disabled,
+.button[aria-disabled='true'] {
   cursor: default;
   color: var(--muted);
 }
@@ -30,7 +32,8 @@
   color: var(--on-accent);
 }
 
-.primary:disabled {
+.primary:disabled,
+.primary[aria-disabled='true'] {
   background: var(--field);
 }
 
@@ -39,7 +42,7 @@
   color: var(--text);
 }
 
-.secondary:hover:not(:disabled) {
+.secondary:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--hover);
 }
 
@@ -48,7 +51,7 @@
   color: var(--muted);
 }
 
-.ghost:hover:not(:disabled) {
+.ghost:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--hover);
   color: var(--text);
 }
@@ -59,7 +62,7 @@
   color: var(--accent-text);
 }
 
-.accent:hover:not(:disabled) {
+.accent:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--accent-tint);
 }
 
@@ -69,6 +72,6 @@
   font-weight: 600;
 }
 
-.danger:hover:not(:disabled) {
+.danger:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--hover);
 }

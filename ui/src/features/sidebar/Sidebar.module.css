@@ -38,6 +38,12 @@
   padding: 0 8px;
 }
 
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .brand {
   font-size: 15px;
   font-weight: 600;

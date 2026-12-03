@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLiveState, useMeetings, useTags } from '../api/queries'
+import { useLiveState, useMeeting, useMeetings, useTags } from '../api/queries'
 import { DeleteToast } from '../features/meeting/DeleteToast'
 import { MeetingPane } from '../features/meeting/MeetingPane'
 import { TranscriptDrawer } from '../features/meeting/TranscriptDrawer'
@@ -74,7 +74,9 @@ export function App() {
   const focus = route.view === 'meetings' ? route.focus : null
   const searching = q.trim() !== ''
   const searchPhrases = useMemo(() => parsePhrases(q), [q])
-  const drawerShown = route.view === 'meetings' && selectedId != null && drawerOpen
+  const selected = useMeeting(selectedId).data?.meeting ?? meetings.data?.find((m) => m.id === selectedId)
+  // A meeting without a recording has no transcript to show.
+  const drawerShown = route.view === 'meetings' && selectedId != null && drawerOpen && selected?.recorded !== false
   const firstRun = meetings.data?.length === 0 && filters === NO_FILTERS && !searching
 
   // A transcript hit opens the drawer at its line.
@@ -184,6 +186,7 @@ export function App() {
                 }}
                 drawerOpen={drawerOpen}
                 onToggleDrawer={() => setDrawerOpen(!drawerOpen)}
+                onOpenLine={(line) => openMeeting(selectedId, { tab: 'transcript', line })}
               />
             )}
           </div>

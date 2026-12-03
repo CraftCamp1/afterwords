@@ -72,9 +72,9 @@ set `PW_CHANNEL=chromium` to use a browser downloaded by Playwright instead.
 | Folder | What lives there |
 | --- | --- |
 | `src/api` | Connection seam (`connection.ts`), typed client (`client.ts`), generated `schema.d.ts`, type aliases, error text, and all TanStack Query hooks (`queries.ts`) |
-| `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, batch export request and result text |
+| `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, batch export request and result text, compare limits and reason text |
 | `src/components` | Small shared parts: button, dialog, tabs, Markdown view, engine picker, cloud notice, empty and error states |
-| `src/features` | The screens: `recording` (top bar, new recording), `sidebar` (with the search box), `meetings` (list and filters), `search` (results), `meeting` (header, status, tabs, notes), `settings` |
+| `src/features` | The screens: `recording` (top bar, new recording), `sidebar` (with the search box and the new meeting without a recording), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined notes), `settings` |
 | `src/app` | App shell, providers, hash route, theme hook |
 | `src/shell` | Desktop app only: the gate that waits for the service and shows the error screen with Retry, and the bridge to the shell's commands and events |
 | `src-tauri` | The Tauri shell (Rust), see below |
@@ -83,7 +83,8 @@ set `PW_CHANNEL=chromium` to use a browser downloaded by Playwright instead.
 
 ## Export
 
-The meeting's More menu has Copy for LLM (a popover to pick summary, notes and transcript, with the
+The meeting's More menu has Copy for LLM (a popover to pick summary, combined notes, your notes, notes
+from others and transcript, with the
 size, and a note when the text may be too long to paste; the choice is remembered), Copy summary,
 Save as Markdown file (the path shows in the status text next to the menu) and Send to Logseq
 (unavailable until the Logseq folder is set). Saving and sending wait until a meeting is recorded and
@@ -91,16 +92,19 @@ processed, and nothing is copied or exported while the typed notes cannot be sav
 holds both folders and exports several meetings from one space or both (the default space unless All
 is chosen), by tag, dates or both; that request may run for up to 15 minutes before the interface
 gives up on it. The service renders all text and writes all files; the interface only copies what it
-gets back. See Export in `../service/README.md`.
+gets back. Only the parts a meeting has are offered: one without a recording has no summary or
+transcript, and the combined notes are the latest version, edits included. See Export in
+`../service/README.md`.
 
 ## Search
 
 The search box at the top of the sidebar (Ctrl+K or `/` to focus it, unless another field such as the
 notes editor has focus) searches transcripts, the latest
-summaries and your notes once two letters are typed, a quarter second after typing stops (Enter
+summaries, your notes, notes from others and the latest combined notes once two letters are typed, a quarter second after typing stops (Enter
 searches at once). The results replace the meeting list and keep the space, tag and date filters. Up
 and Down move through them, Enter opens one, Escape in the box clears it. A transcript hit opens the
-Transcript tab scrolled to that line, which is marked; summary and note hits open their tab. The query
+Transcript tab scrolled to that line, which is marked; summary and note hits open their section, a hit
+in notes from others scrolls to that person's notes and a combined-notes hit to the combined notes. The query
 and the opened hit are part of the address (`#/meetings/12?q=budget&tab=transcript&line=345`), so
 back, forward and reload keep them. Highlights come from the service as plain-text parts, never HTML.
 

@@ -33,7 +33,7 @@ export function MeetingItem({ meeting, liveJob, paused, selected, showSpace, tab
       <span className={styles.title}>{meeting.title}</span>
       <span className={cx(styles.meta, 'num')}>
         <span>{formatTime(new Date(meeting.started_at))}</span>
-        {meeting.duration_ms != null && <span>{formatLength(meeting.duration_ms)}</span>}
+        {!meeting.recorded ? <span>No recording</span> : meeting.duration_ms != null && <span>{formatLength(meeting.duration_ms)}</span>}
         {showSpace && meeting.space === 'personal' && <span>Personal</span>}
         {tags && <span className={styles.tags}>{tags}</span>}
       </span>
@@ -58,6 +58,13 @@ function Status({ state, paused }: { state: MeetingState; paused: boolean }) {
         <span className={styles.status}>
           <span className={cx(styles.dot, styles.dotMuted)} aria-hidden="true" />
           {state.redo ? 'Summary redo queued' : state.labels ? 'Speaker labels queued' : 'Queued'}
+        </span>
+      )
+    case 'comparing':
+      return (
+        <span className={styles.status}>
+          <span className={cx(styles.dot, state.queued ? styles.dotMuted : styles.dotAccent)} aria-hidden="true" />
+          {state.queued ? 'Comparison queued' : 'Comparing notes'}
         </span>
       )
     case 'processing':

@@ -6,7 +6,7 @@ import { ErrorState, Loading } from '../../components/States'
 import { cx } from '../../lib/cx'
 import { dayKey, dayLabel } from '../../lib/dates'
 import { formatTime, formatTimestamp, tagText } from '../../lib/format'
-import { canSearch, hitFocus, SOURCE_LABEL, type HitFocus } from '../../lib/search'
+import { canSearch, hitFocus, sourceLabel, type HitFocus } from '../../lib/search'
 import { useToday } from '../../lib/useToday'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
 import list from '../meetings/MeetingList.module.css'
@@ -63,7 +63,7 @@ export function SearchResults({ q, query, filtered, selectedId, selectedFocus, o
             )}
       </p>
       <div className={cx(list.scroll, updating && list.updating)} ref={listRef} onKeyDown={onKeyDown} aria-busy={updating}>
-        {!ready && <p className={styles.note}>Keep typing: at least two letters. Transcripts, summaries and your notes are searched.</p>}
+        {!ready && <p className={styles.note}>Keep typing: at least two letters. Transcripts, summaries and notes are searched.</p>}
         {ready && results.isPending && <Loading label="Searching" />}
         {ready && results.isError && !results.data && (
           <ErrorState title="The search failed" error={results.error} onRetry={() => void results.refetch()} />
@@ -147,7 +147,7 @@ function Result({ result, now, selected, selectedFocus, onOpen }: ResultProps) {
           const focus = hitFocus(hit)
           const current = selectedFocus?.tab === focus.tab && selectedFocus.line === focus.line
           return (
-            <li key={`${hit.source}-${String(hit.segment_id)}`}>
+            <li key={`${hit.source}-${String(hit.segment_id ?? hit.note_id ?? hit.comparison_id)}`}>
               <button
                 type="button"
                 data-search-result
@@ -176,7 +176,7 @@ function Result({ result, now, selected, selectedFocus, onOpen }: ResultProps) {
 function HitSource({ hit }: { hit: SearchHit }) {
   return (
     <span className={cx(styles.source, 'num')}>
-      <span>{SOURCE_LABEL[hit.source]}</span>
+      <span>{sourceLabel(hit)}</span>
       {hit.start_ms != null && <span>{formatTimestamp(hit.start_ms)}</span>}
       {hit.speaker && <span className={styles.speaker}>{hit.speaker}</span>}
     </span>

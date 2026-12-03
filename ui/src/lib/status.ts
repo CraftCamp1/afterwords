@@ -7,6 +7,7 @@ const STEP_LABELS: Record<string, string> = {
   merge: 'Merging tracks',
   summarize: 'Writing summary',
   cleanup: 'Cleaning up',
+  compare: 'Comparing notes',
 }
 
 export function stepLabel(step: string): string {
@@ -26,6 +27,8 @@ export type MeetingState =
   | { kind: 'queued'; redo: boolean; labels: boolean }
   | { kind: 'processing'; redo: boolean; labels: boolean; step: string; detail: string; percent: string; progress: number }
   | { kind: 'failed'; redo: boolean; labels: boolean; summary: boolean; step: string; error: string; engine: EngineName }
+  /** Notes being compared: the recording, transcript and summary are done and usable. */
+  | { kind: 'comparing'; queued: boolean }
   | { kind: 'done' }
 
 /**
@@ -35,6 +38,12 @@ export type MeetingState =
 export function meetingState(meeting: Meeting, live?: Job): MeetingState {
   if (meeting.status === 'recording') return { kind: 'recording' }
   const job = live ?? meeting.job
+  // The service marks the meeting queued and processing while it compares; that says nothing about
+  // the recording, and a failed comparison shows only in the compare area.
+  if (job?.kind === 'compare') {
+    if (job.state === 'running' || job.state === 'queued') return { kind: 'comparing', queued: job.state === 'queued' }
+    return { kind: 'done' }
+  }
   const redo = job?.kind === 'redo'
   // Speaker labels added to a processed meeting: its transcript and summary stay usable meanwhile.
   const labels = job?.kind === 'label'
@@ -72,6 +81,28 @@ export function meetingState(meeting: Meeting, live?: Job): MeetingState {
     return { kind: 'processing', redo: false, labels: false, step: 'Processing', detail: '', percent: '', progress: 0 }
   }
   return { kind: 'done' }
+}
+
+export type CompareRun =
+  | { kind: 'idle' }
+  | { kind: 'queued' }
+  | { kind: 'running'; progress: number; percent: string }
+  | { kind: 'failed'; error: string }
+
+/** The meeting's comparison job, when its latest job is one. */
+export function compareRun(meeting: Meeting, live?: Job): CompareRun {
+  const job = live ?? meeting.job
+  if (job?.kind !== 'compare') return { kind: 'idle' }
+  switch (job.state) {
+    case 'queued':
+      return { kind: 'queued' }
+    case 'running':
+      return { kind: 'running', progress: clamp(job.progress), percent: formatPercent(job.progress) }
+    case 'failed':
+      return { kind: 'failed', error: job.error?.trim() ? job.error.trim() : 'No reason was given.' }
+    case 'done':
+      return { kind: 'idle' }
+  }
 }
 
 export function liveJobsByMeeting(jobs: readonly Job[] | undefined): Map<number, Job> {

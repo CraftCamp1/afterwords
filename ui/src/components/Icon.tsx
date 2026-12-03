@@ -10,6 +10,7 @@ const PATHS = {
   check: <path d="m5 12 5 5 9-10" />,
   chevron: <path d="m7 10 5 5 5-5" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
+  plus: <path d="M12 5v14M5 12h14" />,
   settings: (
     <>
       <circle cx="12" cy="12" r="3" />

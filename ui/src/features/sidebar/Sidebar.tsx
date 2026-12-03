@@ -8,6 +8,7 @@ import { filtersToQuery, type Filters, type SpaceFilter } from '../../lib/filter
 import type { HitFocus } from '../../lib/search'
 import { MeetingList } from '../meetings/MeetingList'
 import { SearchResults } from '../search/SearchResults'
+import { NewMeetingButton } from './NewMeeting'
 import { SearchBox } from './SearchBox'
 import styles from './Sidebar.module.css'
 import { SIDEBAR_ID, SidebarToggleContext } from './sidebarToggle'
@@ -54,15 +55,18 @@ export function Sidebar(props: Props) {
     >
       <div className={styles.header}>
         <span className={styles.brand}>Meeting notes</span>
-        <button
-          type="button"
-          className={cx(styles.iconButton, settingsOpen && styles.iconButtonOn, 'press')}
-          aria-label="Settings"
-          aria-current={settingsOpen ? 'page' : undefined}
-          onClick={onOpenSettings}
-        >
-          <Icon name="settings" size={17} />
-        </button>
+        <div className={styles.headerActions}>
+          <NewMeetingButton onCreated={(id) => props.onOpen(id)} />
+          <button
+            type="button"
+            className={cx(styles.iconButton, settingsOpen && styles.iconButtonOn, 'press')}
+            aria-label="Settings"
+            aria-current={settingsOpen ? 'page' : undefined}
+            onClick={onOpenSettings}
+          >
+            <Icon name="settings" size={17} />
+          </button>
+        </div>
       </div>
 
       <SearchBox

@@ -11,6 +11,7 @@ import type {
   MeetingDetail,
   MeetingPatch,
   MeetingsQuery,
+  NewMeeting,
   SearchResults,
   Settings,
   SettingsPatch,
@@ -36,6 +37,9 @@ export const keys = {
   exportText: (id: number, format: ExportFormat, parts: readonly ExportPart[]) =>
     ['export', id, format, [...parts]] as const,
   exportFolders: ['exportFolders'] as const,
+  compareInfo: (id: number) => ['compareInfo', id] as const,
+  comparisons: (id: number) => ['comparisons', id] as const,
+  comparison: (id: number, comparisonId: number) => ['comparison', id, comparisonId] as const,
 }
 
 export const POLL_MS = 1000
@@ -43,7 +47,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'export']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'export', 'compareInfo', 'comparisons', 'comparison']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -216,6 +220,35 @@ export function useExportFolders() {
   return useQuery({ queryKey: keys.exportFolders, queryFn: () => api((c) => c.GET('/export/folders')) })
 }
 
+export function useCompareInfo(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.compareInfo(id),
+    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/compare-info', { params: { path: { meeting_id: id } } })),
+    enabled,
+  })
+}
+
+export function useComparisons(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.comparisons(id),
+    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/comparisons', { params: { path: { meeting_id: id } } })),
+    enabled,
+  })
+}
+
+export function useComparison(id: number, comparisonId: number | null) {
+  return useQuery({
+    queryKey: keys.comparison(id, comparisonId ?? -1),
+    queryFn: () =>
+      api((c) =>
+        c.GET('/meetings/{meeting_id}/comparisons/{comparison_id}', {
+          params: { path: { meeting_id: id, comparison_id: comparisonId ?? -1 } },
+        }),
+      ),
+    enabled: comparisonId != null,
+  })
+}
+
 export function useTemplates() {
   return useQuery({ queryKey: keys.templates, queryFn: () => api((c) => c.GET('/templates')) })
 }
@@ -243,6 +276,15 @@ export async function deleteMeeting(queryClient: QueryClient, id: number) {
     queryClient.invalidateQueries({ queryKey: ['search'] }),
     queryClient.invalidateQueries({ queryKey: keys.tags }),
   ])
+}
+
+/** A meeting without a recording, to hold notes only. */
+export function useCreateMeeting() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: NewMeeting) => api((c) => c.POST('/meetings', { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.meetings() }),
+  })
 }
 
 export function useRetryMeeting(id: number) {
@@ -307,6 +349,62 @@ function invalidateAfterJob(queryClient: QueryClient, id: number) {
   void queryClient.invalidateQueries({ queryKey: keys.state })
   void queryClient.invalidateQueries({ queryKey: keys.meeting(id) })
   void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+  void queryClient.invalidateQueries({ queryKey: keys.compareInfo(id) })
+}
+
+export interface OtherNoteInput {
+  author: string
+  body_markdown: string
+}
+
+/** Add, change or delete someone else's notes; the meeting and what a comparison could use follow. */
+export function useOtherNotes(id: number) {
+  const queryClient = useQueryClient()
+  const settle = () => {
+    void queryClient.invalidateQueries({ queryKey: keys.meeting(id) })
+    void queryClient.invalidateQueries({ queryKey: keys.compareInfo(id) })
+    void queryClient.invalidateQueries({ queryKey: ['search'] })
+    void queryClient.invalidateQueries({ queryKey: ['export'] })
+  }
+  const path = (noteId: number) => ({ params: { path: { meeting_id: id, note_id: noteId } } })
+  const add = useMutation({
+    mutationFn: (body: OtherNoteInput) =>
+      api((c) => c.POST('/meetings/{meeting_id}/other-notes', { params: { path: { meeting_id: id } }, body })),
+    onSuccess: settle,
+  })
+  const update = useMutation({
+    mutationFn: ({ noteId, ...body }: OtherNoteInput & { noteId: number }) =>
+      api((c) => c.PATCH('/meetings/{meeting_id}/other-notes/{note_id}', { ...path(noteId), body })),
+    onSuccess: settle,
+  })
+  const remove = useMutation({
+    mutationFn: (noteId: number) => api((c) => c.DELETE('/meetings/{meeting_id}/other-notes/{note_id}', path(noteId))),
+    onSuccess: settle,
+  })
+  return { add, update, remove }
+}
+
+export function useCompareNotes(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (afterEdit: boolean) =>
+      api((c) =>
+        c.POST('/meetings/{meeting_id}/comparisons', {
+          params: { path: { meeting_id: id } },
+          body: { after_edit: afterEdit },
+        }),
+      ),
+    onSuccess: () => invalidateAfterJob(queryClient, id),
+  })
+}
+
+export function saveCombinedDraft(id: number, comparisonId: number, bodyMarkdown: string) {
+  return api((c) =>
+    c.PUT('/meetings/{meeting_id}/comparisons/{comparison_id}/draft', {
+      params: { path: { meeting_id: id, comparison_id: comparisonId } },
+      body: { body_markdown: bodyMarkdown },
+    }),
+  )
 }
 
 export function saveNote(id: number, bodyMarkdown: string) {

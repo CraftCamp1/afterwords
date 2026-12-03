@@ -9,8 +9,16 @@ import { SavedStatus } from './SavedStatus'
 import styles from './SettingsPage.module.css'
 import { useTypingSave } from './useTypingSave'
 
+const KIND_LABEL: Record<Template['kind'], string> = {
+  summary: 'Summary',
+  combine: 'Compare and combine notes',
+  code: 'Code insight',
+}
+
 const KIND_TEXT: Record<Template['kind'], string> = {
   summary: 'Used for every summary. The transcript and your notes are added after it.',
+  combine:
+    'Used when notes are compared and combined. The notes, and the transcript when there is one, are added after it; the answer format is fixed.',
   code: 'For the code insights of a later version.',
 }
 
@@ -21,7 +29,7 @@ export function TemplatesSettings() {
       <h2 id="templates-title" className={styles.sectionTitle} tabIndex={-1}>
         Templates
       </h2>
-      <p className={styles.sectionText}>The instructions the summary engine gets. A change applies to the next summary.</p>
+      <p className={styles.sectionText}>The instructions the summary engine gets. A change applies to the next summary or comparison.</p>
       {templates.isPending && <Loading label="Loading templates" />}
       {templates.isError && <ErrorState error={templates.error} onRetry={() => void templates.refetch()} />}
       {templates.data?.map((t) => <TemplateForm key={t.id} template={t} />)}
@@ -62,7 +70,7 @@ function TemplateForm({ template }: { template: Template }) {
     <div className={styles.template}>
       <div className={styles.templateHead}>
         <label htmlFor={id} className={styles.templateName}>
-          {template.kind === 'summary' ? 'Summary' : 'Code insight'}
+          {KIND_LABEL[template.kind]}
           <span className={styles.templateState}>{template.is_default ? 'Default' : 'Edited'}</span>
         </label>
         <SavedStatus saved={saved.visible} error={update.error} />

@@ -4,17 +4,16 @@ import type { MeetingDetail, SummaryVersion } from '../../api/types'
 import { MarkdownView } from '../../components/Markdown'
 import { Menu } from '../../components/Menu'
 import { ErrorState, Loading } from '../../components/States'
+import { providerName } from '../../lib/engines'
 import { formatDateTime } from '../../lib/format'
 import type { Phrase } from '../../lib/search'
 import type { MeetingState } from '../../lib/status'
 import bar from './MeetingTopBar.module.css'
 import styles from './SummarySection.module.css'
 
-const PROVIDER: Record<string, string> = { claude: 'Claude', ollama: 'Ollama on this PC' }
-
 function versionLabel(version: SummaryVersion, latest: boolean): string {
   const when = formatDateTime(new Date(version.created_at))
-  return `${when}, ${PROVIDER[version.engine] ?? version.engine}${latest ? ' (latest)' : ''}`
+  return `${when}, ${providerName(version.engine)}${latest ? ' (latest)' : ''}`
 }
 
 interface Props {
@@ -39,7 +38,9 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
     return (
       <section ref={ref} className={styles.section} aria-label="Summary">
         <p className={styles.waiting}>
-          {state.kind === 'done' ? 'This meeting has no summary.' : 'The summary appears here when processing is done.'}
+          {state.kind === 'done' || state.kind === 'comparing'
+            ? 'This meeting has no summary.'
+            : 'The summary appears here when processing is done.'}
         </p>
       </section>
     )
@@ -54,7 +55,7 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
       {shown && (
         <div className={styles.byline}>
           <span>
-            Written {formatDateTime(new Date(shown.created_at))} with {PROVIDER[shown.engine] ?? shown.engine}
+            Written {formatDateTime(new Date(shown.created_at))} with {providerName(shown.engine)}
             {shown.model ? ` (${shown.model})` : ''}
           </span>
           {versions.data && versions.data.length > 1 && (

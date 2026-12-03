@@ -23,6 +23,7 @@ import { FLASH_MS, useSavedFlash } from '../../lib/useSavedFlash'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { CopyForLlm } from './CopyForLlm'
 import { EngineMenu } from './EngineMenu'
+import { combinedKey, saveTypedText, useCombinedDraft, useCombinedDrafts } from './combinedDraftsContext'
 import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
 import { TagPicker } from './TagPicker'
 import styles from './MeetingTopBar.module.css'
@@ -43,6 +44,7 @@ export function MeetingTopBar({ detail, state, drawerOpen, onToggleDrawer, onDel
   const update = useUpdateMeeting(meeting.id)
   const [flash, setFlash] = useState<Flash | null>(null)
   const cloud = ENGINES[meeting.engine].cloud
+  const cloudText = meeting.recorded ? 'Summary is written by Claude' : 'Combined notes are written by Claude'
   const change = (patch: Parameters<typeof update.mutate>[0]) => {
     onError(null)
     update.mutate(patch, { onError: (e) => onError(`Not saved: ${errorText(e)}`) })
@@ -70,28 +72,34 @@ export function MeetingTopBar({ detail, state, drawerOpen, onToggleDrawer, onDel
             onSelect: () => change({ space: s.value }),
           }))}
         />
-        <EngineMenu value={meeting.engine} onChange={(engine) => change({ engine })} label="Summary engine" />
+        <EngineMenu
+          value={meeting.engine}
+          onChange={(engine) => change({ engine })}
+          label={meeting.recorded ? 'Summary engine' : 'Engine'}
+        />
         <TagPicker meeting={meeting} />
         {cloud && (
-          <span className={styles.cloud} title="Summary is written by Claude">
+          <span className={styles.cloud} title={cloudText}>
             <Icon name="cloud" size={15} />
-            <span className={styles.cloudText}>Summary is written by Claude</span>
+            <span className={styles.cloudText}>{cloudText}</span>
           </span>
         )}
         <SaveStatus meetingId={meeting.id} flash={flash} />
       </div>
       <div className={styles.right}>
-        <button
-          id={TRANSCRIPT_TOGGLE_ID}
-          type="button"
-          className={cx(styles.transcript, drawerOpen && styles.transcriptOn, 'press')}
-          aria-pressed={drawerOpen}
-          title="Transcript"
-          onClick={onToggleDrawer}
-        >
-          <Icon name="transcript" size={16} />
-          <span className={styles.transcriptText}>Transcript</span>
-        </button>
+        {meeting.recorded && (
+          <button
+            id={TRANSCRIPT_TOGGLE_ID}
+            type="button"
+            className={cx(styles.transcript, drawerOpen && styles.transcriptOn, 'press')}
+            aria-pressed={drawerOpen}
+            title="Transcript"
+            onClick={onToggleDrawer}
+          >
+            <Icon name="transcript" size={16} />
+            <span className={styles.transcriptText}>Transcript</span>
+          </button>
+        )}
         <MoreMenu detail={detail} state={state} onDelete={onDelete} onError={onError} onFlash={setFlash} />
       </div>
     </header>
@@ -161,6 +169,7 @@ function MoreMenu({
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const drafts = useNoteDrafts()
+  const combined = useCombinedDrafts()
   const redo = useRedoSummary(meeting.id)
   const retry = useRetryMeeting(meeting.id)
   const exportFile = useExportFile(meeting.id)
@@ -168,29 +177,39 @@ function MoreMenu({
   const folders = useExportFolders()
   const logseqProblem = folders.data && !folders.data.logseq_ready ? (folders.data.logseq_problem ?? '') : null
 
+  const comparing = state.kind === 'comparing'
   const blocked =
     state.kind === 'recording' ? 'Stop the recording first'
     : state.kind === 'processing' ? 'Wait until processing is done'
+    : comparing && !state.queued ? 'Wait until the comparison is done'
     : null
-  const busy = state.kind === 'processing' || state.kind === 'queued' || state.kind === 'recording'
+  const busy = state.kind === 'processing' || state.kind === 'queued' || state.kind === 'recording' || comparing
   // The service's own rule for exports, so the menu and the answer agree.
   const unfinished =
     meeting.status === 'recording' ? 'Still recording'
+    : comparing ? 'Wait until the comparison is done'
     : meeting.status === 'queued' || meeting.status === 'processing' ? 'Still being processed'
     : null
   const draft = useNoteDraft(meeting.id)
+  const comparisonId = detail.comparison?.id ?? null
+  const combinedDraft = useCombinedDraft(combinedKey(meeting.id, comparisonId ?? -1))
   const cachedTranscript = useTranscript(meeting.id, false).data
+  const noTranscript =
+    !meeting.recorded ||
+    (cachedTranscript ? cachedTranscript.segments.length === 0 : meeting.status === 'recording' || meeting.status === 'queued')
   const nothingToCopy =
     !detail.summary &&
     !(draft?.text ?? detail.note).trim() &&
-    (cachedTranscript ? cachedTranscript.segments.length === 0 : meeting.status === 'recording' || meeting.status === 'queued')
+    !(detail.other_notes ?? []).some((n) => n.body_markdown.trim()) &&
+    !(combinedDraft?.text ?? detail.comparison?.body_markdown ?? '').trim() &&
+    noTranscript
 
-  // Typed notes go to the service first: it renders what it has stored. Nothing is exported
-  // without them.
+  // Typed text goes to the service first: it renders what it has stored. Nothing is exported
+  // without it.
   const saveNotes = async () => {
-    const saved = await drafts.saveNow(meeting.id)
-    if (!saved) onError(`Notes not saved, so nothing was exported: ${errorText(drafts.get(meeting.id)?.error)}`)
-    return saved
+    const unsaved = await saveTypedText(drafts, combined, meeting.id, comparisonId)
+    if (unsaved) onError(`${unsaved.what} not saved, so nothing was exported: ${errorText(unsaved.error)}`)
+    return unsaved == null
   }
   const failed = (e: unknown) => onError(`Export failed: ${errorText(e)}`)
 
@@ -238,13 +257,17 @@ function MoreMenu({
       hint: nothingToCopy ? 'Nothing to copy yet' : undefined,
       onSelect: () => setOpen('copy'),
     },
-    {
-      key: 'copy-summary',
-      label: 'Copy summary',
-      disabled: !detail.summary,
-      hint: detail.summary ? undefined : 'No summary yet',
-      onSelect: copySummary,
-    },
+    ...(meeting.recorded
+      ? [
+          {
+            key: 'copy-summary',
+            label: 'Copy summary',
+            disabled: !detail.summary,
+            hint: detail.summary ? undefined : 'No summary yet',
+            onSelect: copySummary,
+          },
+        ]
+      : []),
     {
       key: 'save-file',
       label: 'Save as Markdown file',
@@ -260,7 +283,8 @@ function MoreMenu({
       onSelect: sendToLogseq,
     },
   ]
-  if (state.kind === 'failed' && state.summary) {
+  // A meeting without a recording has no transcript, so no summary to retry or redo.
+  if (meeting.recorded && state.kind === 'failed' && state.summary) {
     items.push({
       key: 'retry',
       label: 'Retry summary',
@@ -271,7 +295,7 @@ function MoreMenu({
         else retry.mutate(undefined, after)
       },
     })
-  } else if (meeting.status === 'done' && detail.summary) {
+  } else if (meeting.recorded && meeting.status === 'done' && detail.summary) {
     items.push({
       key: 'redo',
       label: 'Redo summary',
@@ -305,7 +329,7 @@ function MoreMenu({
       />
       {open === 'copy' && (
         <CopyForLlm
-          meetingId={meeting.id}
+          detail={detail}
           anchor={anchor}
           trigger={trigger}
           onClose={() => setOpen(null)}
@@ -321,7 +345,10 @@ function MoreMenu({
           <div className={styles.confirm}>
             <p className={styles.confirmTitle}>Delete “{meeting.title}”?</p>
             <p className={styles.confirmText}>
-              Its transcript, summaries, your notes and any kept audio go too. You can undo for a few seconds.
+              {meeting.recorded
+                ? 'Its transcript, summaries, your notes and any kept audio go too. '
+                : 'Your notes, the notes from others and the combined notes go too. '}
+              You can undo for a few seconds.
             </p>
             <div className={styles.confirmActions}>
               <Button size="sm" variant="ghost" data-autofocus onClick={() => {
@@ -336,6 +363,7 @@ function MoreMenu({
                 onClick={() => {
                   setOpen(null)
                   void drafts.flush(meeting.id)
+                  if (comparisonId != null) void combined.flush(combinedKey(meeting.id, comparisonId))
                   onDelete()
                 }}
               >

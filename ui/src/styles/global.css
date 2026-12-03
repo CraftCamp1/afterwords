@@ -41,7 +41,8 @@ button {
   cursor: pointer;
 }
 
-button:disabled {
+button:disabled,
+button[aria-disabled='true'] {
   cursor: default;
 }
 
@@ -99,6 +100,6 @@ mark {
     color var(--hover-time) ease;
 }
 
-.press:active:not(:disabled) {
+.press:active:not(:disabled, [aria-disabled='true']) {
   transform: scale(0.97);
 }

@@ -1,7 +1,7 @@
-import { useEffect, useId, useState, type Ref } from 'react'
+import { useEffect, useId, type Ref } from 'react'
 import { errorText } from '../../api/errors'
-import type { SaveStatus } from '../../lib/autosave'
 import { cx } from '../../lib/cx'
+import { useSaveAnnouncement } from '../../lib/useSaveAnnouncement'
 import styles from './NotesSection.module.css'
 import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
 
@@ -55,22 +55,4 @@ export function NotesSection({ meetingId, saved, recording, ref }: Props) {
       </span>
     </section>
   )
-}
-
-/** Only a failure, and the first save after one, are read out; not every pause in typing. */
-function useSaveAnnouncement(status: SaveStatus): string {
-  const [previous, setPrevious] = useState(status)
-  const [failed, setFailed] = useState(false)
-  const [message, setMessage] = useState('')
-  if (status !== previous) {
-    setPrevious(status)
-    if (status === 'failed' && !failed) {
-      setFailed(true)
-      setMessage('Notes not saved. Trying again.')
-    } else if (status === 'saved' && failed) {
-      setFailed(false)
-      setMessage('Notes saved.')
-    }
-  }
-  return message
 }

@@ -85,21 +85,40 @@ export function markWords(text: string, phrases: readonly Phrase[]): TextPart[] 
   return parts
 }
 
-export type HitTab = 'summary' | 'transcript' | 'notes'
+export type HitTab = 'summary' | 'transcript' | 'notes' | 'others' | 'combined'
 
-/** Where a hit opens: the tab, and for a transcript hit the line. */
+/** Where a hit opens: the part, and the transcript line or the added note it points at. */
 export interface HitFocus {
   tab: HitTab
   line: number | null
 }
 
 export function hitFocus(hit: SearchHit): HitFocus {
-  if (hit.source === 'transcript') return { tab: 'transcript', line: hit.segment_id }
-  return { tab: hit.source === 'note' ? 'notes' : 'summary', line: null }
+  switch (hit.source) {
+    case 'transcript':
+      return { tab: 'transcript', line: hit.segment_id }
+    case 'note':
+      return { tab: 'notes', line: null }
+    case 'other_note':
+      return { tab: 'others', line: hit.note_id ?? null }
+    case 'combined':
+      return { tab: 'combined', line: null }
+    case 'summary':
+      return { tab: 'summary', line: null }
+  }
 }
 
-export const SOURCE_LABEL: Record<SearchHit['source'], string> = {
-  transcript: 'Transcript',
-  summary: 'Summary',
-  note: 'Your notes',
+export function sourceLabel(hit: SearchHit): string {
+  switch (hit.source) {
+    case 'transcript':
+      return 'Transcript'
+    case 'summary':
+      return 'Summary'
+    case 'note':
+      return 'Your notes'
+    case 'other_note':
+      return hit.author ? `${hit.author}'s notes` : 'Notes from others'
+    case 'combined':
+      return 'Combined notes'
+  }
 }

@@ -1,5 +1,5 @@
 import type { Job, Meeting } from '../api/types'
-import { liveJobsByMeeting, liveLink, meetingState, overallProgress, recordedTracks, STALE_AFTER_MS } from './status'
+import { compareRun, liveJobsByMeeting, liveLink, meetingState, overallProgress, recordedTracks, STALE_AFTER_MS } from './status'
 
 const job = (partial: Partial<Job> = {}): Job => ({
   id: 1,
@@ -26,6 +26,7 @@ const meeting = (partial: Partial<Meeting> = {}): Meeting => ({
   language: null,
   space: 'work',
   status: 'done',
+  recorded: true,
   engine: 'claude',
   label_speakers: false,
   has_audio: false,
@@ -151,5 +152,26 @@ describe('recordedTracks', () => {
     expect(micOnly.text).toMatch(/^Microphone only/)
     expect(recordedTracks({ mic_active: false, system_active: true })).toMatchObject({ missing: true })
     expect(recordedTracks({ mic_active: false, system_active: false })).toMatchObject({ missing: true })
+  })
+})
+
+describe('compare jobs', () => {
+  const compare = (partial: Partial<Job>) => job({ kind: 'compare', step: 'compare', step_count: 1, engine: 'claude', ...partial })
+
+  it('are neither processing nor a failure in the list', () => {
+    expect(meetingState(meeting({ status: 'processing' }), compare({ progress: 0.5 }))).toEqual({ kind: 'comparing', queued: false })
+    expect(meetingState(meeting({ status: 'queued' }), compare({ state: 'queued' }))).toEqual({ kind: 'comparing', queued: true })
+    expect(meetingState(meeting(), compare({ state: 'failed', error: 'No model.' }))).toEqual({ kind: 'done' })
+  })
+
+  it('give the compare area its run, progress and reason', () => {
+    expect(compareRun(meeting({ job: compare({ state: 'queued' }) }))).toEqual({ kind: 'queued' })
+    expect(compareRun(meeting(), compare({ progress: 0.5 }))).toMatchObject({ kind: 'running', progress: 0.5 })
+    expect(compareRun(meeting(), compare({ state: 'failed', error: ' Ollama is not running. ' }))).toEqual({
+      kind: 'failed',
+      error: 'Ollama is not running.',
+    })
+    expect(compareRun(meeting(), compare({ state: 'done', progress: 1 }))).toEqual({ kind: 'idle' })
+    expect(compareRun(meeting(), job({ state: 'failed' }))).toEqual({ kind: 'idle' })
   })
 })

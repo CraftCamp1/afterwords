@@ -2,9 +2,12 @@
 // always has a Today and a Yesterday.
 import type {
   AudioDevices,
+  Comparison,
   EngineName,
   EngineStatus,
   Job,
+  NoteSource,
+  OtherNote,
   Segment,
   Settings,
   Space,
@@ -30,6 +33,8 @@ export interface MockMeeting {
   language: string | null
   space: Space
   status: 'recording' | 'queued' | 'processing' | 'done' | 'failed'
+  /** False for a meeting made without a recording, for notes only. */
+  recorded: boolean
   engine: EngineName
   label_speakers: boolean
   labels_state: 'done' | 'skipped' | 'failed' | null
@@ -37,6 +42,7 @@ export interface MockMeeting {
   has_audio: boolean
   tagIds: number[]
   note: string
+  otherNotes: OtherNote[]
   speakers: Speaker[]
   segments: Segment[]
 }
@@ -46,6 +52,8 @@ export interface MockDb {
   meetings: MockMeeting[]
   tags: MockTag[]
   summaries: Summary[]
+  /** Every comparison version, oldest first. */
+  comparisons: Comparison[]
   jobs: Job[]
   /** When a job started running, for the moving progress in mock mode. */
   jobStarted: Map<number, number>
@@ -69,6 +77,8 @@ export interface MockDb {
   exported: Map<string, string>
   /** For trying a failed export: the service's answer to every write. */
   exportFailure: { status: number; detail: string } | null
+  /** For trying a failed comparison: the reason the next compare job fails with. */
+  compareFailure: string | null
 }
 
 const MIN = 60_000
@@ -219,6 +229,144 @@ const NO_SEGMENTS = segments([
   ['me', 'Og vi må sjekke at æ, ø og å sorteres riktig.', 4],
 ])
 
+const ROLLOUT_SEGMENTS = segments([
+  ['me', 'The rollout plan is on the screen. Pilot first, then the rest of the regions.', 6],
+  ['others', 'Which region goes first? I wrote down the north.', 4],
+  ['me', 'The east goes first. The north has the system change in the same month.', 6],
+  ['others', 'Right, east first then. And the pilot runs four weeks?', 4],
+  ['me', 'Six weeks. Four was the old plan, before the training was added.', 5],
+  ['others', 'Okay. Who sends the plan to the board?', 3],
+  ['me', 'I will, after we agree on the budget line on Monday.', 4],
+])
+
+const ROLLOUT_NOTE = `- Pilot in the east first, north later because of the system change
+- Pilot runs six weeks, training included
+- I send the plan to the board after Monday
+`
+
+const ROLLOUT_OTHER = `Rollout plan
+
+- Pilot starts in the north
+- Pilot runs four weeks
+- Board gets the plan next week
+- Budget line still open, decide Monday
+`
+
+const SUMMARY_ROLLOUT = `## Summary
+
+The group agreed the order of the rollout. The pilot runs in the east first and takes six weeks, training included. The plan goes to the board once the budget line is agreed on Monday.
+`
+
+const WORKSHOP_NOTE = `- Goal for the quarter: fewer manual steps in the monthly report
+- Three ideas on the board, pick one by Friday
+- I own the cost estimate
+`
+
+const WORKSHOP_OTHER_A = `Workshop notes
+
+- Goal: cut the manual steps in the monthly report
+- Ideas: a shared template, a script for the totals, a checklist
+- Decision by Friday
+- Cost estimate: owner not clear
+`
+
+const WORKSHOP_OTHER_B = `- Monthly report takes two days by hand
+- Favourite idea: the script for the totals
+- Decision next Wednesday
+`
+
+const source = (label: string, author: string, noteId: number | null): NoteSource => ({
+  label,
+  mine: noteId == null,
+  note_id: noteId,
+  author,
+})
+
+/** Two invented runs for the rollout meeting: an earlier one, and the latest with disagreements. */
+function addRolloutComparisons(db: MockDb, meeting: MockMeeting, first: Date, second: Date) {
+  const me = source('N1', 'Me', null)
+  const other = meeting.otherNotes[0]
+  const them = source('N2', other?.author ?? 'Colleague A', other?.id ?? null)
+  const line = (index: number) => {
+    const segment = meeting.segments[index]
+    return segment
+      ? [{ segment_id: segment.id, start_ms: segment.start_ms, speaker: segment.speaker, text: segment.text }]
+      : []
+  }
+  const base = {
+    meeting_id: meeting.id,
+    job_id: null,
+    engine: 'claude',
+    model: 'claude-sonnet',
+    template_id: 3,
+    edited: false,
+    edited_at: null,
+    transcript_used: true,
+    notes_changed: false,
+    sources: [me, them],
+  }
+  const draft = `## Rollout plan
+
+- The pilot starts in the east; the north follows after its system change.
+- The pilot runs six weeks, training included.
+- The budget line is decided on Monday.
+- The plan goes to the board after that.
+`
+  db.comparisons.push(
+    {
+      ...base,
+      id: 1,
+      created_at: iso(first),
+      shared: [{ text: 'The budget line is decided on Monday.', sources: [me, them] }],
+      only_in_one: [],
+      disagreements: [],
+      body_markdown: draft,
+      generated_markdown: draft,
+    },
+    {
+      ...base,
+      id: 2,
+      created_at: iso(second),
+      shared: [
+        { text: 'There is a pilot before the rest of the regions.', sources: [me, them] },
+        { text: 'The budget line is decided on Monday.', sources: [me, them] },
+      ],
+      only_in_one: [
+        { text: 'The training is part of the pilot.', source: me },
+        { text: 'The board gets the plan next week.', source: them },
+      ],
+      disagreements: [
+        {
+          topic: 'Where the pilot starts',
+          claims: [
+            { source: me, text: 'In the east; the north waits for its system change.' },
+            { source: them, text: 'In the north.' },
+          ],
+          transcript: { status: 'supports', supports: me, lines: line(2), comment: '' },
+        },
+        {
+          topic: 'How long the pilot runs',
+          claims: [
+            { source: me, text: 'Six weeks, training included.' },
+            { source: them, text: 'Four weeks.' },
+          ],
+          transcript: { status: 'supports', supports: me, lines: [...line(4), ...line(3)], comment: '' },
+        },
+        {
+          topic: 'When the board gets the plan',
+          claims: [
+            { source: me, text: 'After the budget line is agreed on Monday.' },
+            { source: them, text: 'Next week.' },
+          ],
+          transcript: { status: 'not_settled', supports: null, lines: [], comment: '' },
+        },
+      ],
+      body_markdown: draft,
+      generated_markdown: draft,
+    },
+  )
+}
+
 function speakers(labels: string[]): Speaker[] {
   return labels.map((label) => ({ label, display_name: null, is_me: label === 'me' }))
 }
@@ -260,6 +408,9 @@ Leave out a section that has no content.`
 export const DEFAULT_CODE_PROMPT = `For each topic where the code snippets below clearly relate, say where a change would be made.
 Refer only to code shown. If nothing relates, answer NONE.`
 
+export const DEFAULT_COMBINE_PROMPT = `Compare the notes below from the same meeting. Say what they share, what only one has,
+and where they disagree. Then write one combined version in the language of the notes.`
+
 export const DEVICES: AudioDevices = {
   available: true,
   reason: null,
@@ -299,6 +450,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     meetings: [],
     tags: TAGS.map((t) => ({ ...t })),
     summaries: [],
+    comparisons: [],
     jobs: [],
     jobStarted: new Map(),
     settings: { ...DEFAULT_SETTINGS },
@@ -307,6 +459,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     templates: [
       { id: 1, name: 'summary', kind: 'summary', prompt: DEFAULT_SUMMARY_PROMPT, is_default: true, has_default: true },
       { id: 2, name: 'code-insight', kind: 'code', prompt: DEFAULT_CODE_PROMPT, is_default: true, has_default: true },
+      { id: 3, name: 'combine', kind: 'combine', prompt: DEFAULT_COMBINE_PROMPT, is_default: true, has_default: true },
     ],
     devices:
       scenario === 'nomic'
@@ -316,25 +469,39 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     nextId: 100,
     exported: new Map(),
     exportFailure: null,
+    compareFailure: null,
   }
   if (scenario === 'empty') return db
 
   let jobId = 1
   let summaryId = 1
   let segmentId = 1
+  let noteId = 1
   const add = (
     m: Omit<
       MockMeeting,
-      'ended_at' | 'has_audio' | 'label_speakers' | 'labels_state' | 'labels_reason' | 'note' | 'speakers' | 'segments' | 'started_at'
+      | 'ended_at'
+      | 'has_audio'
+      | 'label_speakers'
+      | 'labels_state'
+      | 'labels_reason'
+      | 'note'
+      | 'speakers'
+      | 'segments'
+      | 'started_at'
+      | 'recorded'
+      | 'otherNotes'
     > & {
       start: Date
+      recorded?: boolean
+      others?: [string, string][]
       note?: string
       speakers?: Speaker[]
       segments?: Segment[]
       has_audio?: boolean
     },
   ) => {
-    const { start, ...rest } = m
+    const { start, others, ...rest } = m
     const labelled = (m.speakers ?? []).some((s) => s.label.startsWith('Speaker'))
     const meeting: MockMeeting = {
       ...rest,
@@ -344,7 +511,16 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       labels_state: labelled ? 'done' : null,
       labels_reason: null,
       has_audio: m.has_audio ?? false,
+      recorded: m.recorded ?? true,
       note: m.note ?? '',
+      otherNotes: (others ?? []).map(([author, body]) => ({
+        id: noteId++,
+        meeting_id: m.id,
+        author,
+        body_markdown: body,
+        created_at: iso(start),
+        updated_at: iso(start),
+      })),
       speakers: m.speakers ?? [],
       // Each meeting gets its own rows, as in the database, even where the sample lines repeat.
       segments: (m.segments ?? []).map((s) => ({ ...s, id: segmentId++ })),
@@ -527,6 +703,82 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     progress: 0,
     engine: 'ollama',
     error: 'No Ollama model is set (ollama_model).',
+  })
+
+  const rollout = add({
+    id: 10,
+    title: 'Steering group: rollout plan',
+    start: at(4, 10, 0, now),
+    duration_ms: 34 * MIN,
+    language: 'en',
+    space: 'work',
+    status: 'done',
+    engine: 'claude',
+    tagIds: [2],
+    speakers: speakers(['me', 'others']),
+    segments: ROLLOUT_SEGMENTS,
+    note: ROLLOUT_NOTE,
+    others: [['Colleague A', ROLLOUT_OTHER]],
+  })
+  job(rollout.id, {})
+  summary(rollout.id, SUMMARY_ROLLOUT, 'claude', at(4, 10, 40, now))
+  addRolloutComparisons(db, rollout, at(4, 11, 0, now), at(4, 11, 30, now))
+  job(rollout.id, { kind: 'compare', step: 'compare', step_index: 0, step_count: 1 })
+
+  add({
+    id: 11,
+    title: 'Planning workshop',
+    start: at(5, 13, 0, now),
+    duration_ms: null,
+    language: null,
+    space: 'work',
+    status: 'done',
+    recorded: false,
+    engine: 'claude',
+    tagIds: [2],
+    note: WORKSHOP_NOTE,
+    others: [
+      ['Colleague A', WORKSHOP_OTHER_A],
+      ['Colleague B', WORKSHOP_OTHER_B],
+    ],
+  })
+
+  add({
+    id: 12,
+    title: 'Call with the supplier',
+    start: at(6, 15, 30, now),
+    duration_ms: null,
+    language: null,
+    space: 'work',
+    status: 'done',
+    recorded: false,
+    engine: 'claude',
+    tagIds: [4],
+  })
+
+  const retro = add({
+    id: 13,
+    title: 'Team retro',
+    start: at(7, 14, 0, now),
+    duration_ms: null,
+    language: null,
+    space: 'work',
+    status: 'done',
+    recorded: false,
+    engine: 'ollama',
+    tagIds: [1],
+    note: '- Reviews took too long this sprint\n- Keep the Friday demo\n',
+    others: [['Colleague B', '- Reviews were slow\n- Try pairing on the larger changes\n']],
+  })
+  job(retro.id, {
+    kind: 'compare',
+    step: 'compare',
+    step_index: 0,
+    step_count: 1,
+    state: 'failed',
+    progress: 0,
+    engine: 'ollama',
+    error: 'Ollama is not running at http://127.0.0.1:11434.',
   })
 
   if (scenario === 'recording') {

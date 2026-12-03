@@ -5,13 +5,14 @@ export interface MeetingsRoute {
   meetingId: number | null
   /** The search box's text; empty when not searching. */
   q: string
-  /** Set when a search hit opened the meeting: the tab to show, and the transcript line to mark. */
+  /** Set when a search hit opened the meeting: the part to show, and the transcript line or added note. */
   focus: { tab: HitTab; line: number | null } | null
 }
 
 export type Route = MeetingsRoute | { view: 'settings' }
 
-const TABS: readonly HitTab[] = ['summary', 'transcript', 'notes']
+const TABS: readonly HitTab[] = ['summary', 'transcript', 'notes', 'others', 'combined']
+const WITH_LINE: readonly HitTab[] = ['transcript', 'others']
 
 export function meetingsRoute(meetingId: number | null, q = '', focus: MeetingsRoute['focus'] = null): MeetingsRoute {
   return { view: 'meetings', meetingId, q, focus }
@@ -25,7 +26,7 @@ export function parseRoute(hash: string): Route {
   const params = new URLSearchParams(search)
   const tab = TABS.find((t) => t === params.get('tab'))
   const line = Number(params.get('line'))
-  const focus = meetingId != null && tab ? { tab, line: tab === 'transcript' && Number.isSafeInteger(line) && line > 0 ? line : null } : null
+  const focus = meetingId != null && tab ? { tab, line: WITH_LINE.includes(tab) && Number.isSafeInteger(line) && line > 0 ? line : null } : null
   return meetingsRoute(meetingId, params.get('q') ?? '', focus)
 }
 
