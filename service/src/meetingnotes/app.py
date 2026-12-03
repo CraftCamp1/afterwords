@@ -16,7 +16,7 @@ from meetingnotes.jobqueue import JobRunner, fixed_destination
 from meetingnotes.locks import FileLock
 from meetingnotes.models import Job, Meeting
 from meetingnotes.pipeline import PipelineContext, cleanup, delete_audio
-from meetingnotes.ports import Diarizer, SummaryEngine, Transcriber
+from meetingnotes.ports import Diarizer, Progress, SpeakerTurn, SummaryEngine, Transcriber
 from meetingnotes.recorder import AudioSource, Recorder, RecorderLevels, RecorderStatus, RecordingResult
 from meetingnotes.recovery import recover_recordings
 from meetingnotes.transcribe import TranscriberUnavailableError
@@ -155,11 +155,34 @@ def build_deps(
 
 
 def make_diarizer(settings: Settings, folder: Path) -> Diarizer:
-    # Cheap: torch and pyannote load at the first labelling, and a missing extra shows there.
-    from meetingnotes.diarize_pyannote import PyannoteDiarizer
-    from meetingnotes.speakers import models_dir
+    return BackendDiarizer(settings, folder)
 
-    return PyannoteDiarizer(settings, models_dir(folder))
+
+class BackendDiarizer:
+    """The diarizer the speaker_backend setting names at each run; the settings are reloaded in place.
+    Each backend is made at its first use, and its models load there too."""
+
+    def __init__(self, settings: Settings, folder: Path) -> None:
+        self._settings = settings
+        self._folder = folder
+        self._backends: dict[str, Diarizer] = {}
+
+    def diarize(self, audio_path: Path, *, on_progress: Progress | None = None) -> list[SpeakerTurn]:
+        return self._backend().diarize(audio_path, on_progress=on_progress)
+
+    def _backend(self) -> Diarizer:
+        name = "pyannote" if self._settings.speaker_backend == "pyannote" else "sherpa-onnx"
+        if name not in self._backends:
+            if name == "pyannote":
+                from meetingnotes.diarize_pyannote import PyannoteDiarizer
+                from meetingnotes.speakers import models_dir
+
+                self._backends[name] = PyannoteDiarizer(self._settings, models_dir(self._folder))
+            else:
+                from meetingnotes.diarize_sherpa import SherpaDiarizer
+
+                self._backends[name] = SherpaDiarizer(self._folder)
+        return self._backends[name]
 
 
 def make_transcriber(settings: Settings, folder: Path) -> Transcriber:

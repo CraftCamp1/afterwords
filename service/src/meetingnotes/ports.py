@@ -40,7 +40,8 @@ class SpeakerTurn:
 
 
 class Diarizer(Protocol):
-    """Finds who spoke when in one 16 kHz mono track. Runs on this PC; nothing is sent anywhere."""
+    """Finds who spoke when in one 16 kHz mono track. Runs on this PC; nothing is sent anywhere.
+    Progress starts again from 0 once when the models were downloaded first."""
 
     def diarize(self, audio_path: Path, *, on_progress: Progress | None = None) -> list[SpeakerTurn]: ...
 

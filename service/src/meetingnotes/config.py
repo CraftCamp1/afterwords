@@ -18,6 +18,7 @@ log = logging.getLogger(__name__)
 APP_NAME = "MeetingNotes"
 ENV_DATA_DIR = "MEETINGNOTES_DATA_DIR"
 TRANSCRIBERS = ("openvino", "faster-whisper")
+SPEAKER_BACKENDS = ("sherpa-onnx", "pyannote")
 REPLACE_TRIES = 5
 REPLACE_WAIT_S = 0.05
 
@@ -35,7 +36,9 @@ class Settings:
     label_speakers_default: bool = False
     # Longer computer audio is not labelled (the meeting is still processed), to bound the CPU time.
     speaker_labels_max_minutes: int = 180
-    # Hugging Face repo id of the pyannote pipeline, or a local folder with its config.yaml.
+    # "sherpa-onnx" needs no account; "pyannote" needs the speakers extra and a Hugging Face token.
+    speaker_backend: str = "sherpa-onnx"
+    # pyannote only: Hugging Face repo id of the pyannote pipeline, or a local folder with its config.yaml.
     speaker_model: str = "pyannote/speaker-diarization-community-1"
     # Commit of the Hugging Face pipeline; empty takes the latest. Change it together with speaker_model.
     speaker_model_revision: str = "3533c8cf8e369892e6b79ff1bf80f7b0286a54ee"
@@ -218,6 +221,7 @@ _CHECKS: dict[str, Callable[[Any], Any]] = {
     "default_space": _choice(SPACES),
     "default_engine": _choice(ENGINE_NAMES),
     "transcriber": _choice(TRANSCRIBERS),
+    "speaker_backend": _choice(SPEAKER_BACKENDS),
     "default_language": _language,
     "audio_retention_hours": _int_at_least(0),
     "speaker_labels_max_minutes": _int_at_least(1),

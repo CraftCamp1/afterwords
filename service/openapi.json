@@ -7127,6 +7127,19 @@
             "description": "Whether the current step reports progress as it goes. False for steps that are one call with nothing to measure (merge, summarize, compare, ask): show the step without a percent then. Always sent",
             "default": true
           },
+          "activity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "downloading_speaker_model"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity",
+            "description": "What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker models once (progress is then the download's, and starts again from 0 for the labelling). Always sent"
+          },
           "error": {
             "anyOf": [
               {
@@ -8627,6 +8640,15 @@
             "type": "integer",
             "title": "Speaker Labels Max Minutes"
           },
+          "speaker_backend": {
+            "type": "string",
+            "enum": [
+              "sherpa-onnx",
+              "pyannote"
+            ],
+            "title": "Speaker Backend",
+            "description": "sherpa-onnx: built in, no account (the default); pyannote: needs the speakers extra and a Hugging Face token"
+          },
           "audio_retention_hours": {
             "type": "integer",
             "title": "Audio Retention Hours"
@@ -8715,6 +8737,7 @@
           "default_engine",
           "label_speakers_default",
           "speaker_labels_max_minutes",
+          "speaker_backend",
           "audio_retention_hours",
           "default_language",
           "transcriber",
@@ -8765,6 +8788,14 @@
             "maximum": 600.0,
             "minimum": 1.0,
             "title": "Speaker Labels Max Minutes"
+          },
+          "speaker_backend": {
+            "type": "string",
+            "enum": [
+              "sherpa-onnx",
+              "pyannote"
+            ],
+            "title": "Speaker Backend"
           },
           "audio_retention_hours": {
             "type": "integer",
@@ -9085,7 +9116,7 @@
           "installed": {
             "type": "boolean",
             "title": "Installed",
-            "description": "The speakers extra is installed"
+            "description": "What the backend needs is installed (pyannote: the speakers extra)"
           },
           "token_set": {
             "type": "boolean",
@@ -9095,7 +9126,7 @@
           "models_present": {
             "type": "boolean",
             "title": "Models Present",
-            "description": "The models are on this PC, so no network is needed"
+            "description": "The backend's models are on this PC, so no network is needed"
           },
           "model": {
             "type": "string",
@@ -9124,6 +9155,21 @@
               }
             ],
             "title": "Note"
+          },
+          "backend": {
+            "type": "string",
+            "enum": [
+              "sherpa-onnx",
+              "pyannote"
+            ],
+            "title": "Backend",
+            "description": "The backend these fields describe (speaker_backend)"
+          },
+          "download_bytes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Download Bytes",
+            "description": "sherpa-onnx: bytes the next labelling downloads once from GitHub before it starts; 0 when the models are on this PC. Always 0 for pyannote"
           }
         },
         "type": "object",
@@ -9136,7 +9182,9 @@
           "model",
           "model_pages",
           "token_page",
-          "note"
+          "note",
+          "backend",
+          "download_bytes"
         ],
         "title": "SpeakersStatus"
       },

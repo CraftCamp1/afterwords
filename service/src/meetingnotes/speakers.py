@@ -1,4 +1,5 @@
-"""Speaker labels: the Hugging Face token, where the models are kept, and whether labelling can run.
+"""Speaker labels: whether labelling can run, and for the pyannote backend the Hugging Face token and
+where its models are kept.
 
 Nothing here contacts the network except download_model and check_online, which run only when asked
 (the first labelling without local models, or `meetingnotes speakers download` / `status --online`).
@@ -47,6 +48,9 @@ class SpeakersStatus:
     model_pages: list[str] = field(default_factory=list)
     token_page: str = TOKEN_PAGE
     note: str | None = None
+    backend: str = "pyannote"
+    # Bytes the first labelling downloads first; 0 when nothing is downloaded without a token.
+    download_bytes: int = 0
 
 
 # The token
@@ -259,7 +263,54 @@ def last_download_error(cache_dir: Path) -> str | None:
 
 
 def speakers_status(settings: Settings, data_dir: Path) -> SpeakersStatus:
-    """Whether labelling can run, and if not, why. Reads only this PC: no network."""
+    """Whether labelling can run with the chosen backend, and if not, why. Reads only this PC: no network."""
+    if settings.speaker_backend == "pyannote":
+        return pyannote_status(settings, data_dir)
+    return open_status(data_dir)
+
+
+def open_status(data_dir: Path) -> SpeakersStatus:
+    from meetingnotes import diarize_sherpa
+
+    is_installed = importlib.util.find_spec("sherpa_onnx") is not None
+    token_set, _ = token_state()
+    pending = diarize_sherpa.download_size(data_dir)
+
+    def status(reason: str | None, note: str | None) -> SpeakersStatus:
+        return SpeakersStatus(
+            usable=reason is None,
+            reason=reason,
+            installed=is_installed,
+            token_set=token_set,
+            models_present=pending == 0,
+            model=diarize_sherpa.MODEL_NAME,
+            note=note,
+            backend="sherpa-onnx",
+            download_bytes=pending,
+        )
+
+    if not is_installed:
+        return status(f"Speaker labels are not installed: {diarize_sherpa.INSTALL_HINT}.", None)
+    if pending:
+        mb = max(1, round(pending / 1_000_000))
+        return status(
+            None,
+            f"The first labelling downloads the speaker models once (about {mb} MB, from GitHub). "
+            "The audio stays on this PC.",
+        )
+    return status(None, "The models are on this PC; labelling runs without the internet.")
+
+
+def download_pending(settings: Settings, data_dir: Path) -> bool:
+    """The built-in backend is chosen and its models are not on this PC yet."""
+    if settings.speaker_backend == "pyannote":
+        return False
+    from meetingnotes import diarize_sherpa
+
+    return diarize_sherpa.download_size(data_dir) > 0
+
+
+def pyannote_status(settings: Settings, data_dir: Path) -> SpeakersStatus:
     cache_dir = models_dir(data_dir)
     is_installed = installed()
     token_set, store_problem = token_state()

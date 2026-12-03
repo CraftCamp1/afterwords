@@ -154,14 +154,23 @@ def check_dev_origin(origin: str) -> str:
     return f"http://{parts.hostname}:{port}"
 
 
-def _job(job: models.Job) -> m.Job:
+def _job(job: models.Job, *, downloading: bool = False) -> m.Job:
     # The runner stores whatever step a job names and fails it at an unknown one, so show it as it is.
     steps = job.steps
     index = steps.index(job.step) if job.step in steps else None
     return m.Job.model_validate(
         asdict(job)
-        | {"step_index": index, "step_count": len(steps), "progress_known": job.step in models.MEASURED_STEPS}
+        | {
+            "step_index": index,
+            "step_count": len(steps),
+            "progress_known": job.step in models.MEASURED_STEPS,
+            "activity": "downloading_speaker_model" if downloading else None,
+        }
     )
+
+
+def _labelling(job: models.Job) -> bool:
+    return job.state == "running" and job.step == "label"
 
 
 def labels_editable(meeting: models.Meeting, job: models.Job | None) -> bool:
@@ -499,10 +508,15 @@ def create_app(
     @app.get("/events/state", operation_id="getState", tags=["service"])
     async def live_state() -> m.StateSnapshot:
         """Cheap snapshot to poll about once a second: recording, active jobs and the change counter."""
+        active = store.active_jobs(conn())
+        # The worker cannot say it is downloading; the models still missing while it labels tell it.
+        downloading = any(_labelling(j) for j in active) and speakers.download_pending(
+            deps.settings, deps.data_dir
+        )
         return m.StateSnapshot(
             revision=store.revision(conn()),
             recording=recording_status(),
-            jobs=[_job(j) for j in store.active_jobs(conn())],
+            jobs=[_job(j, downloading=downloading and _labelling(j)) for j in active],
             worker=worker_alive(),
         )
 

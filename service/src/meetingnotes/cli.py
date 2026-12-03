@@ -241,7 +241,9 @@ def build_parser() -> argparse.ArgumentParser:
     q.set_defaults(func=cmd_speakers_set_token)
     q = speaker_sub.add_parser("remove-token", help="remove the stored token; downloaded models keep working")
     q.set_defaults(func=cmd_speakers_remove_token)
-    q = speaker_sub.add_parser("download", help="download the speaker models now (needs the token once)")
+    q = speaker_sub.add_parser(
+        "download", help="download the speaker models now (pyannote: needs the token once)"
+    )
     q.set_defaults(func=cmd_speakers_download)
     q = speaker_sub.add_parser("label", help="label a processed meeting while its audio is kept")
     q.add_argument("id", type=int)
@@ -980,19 +982,23 @@ def cmd_settings(args: argparse.Namespace, io: Io) -> int:
 def cmd_speakers_status(args: argparse.Namespace, io: Io) -> int:
     status = speakers.speakers_status(io.deps.settings, io.deps.data_dir)
     yes = {True: "yes", False: "no"}
+    pyannote = status.backend == "pyannote"
+    io.say(f"Backend:        {status.backend}")
     io.say(f"Usable:         {yes[status.usable]}")
     if status.reason:
         io.say(f"Why not:        {status.reason}")
     io.say(f"Installed:      {yes[status.installed]}")
-    io.say(f"Token set:      {yes[status.token_set]}")
+    if pyannote:
+        io.say(f"Token set:      {yes[status.token_set]}")
     io.say(f"Models on PC:   {yes[status.models_present]}")
     io.say(f"Model:          {status.model}")
     for page in status.model_pages:
         io.say(f"Accept terms:   {page}")
-    io.say(f"Create a token: {status.token_page} (read access is enough)")
+    if pyannote:
+        io.say(f"Create a token: {status.token_page} (read access is enough)")
     if status.note:
         io.say(status.note)
-    if args.online:
+    if args.online and pyannote:
         io.say("Online check:   " + speakers.check_online(io.deps.settings, speakers.read_token()))
     return 0 if status.usable else 1
 
@@ -1147,6 +1153,8 @@ def cmd_speakers_remove_token(args: argparse.Namespace, io: Io) -> int:
 
 def cmd_speakers_download(args: argparse.Namespace, io: Io) -> int:
     settings = io.deps.settings
+    if settings.speaker_backend != "pyannote":
+        return _download_open_models(io)
     cache_dir = speakers.models_dir(io.deps.data_dir)
     if speakers.local_model_path(settings, cache_dir) is not None:
         io.say("The speaker models are already on this PC.")
@@ -1159,6 +1167,24 @@ def cmd_speakers_download(args: argparse.Namespace, io: Io) -> int:
         speakers.download_model(settings, cache_dir, token)
     except speakers.SpeakersUnavailableError as exc:
         io.fail(str(exc))
+        return 1
+    io.say("Speaker models downloaded; labelling now runs without the internet.")
+    return 0
+
+
+def _download_open_models(io: Io) -> int:
+    from meetingnotes import diarize_sherpa, modelfiles
+
+    folder = diarize_sherpa.models_folder(io.deps.data_dir)
+    size = diarize_sherpa.download_size(io.deps.data_dir)
+    if not size:
+        io.say("The speaker models are already on this PC.")
+        return 0
+    io.say(f"Downloading the speaker models from GitHub ({size / 1_000_000:.0f} MB)...")
+    try:
+        modelfiles.fetch(diarize_sherpa.MODEL_FILES, folder)
+    except modelfiles.DownloadError as exc:
+        io.fail(diarize_sherpa.download_failed(str(exc)))
         return 1
     io.say("Speaker models downloaded; labelling now runs without the internet.")
     return 0

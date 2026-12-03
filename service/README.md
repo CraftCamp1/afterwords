@@ -17,8 +17,9 @@ uv sync --all-extras
 The extras are `audio` (recording, Windows only), `openvino` (the default transcriber),
 `transcribe` (faster-whisper, the other transcriber), `claude` (the Claude engine with the Claude
 Code sign-in), `claude-api` (the `claude_api` engine, the official `anthropic` SDK), `secrets`
-(Windows Credential Manager, needed for API keys) and `speakers` (speaker labels, about 0.9 GB with a CPU-only torch).
-Without them the rest still installs and the tests run. Only the transcriber you choose needs its
+(Windows Credential Manager, needed for API keys) and `speakers` (the optional pyannote speaker labels, about 0.9 GB with a CPU-only torch).
+Without them the rest still installs and the tests run. The built-in speaker labels need no extra:
+`sherpa-onnx` (about 30 MB installed, with its own ONNX Runtime) is a plain dependency. Only the transcriber you choose needs its
 extra, for example `uv sync --extra audio --extra openvino`.
 
 ## Transcription
@@ -53,14 +54,49 @@ refuses is left out for the rest of that track. Both are logged.
 
 ## Speaker labels
 
-Optional. With labelling on, the computer-audio track is split by voice with
-[pyannote.audio](https://github.com/pyannote/pyannote-audio) on the CPU, and each of its transcript
-lines gets "Speaker 1", "Speaker 2" and so on; the microphone track is always "me". With it off, the
-computer audio stays "others". Rename a speaker once (`PUT /meetings/{id}/speakers/{label}`, or the
-transcript tab) and the name shows on every line, in search hits and in the next summary, where it is
-also used for action-item owners.
+Optional. With labelling on, the computer-audio track is split by voice on the CPU, and each of its
+transcript lines gets "Speaker 1", "Speaker 2" and so on; the microphone track is always "me". With it
+off, the computer audio stays "others". Rename a speaker once (`PUT /meetings/{id}/speakers/{label}`,
+or the transcript tab) and the name shows on every line, in search hits and in the next summary, where
+it is also used for action-item owners.
 
-Set up once:
+Two backends, chosen with the `speaker_backend` setting (Settings > Speaker labels in the app):
+
+- `sherpa-onnx` (default): built in, no account, no token and no extra install. It runs
+  [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with the pyannote segmentation 3.0 model and
+  the 3D-Speaker ERes2Net (VoxCeleb) voice model, both converted to ONNX by the sherpa-onnx project.
+  The two files (33.4 MB) are downloaded at the first labelling from the sherpa-onnx releases on
+  github.com, into `models/speakers` in the data folder; after that labelling runs without the
+  internet. The address, size and SHA-256 of each file are fixed in `diarize_sherpa.py`; a file is
+  used only after both match, a wrong one is deleted, and only https on `github.com` and its asset host
+  `release-assets.githubusercontent.com` is contacted, redirects included. From the segmentation
+  archive only `model.onnx` and its `LICENSE` are kept. Each download has a 30-second limit per read
+  and 10 minutes in all. Before the models are loaded (once per worker, not at each status check) their
+  sizes and SHA-256 are checked again, and a file that differs is deleted and downloaded again in the
+  same job. This is on purpose: on some broken model files sherpa-onnx's native code ends the whole
+  process instead of raising an error, which would take the worker down. Load and run errors from the
+  library are reported in our own words with the error class only. Unlike the summary engines, this
+  download honours the system proxy and certificate settings (`HTTPS_PROXY`, `SSL_CERT_FILE`), so it
+  works on company networks; TLS verification stays on, and when the secure connection or the proxy
+  fails the job says "no secure connection to GitHub; a company network or proxy may be blocking it".
+  If the download fails (no internet), the
+  label job fails with "Speaker labels need a one-time download of about 33 MB, and it could not be
+  fetched: ..." and `retry` (or adding labels again) tries again; nothing else is affected. While it
+  downloads, the live job in `GET /events/state` has `activity: "downloading_speaker_model"` and its
+  progress is the download's; labelling then counts from 0. `meetingnotes speakers download` fetches
+  the files ahead of time. It uses half the logical processors (at least 1, at most 8); the worker's
+  lowered priority while recording covers these threads too. The clustering threshold (0.7) found the
+  right number of speakers on public two- and four-speaker samples; it has not been compared with
+  pyannote on real meetings. Licences of the package and both models: `THIRD_PARTY.md` at the repo root.
+- `pyannote`: [pyannote.audio](https://github.com/pyannote/pyannote-audio) with the community-1
+  pipeline. It needs the `speakers` extra, a free Hugging Face account, its model terms accepted and
+  a token. Existing installs are not switched to it: choose it in Settings, or set
+  `"speaker_backend": "pyannote"` in `settings.json`.
+
+Both get the computer-audio track as 16 kHz mono in memory, loaded whole (a 2-hour track is about
+460 MB as 32-bit floats; `speaker_labels_max_minutes` bounds it).
+
+Set up pyannote once:
 
 1. `uv sync --extra speakers --extra secrets` (torch comes from PyTorch's CPU-only index).
 2. Sign in at Hugging Face and accept the terms of
@@ -103,7 +139,28 @@ When it runs:
 Expect labelling to add CPU time and to make mistakes when people talk over each other; a line where
 two people speak goes to the one who spoke most of it.
 
-`scripts/speakers_check.py` is the real check, to run once the token and terms are in place. It
+`scripts/speakers_open_check.py` checks the built-in backend on any 16 kHz mono WAV files: it
+downloads the models the way the app does and prints, per file, the speakers and segments found and
+the seconds taken (never any text). It refuses to run without `MEETINGNOTES_DATA_DIR`, so point that
+at a scratch folder:
+
+```
+MEETINGNOTES_DATA_DIR=<scratch folder> uv run python scripts/speakers_open_check.py a.wav b.wav --expect 4 2
+```
+
+The public samples of the sherpa-onnx speaker-diarization docs (one four-speaker, three two-speaker
+WAVs) give the expected counts.
+
+The built-in labels and the OpenVINO transcriber's voice detection run in the same worker, and both
+bring ONNX Runtime: sherpa-onnx ships `sherpa_onnx/lib/onnxruntime.dll` (version 1.28.2), the
+`onnxruntime` package 1.32.0 has `onnxruntime/capi/onnxruntime.dll`. They do not clash: the
+package's Python module (`onnxruntime_pybind11_state.pyd`) has the runtime built in and never loads
+its `onnxruntime.dll`, so a process holds sherpa-onnx's DLL and the package's module side by side, in
+either order, and voice detection gives the same regions as in a process without sherpa-onnx.
+`scripts/onnxruntime_order_check.py` checks this again after an upgrade of either package (it needs
+`MEETINGNOTES_DATA_DIR` and a 16 kHz mono WAV, and prints versions, loaded runtimes and counts only).
+
+`scripts/speakers_check.py` is the real check of pyannote, to run once the token and terms are in place. It
 downloads the models into the data folder's `speaker-models`, runs them on one WAV and prints the
 number of speakers found, the time taken and the real-time factor (never any text):
 
@@ -191,7 +248,7 @@ The running service does not serve the schema.
 | Ask | `GET /meetings/{id}/questions` (the thread, oldest first, each waiting question with its `job_state`, `queued` or `running`, and the engine it was asked with, `asked_engine`; with whether a question can be asked now and why not, and the engine that would answer; no network), `POST /meetings/{id}/questions` (`question` up to 2,000 characters, optional `engine`; 202 with the question and its job, `kind: "ask"`; 409 with the reason), `POST /meetings/{id}/questions/{qid}/retry` (a failed one; 202, 409), `DELETE /meetings/{id}/questions/{qid}` (204; 409 while it is being answered). See Ask about a meeting |
 | Search | `POST /search` (body: `q` and the same filters as `GET /meetings`, `limit`, `offset`; see Search below) |
 | Transcript | `GET /meetings/{id}/transcript`, `GET /meetings/{id}/speakers`, `PUT /meetings/{id}/speakers/{label}` (display name), `POST /meetings/{id}/speaker-labels` (add labels afterwards, optional `with_summary`; 409 once the audio is deleted), `DELETE /meetings/{id}/speaker-labels` |
-| Speakers | `GET /speakers` (whether labelling can run and why not; this PC only, no network), `PUT /speakers/token` (write-only), `DELETE /speakers/token` |
+| Speakers | `GET /speakers` (whether labelling can run with the chosen backend and why not, and `download_bytes` still to fetch for the built-in one; this PC only, no network), `PUT /speakers/token` (write-only), `DELETE /speakers/token` |
 | Tags | `GET`, `POST /tags`; `PATCH`, `DELETE /tags/{id}`; `PUT`, `DELETE /meetings/{id}/tags/{tag_id}` |
 | Settings | `GET`, `PATCH /settings`; `GET /settings/devices`; `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `GET`, `PATCH /templates/{id}`, `POST /templates/{id}/reset` |
 | Export | `GET /meetings/{id}/export?format=markdown\|llm&parts=summary&parts=notes` (text and character count), `POST /meetings/{id}/export/file`, `POST /meetings/{id}/export/logseq` (body: `parts`), `POST /export/batch` (`target` `file` or `logseq`, `space` `work`, `personal` or `all`, `tag_id`, `from`, `to`, `parts`; a tag or a date is needed; the result counts meetings per space), `GET /export/folders` (the folders in use and whether the Logseq folder looks like a graph). 409 when a folder is not usable or the meeting is still recording or being processed, 503 when a write fails. See Export |
@@ -384,8 +441,9 @@ made before upgrades, `last-backup.json` with the result of the last backup, and
 two processes from running jobs, recording or backing up at once. By default the
 folder is the user's app data folder (`%LOCALAPPDATA%\MeetingNotes` on Windows; `meetingnotes
 settings` prints it). The folder also holds `openvino-cache`, compiled speech models that can be
-deleted at any time, and `speaker-models`, the downloaded speaker-label models (deleting it means
-downloading them again, with the token). To use another folder, or to move your data, stop the service, move the folder
+deleted at any time, `models/speakers`, the built-in speaker-label models (deleting it means
+downloading them again at the next labelling), and `speaker-models`, the pyannote models (deleting it
+means downloading them again, with the token). To use another folder, or to move your data, stop the service, move the folder
 and set `MEETINGNOTES_DATA_DIR` to the new path.
 
 ## Backup and restore
@@ -413,7 +471,7 @@ folder `MeetingNotes backup <local date> <time>` inside the chosen folder:
 | `audio/<meeting id>/mic.wav`, `system.wav` | Audio not yet deleted by the retention setting; the names hold ids only, never titles |
 | `backup.json` | App version, database version, when it was made (UTC), file count, total size and a SHA-256 for each file, by relative name only |
 
-Left out: the database copies in `backups/`; `last-backup.json`; `openvino-cache` and `speaker-models`, which are made or
+Left out: the database copies in `backups/`; `last-backup.json`; `openvino-cache`, `models` and `speaker-models`, which are made or
 downloaded again; lock files and scratch files; audio of deleted meetings; the audio of a meeting
 that is still being recorded, since it is being written (the result says so); and the API keys and
 the Hugging Face token, which stay in the Windows Credential Manager and are never exported. The
@@ -463,8 +521,9 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `default_engine` | `claude` | `claude` or `ollama` |
 | `label_speakers_default` | `false` | Speaker labels for new meetings (see Speaker labels) |
 | `speaker_labels_max_minutes` | `180` | Computer audio longer than this is not labelled; the meeting is processed without labels and says why |
-| `speaker_model` | `pyannote/speaker-diarization-community-1` | Hugging Face repo id of the pyannote pipeline, or a local folder with its `config.yaml` and models |
-| `speaker_model_revision` | a fixed commit | Commit of the Hugging Face pipeline; empty takes the latest. Change it together with `speaker_model` |
+| `speaker_backend` | `sherpa-onnx` | `sherpa-onnx` (built in, no account) or `pyannote` (needs the `speakers` extra and a token). A settings file from before this setting gets `sherpa-onnx` |
+| `speaker_model` | `pyannote/speaker-diarization-community-1` | pyannote only: Hugging Face repo id of the pipeline, or a local folder with its `config.yaml` and models |
+| `speaker_model_revision` | a fixed commit | pyannote only: commit of the Hugging Face pipeline; empty takes the latest. Change it together with `speaker_model` |
 | `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once. The app accepts 0 to 24 |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
 | `transcriber` | `openvino` | `openvino` or `faster-whisper` (see Transcription) |

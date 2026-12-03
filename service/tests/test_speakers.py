@@ -162,13 +162,13 @@ def test_missing_credential_store_reads_as_no_token(monkeypatch):
 
 def test_status_without_the_extra_says_what_to_install(tmp_path, monkeypatch, keyring_store):
     monkeypatch.setattr(speakers, "installed", lambda: False)
-    status = speakers.speakers_status(Settings(), tmp_path)
+    status = speakers.speakers_status(Settings(speaker_backend="pyannote"), tmp_path)
     assert not status.usable and "uv sync --extra speakers" in status.reason
     assert status.model_pages == [f"https://huggingface.co/{REPO}"]
 
 
 def test_status_without_models_or_token_asks_for_both(tmp_path, keyring_store, hub, installed):
-    status = speakers.speakers_status(Settings(), tmp_path)
+    status = speakers.speakers_status(Settings(speaker_backend="pyannote"), tmp_path)
     assert not status.usable and not status.token_set and not status.models_present
     assert "terms" in status.reason and "token" in status.reason
     assert hub.downloads == []
@@ -176,7 +176,7 @@ def test_status_without_models_or_token_asks_for_both(tmp_path, keyring_store, h
 
 def test_status_with_a_token_is_usable_and_downloads_later(tmp_path, keyring_store, hub, installed):
     speakers.save_token(TOKEN)
-    status = speakers.speakers_status(Settings(), tmp_path)
+    status = speakers.speakers_status(Settings(speaker_backend="pyannote"), tmp_path)
     assert status.usable and status.token_set and not status.models_present
     assert "first labelling" in status.note and hub.downloads == []
     assert TOKEN not in repr(status)
@@ -184,7 +184,7 @@ def test_status_with_a_token_is_usable_and_downloads_later(tmp_path, keyring_sto
 
 def test_status_with_models_on_this_pc_needs_no_token(tmp_path, keyring_store, hub, installed):
     speakers.download_model(Settings(), speakers.models_dir(tmp_path), TOKEN)
-    status = speakers.speakers_status(Settings(), tmp_path)
+    status = speakers.speakers_status(Settings(speaker_backend="pyannote"), tmp_path)
     assert status.usable and status.models_present and not status.token_set
     assert "without the internet" in status.note
 
@@ -215,7 +215,7 @@ def test_download_failures_are_explained_and_remembered_for_the_status(
     assert TOKEN not in str(raised.value) and "Users" not in str(raised.value)
     assert speakers.last_download_error(cache_dir) == code
     speakers.save_token(TOKEN)
-    status = speakers.speakers_status(Settings(), tmp_path)
+    status = speakers.speakers_status(Settings(speaker_backend="pyannote"), tmp_path)
     assert status.usable == (code == "network")
     hub.fail = None
     speakers.download_model(Settings(), cache_dir, TOKEN)
@@ -497,6 +497,7 @@ def test_hub_offline_keeps_an_offline_mode_the_user_set(monkeypatch):
 
 
 def test_api_status_and_write_only_token(deps, keyring_store, hub, installed):
+    deps.settings.speaker_backend = "pyannote"
     with client_for(deps) as client:
         status = client.get("/speakers").json()
         assert status["usable"] is False and status["token_set"] is False
@@ -684,6 +685,7 @@ def test_cli_takes_no_token_argument(deps, keyring_store):
 
 
 def test_cli_status_and_remove(deps, keyring_store, hub, installed):
+    deps.settings.speaker_backend = "pyannote"
     run(deps, "speakers", "set-token", stdin=TOKEN)
     code, out = run(deps, "speakers", "status")
     assert code == 0 and "Token set:      yes" in out and f"https://huggingface.co/{REPO}" in out
@@ -695,6 +697,7 @@ def test_cli_status_and_remove(deps, keyring_store, hub, installed):
 
 
 def test_cli_download(deps, keyring_store, hub, installed, capsys):
+    deps.settings.speaker_backend = "pyannote"
     code, _ = run(deps, "speakers", "download")
     assert code == 1 and "set-token" in capsys.readouterr().err
     run(deps, "speakers", "set-token", stdin=TOKEN)

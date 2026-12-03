@@ -12,6 +12,8 @@ dependencies = [
   "httpx==0.29.0",
   "numpy>=2.0",
   "soundfile==0.14.0",
+  # Speaker labels without an account (the default); small, with wheels for every platform.
+  "sherpa-onnx==2.0.3",
 ]
 
 [project.optional-dependencies]

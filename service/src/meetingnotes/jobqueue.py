@@ -191,7 +191,8 @@ class JobRunner:
         def on_progress(p: float) -> None:
             nonlocal last_written
             p = min(max(p, 0.0), 1.0)
-            if p - last_written >= PROGRESS_WRITE_DELTA:
+            # Only a reset to 0 may go back: labelling starts again after a model download.
+            if p - last_written >= PROGRESS_WRITE_DELTA or (p == 0.0 and last_written > 0.0):
                 store.update_job(conn, job.id, progress=p)
                 last_written = p
                 self.check_priority()

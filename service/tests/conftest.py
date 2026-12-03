@@ -4,7 +4,7 @@ import types
 import pytest
 
 from fakes import make_deps
-from meetingnotes import exporter
+from meetingnotes import exporter, modelfiles
 from meetingnotes.db.connection import connect
 
 
@@ -27,6 +27,19 @@ def documents(tmp_path, monkeypatch):
     folder = tmp_path / "Documents"
     monkeypatch.setattr(exporter, "documents_dir", lambda: folder)
     return folder
+
+
+@pytest.fixture(autouse=True)
+def no_model_downloads(monkeypatch):
+    """Model files come only through a fake transport in tests, never from the network."""
+    real = modelfiles._client
+
+    def client(transport):
+        if transport is None:
+            raise AssertionError("a test tried to download model files from the network")
+        return real(transport)
+
+    monkeypatch.setattr(modelfiles, "_client", client)
 
 
 @pytest.fixture(autouse=True)

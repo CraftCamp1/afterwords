@@ -43,6 +43,7 @@ KeyEngineName = Literal["claude_api", "openai"]
 StepName = Literal["transcribe", "label", "merge", "summarize", "cleanup", "compare", "ask"]
 RecorderState = Literal["idle", "recording", "paused", "stopped"]
 TranscriberName = Literal["openvino", "faster-whisper"]
+SpeakerBackend = Literal["sherpa-onnx", "pyannote"]
 ComputeType = Literal[
     "default", "auto", "int8", "int8_float32", "int8_float16", "int8_bfloat16", "int16", "float16",
     "bfloat16", "float32",
@@ -168,6 +169,12 @@ class Job(BaseModel):
         " call with nothing to measure (merge, summarize, compare, ask): show the step without a percent"
         " then."
         " Always sent",
+    )
+    activity: Literal["downloading_speaker_model"] | None = Field(
+        default=None,
+        description="What the running step does now, when it is not its usual work: downloading_speaker_model"
+        " while the label step fetches the speaker models once (progress is then the download's, and starts"
+        " again from 0 for the labelling). Always sent",
     )
     error: str | None
     attempts: int
@@ -710,6 +717,10 @@ class SettingsOut(BaseModel):
     default_engine: EngineName
     label_speakers_default: bool
     speaker_labels_max_minutes: int
+    speaker_backend: SpeakerBackend = Field(
+        description="sherpa-onnx: built in, no account (the default); pyannote: needs the speakers extra"
+        " and a Hugging Face token"
+    )
     audio_retention_hours: int
     default_language: str
     transcriber: TranscriberName
@@ -735,6 +746,7 @@ class SettingsPatch(Request):
     default_engine: EngineName | MISSING = MISSING
     label_speakers_default: bool | MISSING = MISSING
     speaker_labels_max_minutes: Annotated[int, Field(ge=1, le=600)] | MISSING = MISSING
+    speaker_backend: SpeakerBackend | MISSING = MISSING
     audio_retention_hours: Annotated[int, Field(ge=0, le=24)] | MISSING = MISSING
     default_language: LanguageCode | MISSING = MISSING
     transcriber: TranscriberName | MISSING = MISSING
@@ -866,13 +878,19 @@ class SetupDone(Request):
 class SpeakersStatus(BaseModel):
     usable: bool = Field(description="Labelling can run now (the models may still be downloaded first)")
     reason: str | None = Field(description="Why labelling cannot run")
-    installed: bool = Field(description="The speakers extra is installed")
+    installed: bool = Field(description="What the backend needs is installed (pyannote: the speakers extra)")
     token_set: bool = Field(description="A Hugging Face token is stored; the token itself is never shown")
-    models_present: bool = Field(description="The models are on this PC, so no network is needed")
+    models_present: bool = Field(description="The backend's models are on this PC, so no network is needed")
     model: str
     model_pages: list[str] = Field(description="Pages whose terms the Hugging Face account must accept")
     token_page: str = Field(description="Where to create a read token")
     note: str | None
+    backend: SpeakerBackend = Field(description="The backend these fields describe (speaker_backend)")
+    download_bytes: int = Field(
+        ge=0,
+        description="sherpa-onnx: bytes the next labelling downloads once from GitHub before it starts;"
+        " 0 when the models are on this PC. Always 0 for pyannote",
+    )
 
 
 class SpeakersToken(Request):

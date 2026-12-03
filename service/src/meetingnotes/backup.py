@@ -5,7 +5,7 @@ and renamed when complete, so an interrupted run is never taken for a whole back
 removed at the start of the next run. backup.json lists every file with its size and SHA-256.
 
 Left out on purpose: the automatic database copies (backups/), compiled and downloaded models
-(openvino-cache, speaker-models), lock files and scratch files, the audio of a meeting still being
+(openvino-cache, speaker-models, models), lock files and scratch files, the audio of a meeting still being
 recorded, and the keys, which stay in the Windows Credential Manager. Logs hold sizes, counts and our
 own file names only."""
 import hashlib
