@@ -460,3 +460,16 @@ def test_a_bad_ollama_url_does_not_echo_the_url():
         check_loopback_url("ftp://user:secret@127.0.0.1")
     assert "secret" not in str(info.value)
     assert isinstance(info.value, ValueError)
+
+
+def test_ollama_keeps_room_for_a_long_answer_when_asked():
+    seen = []
+    engine = ollama(lambda r: seen.append(json.loads(r.content)) or ok_reply(), num_ctx=8192)
+    limit = engine.input_limit(4096)
+    assert limit == (8192 - 512 - 4096) * 3 < engine.max_input_chars
+    engine.complete("s", "x" * (limit - 1), max_output_tokens=4096)
+    assert seen[-1]["options"] == {"num_ctx": 8192, "num_predict": 4096}
+    with pytest.raises(EngineError, match="over this engine's limit"):
+        engine.complete("s", "x" * limit, max_output_tokens=4096)
+    assert len(seen) == 1
+    assert ollama(lambda r: ok_reply(), num_ctx=4096).input_limit(4096) == 0

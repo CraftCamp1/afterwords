@@ -15,7 +15,7 @@ from typing import IO
 
 from meetingnotes import app, exporter, jobqueue, speakers, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession, build_deps
-from meetingnotes.core import export
+from meetingnotes.core import compare, export
 from meetingnotes.core.merge import format_timestamp, format_transcript
 from meetingnotes.models import ENGINE_NAMES, SPACES
 from meetingnotes.pipeline import TRACK_FILES, delete_audio, iso
@@ -27,9 +27,10 @@ STATUS_INTERVAL_S = 1.0
 PROGRESS_INTERVAL_S = 0.5
 EXIT_INTERRUPTED = 130
 WAV_RATE = 16_000
+MAX_TITLE_CHARS = 300
 # Commands that open the database run the audio sweep first; these also finish interrupted recordings.
 RECOVER_COMMANDS = ("record", "import", "worker", "serve")
-DB_COMMANDS = (*RECOVER_COMMANDS, "list", "show", "retry", "words", "export")
+DB_COMMANDS = (*RECOVER_COMMANDS, "list", "show", "retry", "words", "export", "new", "notes", "compare")
 
 
 @dataclass
@@ -137,6 +138,37 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--system-only", action="store_true", help="treat the single file as the computer audio")
     meeting_options(p)
     p.set_defaults(func=cmd_import)
+
+    p = sub.add_parser("new", help="create a meeting without a recording, for notes only")
+    p.add_argument("--title", required=True, help="meeting title")
+    p.add_argument("--space", choices=SPACES, help="default from settings")
+    p.add_argument(
+        "--start", help="start time, such as 2026-03-02T09:00 (local time) or with a UTC offset; default now"
+    )
+    p.add_argument("--engine", choices=ENGINE_NAMES, help="engine for comparing notes; default from settings")
+    p.set_defaults(func=cmd_new)
+
+    p = sub.add_parser("notes", help="notes from other people: add them to a meeting, or list them")
+    notes_sub = p.add_subparsers(dest="notes_command", required=True)
+    q = notes_sub.add_parser("add", help="add someone else's notes, from a file or stdin")
+    q.add_argument("id", type=int)
+    q.add_argument("--author", required=True, help="who wrote the notes")
+    q.add_argument("--file", type=Path, help="a Markdown or text file (UTF-8); default: read stdin")
+    q.set_defaults(func=cmd_notes_add)
+    q = notes_sub.add_parser("list", help="the notes added to a meeting (authors and sizes, not the text)")
+    q.add_argument("id", type=int)
+    q.set_defaults(func=cmd_notes_list)
+
+    p = sub.add_parser("compare", help="compare a meeting's notes and write a combined draft")
+    p.add_argument("id", type=int)
+    p.add_argument("--engine", choices=ENGINE_NAMES, help="engine for this run only; default: the meeting's")
+    p.add_argument(
+        "--new-version",
+        action="store_true",
+        help="needed when the latest combined draft was edited; that one is kept as an earlier version",
+    )
+    p.add_argument("--no-process", action="store_true", help="only queue the job; `worker` runs it")
+    p.set_defaults(func=cmd_compare)
 
     p = sub.add_parser("list", help="list meetings, newest first")
     p.add_argument("--space", choices=SPACES)
@@ -417,7 +449,7 @@ def _after_queued(args: argparse.Namespace, io: Io, conn, meeting_id: int, job_i
     return process_now(io, conn, meeting_id, job_id)
 
 
-def process_now(io: Io, conn, meeting_id: int, job_id: int) -> int:
+def process_now(io: Io, conn, meeting_id: int, job_id: int, done_hint: str | None = None) -> int:
     lock = io.deps.worker_lock()
     if not lock.acquire():
         io.say(f"A worker is already running; it will process meeting {meeting_id}.")
@@ -459,7 +491,7 @@ def process_now(io: Io, conn, meeting_id: int, job_id: int) -> int:
         io.say(f"Fix the cause, then run `meetingnotes retry {meeting_id}`.")
         return 1
     print_timings(io, conn, meeting_id)
-    io.say(f"Done. See the summary with `meetingnotes show {meeting_id}`.")
+    io.say(done_hint or f"Done. See the summary with `meetingnotes show {meeting_id}`.")
     return 0
 
 
@@ -522,6 +554,8 @@ def cmd_show(args: argparse.Namespace, io: Io) -> int:
             f"{local_time(m.started_at)}  length {length}"
             f"  space {m.space}  status {m.status}  engine {m.engine}  language {m.language or '-'}"
         )
+        if not m.recorded:
+            io.say("No recording: this meeting holds notes only.")
         job = store.latest_job(conn, m.id)
         if job and job.state != "done":
             error = f": {job.error}" if job.error else ""
@@ -574,6 +608,131 @@ def cmd_export(args: argparse.Namespace, io: Io) -> int:
             io.fail(str(exc))
             return 1
         return 0
+    finally:
+        conn.close()
+
+
+# new, notes, compare
+
+
+def parse_start(text: str) -> str:
+    """An ISO date and time; without a UTC offset it is local time."""
+    try:
+        moment = datetime.fromisoformat(text.strip())
+    except ValueError:
+        raise ValueError(f"not a date and time: {text[:40]!r}; use for example 2026-03-02T09:00") from None
+    return iso(moment.astimezone() if moment.tzinfo is None else moment)
+
+
+def cmd_new(args: argparse.Namespace, io: Io) -> int:
+    title = " ".join(args.title.split())
+    if not title or len(title) > MAX_TITLE_CHARS:
+        io.fail(f"the title must have 1 to {MAX_TITLE_CHARS} characters")
+        return 2
+    try:
+        started_at = parse_start(args.start) if args.start else None
+    except ValueError as exc:
+        io.fail(str(exc))
+        return 2
+    settings = io.deps.settings
+    conn = io.deps.connect()
+    try:
+        meeting = store.create_notes_meeting(
+            conn,
+            title=title,
+            space=args.space or settings.default_space,
+            engine=args.engine or settings.default_engine,
+            started_at=started_at,
+        )
+    finally:
+        conn.close()
+    when = local_time(meeting.started_at)
+    io.say(f"Created meeting {meeting.id} without a recording ({meeting.space}, {when}).")
+    return 0
+
+
+def read_note_text(args: argparse.Namespace, io: Io) -> str:
+    if args.file is None:
+        return io.stdin.read()
+    try:
+        return args.file.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        raise ValueError(f"{args.file.name} is not UTF-8 text") from None
+    except OSError as exc:
+        raise ValueError(f"{args.file.name} could not be read ({type(exc).__name__})") from None
+
+
+def cmd_notes_add(args: argparse.Namespace, io: Io) -> int:
+    try:
+        author = compare.clean_author(args.author)
+        text = read_note_text(args, io).replace("\r\n", "\n")
+    except ValueError as exc:
+        io.fail(str(exc))
+        return 2
+    if not text.strip():
+        io.fail("the notes are empty")
+        return 2
+    if len(text) > compare.MAX_OTHER_NOTE_CHARS:
+        io.fail(f"the notes are longer than {compare.MAX_OTHER_NOTE_CHARS} characters")
+        return 2
+    conn = io.deps.connect()
+    try:
+        try:
+            store.get_meeting(conn, args.id)
+        except KeyError:
+            io.fail(f"no meeting {args.id}")
+            return 1
+        if store.count_other_notes(conn, args.id) >= compare.MAX_OTHER_NOTES:
+            io.fail(f"a meeting holds at most {compare.MAX_OTHER_NOTES} added notes")
+            return 1
+        note = store.add_other_note(conn, args.id, author, text)
+    finally:
+        conn.close()
+    io.say(f"Added note {note.id} to meeting {args.id} ({len(text)} characters).")
+    return 0
+
+
+def cmd_notes_list(args: argparse.Namespace, io: Io) -> int:
+    conn = io.deps.connect()
+    try:
+        try:
+            store.get_meeting(conn, args.id)
+        except KeyError:
+            io.fail(f"no meeting {args.id}")
+            return 1
+        notes = store.list_other_notes(conn, args.id)
+        own = len(store.get_note(conn, args.id).strip())
+    finally:
+        conn.close()
+    io.say(f"My notes: {own} characters." if own else "My notes: none.")
+    if not notes:
+        io.say("No notes from others.")
+        return 0
+    io.say(f"{'ID':>5}  {'Added':<16}  {'Chars':>7}  Author")
+    for n in notes:
+        io.say(f"{n.id:>5}  {local_time(n.created_at):<16}  {len(n.body_markdown):>7}  {n.author}")
+    return 0
+
+
+def cmd_compare(args: argparse.Namespace, io: Io) -> int:
+    conn = io.deps.connect()
+    try:
+        try:
+            job = jobqueue.compare_notes(conn, args.id, args.engine, after_edit=args.new_version)
+        except KeyError:
+            io.fail(f"no meeting {args.id}")
+            return 1
+        except ValueError as exc:
+            io.fail(str(exc))
+            return 1
+        from meetingnotes.engines.status import ENGINE_IS_LOCAL
+
+        where = "stay on this PC" if ENGINE_IS_LOCAL.get(job.engine) else "are sent to the cloud engine"
+        io.say(f"Comparison of meeting {args.id} queued with {job.engine}: the notes {where}.")
+        if args.no_process:
+            return 0
+        hint = f"Done. Export the combined draft with `meetingnotes export {args.id} --parts combined`."
+        return process_now(io, conn, args.id, job.id, done_hint=hint)
     finally:
         conn.close()
 
@@ -717,7 +876,8 @@ def cmd_reindex(args: argparse.Namespace, io: Io) -> int:
     io.say("Was out of step: " + ", ".join(broken) if broken else "The index was in step.")
     io.say(
         f"Rebuilt the search index: {counts['segments']} transcript lines, {counts['summaries']} summaries,"
-        f" {counts['notes']} notes."
+        f" {counts['notes']} notes, {counts['other_notes']} added notes, {counts['comparisons']} combined"
+        " drafts."
     )
     if still:
         io.fail(f"still out of step after the rebuild: {', '.join(still)}")

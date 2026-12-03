@@ -8,11 +8,12 @@ from pathlib import Path
 
 from meetingnotes import store
 from meetingnotes.config import Settings
+from meetingnotes.core import compare as compare_notes
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.speakers import assign_speakers, final_labels
 from meetingnotes.core.summarize import summarize as summarize_segments
-from meetingnotes.models import OTHERS_LABEL, Meeting, Track
+from meetingnotes.models import COMPARE_STEP, OTHERS_LABEL, Job, Meeting, Track
 from meetingnotes.ports import Diarizer, Progress, SummaryEngine, TrackTranscript, Transcriber
 
 log = logging.getLogger(__name__)
@@ -204,6 +205,68 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     on_progress(1.0)
 
 
+def check_draft_not_edited(conn: sqlite3.Connection, job: Job) -> None:
+    """CompareError when the latest draft was edited and this job was not queued over that edit."""
+    latest = store.latest_comparison(conn, job.meeting_id)
+    if latest is None or not latest.edited:
+        return
+    if store.compare_base(conn, job.id) != (latest.id, store.draft_hash(latest)):
+        raise compare_notes.CompareError(compare_notes.EDITED_SINCE_QUEUED)
+
+
+def compare(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
+    """Compare the meeting's notes and write a combined draft, as a new comparison version."""
+    job = store.latest_job(ctx.conn, meeting_id)
+    if job is not None and store.job_has_comparison(ctx.conn, job.id):
+        log.info("meeting %d already compared by job %d", meeting_id, job.id)
+        on_progress(1.0)
+        return
+    if job is not None:
+        check_draft_not_edited(ctx.conn, job)
+    meeting = store.get_meeting(ctx.conn, meeting_id)
+    template_id, template = store.get_template(ctx.conn, "combine")
+    own = store.get_note(ctx.conn, meeting_id)
+    others = [(n.id, n.author, n.body_markdown) for n in store.list_other_notes(ctx.conn, meeting_id)]
+    notes = compare_notes.label_notes(own, others)
+    engine = ctx.engine_for((job.engine if job else None) or meeting.engine)
+    output_tokens = compare_notes.COMPARE_OUTPUT_TOKENS
+    request = compare_notes.build_request(
+        template, notes, store.get_segments(ctx.conn, meeting_id), engine.input_limit(output_tokens)
+    )
+    on_progress(0.1)
+    reply = engine.complete(system=request.system, user=request.user, max_output_tokens=output_tokens)
+    result = compare_notes.parse_reply(reply, [n.label for n in notes], request.segment_ids)
+    # The draft may have been edited while the model was answering.
+    if job is not None:
+        check_draft_not_edited(ctx.conn, job)
+    store.add_comparison(
+        ctx.conn,
+        meeting_id,
+        engine=engine.name,
+        model=engine.model,
+        template_id=template_id,
+        result_json=compare_notes.to_json(result, notes, request.transcript_used),
+        draft_markdown=result.draft,
+        job_id=job.id if job else None,
+        notes_hash=compare_notes.notes_fingerprint(own, others),
+    )
+    log.info(
+        "meeting %d compared with %s: %d notes, transcript %s, %d shared, %d in one, %d disagreements,"
+        " %d repaired, %d references dropped, %d note labels in the draft",
+        meeting_id,
+        engine.name,
+        len(notes),
+        "used" if request.transcript_used else "not used",
+        len(result.shared),
+        len(result.only_in_one),
+        len(result.disagreements),
+        result.repaired,
+        result.dropped_refs,
+        compare_notes.labels_in_draft(result.draft, [n.label for n in notes]),
+    )
+    on_progress(1.0)
+
+
 def delete_audio(audio_dir: str | None) -> int:
     """Delete only the two track files, then the folder if it is empty. Returns files deleted."""
     deleted = 0
@@ -243,4 +306,5 @@ STEP_FUNCTIONS: dict[str, StepFunction] = {
     "merge": merge,
     "summarize": summarize,
     "cleanup": cleanup,
+    COMPARE_STEP: compare,
 }

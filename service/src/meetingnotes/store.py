@@ -1,17 +1,21 @@
 """All SQL lives here. Functions take a connection and return plain dataclasses."""
+import hashlib
 import json
 import sqlite3
 from datetime import UTC, datetime
 
+from meetingnotes.core import compare
 from meetingnotes.core.prompts import DEFAULT_TEMPLATES
 from meetingnotes.models import (
     ENGINE_NAMES,
     ME_LABEL,
     OTHERS_LABEL,
     STEPS,
+    Comparison,
     ExportRecord,
     Job,
     Meeting,
+    OtherNote,
     SearchHit,
     SearchPage,
     Segment,
@@ -29,6 +33,7 @@ def now_iso() -> str:
 def _meeting(row: sqlite3.Row) -> Meeting:
     data = dict(row)
     data["label_speakers"] = bool(data["label_speakers"])
+    data["recorded"] = bool(data["recorded"])
     return Meeting(**data)
 
 
@@ -66,6 +71,19 @@ def create_meeting(
         "INSERT INTO meetings (title, started_at, space, status, engine, label_speakers, audio_dir)"
         " VALUES (?, ?, ?, 'recording', ?, ?, ?)",
         (title, started_at or now_iso(), space, engine, int(label_speakers), audio_dir),
+    )
+    return get_meeting(conn, cur.lastrowid)
+
+
+def create_notes_meeting(
+    conn: sqlite3.Connection, *, title: str, space: str, engine: str, started_at: str | None = None
+) -> Meeting:
+    """A meeting without a recording: done from the start, with no audio and no job."""
+    _check_engine(engine)
+    cur = conn.execute(
+        "INSERT INTO meetings (title, started_at, space, status, engine, recorded)"
+        " VALUES (?, ?, ?, 'done', ?, 0)",
+        (title, started_at or now_iso(), space, engine),
     )
     return get_meeting(conn, cur.lastrowid)
 
@@ -512,6 +530,150 @@ def job_has_summary(conn: sqlite3.Connection, job_id: int) -> bool:
     return conn.execute("SELECT 1 FROM summaries WHERE job_id = ? LIMIT 1", (job_id,)).fetchone() is not None
 
 
+# Notes from other people
+
+
+def list_other_notes(conn: sqlite3.Connection, meeting_id: int) -> list[OtherNote]:
+    """Oldest first, the order they were added in."""
+    rows = conn.execute("SELECT * FROM other_notes WHERE meeting_id = ? ORDER BY id", (meeting_id,))
+    return [OtherNote(**dict(r)) for r in rows]
+
+
+def count_other_notes(conn: sqlite3.Connection, meeting_id: int) -> int:
+    return conn.execute("SELECT COUNT(*) FROM other_notes WHERE meeting_id = ?", (meeting_id,)).fetchone()[0]
+
+
+def get_other_note(conn: sqlite3.Connection, meeting_id: int, note_id: int) -> OtherNote:
+    row = conn.execute(
+        "SELECT * FROM other_notes WHERE id = ? AND meeting_id = ?", (note_id, meeting_id)
+    ).fetchone()
+    if row is None:
+        raise KeyError(f"note {note_id}")
+    return OtherNote(**dict(row))
+
+
+def add_other_note(conn: sqlite3.Connection, meeting_id: int, author: str, body_markdown: str) -> OtherNote:
+    now = now_iso()
+    cur = conn.execute(
+        "INSERT INTO other_notes (meeting_id, author, body_markdown, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (meeting_id, author, body_markdown, now, now),
+    )
+    return get_other_note(conn, meeting_id, cur.lastrowid)
+
+
+def update_other_note(conn: sqlite3.Connection, meeting_id: int, note_id: int, **fields) -> OtherNote:
+    unknown = set(fields) - {"author", "body_markdown"}
+    if unknown:
+        raise ValueError(f"cannot update {sorted(unknown)}")
+    get_other_note(conn, meeting_id, note_id)
+    if fields:
+        sets = ", ".join(f"{k} = ?" for k in fields)
+        conn.execute(
+            f"UPDATE other_notes SET {sets}, updated_at = ? WHERE id = ? AND meeting_id = ?",
+            (*fields.values(), now_iso(), note_id, meeting_id),
+        )
+    return get_other_note(conn, meeting_id, note_id)
+
+
+def delete_other_note(conn: sqlite3.Connection, meeting_id: int, note_id: int) -> bool:
+    cur = conn.execute("DELETE FROM other_notes WHERE id = ? AND meeting_id = ?", (note_id, meeting_id))
+    return cur.rowcount > 0
+
+
+# Comparisons
+
+
+def add_comparison(
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    *,
+    engine: str,
+    model: str,
+    template_id: int | None,
+    result_json: str,
+    draft_markdown: str,
+    job_id: int | None = None,
+    notes_hash: str | None = None,
+) -> Comparison:
+    cur = conn.execute(
+        "INSERT INTO comparisons (meeting_id, job_id, engine, model, template_id, result_json,"
+        " generated_markdown, body_markdown, created_at, notes_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            meeting_id, job_id, engine, model, template_id, result_json, draft_markdown, draft_markdown,
+            now_iso(), notes_hash,
+        ),
+    )
+    return get_comparison(conn, meeting_id, cur.lastrowid)
+
+
+def get_comparison(conn: sqlite3.Connection, meeting_id: int, comparison_id: int) -> Comparison:
+    row = conn.execute(
+        "SELECT * FROM comparisons WHERE id = ? AND meeting_id = ?", (comparison_id, meeting_id)
+    ).fetchone()
+    if row is None:
+        raise KeyError(f"comparison {comparison_id}")
+    return Comparison(**dict(row))
+
+
+def latest_comparison(conn: sqlite3.Connection, meeting_id: int) -> Comparison | None:
+    row = conn.execute(
+        "SELECT * FROM comparisons WHERE meeting_id = ? ORDER BY id DESC LIMIT 1", (meeting_id,)
+    ).fetchone()
+    return Comparison(**dict(row)) if row else None
+
+
+def list_comparisons(conn: sqlite3.Connection, meeting_id: int) -> list[Comparison]:
+    rows = conn.execute("SELECT * FROM comparisons WHERE meeting_id = ? ORDER BY id DESC", (meeting_id,))
+    return [Comparison(**dict(r)) for r in rows]
+
+
+def save_combined_draft(
+    conn: sqlite3.Connection, meeting_id: int, comparison_id: int, body_markdown: str
+) -> Comparison:
+    cur = conn.execute(
+        "UPDATE comparisons SET body_markdown = ?, edited_at = ? WHERE id = ? AND meeting_id = ?",
+        (body_markdown, now_iso(), comparison_id, meeting_id),
+    )
+    if cur.rowcount == 0:
+        raise KeyError(f"comparison {comparison_id}")
+    return get_comparison(conn, meeting_id, comparison_id)
+
+
+def notes_fingerprint(conn: sqlite3.Connection, meeting_id: int) -> str:
+    others = [(n.id, n.author, n.body_markdown) for n in list_other_notes(conn, meeting_id)]
+    return compare.notes_fingerprint(get_note(conn, meeting_id), others)
+
+
+def draft_hash(comparison: Comparison) -> str:
+    return hashlib.sha256(comparison.body_markdown.encode("utf-8")).hexdigest()
+
+
+def compare_base(conn: sqlite3.Connection, job_id: int) -> tuple[int | None, str | None]:
+    row = conn.execute(
+        "SELECT compare_base_id, compare_base_draft FROM jobs WHERE id = ?", (job_id,)
+    ).fetchone()
+    return (row[0], row[1]) if row else (None, None)
+
+
+def job_has_comparison(conn: sqlite3.Connection, job_id: int) -> bool:
+    row = conn.execute("SELECT 1 FROM comparisons WHERE job_id = ? LIMIT 1", (job_id,)).fetchone()
+    return row is not None
+
+
+def segments_by_id(conn: sqlite3.Connection, meeting_id: int, segment_ids: list[int]) -> dict[int, Segment]:
+    """This meeting's segments among the ids; ids of other meetings or of lines gone since are left out."""
+    if not segment_ids:
+        return {}
+    rows = conn.execute(
+        "SELECT s.id, s.start_ms, s.end_ms, s.text, s.track, COALESCE(p.display_name, p.label) AS speaker"
+        " FROM segments s LEFT JOIN speakers p ON p.id = s.speaker_id"
+        " WHERE s.meeting_id = ? AND s.id IN (SELECT value FROM json_each(?))",
+        (meeting_id, json.dumps(segment_ids)),
+    )
+    return {r["id"]: Segment(**dict(r)) for r in rows}
+
+
 # Exports
 
 
@@ -546,12 +708,14 @@ def enqueue_job(
     engine: str | None = None,
     kind: str = "process",
     with_summary: bool = False,
+    compare_base: Comparison | None = None,
 ) -> Job:
     _check_engine(engine)
+    base_id, base_draft = (compare_base.id, draft_hash(compare_base)) if compare_base else (None, None)
     cur = conn.execute(
-        "INSERT INTO jobs (meeting_id, step, state, created_at, engine, kind, with_summary)"
-        " VALUES (?, ?, 'queued', ?, ?, ?, ?)",
-        (meeting_id, step, now_iso(), engine, kind, int(with_summary)),
+        "INSERT INTO jobs (meeting_id, step, state, created_at, engine, kind, with_summary,"
+        " compare_base_id, compare_base_draft) VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?)",
+        (meeting_id, step, now_iso(), engine, kind, int(with_summary), base_id, base_draft),
     )
     return get_job(conn, cur.lastrowid)
 
@@ -636,23 +800,39 @@ def step_timings(conn: sqlite3.Connection, meeting_id: int) -> list[tuple[str, f
 
 
 # Each index and the table its text comes from.
-SEARCH_INDEXES = {"segments_fts": "segments", "summaries_fts": "summaries", "notes_fts": "notes"}
+SEARCH_INDEXES = {
+    "segments_fts": "segments",
+    "summaries_fts": "summaries",
+    "notes_fts": "notes",
+    "other_notes_fts": "other_notes",
+    "comparisons_fts": "comparisons",
+}
 
-# Only the latest summary version is searchable; earlier ones stay indexed so a redo is one insert.
+# Only the latest summary and combined draft are searchable; earlier versions stay indexed so a new
+# version is one insert.
 _SEARCH_HITS = """
 WITH hits (meeting_id, source, sort, ref_id, start_ms) AS (
   SELECT n.meeting_id, 'note', 0, n.meeting_id, NULL
     FROM notes_fts JOIN notes n ON n.meeting_id = notes_fts.rowid WHERE notes_fts MATCH ?
   UNION ALL
-  SELECT s.meeting_id, 'summary', 1, s.id, NULL
+  SELECT o.meeting_id, 'other_note', 1, o.id, NULL
+    FROM other_notes_fts JOIN other_notes o ON o.id = other_notes_fts.rowid WHERE other_notes_fts MATCH ?
+  UNION ALL
+  SELECT c.meeting_id, 'combined', 2, c.id, NULL
+    FROM comparisons_fts JOIN comparisons c ON c.id = comparisons_fts.rowid
+   WHERE comparisons_fts MATCH ?
+     AND c.id = (SELECT MAX(l.id) FROM comparisons l WHERE l.meeting_id = c.meeting_id)
+  UNION ALL
+  SELECT s.meeting_id, 'summary', 3, s.id, NULL
     FROM summaries_fts JOIN summaries s ON s.id = summaries_fts.rowid
    WHERE summaries_fts MATCH ?
      AND s.id = (SELECT MAX(l.id) FROM summaries l WHERE l.meeting_id = s.meeting_id)
   UNION ALL
-  SELECT g.meeting_id, 'transcript', 2, g.id, g.start_ms
+  SELECT g.meeting_id, 'transcript', 4, g.id, g.start_ms
     FROM segments_fts JOIN segments g ON g.id = segments_fts.rowid WHERE segments_fts MATCH ?
 )
 """
+_HIT_SOURCES = 5
 
 
 def search(
@@ -668,15 +848,16 @@ def search(
     offset: int = 0,
     hits_per_meeting: int = 5,
 ) -> SearchPage:
-    """Meetings with a hit, newest first, and their first hits: note, summary, then transcript in time
-    order. match is an FTS5 expression; build it with core.search, never from user text directly."""
+    """Meetings with a hit, newest first, and their first hits: own note, added notes, combined draft,
+    summary, then transcript in time order. match is an FTS5 expression; build it with core.search,
+    never from user text directly."""
     where, args = _meeting_filters(space, tag_id, status, started_from, started_before, table="m")
     rows = conn.execute(
         _SEARCH_HITS
         + "SELECT m.*, COUNT(*) AS hit_count FROM hits h JOIN meetings m ON m.id = h.meeting_id"
         + (" WHERE " + " AND ".join(where) if where else "")
         + " GROUP BY m.id ORDER BY m.started_at DESC, m.id DESC",
-        (match, match, match, *args),
+        (*[match] * _HIT_SOURCES, *args),
     ).fetchall()
     page = rows[offset : offset + limit]
     counts = {r["id"]: r["hit_count"] for r in page}
@@ -694,17 +875,21 @@ def search(
 )
 SELECT r.meeting_id, r.source, r.ref_id, r.start_ms,
        CASE r.source WHEN 'transcript' THEN g.text WHEN 'summary' THEN s.body_markdown
+                     WHEN 'other_note' THEN o.body_markdown WHEN 'combined' THEN c.body_markdown
                      ELSE n.body_markdown END AS text,
-       COALESCE(p.display_name, p.label) AS speaker
+       COALESCE(p.display_name, p.label) AS speaker,
+       o.author AS author
   FROM ranked r
   LEFT JOIN segments g ON r.source = 'transcript' AND g.id = r.ref_id
   LEFT JOIN speakers p ON p.id = g.speaker_id
   LEFT JOIN summaries s ON r.source = 'summary' AND s.id = r.ref_id
   LEFT JOIN notes n ON r.source = 'note' AND n.meeting_id = r.ref_id
+  LEFT JOIN other_notes o ON r.source = 'other_note' AND o.id = r.ref_id
+  LEFT JOIN comparisons c ON r.source = 'combined' AND c.id = r.ref_id
  WHERE r.n <= ?
  ORDER BY r.meeting_id, r.n
 """,
-            (match, match, match, json.dumps(list(hits)), hits_per_meeting),
+            (*[match] * _HIT_SOURCES, json.dumps(list(hits)), hits_per_meeting),
         )
         for r in found:
             hits[r["meeting_id"]].append(SearchHit(**dict(r)))

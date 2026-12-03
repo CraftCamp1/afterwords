@@ -9,16 +9,18 @@ Track = Literal["mic", "system"]
 MeetingStatus = Literal["recording", "queued", "processing", "done", "failed"]
 JobState = Literal["queued", "running", "done", "failed"]
 # "redo" runs from the summarize step for a meeting that is already processed; "label" adds speaker
-# labels to one, and summarizes again only when asked.
-JobKind = Literal["process", "redo", "label"]
+# labels to one, and summarizes again only when asked; "compare" compares and combines its notes.
+JobKind = Literal["process", "redo", "label", "compare"]
 # How speaker labelling went for a meeting; None when it was not asked for.
 LabelsState = Literal["done", "skipped", "failed"]
-TemplateKind = Literal["summary", "code"]
-SearchSource = Literal["transcript", "summary", "note"]
+TemplateKind = Literal["summary", "code", "combine"]
+SearchSource = Literal["transcript", "summary", "note", "other_note", "combined"]
 ExportTarget = Literal["file", "logseq"]
 
 # Order matters: a job resumes at its stored step and runs the rest in this order.
 STEPS = ("transcribe", "label", "merge", "summarize", "cleanup")
+COMPARE_STEP = "compare"
+ALL_STEPS = (*STEPS, COMPARE_STEP)
 
 ME_LABEL = "me"
 OTHERS_LABEL = "others"
@@ -28,6 +30,8 @@ def job_steps(kind: str, with_summary: bool = False) -> tuple[str, ...]:
     """The steps a job of this kind runs, in order. A label job keeps the merged transcript as it is."""
     if kind == "label":
         return ("label", "summarize", "cleanup") if with_summary else ("label", "cleanup")
+    if kind == "compare":
+        return (COMPARE_STEP,)
     return STEPS
 
 
@@ -49,6 +53,8 @@ class Meeting:
     labels_state: LabelsState | None = None
     # Why labelling was skipped or failed; safe to show (no text, no paths).
     labels_reason: str | None = None
+    # False for a meeting made without a recording: it never has audio, a transcript or a process job.
+    recorded: bool = True
 
 
 @dataclass(frozen=True)
@@ -121,7 +127,7 @@ class Template:
 
 @dataclass(frozen=True)
 class SearchHit:
-    """ref_id is the segment id, the summary id or (for a note) the meeting id."""
+    """ref_id is the segment, summary, added note or comparison id, or (for the own note) the meeting id."""
 
     meeting_id: int
     source: SearchSource
@@ -129,6 +135,7 @@ class SearchHit:
     start_ms: int | None
     speaker: str | None
     text: str
+    author: str | None = None
 
 
 @dataclass(frozen=True)
@@ -136,6 +143,41 @@ class SearchPage:
     total: int
     # Each meeting with its number of hits and its first hits.
     meetings: list[tuple[Meeting, int, list[SearchHit]]]
+
+
+@dataclass(frozen=True)
+class OtherNote:
+    """Notes someone else wrote about the meeting, added by the owner."""
+
+    id: int
+    meeting_id: int
+    author: str
+    body_markdown: str
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class Comparison:
+    """One compare run. result_json is the validated comparison; generated_markdown the draft as the
+    model wrote it, body_markdown the draft as the owner last saved it."""
+
+    id: int
+    meeting_id: int
+    job_id: int | None
+    engine: str
+    model: str
+    template_id: int | None
+    result_json: str
+    generated_markdown: str
+    body_markdown: str
+    created_at: str
+    edited_at: str | None
+    notes_hash: str | None = None
+
+    @property
+    def edited(self) -> bool:
+        return self.body_markdown != self.generated_markdown
 
 
 @dataclass(frozen=True)

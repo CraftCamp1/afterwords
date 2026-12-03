@@ -15,6 +15,7 @@ from pydantic import (
 )
 
 from meetingnotes.config import is_local_folder
+from meetingnotes.core import compare
 from meetingnotes.engines import EngineConfigError
 from meetingnotes.engines.ollama import check_loopback_url
 from meetingnotes.models import (
@@ -32,7 +33,7 @@ SpaceName = Literal["work", "personal"]
 # "ollama" is shown as "free" and "claude" as "fast" (see EngineStatus.label).
 EngineName = Literal["ollama", "claude"]
 EngineLabel = Literal["free", "fast"]
-StepName = Literal["transcribe", "label", "merge", "summarize", "cleanup"]
+StepName = Literal["transcribe", "label", "merge", "summarize", "cleanup", "compare"]
 RecorderState = Literal["idle", "recording", "paused", "stopped"]
 TranscriberName = Literal["openvino", "faster-whisper"]
 ComputeType = Literal[
@@ -115,7 +116,9 @@ class Job(BaseModel):
     step_index: int | None = Field(description="0-based position of step in the pipeline; null if unknown")
     step_count: int
     kind: JobKind = Field(
-        description="redo: a summary redo of a processed meeting; label: speaker labels added to one"
+        description="redo: a summary redo of a processed meeting; label: speaker labels added to one;"
+        " compare: compare and combine the meeting's notes (one step, compare). Only process jobs"
+        " fail the meeting; the others leave it done"
     )
     with_summary: bool = Field(description="A label job that also writes the summary again")
     state: JobState
@@ -148,6 +151,13 @@ class Meeting(BaseModel):
         description="How speaker labelling went; null when it was not asked for or was removed"
     )
     labels_reason: str | None = Field(description="Why labelling was skipped or failed")
+    # Fields added after the interface was built have defaults, so its existing mocks still type-check;
+    # responses always carry them.
+    recorded: bool = Field(
+        default=True,
+        description="False for a meeting created without a recording (createMeeting): it is done from"
+        " the start and never has audio, a transcript or a process job. Always sent",
+    )
     label_speakers_editable: bool = Field(
         description="label_speakers can still be changed with updateMeeting; after processing use"
         " addSpeakerLabels or removeSpeakerLabels"
@@ -190,6 +200,15 @@ class Speaker(BaseModel):
     is_me: bool
 
 
+class OtherNote(BaseModel):
+    id: int
+    meeting_id: int
+    author: str
+    body_markdown: str
+    created_at: datetime
+    updated_at: datetime
+
+
 class MeetingDetail(BaseModel):
     meeting: Meeting
     summary: Summary | None
@@ -197,6 +216,12 @@ class MeetingDetail(BaseModel):
     timings: list[StepTiming]
     total_seconds: float
     speakers: list[Speaker]
+    other_notes: list[OtherNote] = Field(
+        default_factory=list, description="Notes added from other people, oldest first. Always sent"
+    )
+    comparison: "Comparison | None" = Field(
+        default=None, description="The latest comparison and combined draft. Always sent"
+    )
 
 
 class Segment(BaseModel):
@@ -235,10 +260,149 @@ class NoteSaved(BaseModel):
     saved: bool
 
 
+Author = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=compare.MAX_AUTHOR_CHARS),
+    AfterValidator(compare.clean_author),
+]
+OtherNoteText = Annotated[str, Field(max_length=compare.MAX_OTHER_NOTE_CHARS)]
+
+
+class OtherNoteCreate(Request):
+    author: Author = Field(description="Who wrote the notes; one line, trimmed")
+    body_markdown: OtherNoteText
+
+
+class OtherNotePatch(Request):
+    author: Author | MISSING = MISSING
+    body_markdown: OtherNoteText | MISSING = MISSING
+
+
+class NewMeeting(Request):
+    title: Title
+    started_at: AwareDatetime | None = Field(default=None, description="With a UTC offset; null is now")
+    space: SpaceName | None = Field(default=None, description="null uses default_space")
+    engine: EngineName | None = Field(default=None, description="null uses default_engine")
+
+
 class RedoSummary(Request):
     engine: EngineName | None = Field(
         default=None, description="Engine for this redo only; null uses the meeting's"
     )
+
+
+class CompareRequest(Request):
+    engine: EngineName | None = Field(
+        default=None, description="Engine for this run only; null uses the meeting's"
+    )
+    after_edit: bool = Field(
+        default=False,
+        description="Needed when the latest combined draft was edited (CompareInfo.latest_edited):"
+        " the run then adds a new latest version and the edited one stays as an earlier version",
+    )
+
+
+class NoteSource(BaseModel):
+    label: str = Field(description="The note's id in the request to the model, such as N1")
+    mine: bool = Field(description="The owner's own note")
+    note_id: int | None = Field(
+        description="The added note (listOtherNotes); null for the own note. It may be deleted since"
+    )
+    author: str = Field(description='"Me" for the own note, else the author name at the time of the run')
+
+
+class SharedPoint(BaseModel):
+    text: str
+    sources: list[NoteSource] = Field(description="Two or more notes")
+
+
+class OnlyInOnePoint(BaseModel):
+    text: str
+    source: NoteSource
+
+
+class DisagreementClaim(BaseModel):
+    source: NoteSource
+    text: str
+
+
+class TranscriptLine(BaseModel):
+    segment_id: int = Field(description="As in getTranscript")
+    start_ms: int
+    speaker: str | None
+    text: str = Field(description="The transcript's own text for the line, not the model's")
+
+
+class TranscriptEvidence(BaseModel):
+    status: Literal["supports", "not_settled", "no_transcript"] = Field(
+        description="supports: the lines support the claim of `supports`; not_settled: the transcript"
+        " was used but does not settle it; no_transcript: the run had no transcript"
+    )
+    supports: NoteSource | None
+    lines: list[TranscriptLine] = Field(
+        description="Checked to be this meeting's lines; references the model made up are dropped"
+    )
+    comment: str = Field(description="The model's short comment on the evidence; may be empty")
+
+
+class Disagreement(BaseModel):
+    topic: str
+    claims: list[DisagreementClaim] = Field(description="Two or more, from different notes")
+    transcript: TranscriptEvidence
+
+
+class ComparisonVersion(BaseModel):
+    id: int
+    meeting_id: int
+    job_id: int | None
+    engine: str
+    model: str
+    template_id: int | None
+    created_at: datetime
+    edited: bool = Field(description="The draft differs from what the model wrote")
+    edited_at: datetime | None = Field(description="When the draft was last saved through the API")
+    transcript_used: bool = Field(
+        description="The transcript was sent with the notes; false when there is none or it did not"
+        " fit the engine"
+    )
+    notes_changed: bool = Field(
+        description="My note or an added note was added, changed or deleted since this version was made"
+    )
+
+
+class Comparison(ComparisonVersion):
+    sources: list[NoteSource] = Field(description="Every note that went into the run")
+    shared: list[SharedPoint]
+    only_in_one: list[OnlyInOnePoint]
+    disagreements: list[Disagreement]
+    body_markdown: str = Field(description="The combined draft as last saved; this is what is exported")
+    generated_markdown: str = Field(description="The draft as the model wrote it, to go back to")
+
+
+class CombinedDraftBody(Request):
+    body_markdown: str = Field(max_length=compare.MAX_DRAFT_CHARS)
+
+
+class CombinedDraftSaved(BaseModel):
+    comparison_id: int
+    saved: bool
+    edited: bool
+
+
+class CompareInfo(BaseModel):
+    engine: EngineName = Field(description="The engine a run would use: the one asked for, or the meeting's")
+    label: EngineLabel
+    is_local: bool = Field(
+        description="False: the notes, the other people's notes and the transcript are sent to the"
+        " cloud provider; true: nothing leaves this PC"
+    )
+    model: str = Field(description="The configured model; empty uses the engine's default")
+    own_note: bool = Field(description="The owner's note has text")
+    other_notes: int = Field(description="Added notes with text")
+    has_transcript: bool
+    can_compare: bool
+    reason: str | None = Field(description="Why a run cannot start now")
+    latest_edited: bool = Field(description="The latest combined draft was edited; a run needs after_edit")
 
 
 class AddSpeakerLabels(Request):
@@ -335,13 +499,19 @@ class SearchHit(BaseModel):
     source: SearchSource
     snippet: list[SnippetPart] = Field(description="Plain text in order; join the parts to read it")
     segment_id: int | None = Field(description="Transcript hits: the segment's id, as in getTranscript")
+    note_id: int | None = Field(default=None, description="other_note hits: the added note's id")
+    author: str | None = Field(default=None, description="other_note hits: who wrote the note")
+    comparison_id: int | None = Field(default=None, description="combined hits: the comparison's id")
     start_ms: int | None = Field(description="Transcript hits: where the segment starts")
     speaker: str | None = Field(description="Transcript hits: display name when renamed, else the label")
 
 
 class SearchMeeting(BaseModel):
     meeting: Meeting
-    hits: list[SearchHit] = Field(description="The first hits: note, summary, then transcript in time order")
+    hits: list[SearchHit] = Field(
+        description="The first hits: own note, added notes, combined draft, summary, then transcript in"
+        " time order"
+    )
     hit_count: int = Field(description="All hits in this meeting, shown or not")
 
 
@@ -427,6 +597,9 @@ class WordList(Request):
     words: Annotated[list[Word], Field(max_length=2000)]
 
 
+MeetingDetail.model_rebuild()
+
+
 class Template(BaseModel):
     id: int
     name: str
@@ -475,12 +648,12 @@ class SpeakersToken(Request):
 
 # Export
 
-ExportPart = Literal["summary", "notes", "transcript"]
+ExportPart = Literal["summary", "combined", "notes", "other_notes", "transcript"]
 ExportFormat = Literal["markdown", "llm"]
 ExportTargetName = Literal["file", "logseq"]
 ExportParts = Annotated[
     list[ExportPart] | None,
-    Field(max_length=3, description="Parts to include, in any order; null or missing means all"),
+    Field(max_length=5, description="Parts to include, in any order; null or missing means all"),
 ]
 
 

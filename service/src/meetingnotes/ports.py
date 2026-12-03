@@ -53,4 +53,8 @@ class SummaryEngine(Protocol):
     is_local: bool
     max_input_chars: int
 
-    def complete(self, system: str, user: str) -> str: ...
+    def input_limit(self, max_output_tokens: int | None = None) -> int:
+        """The input that fits with room for an answer of max_output_tokens (None: the usual room)."""
+        ...
+
+    def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str: ...

@@ -7,9 +7,12 @@ import httpx
 from meetingnotes.config import Settings
 from meetingnotes.engines import EngineConfigError
 from meetingnotes.engines.ollama import check_loopback_url
+from meetingnotes.engines.ollama import input_chars as ollama_input_chars
 
 # The interface's names for the engines.
 ENGINE_LABELS = {"ollama": "free", "claude": "fast"}
+# Whether an engine keeps the text on this PC; the cloud one sends it to the provider.
+ENGINE_IS_LOCAL = {"ollama": True, "claude": False}
 OLLAMA_PROBE_TIMEOUT_S = 2.0
 
 
@@ -26,6 +29,15 @@ class EngineStatus:
 
 class OllamaUnreachable(Exception):
     pass
+
+
+def input_limit(settings: Settings, name: str, max_output_tokens: int | None = None) -> int:
+    """What the engine would accept, from the settings alone, as its input_limit says."""
+    if name == "ollama":
+        return ollama_input_chars(settings.ollama_num_ctx, max_output_tokens)
+    from meetingnotes.engines.claude import MAX_INPUT_CHARS
+
+    return MAX_INPUT_CHARS
 
 
 def ollama_models(base_url: str) -> list[str]:
@@ -71,6 +83,10 @@ def claude_status(settings: Settings) -> EngineStatus:
         return EngineStatus("claude", ENGINE_LABELS["claude"], False, model, False, reason)
     note = "The Claude Code sign-in is checked at the first summary."
     return EngineStatus("claude", ENGINE_LABELS["claude"], False, model, True, None, note)
+
+
+def engine_model(settings: Settings, name: str) -> str:
+    return (settings.ollama_model if name == "ollama" else settings.claude_model).strip()
 
 
 def engine_statuses(settings: Settings) -> list[EngineStatus]:

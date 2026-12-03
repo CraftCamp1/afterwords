@@ -262,7 +262,7 @@ def test_templates_are_seeded_editable_and_have_defaults(conn):
     store.seed_templates(conn)
     store.seed_templates(conn)
     templates = store.list_templates(conn)
-    assert [t.kind for t in templates] == ["summary", "code"]
+    assert [t.kind for t in templates] == ["summary", "code", "combine"]
     summary = templates[0]
     assert store.default_prompt(summary.name) == summary.prompt
     assert store.set_template_prompt(conn, summary.id, "p").prompt == "p"
@@ -315,7 +315,7 @@ INSERT INTO a VALUES (';')"""
 
 
 def test_database_is_at_the_latest_migration(conn):
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 5
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 6
     assert "engine" in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
 
 

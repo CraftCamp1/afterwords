@@ -87,7 +87,7 @@ def test_export_text_lists_only_parts_with_content(deps):
 
 
 @pytest.mark.parametrize(
-    "params", [{"format": "html"}, {"parts": "actions"}, {"parts": ["notes"] * 4}]
+    "params", [{"format": "html"}, {"parts": "actions"}, {"parts": ["notes"] * 6}]
 )
 def test_export_text_rejects_unknown_values(deps, params):
     meeting_id = add_meeting(deps)

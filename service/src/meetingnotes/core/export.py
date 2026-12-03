@@ -10,9 +10,15 @@ from typing import Literal
 from meetingnotes.core.merge import format_transcript
 from meetingnotes.models import ME_LABEL, OTHERS_LABEL, Segment
 
-Part = Literal["summary", "notes", "transcript"]
-PARTS: tuple[Part, ...] = ("summary", "notes", "transcript")
-PART_TITLES = {"summary": "Summary", "notes": "My notes", "transcript": "Transcript"}
+Part = Literal["summary", "combined", "notes", "other_notes", "transcript"]
+PARTS: tuple[Part, ...] = ("summary", "combined", "notes", "other_notes", "transcript")
+PART_TITLES = {
+    "summary": "Summary",
+    "combined": "Combined notes",
+    "notes": "My notes",
+    "other_notes": "Notes from others",
+    "transcript": "Transcript",
+}
 SPACE_TITLES = {"work": "Work", "personal": "Personal"}
 
 MAX_STEM_CHARS = 120
@@ -55,6 +61,10 @@ class MeetingExport:
     notes: str
     # Speaker is the display name when renamed, else the label.
     transcript: tuple[Segment, ...]
+    # The latest combined draft, as the owner last saved it.
+    combined: str | None = None
+    # (author, text) of each note added from someone else, in the order they were added.
+    other_notes: tuple[tuple[str, str], ...] = ()
 
 
 def choose_parts(parts: Iterable[str] | None) -> tuple[Part, ...]:
@@ -72,7 +82,9 @@ def included_parts(meeting: MeetingExport, parts: Iterable[str] | None) -> tuple
     """The chosen parts that have content."""
     present = {
         "summary": bool(meeting.summary and meeting.summary.strip()),
+        "combined": bool(meeting.combined and meeting.combined.strip()),
         "notes": bool(meeting.notes.strip()),
+        "other_notes": any(text.strip() for _, text in meeting.other_notes),
         "transcript": any(s.text.strip() for s in meeting.transcript),
     }
     return tuple(p for p in choose_parts(parts) if present[p])
@@ -163,16 +175,28 @@ def render_markdown(meeting: MeetingExport, parts: Iterable[str] | None = None) 
         blocks.append(f"## {PART_TITLES[part]}")
         if part == "summary":
             blocks.append(_shift_headings(meeting.summary or "", 3))
+        elif part == "combined":
+            blocks.append(_shift_headings(meeting.combined or "", 3))
         elif part == "notes":
             blocks.append(_shift_headings(meeting.notes, 3))
+        elif part == "other_notes":
+            for author, text in _other_notes(meeting):
+                blocks.append(f"### {author}")
+                blocks.append(_shift_headings(text, 4))
         else:
             blocks.append("\n".join(f"- {line}" for line in transcript_lines(meeting.transcript)))
     return "\n\n".join(blocks) + "\n"
 
 
+def _other_notes(meeting: MeetingExport) -> list[tuple[str, str]]:
+    return [(one_line(author) or "Someone", text) for author, text in meeting.other_notes if text.strip()]
+
+
 _PART_PHRASES = {
     "summary": "the summary (written by an AI model from the transcript)",
+    "combined": "combined notes (an AI model's draft from my notes and other people's, maybe edited by me)",
     "notes": "my own notes",
+    "other_notes": "notes other people took, each under its author's name",
     "transcript": 'the transcript (speech recognition with timestamps, so it can have errors; "Me" is me)',
 }
 
@@ -296,8 +320,14 @@ def render_logseq_page(meeting: MeetingExport, page: str, parts: Iterable[str] |
         lines.append(f"- ## {PART_TITLES[part]}")
         if part == "summary":
             lines.extend(_outline(meeting.summary or "", 1))
+        elif part == "combined":
+            lines.extend(_outline(meeting.combined or "", 1))
         elif part == "notes":
             lines.extend(_outline(meeting.notes, 1))
+        elif part == "other_notes":
+            for author, text in _other_notes(meeting):
+                lines.append(f"\t- **{logseq_text(author)}**")
+                lines.extend(_outline(text, 2))
         else:
             lines.extend(f"\t- {logseq_text(line)}" for line in transcript_lines(meeting.transcript))
     return "\n".join(lines) + "\n"

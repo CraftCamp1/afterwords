@@ -78,7 +78,8 @@ def logseq_problem(folder: str) -> str | None:
 
 
 def load(conn: sqlite3.Connection, meeting_id: int) -> export.MeetingExport:
-    """The meeting with its latest summary, notes, tags and transcript. KeyError when it is missing."""
+    """The meeting with its latest summary and combined draft, notes, tags and transcript. KeyError when
+    it is missing."""
     meeting = store.get_meeting(conn, meeting_id)
     return _load(conn, meeting)
 
@@ -94,6 +95,7 @@ def load_finished(conn: sqlite3.Connection, meeting_id: int) -> export.MeetingEx
 def _load(conn: sqlite3.Connection, meeting: Meeting) -> export.MeetingExport:
     meeting_id = meeting.id
     summary = store.latest_summary(conn, meeting_id)
+    combined = store.latest_comparison(conn, meeting_id)
     return export.MeetingExport(
         title=meeting.title,
         started_at=datetime.fromisoformat(meeting.started_at).astimezone(),
@@ -103,6 +105,8 @@ def _load(conn: sqlite3.Connection, meeting: Meeting) -> export.MeetingExport:
         summary=summary.body_markdown if summary else None,
         notes=store.get_note(conn, meeting_id),
         transcript=tuple(store.get_segments(conn, meeting_id)),
+        combined=combined.body_markdown if combined else None,
+        other_notes=tuple((n.author, n.body_markdown) for n in store.list_other_notes(conn, meeting_id)),
     )
 
 

@@ -7,7 +7,7 @@ from meetingnotes import api, cli
 from meetingnotes import api_models as m
 from meetingnotes.engines import ENGINE_NAMES
 from meetingnotes.engines.status import ENGINE_LABELS
-from meetingnotes.models import STEPS
+from meetingnotes.models import ALL_STEPS
 
 SCHEMA_FILE = Path(__file__).resolve().parents[1] / "openapi.json"
 
@@ -40,7 +40,7 @@ def test_every_operation_documents_401_and_a_typed_success():
 
 def test_schema_literals_match_the_code():
     assert typing.get_args(m.EngineName) == ENGINE_NAMES
-    assert typing.get_args(m.StepName) == STEPS
+    assert typing.get_args(m.StepName) == ALL_STEPS
     assert set(ENGINE_LABELS) == set(ENGINE_NAMES)
     assert set(typing.get_args(m.EngineLabel)) == set(ENGINE_LABELS.values())
 

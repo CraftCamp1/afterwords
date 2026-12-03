@@ -34,7 +34,11 @@ class ClaudeEngine:
     def __init__(self, model: str = "") -> None:
         self.model = model.strip()
 
-    def complete(self, system: str, user: str) -> str:
+    def input_limit(self, max_output_tokens: int | None = None) -> int:
+        return self.max_input_chars
+
+    # Claude Code sets its own answer length, which is far above what a comparison needs.
+    def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str:
         size = len(system) + len(user)
         if size > self.max_input_chars:
             raise EngineError(f"Input is {size} chars, over this engine's limit of {self.max_input_chars}")

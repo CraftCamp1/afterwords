@@ -350,7 +350,7 @@ def test_check_finds_a_broken_index_and_rebuild_repairs_it(conn):
     store.save_note(conn, meeting.id, "endret")
     assert store.check_search_index(conn) == ["notes_fts"]
     counts = store.rebuild_search_index(conn)
-    assert counts == {"segments": 0, "summaries": 0, "notes": 1}
+    assert counts == {"segments": 0, "summaries": 0, "notes": 1, "other_notes": 0, "comparisons": 0}
     assert store.check_search_index(conn) == []
     assert found_ids(conn, "endret") == [meeting.id]
 
@@ -437,6 +437,9 @@ def test_search_route_groups_hits_by_meeting_with_snippets_as_data(client, seede
         "segment_id": None,
         "start_ms": None,
         "speaker": None,
+        "note_id": None,
+        "author": None,
+        "comparison_id": None,
     }
     hits = body["meetings"][1]["hits"]
     assert [h["source"] for h in hits] == ["summary", "transcript", "transcript"]

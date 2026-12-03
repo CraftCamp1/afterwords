@@ -29,6 +29,7 @@ from meetingnotes import api_models as m
 from meetingnotes import exporter, jobqueue, models, speakers, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.config import Settings
+from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
 from meetingnotes.core.merge import format_transcript
@@ -179,6 +180,9 @@ def _hit(hit: models.SearchHit, phrases: list[tuple[str, ...]]) -> m.SearchHit:
         segment_id=hit.ref_id if transcript else None,
         start_ms=hit.start_ms if transcript else None,
         speaker=hit.speaker if transcript else None,
+        note_id=hit.ref_id if hit.source == "other_note" else None,
+        author=hit.author if hit.source == "other_note" else None,
+        comparison_id=hit.ref_id if hit.source == "combined" else None,
     )
 
 
@@ -200,6 +204,61 @@ def _speakers_status(deps: Deps) -> m.SpeakersStatus:
 
 def _settings(settings: Settings) -> m.SettingsOut:
     return m.SettingsOut.model_validate({k: getattr(settings, k) for k in EDITABLE_SETTINGS})
+
+
+def _other_note(note: models.OtherNote) -> m.OtherNote:
+    return m.OtherNote.model_validate(asdict(note))
+
+
+def _comparison_version(c: models.Comparison, notes_hash: str) -> dict[str, Any]:
+    fields = ("id", "meeting_id", "job_id", "engine", "model", "template_id", "created_at", "edited_at")
+    return {k: getattr(c, k) for k in fields} | {
+        "edited": c.edited,
+        "transcript_used": bool(json.loads(c.result_json).get("transcript_used")),
+        "notes_changed": c.notes_hash is not None and c.notes_hash != notes_hash,
+    }
+
+
+def _comparison(conn: sqlite3.Connection, c: models.Comparison) -> m.Comparison:
+    data = json.loads(c.result_json)
+    sources = {s["label"]: m.NoteSource.model_validate(s) for s in data["sources"]}
+    used = bool(data.get("transcript_used"))
+    refs = [ref for d in data["disagreements"] for ref in d["transcript"]["lines"]]
+    # Checked again on reading: a transcript made again since has other line ids.
+    found = store.segments_by_id(conn, c.meeting_id, refs)
+
+    def evidence(given: dict) -> m.TranscriptEvidence:
+        lines = [
+            m.TranscriptLine(segment_id=s.id, start_ms=s.start_ms, speaker=s.speaker, text=s.text)
+            for ref in given["lines"]
+            if (s := found.get(ref)) is not None and s.id is not None
+        ]
+        supports = sources.get(given["supports"]) if lines else None
+        status = "no_transcript" if not used else "supports" if supports else "not_settled"
+        return m.TranscriptEvidence(status=status, supports=supports, lines=lines, comment=given["comment"])
+
+    return m.Comparison.model_validate(
+        _comparison_version(c, store.notes_fingerprint(conn, c.meeting_id))
+        | {
+            "sources": list(sources.values()),
+            "shared": [
+                {"text": p["text"], "sources": [sources[s] for s in p["sources"]]} for p in data["shared"]
+            ],
+            "only_in_one": [
+                {"text": p["text"], "source": sources[p["sources"][0]]} for p in data["only_in_one"]
+            ],
+            "disagreements": [
+                {
+                    "topic": d["topic"],
+                    "claims": [{"source": sources[x["source"]], "text": x["text"]} for x in d["claims"]],
+                    "transcript": evidence(d["transcript"]),
+                }
+                for d in data["disagreements"]
+            ],
+            "body_markdown": c.body_markdown,
+            "generated_markdown": c.generated_markdown,
+        }
+    )
 
 
 def create_app(
@@ -358,6 +417,7 @@ def create_app(
         meeting = one_meeting(meeting_id)
         summary = store.latest_summary(conn(), meeting_id)
         timings = store.step_timings(conn(), meeting_id)
+        comparison = store.latest_comparison(conn(), meeting_id)
         return m.MeetingDetail(
             meeting=meeting,
             summary=m.Summary.model_validate(asdict(summary)) if summary else None,
@@ -365,7 +425,23 @@ def create_app(
             timings=[m.StepTiming(step=step, seconds=seconds) for step, seconds in timings],
             total_seconds=sum(seconds for _, seconds in timings),
             speakers=_speakers(conn(), meeting_id),
+            other_notes=[_other_note(n) for n in store.list_other_notes(conn(), meeting_id)],
+            comparison=_comparison(conn(), comparison) if comparison else None,
         )
+
+    @app.post("/meetings", operation_id="createMeeting", tags=["meetings"], status_code=201)
+    async def create_meeting(body: m.NewMeeting) -> m.Meeting:
+        """A meeting without a recording, for notes only. It is done at once and has no audio,
+        transcript or job (recorded is false)."""
+        meeting = store.create_notes_meeting(
+            conn(),
+            title=body.title,
+            space=body.space or deps.settings.default_space,
+            engine=body.engine or deps.settings.default_engine,
+            started_at=iso(body.started_at) if body.started_at else None,
+        )
+        log.info("meeting %d created without a recording", meeting.id)
+        return one_meeting(meeting.id)
 
     @app.patch(
         "/meetings/{meeting_id}",
@@ -451,6 +527,197 @@ def create_app(
         meeting_or_404(meeting_id)
         store.save_note(conn(), meeting_id, body.body_markdown)
         return m.NoteSaved(meeting_id=meeting_id, saved=True)
+
+    # Notes from other people
+
+    def other_note_or_404(meeting_id: int, note_id: int) -> models.OtherNote:
+        meeting_or_404(meeting_id)
+        try:
+            return store.get_other_note(conn(), meeting_id, note_id)
+        except KeyError:
+            raise HTTPException(404, f"meeting {meeting_id} has no note {note_id}") from None
+
+    @app.get(
+        "/meetings/{meeting_id}/other-notes",
+        operation_id="listOtherNotes",
+        tags=["notes"],
+        responses=NOT_FOUND,
+    )
+    async def list_other_notes(meeting_id: m.DbId) -> list[m.OtherNote]:
+        """Notes added from other people, oldest first."""
+        meeting_or_404(meeting_id)
+        return [_other_note(n) for n in store.list_other_notes(conn(), meeting_id)]
+
+    @app.post(
+        "/meetings/{meeting_id}/other-notes",
+        operation_id="addOtherNote",
+        tags=["notes"],
+        status_code=201,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def add_other_note(meeting_id: m.DbId, body: m.OtherNoteCreate) -> m.OtherNote:
+        """Adds someone else's notes from the meeting under their name. 409 when the meeting has
+        the most added notes already."""
+        meeting_or_404(meeting_id)
+        db = conn()
+        if store.count_other_notes(db, meeting_id) >= compare_text.MAX_OTHER_NOTES:
+            raise HTTPException(409, f"a meeting holds at most {compare_text.MAX_OTHER_NOTES} added notes")
+        note = store.add_other_note(db, meeting_id, body.author, body.body_markdown)
+        log.info("meeting %d note %d added (%d chars)", meeting_id, note.id, len(note.body_markdown))
+        return _other_note(note)
+
+    @app.get(
+        "/meetings/{meeting_id}/other-notes/{note_id}",
+        operation_id="getOtherNote",
+        tags=["notes"],
+        responses=NOT_FOUND,
+    )
+    async def get_other_note(meeting_id: m.DbId, note_id: m.DbId) -> m.OtherNote:
+        return _other_note(other_note_or_404(meeting_id, note_id))
+
+    @app.patch(
+        "/meetings/{meeting_id}/other-notes/{note_id}",
+        operation_id="updateOtherNote",
+        tags=["notes"],
+        responses=NOT_FOUND,
+    )
+    async def update_other_note(meeting_id: m.DbId, note_id: m.DbId, body: m.OtherNotePatch) -> m.OtherNote:
+        """Change the author or the text; fields left out stay."""
+        other_note_or_404(meeting_id, note_id)
+        note = store.update_other_note(conn(), meeting_id, note_id, **body.model_dump())
+        return _other_note(note)
+
+    @app.delete(
+        "/meetings/{meeting_id}/other-notes/{note_id}",
+        operation_id="deleteOtherNote",
+        tags=["notes"],
+        status_code=204,
+        response_class=Response,
+        responses=NOT_FOUND,
+    )
+    async def delete_other_note(meeting_id: m.DbId, note_id: m.DbId) -> Response:
+        """Deletes the note. Comparisons made with it keep their text and its author's name."""
+        other_note_or_404(meeting_id, note_id)
+        store.delete_other_note(conn(), meeting_id, note_id)
+        log.info("meeting %d note %d deleted", meeting_id, note_id)
+        return Response(status_code=204)
+
+    # Compare and combine
+
+    def comparison_or_404(meeting_id: int, comparison_id: int) -> models.Comparison:
+        meeting_or_404(meeting_id)
+        try:
+            return store.get_comparison(conn(), meeting_id, comparison_id)
+        except KeyError:
+            raise HTTPException(404, f"comparison {comparison_id} not found") from None
+
+    @app.get(
+        "/meetings/{meeting_id}/compare-info",
+        operation_id="getCompareInfo",
+        tags=["compare"],
+        responses=NOT_FOUND,
+    )
+    async def compare_info(meeting_id: m.DbId, engine: m.EngineName | None = None) -> m.CompareInfo:
+        """What a compare run would do: which engine, whether that sends the notes off this PC, and
+        whether it can start now. Contacts nothing; GET /engines says whether an engine is set up."""
+        meeting_or_404(meeting_id)
+        db = conn()
+        name = engine or store.get_meeting(db, meeting_id).engine
+        others = store.list_other_notes(db, meeting_id)
+        latest = store.latest_comparison(db, meeting_id)
+        try:
+            jobqueue.check_can_compare(db, meeting_id)
+            limit = engine_status.input_limit(deps.settings, name, compare_text.COMPARE_OUTPUT_TOKENS)
+            jobqueue.check_notes_fit(db, meeting_id, limit)
+            reason = None
+        except ValueError as exc:
+            reason = str(exc)
+        return m.CompareInfo(
+            engine=name,
+            label=engine_status.ENGINE_LABELS[name],
+            is_local=engine_status.ENGINE_IS_LOCAL[name],
+            model=engine_status.engine_model(deps.settings, name),
+            own_note=bool(store.get_note(db, meeting_id).strip()),
+            other_notes=sum(1 for n in others if n.body_markdown.strip()),
+            has_transcript=store.has_transcript(db, meeting_id),
+            can_compare=reason is None,
+            reason=reason,
+            latest_edited=latest is not None and latest.edited,
+        )
+
+    @app.post(
+        "/meetings/{meeting_id}/comparisons",
+        operation_id="compareNotes",
+        tags=["compare"],
+        status_code=202,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def compare_notes(meeting_id: m.DbId, body: m.CompareRequest | None = None) -> m.Job:
+        """Queue a comparison of the meeting's notes (own and added), with its transcript as evidence
+        when there is one. Adds a new version; earlier ones are kept. 409 while the meeting records or
+        is processed, after a failed first processing, with fewer than two notes, or when the latest
+        draft was edited and after_edit is not set."""
+        meeting_or_404(meeting_id)
+        body = body or m.CompareRequest()
+        try:
+            job = jobqueue.compare_notes(conn(), meeting_id, body.engine, after_edit=body.after_edit)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d comparison queued as job %d", meeting_id, job.id)
+        return _job(job)
+
+    @app.get(
+        "/meetings/{meeting_id}/comparisons",
+        operation_id="listComparisons",
+        tags=["compare"],
+        responses=NOT_FOUND,
+    )
+    async def list_comparisons(meeting_id: m.DbId) -> list[m.ComparisonVersion]:
+        """Every comparison version, newest first, without the texts."""
+        meeting_or_404(meeting_id)
+        db = conn()
+        notes_hash = store.notes_fingerprint(db, meeting_id)
+        return [
+            m.ComparisonVersion.model_validate(_comparison_version(c, notes_hash))
+            for c in store.list_comparisons(db, meeting_id)
+        ]
+
+    @app.get(
+        "/meetings/{meeting_id}/comparison",
+        operation_id="getLatestComparison",
+        tags=["compare"],
+        responses=NOT_FOUND,
+    )
+    async def latest_comparison(meeting_id: m.DbId) -> m.Comparison:
+        meeting_or_404(meeting_id)
+        comparison = store.latest_comparison(conn(), meeting_id)
+        if comparison is None:
+            raise HTTPException(404, f"meeting {meeting_id} has no comparison yet")
+        return _comparison(conn(), comparison)
+
+    @app.get(
+        "/meetings/{meeting_id}/comparisons/{comparison_id}",
+        operation_id="getComparison",
+        tags=["compare"],
+        responses=NOT_FOUND,
+    )
+    async def get_comparison(meeting_id: m.DbId, comparison_id: m.DbId) -> m.Comparison:
+        return _comparison(conn(), comparison_or_404(meeting_id, comparison_id))
+
+    @app.put(
+        "/meetings/{meeting_id}/comparisons/{comparison_id}/draft",
+        operation_id="saveCombinedDraft",
+        tags=["compare"],
+        responses=NOT_FOUND,
+    )
+    async def save_combined_draft(
+        meeting_id: m.DbId, comparison_id: m.DbId, body: m.CombinedDraftBody
+    ) -> m.CombinedDraftSaved:
+        """Saves the combined draft of this version (for autosave). Any version can be saved; the
+        latest one is the one exported and searched."""
+        comparison_or_404(meeting_id, comparison_id)
+        saved = store.save_combined_draft(conn(), meeting_id, comparison_id, body.body_markdown)
+        return m.CombinedDraftSaved(comparison_id=comparison_id, saved=True, edited=saved.edited)
 
     # Search
 
@@ -829,7 +1096,7 @@ def create_app(
     async def export_meeting(
         meeting_id: m.DbId,
         fmt: Annotated[m.ExportFormat, Query(alias="format")] = "markdown",
-        parts: Annotated[list[m.ExportPart] | None, Query(max_length=3)] = None,
+        parts: Annotated[list[m.ExportPart] | None, Query(max_length=5)] = None,
     ) -> m.ExportText:
         """The meeting as Markdown, or as a block to paste into an LLM with a short header saying what
         it is. parts may repeat (parts=summary&parts=notes); missing means all."""

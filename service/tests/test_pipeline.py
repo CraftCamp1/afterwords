@@ -4,7 +4,7 @@ import pytest
 
 from fakes import SECRET_SUMMARY, T0, Clock, FakeEngine, FakeTranscriber, make_ctx, make_meeting
 from meetingnotes import pipeline, store
-from meetingnotes.models import STEPS
+from meetingnotes.models import ALL_STEPS
 
 
 def progress_log():
@@ -13,7 +13,7 @@ def progress_log():
 
 
 def test_every_step_has_a_function():
-    assert tuple(pipeline.STEP_FUNCTIONS) == STEPS
+    assert tuple(pipeline.STEP_FUNCTIONS) == ALL_STEPS
 
 
 def test_transcribe_detects_language_and_stores_it(conn, tmp_path):

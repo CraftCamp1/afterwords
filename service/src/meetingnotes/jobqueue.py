@@ -7,14 +7,16 @@ import time
 from collections.abc import Callable
 
 from meetingnotes import priority, store
+from meetingnotes.core.compare import CompareError, build_request, label_notes
 from meetingnotes.core.summarize import SummarizeError
 from meetingnotes.engines import EngineError
-from meetingnotes.models import Job
+from meetingnotes.models import COMPARE_STEP, Job
 from meetingnotes.pipeline import (
     STEP_FUNCTIONS,
     PipelineContext,
     PipelineError,
     audio_minutes,
+    check_draft_not_edited,
     cleanup,
     iso,
     track_paths,
@@ -32,7 +34,15 @@ MAX_ATTEMPTS = 3
 
 # Our own errors, whose messages hold ids, step names, file names and settings only. Any other
 # exception may carry a full path or text from the transcript, so only its class name is kept.
-SAFE_ERRORS = (EngineError, PipelineError, SummarizeError, AudioFormatError, RecorderStateError, DeviceLost)
+SAFE_ERRORS = (
+    EngineError,
+    PipelineError,
+    SummarizeError,
+    CompareError,
+    AudioFormatError,
+    RecorderStateError,
+    DeviceLost,
+)
 
 # Server-supplied text (Ollama) can name a model file under the user's profile.
 _PATH = re.compile(r"(?:\b[A-Za-z]:[\\/]|\\\\|(?<![\w:/.])/(?=[\w.-]+/))[^\s'\"<>|]*")
@@ -176,6 +186,8 @@ def retry(conn: sqlite3.Connection, meeting_id: int) -> Job:
     latest = store.latest_job(conn, meeting_id)
     if latest is None or latest.state != "failed":
         raise ValueError(f"meeting {meeting_id} has no failed job")
+    if latest.kind == "compare":
+        check_draft_not_edited(conn, latest)
     job = store.update_job(conn, latest.id, state="queued", progress=0.0, error=None, attempts=0)
     store.update_meeting(conn, meeting_id, status="queued")
     return job
@@ -187,13 +199,19 @@ def redo_summary(conn: sqlite3.Connection, meeting_id: int, engine: str | None =
     Only after processing finished, or after a failed redo (the earlier summary is still there). A
     failed first run is retried instead, so a redo cannot hide it.
     """
-    store.get_meeting(conn, meeting_id)
+    meeting = store.get_meeting(conn, meeting_id)
+    _check_recorded(meeting.recorded, meeting_id, "no transcript to summarize")
     _check_processed(conn, meeting_id, "can be summarized again")
     if not store.has_transcript(conn, meeting_id):
         raise ValueError(f"meeting {meeting_id} has no transcript to summarize")
     job = store.enqueue_job(conn, meeting_id, step="summarize", engine=engine, kind="redo")
     store.update_meeting(conn, meeting_id, status="queued")
     return job
+
+
+def _check_recorded(recorded: bool, meeting_id: int, what: str) -> None:
+    if not recorded:
+        raise ValueError(f"meeting {meeting_id} has no recording, so it has {what}")
 
 
 def _check_processed(conn: sqlite3.Connection, meeting_id: int, what: str) -> None:
@@ -214,6 +232,7 @@ def add_speaker_labels(
     written again only with with_summary; earlier versions stay.
     """
     meeting = store.get_meeting(conn, meeting_id)
+    _check_recorded(meeting.recorded, meeting_id, "no computer audio to label")
     _check_processed(conn, meeting_id, "can get speaker labels")
     system = track_paths(meeting.audio_dir).get("system")
     if meeting.audio_deleted_at:
@@ -241,10 +260,55 @@ def add_speaker_labels(
 def remove_speaker_labels(conn: sqlite3.Connection, meeting_id: int) -> int:
     """Put the computer-audio lines back under "others" and turn the meeting's labelling off. Needs no
     audio. Returns the number of lines changed."""
-    store.get_meeting(conn, meeting_id)
+    meeting = store.get_meeting(conn, meeting_id)
+    _check_recorded(meeting.recorded, meeting_id, "no speaker labels")
     latest = store.latest_job(conn, meeting_id)
     if latest is not None and latest.state in ("queued", "running"):
         raise ValueError(f"meeting {meeting_id} is being processed; try again when it is done")
     changed = store.clear_speaker_labels(conn, meeting_id)
     store.update_meeting(conn, meeting_id, label_speakers=False, labels_state=None, labels_reason=None)
     return changed
+
+
+def check_can_compare(conn: sqlite3.Connection, meeting_id: int) -> None:
+    """ValueError saying why the meeting's notes cannot be compared now."""
+    meeting = store.get_meeting(conn, meeting_id)
+    if meeting.status == "recording":
+        raise ValueError(f"meeting {meeting_id} is recording; stop it first")
+    latest = store.latest_job(conn, meeting_id)
+    if latest is not None and latest.state in ("queued", "running"):
+        raise ValueError(f"meeting {meeting_id} is being processed; try again when it is done")
+    if meeting.recorded:
+        _check_processed(conn, meeting_id, "can be compared")
+    others = [(n.id, n.author, n.body_markdown) for n in store.list_other_notes(conn, meeting_id)]
+    if len(label_notes(store.get_note(conn, meeting_id), others)) < 2:
+        raise ValueError(f"meeting {meeting_id} needs at least two notes with text to compare")
+
+
+def check_notes_fit(conn: sqlite3.Connection, meeting_id: int, input_limit: int) -> None:
+    """CompareError when the notes alone do not fit the engine's input, as the run would find."""
+    _, template = store.get_template(conn, "combine")
+    others = [(n.id, n.author, n.body_markdown) for n in store.list_other_notes(conn, meeting_id)]
+    build_request(template, label_notes(store.get_note(conn, meeting_id), others), [], input_limit)
+
+
+def compare_notes(
+    conn: sqlite3.Connection, meeting_id: int, engine: str | None = None, *, after_edit: bool = False
+) -> Job:
+    """Queue a comparison of the meeting's notes, with its transcript when it has one. Each run adds a
+    version and never changes an earlier draft; after an edit the run must be asked for with
+    after_edit, so the edited draft does not stop being the latest without the owner knowing."""
+    check_can_compare(conn, meeting_id)
+    previous = store.latest_comparison(conn, meeting_id)
+    if previous is not None and previous.edited and not after_edit:
+        raise ValueError(
+            f"meeting {meeting_id}: the latest combined draft was edited; ask for a new version to keep"
+            " it as an earlier version"
+        )
+    # Fixed now, so a later change of the meeting's engine cannot send the notes elsewhere.
+    engine = engine or store.get_meeting(conn, meeting_id).engine
+    job = store.enqueue_job(
+        conn, meeting_id, step=COMPARE_STEP, engine=engine, kind="compare", compare_base=previous
+    )
+    store.update_meeting(conn, meeting_id, status="queued")
+    return job

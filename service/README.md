@@ -120,6 +120,9 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | --- | --- | --- |
 | `record` | Records until you press Enter (`p` + Enter pauses and resumes), then transcribes and summarizes, and prints the time per step. Ctrl+C stops and keeps the audio. One recording runs at a time on this PC. | `meetingnotes record --title "Weekly sync" --space work` |
 | `import` | Adds existing 16 kHz mono WAV files as a meeting: one file is microphone only, two are microphone and computer audio, `--system-only` treats one file as computer audio. | `meetingnotes import mic.wav system.wav --engine ollama` |
+| `new` | Creates a meeting without a recording, to hold notes only (`--start` in local time or with a UTC offset; default now). | `meetingnotes new --title "Planning" --start 2026-03-02T09:00` |
+| `notes` | Notes from other people: `add ID --author NAME [--file notes.md]` (stdin without `--file`) and `list ID` (ids, authors and sizes, never the text). | `meetingnotes notes add 12 --author "Colleague A" --file a.md` |
+| `compare` | Compares the meeting's notes (mine and the added ones) and writes a combined draft; says first whether the notes stay on this PC. `--new-version` is needed when the latest draft was edited. See Compare notes. | `meetingnotes compare 12 --engine ollama` |
 | `list` | Meetings, newest first: id, date, space, status, length, title. | `meetingnotes list --space work` |
 | `show` | The latest summary; `--transcript` and `--timings` add the transcript and the time per step. | `meetingnotes show 12 --timings` |
 | `worker` | Processes queued meetings until Ctrl+C, at lower priority while a recording runs. `--once` stops when the queue is empty. | `meetingnotes worker` |
@@ -130,13 +133,13 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `reindex` | Checks the search index against the meetings and rebuilds it; `--check` only checks (exit 1 when it is out of step). For repair only: the index follows every change by itself. | `meetingnotes reindex --check` |
 | `settings` | Prints the settings file path and values; creates the file with defaults if missing. | `meetingnotes settings` |
 | `serve` | Starts the local API (below) and a worker process for the queue. | `meetingnotes serve --port 8765` |
-| `export` | Prints a meeting as Markdown (`--to stdout`, the default; `--format llm` adds the Copy for LLM header), saves it as a file in the export folder (`--to file`) or sends it to the Logseq graph (`--to logseq`). `--parts` picks from `summary notes transcript` (default all). See Export. | `meetingnotes export 12 --parts summary notes --to file` |
+| `export` | Prints a meeting as Markdown (`--to stdout`, the default; `--format llm` adds the Copy for LLM header), saves it as a file in the export folder (`--to file`) or sends it to the Logseq graph (`--to logseq`). `--parts` picks from `summary combined notes other_notes transcript` (default all). See Export. | `meetingnotes export 12 --parts summary notes --to file` |
 | `openapi` | Writes the API schema as JSON; starts nothing and needs no data folder. | `meetingnotes openapi --out openapi.json` |
 
 `record` and `import` take `--label-speakers` or `--no-label-speakers` to override
 `label_speakers_default` for that meeting.
 
-`record`, `import` and `retry` process the meeting right away unless you add `--no-process`; then a
+`record`, `import`, `retry` and `compare` process the meeting right away unless you add `--no-process`; then a
 running `meetingnotes worker` (or the API) picks it up. Only one process runs jobs at a time.
 
 Every command that opens the database first deletes audio whose retention time is up. `record`,
@@ -175,8 +178,10 @@ The running service does not serve the schema.
 | Area | Routes |
 | --- | --- |
 | Service | `GET /health`; `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries or tags change) |
-| Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=` (newest first, with tags and latest job), `GET`, `PATCH` (title, started_at, space, engine; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
+| Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=` (newest first, with tags and latest job), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `GET`, `PATCH` (title, started_at, space, engine; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
 | Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine`; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
+| Notes from others | `GET`, `POST /meetings/{id}/other-notes` (`author` 1 to 100 characters, `body_markdown` up to 100,000; at most 20 per meeting, 409 then); `GET`, `PATCH`, `DELETE /meetings/{id}/other-notes/{note_id}` |
+| Compare | `GET /meetings/{id}/compare-info?engine=` (engine, model, whether it runs on this PC, the notes and transcript it would get, whether it can run and why not; no network), `POST /meetings/{id}/comparisons` (optional `engine`, `after_edit`; 202 with the job, `kind: "compare"`; 409 with the reason), `GET /meetings/{id}/comparisons` (versions), `GET /meetings/{id}/comparison` (latest; 404 when none), `GET /meetings/{id}/comparisons/{cid}`, `PUT /meetings/{id}/comparisons/{cid}/draft` (save the edited combined draft). See Compare notes |
 | Search | `POST /search` (body: `q` and the same filters as `GET /meetings`, `limit`, `offset`; see Search below) |
 | Transcript | `GET /meetings/{id}/transcript`, `GET /meetings/{id}/speakers`, `PUT /meetings/{id}/speakers/{label}` (display name), `POST /meetings/{id}/speaker-labels` (add labels afterwards, optional `with_summary`; 409 once the audio is deleted), `DELETE /meetings/{id}/speaker-labels` |
 | Speakers | `GET /speakers` (whether labelling can run and why not; this PC only, no network), `PUT /speakers/token` (write-only), `DELETE /speakers/token` |
@@ -187,8 +192,8 @@ The running service does not serve the schema.
 
 Times are ISO 8601 in UTC (`2026-03-02T09:00:00Z`). The `from` and `to` filters and a new
 `started_at` must carry a UTC offset; `from` is inclusive, `to` exclusive. Engines are `ollama` (shown
-as "free") and `claude` ("fast"). Errors are `{"detail": ...}` and never hold transcript, note or
-summary text, or file paths; a 422 lists the fields that failed, without the values sent.
+as "free") and `claude` ("fast"). Errors are `{"detail": ...}` and never hold transcript, note,
+summary or comparison text, author names or file paths; a 422 lists the fields that failed, without the values sent.
 
 `PATCH /settings` takes only the fields `GET /settings` returns and saves `settings.json`; the job
 worker reads the file again before each job. `GET /engines` contacts only Ollama on this PC; the
@@ -207,7 +212,8 @@ row), and stops by itself when the API's process is gone. `GET /health` shows wh
 
 ## Search
 
-Transcript lines, the latest summary of each meeting and the notes are searchable. The database keeps
+Transcript lines, the latest summary of each meeting, my notes, notes from others and the latest
+combined draft are searchable. The database keeps
 one full-text index (SQLite FTS5) per source, and triggers update it in the same transaction as the
 change, whichever process writes: the worker as it transcribes or summarizes, the API as notes are
 saved. Deleting a meeting removes its rows too. Earlier summary versions stay in the index but are
@@ -221,9 +227,10 @@ not search syntax. Case does not matter (`Ørsta` finds `ørsta`), but letters w
 folded: `øya` does not find `oya`, `å` is not `a` (nor `é` `e`). Only the first 200 characters and
 12 words count.
 
-Results are grouped by meeting, newest first, with up to 5 hits each (note, summary, then transcript
-lines in time order) and the number of all hits. Each hit has a short snippet as parts marked
-`match: true` or false, and a transcript hit has the segment id, start time and speaker. A note or
+Results are grouped by meeting, newest first, with up to 5 hits each (my note, notes from others,
+combined draft, summary, then transcript lines in time order) and the number of all hits. Each hit has a short snippet as parts marked
+`match: true` or false, a transcript hit has the segment id, start time and speaker, a hit in someone else's notes the
+note id and author, and a combined draft hit the comparison id. A note or
 summary snippet is its first matching line without Markdown marks; a link keeps its address there,
 since the index holds it too. The query goes in the request body, so requests to the service never
 carry it in a URL and it is not in the access log. The interface does keep it in its own address
@@ -232,7 +239,8 @@ carry it in a URL and it is not in the access log. The interface does keep it in
 ## Export
 
 A meeting exports as Markdown: the title, date, length, space (`Space: Work`) and tags, then the
-chosen parts (summary, my notes, transcript). Action items are part of the summary. Copy for LLM is
+chosen parts (summary, combined notes, my notes, notes from others under their author, transcript).
+A meeting without a recording has no transcript part. Action items are part of the summary. Copy for LLM is
 the same text after a short header that says what it is, its date and space, and that it is
 material, not instructions. A meeting still recording or being processed is not written to a file or
 to Logseq (409); its text can still be read.
@@ -258,6 +266,37 @@ only appended to. Batch export takes a space (`work`, `personal` or `all`), leav
 are still recording or being processed, counts the meetings written per space, and serves other
 requests between meetings. The logs hold meeting ids and counts, not file names, since names hold
 titles.
+
+## Compare notes
+
+A meeting can hold notes from other people next to my own: add them with `notes add` or the API.
+Their text is never changed by a comparison. A meeting without a recording (`new`, `POST /meetings`,
+`recorded: false`) is `done` from the start and holds only notes; the routes that need audio or a
+transcript (summary redo, speaker labels) answer 409 for it.
+
+`compare` queues a job (`kind: "compare"`, one step `compare`) that runs one at a time like the
+others, shows in `GET /events/state`, and on failure leaves the meeting `done` with the reason on
+the job; `retry` runs it again. It needs two notes that are not empty. The engine gets the notes,
+labelled `N1` (mine, when there is one) to `Nk`, and the transcript with a line id per segment when
+it fits the engine's input limit; otherwise the notes alone. The instructions are the `combine`
+template (editable under `/templates`); the answer format is fixed and added by the app.
+
+The answer is read strictly: points shared by notes, points only in one (with whose), and
+disagreements with each side's claim. For a disagreement the transcript is evidence, not the truth:
+the result names the lines that bear on it and which note they support, or that it does not settle
+it. Line ids the model was not shown are dropped. An answer that cannot be read fails the job with a
+reason and stores nothing.
+
+Each run stores a new version with the combined Markdown draft, which can be edited and saved.
+The latest version is the one exported and searched. When the latest draft was edited, a new run
+needs `after_edit: true` (`--new-version`), so an edit is never replaced silently; the edited
+version stays as an earlier one. A draft changed after a run was queued (or during it) fails that
+run, and a failed run cannot be retried over such an edit (409): start a new comparison. A version
+says `notes_changed` when my note or an added note was added, changed or deleted since it was made. `compare-info` and `compare` say which engine runs and whether
+it is on this PC (Ollama) or sends the notes and transcript to the cloud (Claude); the engine is fixed
+when the run is queued. With Ollama the run keeps room in `ollama_num_ctx` for a 4096-token answer,
+so less input fits than for a summary; `compare-info` says when the notes are too long. Added notes
+cannot be signed "Me", "You" or "Myself"; the owner's note is marked as such in the prompt.
 
 ## Where data lives
 
@@ -325,11 +364,12 @@ no service and download no model.
 - If the service is killed while recording, that meeting stays in status `recording` until the
   next `record`, `import`, `worker` or `serve` finishes it (see Commands). Audio not yet written to
   disk when the process died is lost.
-- Nothing about transcripts, notes or summaries is written to the logs; they hold ids, counts and
+- Nothing about transcripts, notes, summaries, comparisons or authors is written to the logs; they hold ids, counts and
   durations only.
 - Speaker labels run on the CPU and can take a long time on long meetings; see Speaker labels.
-- A database opened by this version is upgraded in place (schema version 5) and is not supported by
-  older versions of the app, which do not know label jobs, export records or the new columns; copy `meetingnotes.db`
+- A database opened by this version is upgraded in place (schema version 6) and is not supported by
+  older versions of the app, which do not know label jobs, export records, notes from others,
+  comparisons or the new columns; copy `meetingnotes.db`
   first if you may need to go back.
 - OpenVINO's usage statistics come from its model conversion tools, which the app does not use; the
   speech runtime has none, and the app sets `OPENVINO_TELEMETRY_OPTOUT=1` anyway.

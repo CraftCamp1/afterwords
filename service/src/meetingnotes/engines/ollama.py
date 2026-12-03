@@ -12,9 +12,16 @@ log = logging.getLogger(__name__)
 
 # Tokens kept free for the model's answer and the chat template's own tokens.
 RESERVED_TOKENS = 2560
+# The chat template's own tokens, when the answer's room is given per call.
+TEMPLATE_TOKENS = 512
 # Norwegian tokenises worse than English; 3 chars per token keeps both inside num_ctx.
 CHARS_PER_TOKEN = 3
 MIN_NUM_CTX = 4096
+
+
+def input_chars(num_ctx: int, max_output_tokens: int | None = None) -> int:
+    reserved = RESERVED_TOKENS if max_output_tokens is None else TEMPLATE_TOKENS + max_output_tokens
+    return max(num_ctx - reserved, 0) * CHARS_PER_TOKEN
 
 
 def check_loopback_url(url: str) -> str:
@@ -63,23 +70,30 @@ class OllamaEngine:
         self.base_url = check_loopback_url(url)
         self.model = model.strip()
         self.num_ctx = num_ctx
-        self.max_input_chars = (num_ctx - RESERVED_TOKENS) * CHARS_PER_TOKEN
+        self.max_input_chars = input_chars(num_ctx)
         self._timeout = httpx.Timeout(timeout_s, connect=5.0)
         # trust_env=False: an HTTP(S)_PROXY setting must not route a transcript through a proxy.
         self._client = client or httpx.Client(timeout=self._timeout, trust_env=False)
 
-    def complete(self, system: str, user: str) -> str:
+    def input_limit(self, max_output_tokens: int | None = None) -> int:
+        return input_chars(self.num_ctx, max_output_tokens)
+
+    def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str:
         if not self.model:
             raise EngineError("No Ollama model is set. Choose one in settings (see `ollama list`).")
         size = len(system) + len(user)
-        if size > self.max_input_chars:
+        limit = self.input_limit(max_output_tokens)
+        if size > limit:
             # Ollama would silently cut the start of the prompt to fit num_ctx.
-            raise EngineError(f"Input is {size} chars, over this engine's limit of {self.max_input_chars}")
+            raise EngineError(f"Input is {size} chars, over this engine's limit of {limit}")
+        options: dict[str, int] = {"num_ctx": self.num_ctx}
+        if max_output_tokens is not None:
+            options["num_predict"] = max_output_tokens
         body = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "stream": False,
-            "options": {"num_ctx": self.num_ctx},
+            "options": options,
         }
         started = time.monotonic()
         response = self._post(body)

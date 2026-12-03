@@ -34,7 +34,7 @@ def blocks(text):
 
 
 def test_parts_keep_their_order_and_none_means_all():
-    assert export.choose_parts(None) == ("summary", "notes", "transcript")
+    assert export.choose_parts(None) == ("summary", "combined", "notes", "other_notes", "transcript")
     assert export.choose_parts(["transcript", "summary"]) == ("summary", "transcript")
     assert export.choose_parts([]) == ()
     with pytest.raises(ValueError, match="action"):

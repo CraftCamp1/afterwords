@@ -233,6 +233,56 @@
             "description": "Unprocessable Content"
           }
         }
+      },
+      "post": {
+        "tags": [
+          "meetings"
+        ],
+        "summary": "Create Meeting",
+        "description": "A meeting without a recording, for notes only. It is done at once and has no audio,\ntranscript or job (recorded is false).",
+        "operationId": "createMeeting",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMeeting"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meeting"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
       }
     },
     "/meetings/{meeting_id}": {
@@ -560,6 +610,853 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NoteSaved"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/other-notes": {
+      "get": {
+        "tags": [
+          "notes"
+        ],
+        "summary": "List Other Notes",
+        "description": "Notes added from other people, oldest first.",
+        "operationId": "listOtherNotes",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OtherNote"
+                  },
+                  "title": "Response Listothernotes"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "notes"
+        ],
+        "summary": "Add Other Note",
+        "description": "Adds someone else's notes from the meeting under their name. 409 when the meeting has\nthe most added notes already.",
+        "operationId": "addOtherNote",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OtherNoteCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtherNote"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/other-notes/{note_id}": {
+      "get": {
+        "tags": [
+          "notes"
+        ],
+        "summary": "Get Other Note",
+        "operationId": "getOtherNote",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Note Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtherNote"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "notes"
+        ],
+        "summary": "Update Other Note",
+        "description": "Change the author or the text; fields left out stay.",
+        "operationId": "updateOtherNote",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Note Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OtherNotePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtherNote"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "notes"
+        ],
+        "summary": "Delete Other Note",
+        "description": "Deletes the note. Comparisons made with it keep their text and its author's name.",
+        "operationId": "deleteOtherNote",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Note Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/compare-info": {
+      "get": {
+        "tags": [
+          "compare"
+        ],
+        "summary": "Compare Info",
+        "description": "What a compare run would do: which engine, whether that sends the notes off this PC, and\nwhether it can start now. Contacts nothing; GET /engines says whether an engine is set up.",
+        "operationId": "getCompareInfo",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "engine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ollama",
+                    "claude"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Engine"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/comparisons": {
+      "post": {
+        "tags": [
+          "compare"
+        ],
+        "summary": "Compare Notes",
+        "description": "Queue a comparison of the meeting's notes (own and added), with its transcript as evidence\nwhen there is one. Adds a new version; earlier ones are kept. 409 while the meeting records or\nis processed, after a failed first processing, with fewer than two notes, or when the latest\ndraft was edited and after_edit is not set.",
+        "operationId": "compareNotes",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CompareRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "compare"
+        ],
+        "summary": "List Comparisons",
+        "description": "Every comparison version, newest first, without the texts.",
+        "operationId": "listComparisons",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ComparisonVersion"
+                  },
+                  "title": "Response Listcomparisons"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/comparison": {
+      "get": {
+        "tags": [
+          "compare"
+        ],
+        "summary": "Latest Comparison",
+        "operationId": "getLatestComparison",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/comparisons/{comparison_id}": {
+      "get": {
+        "tags": [
+          "compare"
+        ],
+        "summary": "Get Comparison",
+        "operationId": "getComparison",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "comparison_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Comparison Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/comparisons/{comparison_id}/draft": {
+      "put": {
+        "tags": [
+          "compare"
+        ],
+        "summary": "Save Combined Draft",
+        "description": "Saves the combined draft of this version (for autosave). Any version can be saved; the\nlatest one is the one exported and searched.",
+        "operationId": "saveCombinedDraft",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "comparison_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Comparison Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CombinedDraftBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CombinedDraftSaved"
                 }
               }
             }
@@ -2477,12 +3374,14 @@
                   "items": {
                     "enum": [
                       "summary",
+                      "combined",
                       "notes",
+                      "other_notes",
                       "transcript"
                     ],
                     "type": "string"
                   },
-                  "maxItems": 3
+                  "maxItems": 5
                 },
                 {
                   "type": "null"
@@ -3273,12 +4172,14 @@
                   "type": "string",
                   "enum": [
                     "summary",
+                    "combined",
                     "notes",
+                    "other_notes",
                     "transcript"
                   ]
                 },
                 "type": "array",
-                "maxItems": 3
+                "maxItems": 5
               },
               {
                 "type": "null"
@@ -3357,6 +4258,421 @@
           "personal"
         ],
         "title": "BatchExportResult"
+      },
+      "CombinedDraftBody": {
+        "properties": {
+          "body_markdown": {
+            "type": "string",
+            "maxLength": 100000,
+            "title": "Body Markdown"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "body_markdown"
+        ],
+        "title": "CombinedDraftBody"
+      },
+      "CombinedDraftSaved": {
+        "properties": {
+          "comparison_id": {
+            "type": "integer",
+            "title": "Comparison Id"
+          },
+          "saved": {
+            "type": "boolean",
+            "title": "Saved"
+          },
+          "edited": {
+            "type": "boolean",
+            "title": "Edited"
+          }
+        },
+        "type": "object",
+        "required": [
+          "comparison_id",
+          "saved",
+          "edited"
+        ],
+        "title": "CombinedDraftSaved"
+      },
+      "CompareInfo": {
+        "properties": {
+          "engine": {
+            "type": "string",
+            "enum": [
+              "ollama",
+              "claude"
+            ],
+            "title": "Engine",
+            "description": "The engine a run would use: the one asked for, or the meeting's"
+          },
+          "label": {
+            "type": "string",
+            "enum": [
+              "free",
+              "fast"
+            ],
+            "title": "Label"
+          },
+          "is_local": {
+            "type": "boolean",
+            "title": "Is Local",
+            "description": "False: the notes, the other people's notes and the transcript are sent to the cloud provider; true: nothing leaves this PC"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "The configured model; empty uses the engine's default"
+          },
+          "own_note": {
+            "type": "boolean",
+            "title": "Own Note",
+            "description": "The owner's note has text"
+          },
+          "other_notes": {
+            "type": "integer",
+            "title": "Other Notes",
+            "description": "Added notes with text"
+          },
+          "has_transcript": {
+            "type": "boolean",
+            "title": "Has Transcript"
+          },
+          "can_compare": {
+            "type": "boolean",
+            "title": "Can Compare"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why a run cannot start now"
+          },
+          "latest_edited": {
+            "type": "boolean",
+            "title": "Latest Edited",
+            "description": "The latest combined draft was edited; a run needs after_edit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "engine",
+          "label",
+          "is_local",
+          "model",
+          "own_note",
+          "other_notes",
+          "has_transcript",
+          "can_compare",
+          "reason",
+          "latest_edited"
+        ],
+        "title": "CompareInfo"
+      },
+      "CompareRequest": {
+        "properties": {
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ollama",
+                  "claude"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine",
+            "description": "Engine for this run only; null uses the meeting's"
+          },
+          "after_edit": {
+            "type": "boolean",
+            "title": "After Edit",
+            "description": "Needed when the latest combined draft was edited (CompareInfo.latest_edited): the run then adds a new latest version and the edited one stays as an earlier version",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CompareRequest"
+      },
+      "Comparison": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "meeting_id": {
+            "type": "integer",
+            "title": "Meeting Id"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "edited": {
+            "type": "boolean",
+            "title": "Edited",
+            "description": "The draft differs from what the model wrote"
+          },
+          "edited_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited At",
+            "description": "When the draft was last saved through the API"
+          },
+          "transcript_used": {
+            "type": "boolean",
+            "title": "Transcript Used",
+            "description": "The transcript was sent with the notes; false when there is none or it did not fit the engine"
+          },
+          "notes_changed": {
+            "type": "boolean",
+            "title": "Notes Changed",
+            "description": "My note or an added note was added, changed or deleted since this version was made"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/NoteSource"
+            },
+            "type": "array",
+            "title": "Sources",
+            "description": "Every note that went into the run"
+          },
+          "shared": {
+            "items": {
+              "$ref": "#/components/schemas/SharedPoint"
+            },
+            "type": "array",
+            "title": "Shared"
+          },
+          "only_in_one": {
+            "items": {
+              "$ref": "#/components/schemas/OnlyInOnePoint"
+            },
+            "type": "array",
+            "title": "Only In One"
+          },
+          "disagreements": {
+            "items": {
+              "$ref": "#/components/schemas/Disagreement"
+            },
+            "type": "array",
+            "title": "Disagreements"
+          },
+          "body_markdown": {
+            "type": "string",
+            "title": "Body Markdown",
+            "description": "The combined draft as last saved; this is what is exported"
+          },
+          "generated_markdown": {
+            "type": "string",
+            "title": "Generated Markdown",
+            "description": "The draft as the model wrote it, to go back to"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "meeting_id",
+          "job_id",
+          "engine",
+          "model",
+          "template_id",
+          "created_at",
+          "edited",
+          "edited_at",
+          "transcript_used",
+          "notes_changed",
+          "sources",
+          "shared",
+          "only_in_one",
+          "disagreements",
+          "body_markdown",
+          "generated_markdown"
+        ],
+        "title": "Comparison"
+      },
+      "ComparisonVersion": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "meeting_id": {
+            "type": "integer",
+            "title": "Meeting Id"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "edited": {
+            "type": "boolean",
+            "title": "Edited",
+            "description": "The draft differs from what the model wrote"
+          },
+          "edited_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited At",
+            "description": "When the draft was last saved through the API"
+          },
+          "transcript_used": {
+            "type": "boolean",
+            "title": "Transcript Used",
+            "description": "The transcript was sent with the notes; false when there is none or it did not fit the engine"
+          },
+          "notes_changed": {
+            "type": "boolean",
+            "title": "Notes Changed",
+            "description": "My note or an added note was added, changed or deleted since this version was made"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "meeting_id",
+          "job_id",
+          "engine",
+          "model",
+          "template_id",
+          "created_at",
+          "edited",
+          "edited_at",
+          "transcript_used",
+          "notes_changed"
+        ],
+        "title": "ComparisonVersion"
+      },
+      "Disagreement": {
+        "properties": {
+          "topic": {
+            "type": "string",
+            "title": "Topic"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/DisagreementClaim"
+            },
+            "type": "array",
+            "title": "Claims",
+            "description": "Two or more, from different notes"
+          },
+          "transcript": {
+            "$ref": "#/components/schemas/TranscriptEvidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "topic",
+          "claims",
+          "transcript"
+        ],
+        "title": "Disagreement"
+      },
+      "DisagreementClaim": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/NoteSource"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "text"
+        ],
+        "title": "DisagreementClaim"
       },
       "EngineStatus": {
         "properties": {
@@ -3476,12 +4792,14 @@
                   "type": "string",
                   "enum": [
                     "summary",
+                    "combined",
                     "notes",
+                    "other_notes",
                     "transcript"
                   ]
                 },
                 "type": "array",
-                "maxItems": 3
+                "maxItems": 5
               },
               {
                 "type": "null"
@@ -3510,7 +4828,9 @@
               "type": "string",
               "enum": [
                 "summary",
+                "combined",
                 "notes",
+                "other_notes",
                 "transcript"
               ]
             },
@@ -3621,10 +4941,11 @@
             "enum": [
               "process",
               "redo",
-              "label"
+              "label",
+              "compare"
             ],
             "title": "Kind",
-            "description": "redo: a summary redo of a processed meeting; label: speaker labels added to one"
+            "description": "redo: a summary redo of a processed meeting; label: speaker labels added to one; compare: compare and combine the meeting's notes (one step, compare). Only process jobs fail the meeting; the others leave it done"
           },
           "with_summary": {
             "type": "boolean",
@@ -3852,6 +5173,12 @@
             "title": "Labels Reason",
             "description": "Why labelling was skipped or failed"
           },
+          "recorded": {
+            "type": "boolean",
+            "title": "Recorded",
+            "description": "False for a meeting created without a recording (createMeeting): it is done from the start and never has audio, a transcript or a process job. Always sent",
+            "default": true
+          },
           "label_speakers_editable": {
             "type": "boolean",
             "title": "Label Speakers Editable",
@@ -3959,6 +5286,25 @@
             },
             "type": "array",
             "title": "Speakers"
+          },
+          "other_notes": {
+            "items": {
+              "$ref": "#/components/schemas/OtherNote"
+            },
+            "type": "array",
+            "title": "Other Notes",
+            "description": "Notes added from other people, oldest first. Always sent"
+          },
+          "comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Comparison"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest comparison and combined draft. Always sent"
           }
         },
         "type": "object",
@@ -4012,6 +5358,67 @@
         "type": "object",
         "title": "MeetingPatch"
       },
+      "NewMeeting": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At",
+            "description": "With a UTC offset; null is now"
+          },
+          "space": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "work",
+                  "personal"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space",
+            "description": "null uses default_space"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ollama",
+                  "claude"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine",
+            "description": "null uses default_engine"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "NewMeeting"
+      },
       "NoteBody": {
         "properties": {
           "body_markdown": {
@@ -4044,6 +5451,143 @@
           "saved"
         ],
         "title": "NoteSaved"
+      },
+      "NoteSource": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "The note's id in the request to the model, such as N1"
+          },
+          "mine": {
+            "type": "boolean",
+            "title": "Mine",
+            "description": "The owner's own note"
+          },
+          "note_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Id",
+            "description": "The added note (listOtherNotes); null for the own note. It may be deleted since"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author",
+            "description": "\"Me\" for the own note, else the author name at the time of the run"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "mine",
+          "note_id",
+          "author"
+        ],
+        "title": "NoteSource"
+      },
+      "OnlyInOnePoint": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "source": {
+            "$ref": "#/components/schemas/NoteSource"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "source"
+        ],
+        "title": "OnlyInOnePoint"
+      },
+      "OtherNote": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "meeting_id": {
+            "type": "integer",
+            "title": "Meeting Id"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "body_markdown": {
+            "type": "string",
+            "title": "Body Markdown"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "meeting_id",
+          "author",
+          "body_markdown",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "OtherNote"
+      },
+      "OtherNoteCreate": {
+        "properties": {
+          "author": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Author",
+            "description": "Who wrote the notes; one line, trimmed"
+          },
+          "body_markdown": {
+            "type": "string",
+            "maxLength": 100000,
+            "title": "Body Markdown"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "author",
+          "body_markdown"
+        ],
+        "title": "OtherNoteCreate"
+      },
+      "OtherNotePatch": {
+        "properties": {
+          "author": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Author"
+          },
+          "body_markdown": {
+            "type": "string",
+            "maxLength": 100000,
+            "title": "Body Markdown"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "OtherNotePatch"
       },
       "Problem": {
         "properties": {
@@ -4155,7 +5699,9 @@
             "enum": [
               "transcript",
               "summary",
-              "note"
+              "note",
+              "other_note",
+              "combined"
             ],
             "title": "Source"
           },
@@ -4178,6 +5724,42 @@
             ],
             "title": "Segment Id",
             "description": "Transcript hits: the segment's id, as in getTranscript"
+          },
+          "note_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Id",
+            "description": "other_note hits: the added note's id"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author",
+            "description": "other_note hits: who wrote the note"
+          },
+          "comparison_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comparison Id",
+            "description": "combined hits: the comparison's id"
           },
           "start_ms": {
             "anyOf": [
@@ -4225,7 +5807,7 @@
             },
             "type": "array",
             "title": "Hits",
-            "description": "The first hits: note, summary, then transcript in time order"
+            "description": "The first hits: own note, added notes, combined draft, summary, then transcript in time order"
           },
           "hit_count": {
             "type": "integer",
@@ -4722,6 +6304,28 @@
         "additionalProperties": false,
         "type": "object",
         "title": "SettingsPatch"
+      },
+      "SharedPoint": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/NoteSource"
+            },
+            "type": "array",
+            "title": "Sources",
+            "description": "Two or more notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "sources"
+        ],
+        "title": "SharedPoint"
       },
       "SnippetPart": {
         "properties": {
@@ -5226,7 +6830,8 @@
             "type": "string",
             "enum": [
               "summary",
-              "code"
+              "code",
+              "combine"
             ],
             "title": "Kind"
           },
@@ -5300,6 +6905,88 @@
           "speakers"
         ],
         "title": "Transcript"
+      },
+      "TranscriptEvidence": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "supports",
+              "not_settled",
+              "no_transcript"
+            ],
+            "title": "Status",
+            "description": "supports: the lines support the claim of `supports`; not_settled: the transcript was used but does not settle it; no_transcript: the run had no transcript"
+          },
+          "supports": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoteSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/TranscriptLine"
+            },
+            "type": "array",
+            "title": "Lines",
+            "description": "Checked to be this meeting's lines; references the model made up are dropped"
+          },
+          "comment": {
+            "type": "string",
+            "title": "Comment",
+            "description": "The model's short comment on the evidence; may be empty"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "supports",
+          "lines",
+          "comment"
+        ],
+        "title": "TranscriptEvidence"
+      },
+      "TranscriptLine": {
+        "properties": {
+          "segment_id": {
+            "type": "integer",
+            "title": "Segment Id",
+            "description": "As in getTranscript"
+          },
+          "start_ms": {
+            "type": "integer",
+            "title": "Start Ms"
+          },
+          "speaker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speaker"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The transcript's own text for the line, not the model's"
+          }
+        },
+        "type": "object",
+        "required": [
+          "segment_id",
+          "start_ms",
+          "speaker",
+          "text"
+        ],
+        "title": "TranscriptLine"
       },
       "ValidationIssue": {
         "properties": {
