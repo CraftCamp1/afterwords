@@ -5,6 +5,8 @@ import { api, timedFetch } from './client'
 import type {
   AudioDevices,
   BatchExportRequest,
+  CodeRepo,
+  CodeRepoCreate,
   EngineName,
   ExportFormat,
   ExportPart,
@@ -40,6 +42,8 @@ export const keys = {
   compareInfo: (id: number) => ['compareInfo', id] as const,
   comparisons: (id: number) => ['comparisons', id] as const,
   comparison: (id: number, comparisonId: number) => ['comparison', id, comparisonId] as const,
+  codeRepos: ['codeRepos'] as const,
+  codeMatches: (id: number) => ['codeMatches', id] as const,
 }
 
 export const POLL_MS = 1000
@@ -47,7 +51,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'export', 'compareInfo', 'comparisons', 'comparison']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'export', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -246,6 +250,22 @@ export function useComparison(id: number, comparisonId: number | null) {
         }),
       ),
     enabled: comparisonId != null,
+  })
+}
+
+/** Linked repo folders; polled while one is being indexed, since the revision only moves at the end. */
+export function useCodeRepos() {
+  return useQuery({
+    queryKey: keys.codeRepos,
+    queryFn: () => api((c) => c.GET('/code/repos')),
+    refetchInterval: (query) => (query.state.data?.some((r) => r.index_state === 'indexing') ? POLL_MS : false),
+  })
+}
+
+export function useCodeMatches(id: number) {
+  return useQuery({
+    queryKey: keys.codeMatches(id),
+    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/code-matches', { params: { path: { meeting_id: id } } })),
   })
 }
 
@@ -528,6 +548,50 @@ export interface StartRecordingInput {
   space: Space
   engine: EngineName
   label_speakers: boolean
+}
+
+function invalidateCode(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: keys.codeRepos })
+  void queryClient.invalidateQueries({ queryKey: ['codeMatches'] })
+}
+
+export function useAddCodeRepo() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: CodeRepoCreate) => api((c) => c.POST('/code/repos', { body })),
+    onSuccess: () => invalidateCode(queryClient),
+  })
+}
+
+/** Unlinks the folder and drops its index and matches; the folder itself is not touched. */
+export function useRemoveCodeRepo() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api((c) => c.DELETE('/code/repos/{repo_id}', { params: { path: { repo_id: id } } })),
+    onSuccess: (_, id) => {
+      queryClient.setQueryData<CodeRepo[]>(keys.codeRepos, (old) => old?.filter((r) => r.id !== id))
+      invalidateCode(queryClient)
+    },
+  })
+}
+
+export function useIndexCodeRepo() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api((c) => c.POST('/code/repos/{repo_id}/index', { params: { path: { repo_id: id } } })),
+    // The answer already says indexing, which starts the polling.
+    onSuccess: (repo) =>
+      queryClient.setQueryData<CodeRepo[]>(keys.codeRepos, (old) => old?.map((r) => (r.id === repo.id ? repo : r))),
+  })
+}
+
+export function useFindCodeMatches(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api((c) => c.POST('/meetings/{meeting_id}/code-matches', { params: { path: { meeting_id: id } } })),
+    onSuccess: (matches) => queryClient.setQueryData(keys.codeMatches(id), matches),
+  })
 }
 
 export function useRecordingControls() {

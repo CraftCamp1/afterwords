@@ -37,12 +37,14 @@ interface Props {
   onToggleDrawer: () => void
   onDelete: () => void
   onError: (message: string | null) => void
+  /** A moment of status text, set here or by the page, such as after Copy path. */
+  flash: Flash | null
+  onFlash: (flash: Flash | null) => void
 }
 
-export function MeetingTopBar({ detail, state, drawerOpen, onToggleDrawer, onDelete, onError }: Props) {
+export function MeetingTopBar({ detail, state, drawerOpen, onToggleDrawer, onDelete, onError, flash, onFlash }: Props) {
   const { meeting } = detail
   const update = useUpdateMeeting(meeting.id)
-  const [flash, setFlash] = useState<Flash | null>(null)
   const cloud = ENGINES[meeting.engine].cloud
   const cloudText = meeting.recorded ? 'Summary is written by Claude' : 'Combined notes are written by Claude'
   const change = (patch: Parameters<typeof update.mutate>[0]) => {
@@ -52,9 +54,9 @@ export function MeetingTopBar({ detail, state, drawerOpen, onToggleDrawer, onDel
 
   useEffect(() => {
     if (!flash) return
-    const timer = window.setTimeout(() => setFlash(null), flash.path ? PATH_FLASH_MS : FLASH_MS)
+    const timer = window.setTimeout(() => onFlash(null), flash.path ? PATH_FLASH_MS : FLASH_MS)
     return () => window.clearTimeout(timer)
-  }, [flash])
+  }, [flash, onFlash])
 
   return (
     <header className={styles.bar}>
@@ -100,14 +102,14 @@ export function MeetingTopBar({ detail, state, drawerOpen, onToggleDrawer, onDel
             <span className={styles.transcriptText}>Transcript</span>
           </button>
         )}
-        <MoreMenu detail={detail} state={state} onDelete={onDelete} onError={onError} onFlash={setFlash} />
+        <MoreMenu detail={detail} state={state} onDelete={onDelete} onError={onError} onFlash={onFlash} />
       </div>
     </header>
   )
 }
 
 /** A moment of status text; a file path stays longer, so it can be read. */
-interface Flash {
+export interface Flash {
   text: string
   /** Shown after the text, cut at its start when the bar is short, so the file name stays. */
   path?: string

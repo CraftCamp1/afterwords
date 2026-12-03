@@ -1,6 +1,9 @@
 import { http, HttpResponse, type JsonBodyType } from 'msw'
 import type {
   BatchExportRequest,
+  CodeMatches,
+  CodeRepo,
+  CodeRepoCreate,
   CompareInfo,
   Comparison,
   ExportFormat,
@@ -19,7 +22,7 @@ import type {
 } from '../api/types'
 import { matchSpans, parsePhrases, type Phrase, type TextPart } from '../lib/search'
 import { EDITED_SINCE_STARTED } from '../lib/compare'
-import { engineStatuses, MOCK_EXPORT_DIR, type MockDb, type MockMeeting } from './data'
+import { engineStatuses, MOCK_EXPORT_DIR, type MockDb, type MockMeeting, type MockRepo } from './data'
 
 const STEPS = ['transcribe', 'label', 'merge', 'summarize', 'cleanup']
 /** How long a mock step takes, so progress visibly moves. */
@@ -483,6 +486,92 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     return job
   }
 
+  const repoOut = (r: MockRepo): CodeRepo => ({
+    id: r.id,
+    name: r.name,
+    path: r.path,
+    space: r.space,
+    created_at: r.created_at,
+    index_state: r.index_state,
+    index_error: r.index_error,
+    last_indexed_at: r.last_indexed_at,
+    file_count: r.file_count,
+    symbol_count: r.symbol_count,
+    chunk_count: r.chunk_count,
+    skipped_count: r.skipped_count,
+    truncated: r.truncated,
+  })
+  const findRepo = (id: unknown) => db.repos.find((r) => r.id === Number(id))
+
+  /** A change to a repo makes the stored matches of its space stale, as in the service. */
+  const reposChanged = (space: MockRepo['space']) => {
+    for (const [meetingId, stored] of db.codeMatches) {
+      if (find(meetingId)?.space === space) stored.stale = true
+    }
+    bump()
+  }
+
+  /** Finishes mock index runs whose time is up. */
+  const advanceRepos = () => {
+    for (const r of db.repos) {
+      if (r.index_state !== 'indexing' || r.indexDoneAt == null || Date.now() < r.indexDoneAt) continue
+      r.indexDoneAt = null
+      if (r.gone) {
+        r.index_state = 'missing'
+      } else {
+        r.index_state = 'ready'
+        r.index_error = null
+        r.last_indexed_at = iso(new Date())
+        if (r.file_count === 0) {
+          r.file_count = 64
+          r.symbol_count = 301
+          r.chunk_count = 190
+        }
+      }
+      reposChanged(r.space)
+    }
+  }
+
+  const startIndex = (r: MockRepo) => {
+    if (r.index_state === 'indexing') return
+    r.index_state = 'indexing'
+    r.indexDoneAt = Date.now() + db.indexMs
+    bump()
+  }
+
+  const codeMatchesOut = (m: MockMeeting): CodeMatches => {
+    const stored = db.codeMatches.get(m.id)
+    return {
+      meeting_id: m.id,
+      space: m.space,
+      repo_count: db.repos.filter((r) => r.space === m.space).length,
+      computed: stored != null,
+      computed_at: stored?.computed_at ?? null,
+      summary_id: stored?.summary_id ?? null,
+      stale: stored?.stale ?? false,
+      topic_count: stored?.topic_count ?? 0,
+      threshold: 0.6,
+      topics: stored?.topics ?? [],
+    }
+  }
+
+  const ROOT = /^[a-z]:[\\/]?$/i
+  const linkProblem = (body: CodeRepoCreate) => {
+    const folder = body.path.trim()
+    const name = body.name?.trim()
+    if (!/^[a-z]:[\\/]/i.test(folder) && !ROOT.test(folder)) {
+      return json({ detail: [{ loc: ['body', 'path'], msg: 'Value error, must be a full path to a folder on this PC, not a relative or network path', type: 'value_error' }] }, 422)
+    }
+    if (name != null && (name.length === 0 || name.length > 100)) {
+      return json({ detail: [{ loc: ['body', 'name'], msg: 'String should have 1 to 100 characters', type: 'string_too_long' }] }, 422)
+    }
+    if (ROOT.test(folder)) return problem(409, 'a drive or file system root cannot be linked; choose the repo folder')
+    if (/missing|does-not-exist/i.test(folder)) return problem(409, 'the repo folder does not exist or is not a folder')
+    const key = (p: string) => p.replace(/[\\/]+$/, '').toLowerCase()
+    if (db.repos.some((r) => key(r.path) === key(folder))) return problem(409, 'this folder is linked already')
+    return null
+  }
+
   return [
     http.all(url('/*'), ({ request }) => {
       if (!authorized(request)) return problem(401, 'unauthorized')
@@ -493,6 +582,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
 
     http.get(url('/events/state'), () => {
       advanceJobs()
+      advanceRepos()
       const jobs = db.jobs
         .filter((j) => j.state === 'running' || j.state === 'queued')
         .sort((a, b) => (a.state === b.state ? 0 : a.state === 'running' ? -1 : 1))
@@ -1139,6 +1229,87 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       }
       const folder = body.target === 'file' ? exportFolder() : db.settings.logseq_graph_dir
       return json({ target: body.target, folder, matched: found.length, created, replaced, skipped, failed: 0, ...spaces })
+    }),
+
+    http.get(url('/code/repos'), ({ request }) => {
+      advanceRepos()
+      const space = new URL(request.url).searchParams.get('space')
+      return json(db.repos.filter((r) => !space || r.space === space).map(repoOut))
+    }),
+
+    http.post(url('/code/repos'), async ({ request }) => {
+      const body = (await request.json()) as CodeRepoCreate
+      const refused = linkProblem(body)
+      if (refused) return refused
+      const folder = body.path.trim().replace(/[\\/]+$/, '')
+      const created: MockRepo = {
+        id: Math.max(0, ...db.repos.map((r) => r.id)) + 1,
+        name: body.name?.trim() ?? (folder.split(/[\\/]/).at(-1) ?? folder),
+        path: folder,
+        space: body.space,
+        created_at: iso(new Date()),
+        index_state: 'new',
+        index_error: null,
+        last_indexed_at: null,
+        file_count: 0,
+        symbol_count: 0,
+        chunk_count: 0,
+        skipped_count: 0,
+        truncated: false,
+        indexDoneAt: null,
+        gone: false,
+      }
+      db.repos.push(created)
+      if (body.index) startIndex(created)
+      reposChanged(created.space)
+      return json(repoOut(created), 201)
+    }),
+
+    http.get(url('/code/repos/:id'), ({ params }) => {
+      advanceRepos()
+      const r = findRepo(params.id)
+      return r ? json(repoOut(r)) : problem(404, `repo ${String(params.id)} not found`)
+    }),
+
+    http.delete(url('/code/repos/:id'), ({ params }) => {
+      const r = findRepo(params.id)
+      if (!r) return problem(404, `repo ${String(params.id)} not found`)
+      db.repos = db.repos.filter((x) => x !== r)
+      for (const stored of db.codeMatches.values()) {
+        stored.topics = stored.topics
+          .map((t) => ({ ...t, matches: t.matches.filter((x) => x.repo_id !== r.id) }))
+          .filter((t) => t.matches.length > 0)
+      }
+      reposChanged(r.space)
+      return new HttpResponse(null, { status: 204 })
+    }),
+
+    http.post(url('/code/repos/:id/index'), ({ params }) => {
+      const r = findRepo(params.id)
+      if (!r) return problem(404, `repo ${String(params.id)} not found`)
+      startIndex(r)
+      return json(repoOut(r), 202)
+    }),
+
+    http.get(url('/meetings/:id/code-matches'), ({ params }) => {
+      const m = find(params.id)
+      return m ? json(codeMatchesOut(m)) : problem(404, `meeting ${String(params.id)} not found`)
+    }),
+
+    http.post(url('/meetings/:id/code-matches'), ({ params }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const stored = db.codeMatches.get(m.id)
+      const summaryId = db.summaries.filter((s) => s.meeting_id === m.id).at(-1)?.id ?? null
+      db.codeMatches.set(m.id, {
+        computed_at: iso(new Date()),
+        summary_id: summaryId,
+        stale: false,
+        topic_count: stored?.topic_count ?? 0,
+        topics: stored?.topics ?? [],
+      })
+      bump()
+      return json(codeMatchesOut(m))
     }),
 
     http.get(url('/export/folders'), () => {

@@ -2,6 +2,8 @@
 // always has a Today and a Yesterday.
 import type {
   AudioDevices,
+  CodeRepo,
+  CodeTopic,
   Comparison,
   EngineName,
   EngineStatus,
@@ -47,6 +49,22 @@ export interface MockMeeting {
   segments: Segment[]
 }
 
+export interface MockRepo extends CodeRepo {
+  /** When a running mock index finishes, in ms since the epoch. */
+  indexDoneAt: number | null
+  /** The folder is gone from disk: the next run ends as missing. */
+  gone: boolean
+}
+
+/** Stored matches of one meeting, as the service keeps them after a run. */
+export interface MockCodeMatches {
+  computed_at: string
+  summary_id: number | null
+  stale: boolean
+  topic_count: number
+  topics: CodeTopic[]
+}
+
 export interface MockDb {
   revision: number
   meetings: MockMeeting[]
@@ -79,6 +97,10 @@ export interface MockDb {
   exportFailure: { status: number; detail: string } | null
   /** For trying a failed comparison: the reason the next compare job fails with. */
   compareFailure: string | null
+  repos: MockRepo[]
+  codeMatches: Map<number, MockCodeMatches>
+  /** How long a mock index run takes. */
+  indexMs: number
 }
 
 const MIN = 60_000
@@ -371,6 +393,147 @@ function speakers(labels: string[]): Speaker[] {
   return labels.map((label) => ({ label, display_name: null, is_me: label === 'me' }))
 }
 
+type RepoBase = Pick<MockRepo, 'id' | 'name' | 'path' | 'space' | 'index_state' | 'last_indexed_at' | 'file_count' | 'symbol_count'>
+
+const repo = (r: RepoBase & Partial<MockRepo>, now: Date): MockRepo => ({
+  created_at: iso(new Date(now.getTime() - 30 * 24 * HOUR)),
+  chunk_count: r.file_count * 3,
+  skipped_count: Math.round(r.file_count / 10),
+  truncated: false,
+  index_error: null,
+  indexDoneAt: null,
+  gone: false,
+  ...r,
+})
+
+const match = (r: MockRepo, path: string, line: number, score: number, symbol: string | null = null, kind: string | null = null) => ({
+  repo_id: r.id,
+  repo_name: r.name,
+  path,
+  symbol,
+  kind,
+  line,
+  score,
+})
+
+/** Linked folders in each state, and meetings with matches, stale matches and none; 10 was never looked up. */
+function addCode(db: MockDb, now: Date, summaryOf: (meetingId: number) => number | null) {
+  const ago = (ms: number) => iso(new Date(now.getTime() - ms))
+  const tools = repo(
+    {
+      id: 1,
+      name: 'release-tools',
+      path: 'C:\\code\\release-tools',
+      space: 'work',
+      index_state: 'ready',
+      last_indexed_at: ago(2 * HOUR),
+      file_count: 412,
+      symbol_count: 2318,
+    },
+    now,
+  )
+  const sync = repo(
+    {
+      id: 2,
+      name: 'notes-sync',
+      path: 'C:\\code\\notes-sync',
+      space: 'work',
+      index_state: 'indexing',
+      last_indexed_at: ago(26 * HOUR),
+      file_count: 186,
+      symbol_count: 954,
+      indexDoneAt: now.getTime() + db.indexMs,
+    },
+    now,
+  )
+  const legacy = repo(
+    {
+      id: 3,
+      name: 'legacy-export',
+      path: 'D:\\archive\\legacy-export',
+      space: 'work',
+      index_state: 'missing',
+      last_indexed_at: ago(9 * 24 * HOUR),
+      file_count: 97,
+      symbol_count: 310,
+      gone: true,
+    },
+    now,
+  )
+  const budget = repo(
+    {
+      id: 4,
+      name: 'home-budget',
+      path: 'C:\\Users\\you\\projects\\home-budget',
+      space: 'personal',
+      index_state: 'failed',
+      index_error: 'indexing failed (PermissionError)',
+      last_indexed_at: null,
+      file_count: 0,
+      symbol_count: 0,
+    },
+    now,
+  )
+  db.repos.push(tools, sync, legacy, budget)
+
+  db.codeMatches.set(1, {
+    computed_at: ago(HOUR),
+    summary_id: summaryOf(1),
+    stale: false,
+    topic_count: 6,
+    topics: [
+      {
+        index: 0,
+        text: 'Write the migration checklist',
+        kind: 'action',
+        matches: [
+          match(tools, 'docs/migration/checklist.md', 1, 0.82),
+          match(tools, 'src/migrate/notes.py', 42, 0.74, 'migrate_notes', 'function'),
+        ],
+      },
+      {
+        index: 2,
+        text: 'The export dialog moves to the next release',
+        kind: 'decision',
+        matches: [
+          match(sync, 'ui/src/export/ExportDialog.tsx', 18, 0.71, 'ExportDialog', 'function'),
+          match(tools, 'release/scope.yaml', 7, 0.63),
+        ],
+      },
+      {
+        index: 4,
+        text: 'Update the release page with the new scope',
+        kind: 'action',
+        matches: [match(tools, 'site/pages/release.md', 1, 0.66)],
+      },
+    ],
+  })
+  db.codeMatches.set(4, {
+    computed_at: ago(20 * HOUR),
+    summary_id: summaryOf(4),
+    stale: true,
+    topic_count: 5,
+    topics: [
+      {
+        index: 1,
+        text: 'Recording is shown as a full-width bar that cannot be hidden',
+        kind: 'decision',
+        matches: [match(sync, 'ui/src/recording/RecordingBar.tsx', 9, 0.7, 'RecordingBar', 'function')],
+      },
+      {
+        index: 3,
+        text: 'Try the list at 1024 pixels wide',
+        kind: 'action',
+        matches: [
+          match(sync, 'ui/src/list/MeetingList.tsx', 30, 0.68, 'MeetingList', 'function'),
+          match(sync, 'ui/src/list/list.css', 1, 0.61),
+        ],
+      },
+    ],
+  })
+  db.codeMatches.set(6, { computed_at: ago(30 * HOUR), summary_id: summaryOf(6), stale: false, topic_count: 3, topics: [] })
+}
+
 export const DEFAULT_SETTINGS: Settings = {
   default_space: 'work',
   default_engine: 'claude',
@@ -470,6 +633,9 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     exported: new Map(),
     exportFailure: null,
     compareFailure: null,
+    repos: [],
+    codeMatches: new Map(),
+    indexMs: 4000,
   }
   if (scenario === 'empty') return db
 
@@ -780,6 +946,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     engine: 'ollama',
     error: 'Ollama is not running at http://127.0.0.1:11434.',
   })
+
+  addCode(db, now, (id) => db.summaries.filter((s) => s.meeting_id === id).at(-1)?.id ?? null)
 
   if (scenario === 'recording') {
     const live = add({

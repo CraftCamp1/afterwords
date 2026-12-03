@@ -72,9 +72,9 @@ set `PW_CHANNEL=chromium` to use a browser downloaded by Playwright instead.
 | Folder | What lives there |
 | --- | --- |
 | `src/api` | Connection seam (`connection.ts`), typed client (`client.ts`), generated `schema.d.ts`, type aliases, error text, and all TanStack Query hooks (`queries.ts`) |
-| `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, batch export request and result text, compare limits and reason text |
+| `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, batch export request and result text, compare limits and reason text, code folder states and match paths |
 | `src/components` | Small shared parts: button, dialog, tabs, Markdown view, engine picker, cloud notice, empty and error states |
-| `src/features` | The screens: `recording` (top bar, new recording), `sidebar` (with the search box and the new meeting without a recording), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined notes), `settings` |
+| `src/features` | The screens: `recording` (top bar, new recording), `sidebar` (with the search box and the new meeting without a recording), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined notes, where in the code), `settings` |
 | `src/app` | App shell, providers, hash route, theme hook |
 | `src/shell` | Desktop app only: the gate that waits for the service and shows the error screen with Retry, and the bridge to the shell's commands and events |
 | `src-tauri` | The Tauri shell (Rust), see below |
@@ -95,6 +95,18 @@ gives up on it. The service renders all text and writes all files; the interface
 gets back. Only the parts a meeting has are offered: one without a recording has no summary or
 transcript, and the combined notes are the latest version, edits included. See Export in
 `../service/README.md`.
+
+## Where in the code
+
+Settings > Code links repo folders, each to one space, and shows each folder's index state, counts
+and when it was last indexed, with Index again and Remove (which removes only the index, never the
+folder). While a folder is indexed, its list is polled once a second. A recorded meeting with a
+summary shows "Where in the code" under the summary: the files and symbols the service matched to
+each topic, with Copy path (the path relative to the repo folder, with its line). The section is left
+out when the meeting's space has no linked folder or nothing matched. When the matches were never
+made, Look in the code makes them; when the summary or the code changed since, Look again makes them
+again. Both run on this PC only. See Where in the code
+in `../service/README.md`.
 
 ## Search
 

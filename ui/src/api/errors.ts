@@ -1,10 +1,13 @@
 export class ApiError extends Error {
   readonly status: number
+  /** A 422's messages by the request field they are about, such as `path`. */
+  readonly fields: Readonly<Record<string, string>>
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, fields: Record<string, string> = {}) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.fields = fields
   }
 }
 
@@ -29,6 +32,19 @@ export function problemText(status: number, body: unknown): string {
   if (status === 401) return 'The service did not accept the access token.'
   if (status === 0) return 'The service could not be reached.'
   return `The service answered with status ${status}.`
+}
+
+/** The 422 list of failed fields as readable sentences, by the field's name. */
+export function fieldProblems(body: unknown): Record<string, string> {
+  const detail = isRecord(body) ? body.detail : undefined
+  if (!Array.isArray(detail)) return {}
+  const fields: Record<string, string> = {}
+  for (const issue of detail as Issue[]) {
+    const field: unknown = Array.isArray(issue.loc) ? issue.loc.at(-1) : undefined
+    if (typeof field !== 'string' || typeof issue.msg !== 'string' || field in fields) continue
+    fields[field] = sentence(issue.msg.replace(/^Value error, /, ''))
+  }
+  return fields
 }
 
 export function errorText(error: unknown): string {

@@ -1,0 +1,92 @@
+.section {
+  margin-top: var(--space-6);
+  scroll-margin-top: 16px;
+}
+
+/* Same size as the Summary heading above it. */
+.heading {
+  margin: 0 0 8px;
+  font-size: var(--fs-section);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.heading:focus-visible {
+  outline-offset: 4px;
+}
+
+.stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  margin-bottom: var(--space-2);
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+.muted {
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+.error {
+  margin-bottom: var(--space-2);
+  font-size: var(--fs-label);
+  color: var(--danger-text);
+}
+
+.topic + .topic {
+  margin-top: var(--space-4);
+}
+
+.topicTitle {
+  margin-bottom: var(--space-1);
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.matches {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.match {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 32px;
+}
+
+.where {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+}
+
+.symbol {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.quiet {
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+
+/* The ghost button's padding hangs past the column's right edge, so the text lines up. */
+.copy {
+  flex: none;
+  margin-right: -12px;
+}

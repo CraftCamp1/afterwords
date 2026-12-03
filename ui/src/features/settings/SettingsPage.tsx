@@ -7,6 +7,7 @@ import controls from '../../styles/controls.module.css'
 import { ENGINE_LIST, ENGINES, SPACES } from '../../lib/engines'
 import type { ThemePreference } from '../../lib/theme'
 import { SidebarButton } from '../sidebar/Sidebar'
+import { CodeSettings } from './CodeSettings'
 import { ExportSettings } from './ExportSettings'
 import { NumberField, SelectField, TextField, type Option } from './fields'
 import styles from './SettingsPage.module.css'
@@ -265,6 +266,7 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
       <TemplatesSettings />
       <TagsSettings />
       <ExportSettings settings={settings} />
+      <CodeSettings defaultSpace={settings.default_space} />
 
       <section id="appearance" className={styles.section} aria-labelledby="appearance-title">
         <h2 id="appearance-title" className={styles.sectionTitle} tabIndex={-1}>

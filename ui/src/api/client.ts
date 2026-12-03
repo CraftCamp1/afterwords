@@ -1,6 +1,6 @@
 import createClient, { type Client } from 'openapi-fetch'
 import { getConnection } from './connection'
-import { ApiError, problemText } from './errors'
+import { ApiError, fieldProblems, problemText } from './errors'
 import type { paths } from './schema'
 
 export type ApiClient = Client<paths>
@@ -67,7 +67,7 @@ interface FetchResult<T> {
 /** The response data, or an ApiError with readable text. */
 export async function unwrap<T>(request: Promise<FetchResult<T>>): Promise<T> {
   const { data, error, response } = await request
-  if (!response.ok) throw new ApiError(response.status, problemText(response.status, error))
+  if (!response.ok) throw new ApiError(response.status, problemText(response.status, error), fieldProblems(error))
   return data as T
 }
 

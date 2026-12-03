@@ -13,7 +13,8 @@ import { meetingState, recordedTracks, type MeetingState } from '../../lib/statu
 import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineMenu } from './EngineMenu'
 import { CompareResult } from './CompareResult'
-import { MeetingTopBar } from './MeetingTopBar'
+import { CodeSection } from './CodeSection'
+import { MeetingTopBar, type Flash } from './MeetingTopBar'
 import { NotesSection } from './NotesSection'
 import { OtherNotesSection } from './OtherNotesSection'
 import { useNoteDrafts } from './noteDraftsContext'
@@ -137,6 +138,7 @@ function MeetingView({
   const rename = useUpdateMeeting(meeting.id)
   const update = useUpdateMeeting(meeting.id)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [flash, setFlash] = useState<Flash | null>(null)
   const notesRef = useRef<HTMLElement>(null)
   const summaryRef = useRef<HTMLElement>(null)
   const othersRef = useRef<HTMLElement>(null)
@@ -168,6 +170,8 @@ function MeetingView({
         onToggleDrawer={onToggleDrawer}
         onDelete={() => onDelete(meeting.id, meeting.title)}
         onError={setActionError}
+        flash={flash}
+        onFlash={setFlash}
       />
       <article ref={pageRef} className={styles.scroll} aria-labelledby="meeting-title">
         <div className={styles.reading}>
@@ -216,6 +220,9 @@ function MeetingView({
               )}
               {meeting.recorded && (
                 <SummarySection ref={summaryRef} detail={detail} state={state} searchPhrases={searchPhrases} />
+              )}
+              {meeting.recorded && detail.summary && (
+                <CodeSection meetingId={meeting.id} onFlash={setFlash} onError={setActionError} />
               )}
             </>
           )}

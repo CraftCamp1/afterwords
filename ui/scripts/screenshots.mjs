@@ -34,6 +34,8 @@ const scrollPageTo = (locator) =>
     if (page) page.scrollTop += el.getBoundingClientRect().top - page.getBoundingClientRect().top - 16
   })
 
+const scrollSettingsTo = (page, selector) => page.locator(selector).evaluate((el) => el.scrollIntoView({ block: 'start' }))
+
 const startCompare = async (page) => {
   await page.getByRole('button', { name: 'Compare and combine' }).click()
   await page.getByRole('dialog', { name: 'Compare with Claude?' }).getByRole('button', { name: 'Continue' }).click()
@@ -116,6 +118,31 @@ const SHOTS = [
       await page.locator('#export').evaluate((el) => el.scrollIntoView({ block: 'start' }))
     },
   },
+  { name: 'settings-code', path: '/#/settings', act: (page) => scrollSettingsTo(page, '#code') },
+  {
+    name: 'settings-code-refused',
+    path: '/#/settings',
+    act: async (page) => {
+      const section = page.getByRole('region', { name: 'Code' })
+      await section.getByRole('textbox', { name: 'Folder' }).fill('C:\\code\\release-tools')
+      await section.getByRole('button', { name: 'Link folder' }).click()
+      await section.getByText('This folder is linked already.').waitFor()
+      await scrollSettingsTo(page, '#code')
+    },
+  },
+  {
+    name: 'meeting-code',
+    path: '/#/meetings/1',
+    act: (page) => scrollPageTo(page.getByRole('heading', { name: 'Where in the code' })),
+  },
+  {
+    name: 'meeting-code-stale',
+    path: '/#/meetings/4',
+    act: async (page) => {
+      await closeDrawer(page)
+      await scrollPageTo(page.getByRole('heading', { name: 'Where in the code' }))
+    },
+  },
   { name: 'notes-only-empty', path: '/#/meetings/12' },
   {
     name: 'notes-add-form',
@@ -182,6 +209,18 @@ const SHOTS = [
   { name: 'narrow-720', path: '/#/meetings/1', size: { width: 720, height: 700 } },
   { name: 'narrow-720-recording', path: '/?scenario=recording#/meetings/9', size: { width: 720, height: 700 } },
   { name: 'narrow-720-settings', path: '/#/settings', size: { width: 720, height: 700 } },
+  {
+    name: 'narrow-720-settings-code',
+    path: '/#/settings',
+    size: { width: 720, height: 700 },
+    act: (page) => scrollSettingsTo(page, '#code'),
+  },
+  {
+    name: 'narrow-720-meeting-code',
+    path: '/#/meetings/1',
+    size: { width: 720, height: 700 },
+    act: (page) => scrollPageTo(page.getByRole('heading', { name: 'Where in the code' })),
+  },
   {
     name: 'narrow-760-sidebar',
     path: '/#/meetings/1',
