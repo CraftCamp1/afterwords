@@ -212,7 +212,7 @@ Someone else sends their notes from the same meeting. The app compares them with
 **Engines and connectors**
 
 - [x] A general engine for any OpenAI-compatible service (address, model name, key in Windows Credential Manager), and a key option for the cloud engine besides the sign-in.
-- [ ] Export connectors as small adapters next to the Markdown file export. First: Logseq database graphs through the local API (the folder export only fits file graphs).
+- [x] Export connectors as small adapters next to the Markdown file export. First: Logseq database graphs through the local API (the folder export only fits file graphs).
 - [x] First-run setup: each person picks their own engine and signs in or enters their own key. Nothing is shared between people; every PC has its own database.
 - [x] Rename "Copy for LLM" to "Copy" with a choice of parts.
 - [ ] Sharing the app: an installer, a short README for setup, and a check that the repo holds no data or secrets.
