@@ -7,6 +7,7 @@ import type {
   CodeRepo,
   CodeTopic,
   Comparison,
+  Disagreement,
   EngineName,
   EngineStatus,
   Job,
@@ -125,6 +126,12 @@ export interface MockDb {
   exportFailure: { status: number; detail: string } | null
   /** For trying a failed comparison: the reason the next compare job fails with. */
   compareFailure: string | null
+  /** For trying a choice that is not saved: the service's answer to every choice change. */
+  choicesFailure: { status: number; detail: string; times?: number } | null
+  /** For trying the view against a service from before choices. */
+  beforeChoices: boolean
+  /** Per comparison, the choices its combined notes were written with (as the service keeps them). */
+  appliedChoices: Map<number, string>
   repos: MockRepo[]
   codeMatches: Map<number, MockCodeMatches>
   /** How long a mock index run takes. */
@@ -298,7 +305,7 @@ const ROLLOUT_SEGMENTS = segments([
   ['others', 'Which region goes first? I wrote down the north.', 4],
   ['me', 'The east goes first. The north has the system change in the same month.', 6],
   ['others', 'Right, east first then. And the pilot runs four weeks?', 4],
-  ['me', 'Six weeks. Four was the old plan, before the training was added.', 5],
+  ['me', 'Four weeks. The training is done before the pilot starts.', 5],
   ['others', 'Okay. Who sends the plan to the board?', 3],
   ['me', 'I will, after we agree on the budget line on Monday.', 4],
 ])
@@ -318,7 +325,7 @@ const ROLLOUT_OTHER = `Rollout plan
 
 const SUMMARY_ROLLOUT = `## Summary
 
-The group agreed the order of the rollout. The pilot runs in the east first and takes six weeks, training included. The plan goes to the board once the budget line is agreed on Monday.
+The group agreed the order of the rollout. The pilot runs in the east first and takes four weeks; the training comes before it. The plan goes to the board once the budget line is agreed on Monday.
 `
 
 const WORKSHOP_NOTE = `- Goal for the quarter: fewer manual steps in the monthly report
@@ -362,6 +369,26 @@ const source = (label: string, author: string, noteId: number | null): NoteSourc
   author,
 })
 
+/** The choice fields of a stored run: none chosen yet, and the claim the transcript supports. */
+function withChoiceFields(
+  base: Omit<Comparison, 'disagreements' | 'open_choices' | 'suggested_open' | 'apply_choices_reason'> & {
+    disagreements: Omit<Disagreement, 'index' | 'choice' | 'suggested'>[]
+  },
+): Comparison {
+  const disagreements = base.disagreements.map((d, index) => {
+    const supported = d.transcript.status === 'supports' ? d.claims.filter((c) => c.source.label === d.transcript.supports?.label) : []
+    const suggested = supported.length === 1 && supported[0] ? d.claims.indexOf(supported[0]) : null
+    return { ...d, index, choice: null, suggested }
+  })
+  return {
+    ...base,
+    disagreements,
+    open_choices: disagreements.length,
+    suggested_open: disagreements.filter((d) => d.suggested != null).length,
+    apply_choices_reason: 'choose an answer for a disagreement first',
+  }
+}
+
 /** Two invented runs for the rollout meeting: an earlier one, and the latest with disagreements. */
 function addRolloutComparisons(db: MockDb, meeting: MockMeeting, first: Date, second: Date) {
   const me = source('N1', 'Me', null)
@@ -392,58 +419,75 @@ function addRolloutComparisons(db: MockDb, meeting: MockMeeting, first: Date, se
 - The budget line is decided on Monday.
 - The plan goes to the board after that.
 `
+  const latest = `## Rollout plan
+
+- The pilot runs (to confirm: six weeks, training included, or four weeks).
+- The pilot starts in (to confirm: the east, with the north after its system change, or the north).
+- The budget line is decided on Monday.
+- The board gets the plan (to confirm: after the budget line is agreed on Monday, or next week).
+`
   db.comparisons.push(
-    {
-      ...base,
-      id: 1,
-      created_at: iso(first),
-      shared: [{ text: 'The budget line is decided on Monday.', sources: [me, them] }],
-      only_in_one: [],
-      disagreements: [],
-      body_markdown: draft,
-      generated_markdown: draft,
-    },
-    {
-      ...base,
-      id: 2,
-      created_at: iso(second),
-      shared: [
-        { text: 'There is a pilot before the rest of the regions.', sources: [me, them] },
-        { text: 'The budget line is decided on Monday.', sources: [me, them] },
-      ],
-      only_in_one: [
-        { text: 'The training is part of the pilot.', source: me },
-        { text: 'The board gets the plan next week.', source: them },
-      ],
-      disagreements: [
-        {
-          topic: 'Where the pilot starts',
-          claims: [
-            { source: me, text: 'In the east; the north waits for its system change.' },
-            { source: them, text: 'In the north.' },
-          ],
-          transcript: { status: 'supports', supports: me, lines: line(2), comment: '' },
-        },
-        {
-          topic: 'How long the pilot runs',
-          claims: [
-            { source: me, text: 'Six weeks, training included.' },
-            { source: them, text: 'Four weeks.' },
-          ],
-          transcript: { status: 'supports', supports: me, lines: [...line(4), ...line(3)], comment: '' },
-        },
-        {
-          topic: 'When the board gets the plan',
-          claims: [
-            { source: me, text: 'After the budget line is agreed on Monday.' },
-            { source: them, text: 'Next week.' },
-          ],
-          transcript: { status: 'not_settled', supports: null, lines: [], comment: '' },
-        },
-      ],
-      body_markdown: draft,
-      generated_markdown: draft,
-    },
+    withChoiceFields({
+        ...base,
+        id: 1,
+        created_at: iso(first),
+        shared: [{ text: 'The budget line is decided on Monday.', sources: [me, them] }],
+        only_in_one: [],
+        disagreements: [],
+        body_markdown: draft,
+        generated_markdown: draft,
+    }),
+    withChoiceFields({
+        ...base,
+        id: 2,
+        created_at: iso(second),
+        shared: [
+          { text: 'There is a pilot before the rest of the regions.', sources: [me, them] },
+          { text: 'The budget line is decided on Monday.', sources: [me, them] },
+        ],
+        only_in_one: [
+          { text: 'The training is part of the pilot.', source: me },
+          { text: 'The board gets the plan next week.', source: them },
+        ],
+        disagreements: [
+          {
+            topic: 'How long the pilot runs',
+            claims: [
+              { source: me, text: 'Six weeks, training included.' },
+              { source: them, text: 'Four weeks.' },
+            ],
+            transcript: {
+              status: 'supports',
+              supports: them,
+              lines: [...line(3), ...line(4)],
+              comment: 'Four weeks is confirmed; the training comes before the pilot.',
+            },
+          },
+          {
+            topic: 'Where the pilot starts',
+            claims: [
+              { source: me, text: 'In the east; the north waits for its system change.' },
+              { source: them, text: 'In the north.' },
+            ],
+            transcript: {
+              status: 'supports',
+              supports: me,
+              lines: line(2),
+              comment: 'The east goes first because of the system change in the north.',
+            },
+          },
+          {
+            topic: 'When the board gets the plan',
+            claims: [
+              { source: me, text: 'After the budget line is agreed on Monday.' },
+              { source: them, text: 'Next week.' },
+            ],
+            transcript: { status: 'not_settled', supports: null, lines: [], comment: '' },
+          },
+        ],
+        body_markdown: latest,
+        generated_markdown: latest,
+    }),
   )
 }
 
@@ -458,28 +502,30 @@ function addRetroComparison(db: MockDb, meeting: MockMeeting, created: Date) {
 - Keep the Friday demo.
 - Try pairing on the larger changes.
 `
-  db.comparisons.push({
-    id: Math.max(0, ...db.comparisons.map((c) => c.id)) + 1,
-    meeting_id: meeting.id,
-    job_id: null,
-    engine: 'ollama',
-    model: 'qwen3:14b',
-    template_id: 3,
-    created_at: iso(created),
-    edited: false,
-    edited_at: null,
-    transcript_used: false,
-    notes_changed: false,
-    sources: [me, them],
-    shared: [{ text: 'Reviews were slow this sprint.', sources: [me, them] }],
-    only_in_one: [
-      { text: 'Keep the Friday demo.', source: me },
-      { text: 'Try pairing on the larger changes.', source: them },
-    ],
-    disagreements: [],
-    body_markdown: draft,
-    generated_markdown: draft,
-  })
+  db.comparisons.push(
+    withChoiceFields({
+      id: Math.max(0, ...db.comparisons.map((c) => c.id)) + 1,
+      meeting_id: meeting.id,
+      job_id: null,
+      engine: 'ollama',
+      model: 'qwen3:14b',
+      template_id: 3,
+      created_at: iso(created),
+      edited: false,
+      edited_at: null,
+      transcript_used: false,
+      notes_changed: false,
+      sources: [me, them],
+      shared: [{ text: 'Reviews were slow this sprint.', sources: [me, them] }],
+      only_in_one: [
+        { text: 'Keep the Friday demo.', source: me },
+        { text: 'Try pairing on the larger changes.', source: them },
+      ],
+      disagreements: [],
+      body_markdown: draft,
+      generated_markdown: draft,
+    }),
+  )
 }
 
 /** Three notes and no transcript, so the claims sit in three columns without a verdict. */
@@ -494,60 +540,62 @@ function addKickoffComparison(db: MockDb, meeting: MockMeeting, created: Date) {
 - The sprint runs two weeks and starts with user interviews.
 - Start day and the number of interviews are still to agree.
 `
-  db.comparisons.push({
-    id: Math.max(0, ...db.comparisons.map((c) => c.id)) + 1,
-    meeting_id: meeting.id,
-    job_id: null,
-    engine: 'claude',
-    model: 'claude-sonnet',
-    template_id: 3,
-    created_at: iso(created),
-    edited: false,
-    edited_at: null,
-    transcript_used: false,
-    notes_changed: false,
-    sources: [me, colleagueA, colleagueB],
-    shared: [
-      { text: 'The sprint runs two weeks.', sources: [me, colleagueA, colleagueB] },
-      { text: 'User interviews come first.', sources: [me, colleagueB] },
-    ],
-    only_in_one: [
-      { text: 'I book the interview rooms.', source: me },
-      { text: 'The prototype is tested on tablets too.', source: colleagueA },
-      { text: 'The budget for incentives is approved.', source: colleagueA },
-      { text: 'A short check-in every Thursday.', source: colleagueB },
-    ],
-    disagreements: [
-      {
-        topic: 'When the sprint starts',
-        claims: [
-          { source: colleagueA, text: 'Wednesday the 14th.' },
-          { source: me, text: 'Monday the 12th.' },
-          { source: colleagueB, text: 'Monday the 12th, with the kickoff in the afternoon.' },
-        ],
-        transcript: none,
-      },
-      {
-        topic: 'How many users to interview',
-        claims: [
-          { source: me, text: 'Five.' },
-          { source: colleagueA, text: 'Eight, two per segment.' },
-          { source: colleagueB, text: 'Five or six.' },
-        ],
-        transcript: none,
-      },
-      {
-        topic: 'Who runs the interviews',
-        claims: [
-          { source: me, text: 'Colleague B, and I take notes.' },
-          { source: colleagueB, text: 'Colleague A.' },
-        ],
-        transcript: none,
-      },
-    ],
-    body_markdown: draft,
-    generated_markdown: draft,
-  })
+  db.comparisons.push(
+    withChoiceFields({
+      id: Math.max(0, ...db.comparisons.map((c) => c.id)) + 1,
+      meeting_id: meeting.id,
+      job_id: null,
+      engine: 'claude',
+      model: 'claude-sonnet',
+      template_id: 3,
+      created_at: iso(created),
+      edited: false,
+      edited_at: null,
+      transcript_used: false,
+      notes_changed: false,
+      sources: [me, colleagueA, colleagueB],
+      shared: [
+        { text: 'The sprint runs two weeks.', sources: [me, colleagueA, colleagueB] },
+        { text: 'User interviews come first.', sources: [me, colleagueB] },
+      ],
+      only_in_one: [
+        { text: 'I book the interview rooms.', source: me },
+        { text: 'The prototype is tested on tablets too.', source: colleagueA },
+        { text: 'The budget for incentives is approved.', source: colleagueA },
+        { text: 'A short check-in every Thursday.', source: colleagueB },
+      ],
+      disagreements: [
+        {
+          topic: 'When the sprint starts',
+          claims: [
+            { source: colleagueA, text: 'Wednesday the 14th.' },
+            { source: me, text: 'Monday the 12th.' },
+            { source: colleagueB, text: 'Monday the 12th, with the kickoff in the afternoon.' },
+          ],
+          transcript: none,
+        },
+        {
+          topic: 'How many users to interview',
+          claims: [
+            { source: me, text: 'Five.' },
+            { source: colleagueA, text: 'Eight, two per segment.' },
+            { source: colleagueB, text: 'Five or six.' },
+          ],
+          transcript: none,
+        },
+        {
+          topic: 'Who runs the interviews',
+          claims: [
+            { source: me, text: 'Colleague B, and I take notes.' },
+            { source: colleagueB, text: 'Colleague A.' },
+          ],
+          transcript: none,
+        },
+      ],
+      body_markdown: draft,
+      generated_markdown: draft,
+    }),
+  )
 }
 
 function speakers(labels: string[]): Speaker[] {
@@ -886,6 +934,9 @@ Refer only to code shown. If nothing relates, answer NONE.`
 export const DEFAULT_COMBINE_PROMPT = `Compare the notes below from the same meeting. Say what they share, what only one has,
 and where they disagree. Then write one combined version in the language of the notes.`
 
+export const DEFAULT_RESOLVE_PROMPT = `Update the combined notes below with the choices made for each disagreement.
+Change nothing else.`
+
 export const DEVICES: AudioDevices = {
   available: true,
   reason: null,
@@ -1122,6 +1173,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       { id: 1, name: 'summary', kind: 'summary', prompt: DEFAULT_SUMMARY_PROMPT, is_default: true, has_default: true },
       { id: 2, name: 'code-insight', kind: 'code', prompt: DEFAULT_CODE_PROMPT, is_default: true, has_default: true },
       { id: 3, name: 'combine', kind: 'combine', prompt: DEFAULT_COMBINE_PROMPT, is_default: true, has_default: true },
+      { id: 5, name: 'resolve', kind: 'resolve', prompt: DEFAULT_RESOLVE_PROMPT, is_default: true, has_default: true },
     ],
     devices:
       scenario === 'nomic'
@@ -1132,6 +1184,9 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     exported: new Map(),
     exportFailure: null,
     compareFailure: null,
+    choicesFailure: null,
+    beforeChoices: false,
+    appliedChoices: new Map(),
     repos: [],
     codeMatches: new Map(),
     indexMs: 4000,
@@ -1210,6 +1265,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       error: null,
       attempts: 1,
       engine: null,
+      applies_choices: false,
       ...partial,
     }
     db.jobs.push(j)

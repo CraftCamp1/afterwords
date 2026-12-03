@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon'
 import { Popover } from '../../components/Popover'
 import { ProgressBar } from '../../components/ProgressBar'
 import { acceptHost, hostKey, storedHosts } from '../../lib/cloudHosts'
-import { cloudText, editedSinceStarted, reasonText } from '../../lib/compare'
+import { CHANGED_TOO_MUCH, changedTooMuch, cloudText, editedSinceStarted, reasonText } from '../../lib/compare'
 import { cx } from '../../lib/cx'
 import { engineName, findEngine, movedDestination, retryLabel, WHERE_UNCHECKED, whereUnchecked } from '../../lib/engines'
 import { compareRun, workingText } from '../../lib/status'
@@ -199,20 +199,25 @@ export function CompareRunStatus({ detail, liveJob, starting = false }: RunProps
     setProblem(null)
     const unsaved = await saveTypedText(notes, combined, meeting.id, comparison?.id ?? null)
     if (unsaved) {
-      setProblem(`${unsaved.what} not saved, so the comparison was not retried: ${errorText(unsaved.error)}`)
+      setProblem(`${unsaved.what} not saved, so it was not retried: ${errorText(unsaved.error)}`)
       return
     }
     retry.mutate()
   }
 
   const failed = run.kind === 'failed' && !starting ? run.error : null
+  const choices = run.kind !== 'idle' && run.choices
   const statusText =
     run.kind === 'queued'
-      ? 'Comparison queued, starts after the current job.'
+      ? choices
+        ? 'Update of the combined notes queued, starts after the current job.'
+        : 'Comparison queued, starts after the current job.'
       : run.kind === 'running'
-        ? workingText('Comparing the notes', '', run.measured)
+        ? workingText(choices ? 'Updating the combined notes with your choices' : 'Comparing the notes', '', run.measured)
         : failed != null
-          ? `The comparison could not be written: ${failed.replace(/\.$/, '')}.`
+          ? changedTooMuch(failed)
+            ? CHANGED_TOO_MUCH
+            : `${choices ? 'The combined notes could not be updated' : 'The comparison could not be written'}: ${failed.replace(/\.$/, '')}.`
           : null
 
   return (
@@ -230,7 +235,7 @@ export function CompareRunStatus({ detail, liveJob, starting = false }: RunProps
       {failed != null && !editedSinceStarted(failed) && unchecked && <p className={styles.muted}>{WHERE_UNCHECKED}</p>}
       {run.kind === 'running' && (
         <div className={styles.progress}>
-          <ProgressBar value={run.progress} label="Comparison progress" working={!run.measured} />
+          <ProgressBar value={run.progress} label={run.choices ? 'Update progress' : 'Comparison progress'} working={!run.measured} />
         </div>
       )}
       {(problem ?? retry.error) && (

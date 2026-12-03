@@ -1,14 +1,16 @@
 import { useEffect, useId, useState, type Ref } from 'react'
 import { errorText } from '../../api/errors'
 import { useComparisons, useEngines } from '../../api/queries'
-import type { Comparison, ComparisonVersion, EngineStatus } from '../../api/types'
+import type { Comparison, ComparisonVersion, EngineStatus, Job, MeetingDetail } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Menu } from '../../components/Menu'
 import { ErrorState, Loading } from '../../components/States'
 import { writerName } from '../../lib/engines'
+import { choicesSupported } from '../../lib/compare'
 import { formatDateTime } from '../../lib/format'
 import { useSaveAnnouncement } from '../../lib/useSaveAnnouncement'
 import { useSavedFlash } from '../../lib/useSavedFlash'
+import { ApplyChoices } from './ApplyChoices'
 import { combinedKey, useCombinedDraft, useCombinedDrafts } from './combinedDraftsContext'
 import styles from './Compare.module.css'
 import bar from './MeetingTopBar.module.css'
@@ -18,13 +20,13 @@ const MAX_DRAFT_CHARS = 100_000
 
 function versionLabel(version: ComparisonVersion, latest: boolean, engines: readonly EngineStatus[] | undefined): string {
   const when = formatDateTime(new Date(version.created_at))
-  return `${when}, ${writerName(version, engines)}${version.edited ? ', edited' : ''}${latest ? ' (latest)' : ''}`
+  const how = version.updated_from != null ? ', with your choices' : ''
+  return `${when}, ${writerName(version, engines)}${how}${version.edited ? ', edited' : ''}${latest ? ' (latest)' : ''}`
 }
 
 interface Props {
-  meetingId: number
-  /** The latest comparison. */
-  latest: Comparison
+  detail: MeetingDetail & { comparison: Comparison }
+  liveJob: Job | undefined
   version: ShownComparison
   onOpenComparison: () => void
   /** A compare job is queued or running: an edit typed now could be saved after the run's last check. */
@@ -32,8 +34,11 @@ interface Props {
   ref?: Ref<HTMLElement>
 }
 
-/** The combined draft to edit and send on, and one line on what the comparison found. */
-export function CompareResult({ meetingId, latest, version, onOpenComparison, paused, ref }: Props) {
+/** The combined draft to edit and send on, one line on what the comparison found, and the update with the choices. */
+export function CompareResult({ detail, liveJob, version, onOpenComparison, paused, ref }: Props) {
+  const meetingId = detail.meeting.id
+  const latest = detail.comparison
+  const updating = paused && Boolean((liveJob ?? detail.meeting.job)?.applies_choices)
   const versions = useComparisons(meetingId, true)
   const engines = useEngines().data
   const { shown, older, olderQuery, pickedId, pick } = version
@@ -44,7 +49,7 @@ export function CompareResult({ meetingId, latest, version, onOpenComparison, pa
       {older && olderQuery.isError && <ErrorState error={olderQuery.error} />}
       {shown && (
         <>
-          <CombinedNotes meetingId={meetingId} comparison={shown} older={older} paused={paused} />
+          <CombinedNotes meetingId={meetingId} comparison={shown} older={older} paused={paused} updating={updating} />
           <div className={styles.byline}>
             <span>
               Written {formatDateTime(new Date(shown.created_at))} with {writerName(shown, engines)}
@@ -71,6 +76,11 @@ export function CompareResult({ meetingId, latest, version, onOpenComparison, pa
               Open comparison
             </Button>
           </div>
+          {!older && shown.disagreements.length > 0 && choicesSupported(shown) && (
+            <div className={styles.found}>
+              <ApplyChoices detail={detail} comparison={shown} liveJob={liveJob} above />
+            </div>
+          )}
         </>
       )}
     </section>
@@ -93,9 +103,10 @@ interface CombinedProps {
   comparison: Comparison
   older: boolean
   paused: boolean
+  updating: boolean
 }
 
-function CombinedNotes({ meetingId, comparison, older, paused }: CombinedProps) {
+function CombinedNotes({ meetingId, comparison, older, paused, updating }: CombinedProps) {
   const readOnly = older || paused
   const drafts = useCombinedDrafts()
   const key = combinedKey(meetingId, comparison.id)
@@ -142,7 +153,9 @@ function CombinedNotes({ meetingId, comparison, older, paused }: CombinedProps) 
         <p id={noteId} className={styles.muted}>
           {older
             ? `${OLDER_VERSION_HINT} Only the latest version can be edited and is exported.`
-            : 'Editing is paused while the notes are compared.'}
+            : updating
+              ? 'Editing is paused while the combined notes are updated with your choices.'
+              : 'Editing is paused while the notes are compared.'}
         </p>
       )}
       {!older && status === 'failed' && (

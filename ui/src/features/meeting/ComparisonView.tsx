@@ -1,12 +1,21 @@
-import { useId, useState, type ReactNode, type Ref } from 'react'
+import { useId, useRef, useState, type ReactNode, type Ref } from 'react'
+import { errorText } from '../../api/errors'
+import { useComparisonChoices } from '../../api/queries'
 import type { Comparison, Disagreement, Job, MeetingDetail, NoteSource } from '../../api/types'
+import { Button } from '../../components/Button'
+import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
+import { Popover } from '../../components/Popover'
 import { ErrorState, Loading } from '../../components/States'
+import { choicesLine, choicesSupported } from '../../lib/compare'
 import { cx } from '../../lib/cx'
 import { formatTimestamp } from '../../lib/format'
 import { compareRun } from '../../lib/status'
+import controls from '../../styles/controls.module.css'
+import { ApplyChoices } from './ApplyChoices'
 import { CompareRunStatus } from './CompareControls'
 import styles from './ComparisonView.module.css'
+import bar from './MeetingTopBar.module.css'
 import { OLDER_VERSION_HINT, type ShownComparison } from './useShownComparison'
 
 interface Props {
@@ -32,7 +41,15 @@ export function ComparisonView({ detail, liveJob, version, onOpenLine, headingRe
       <CompareRunStatus detail={detail} liveJob={liveJob} />
       {older && olderQuery.isPending && <Loading label="Loading the version" />}
       {older && olderQuery.isError && <ErrorState error={olderQuery.error} />}
-      {shown && <Result comparison={shown} stale={shown.notes_changed && !working} onOpenLine={onOpenLine} />}
+      {shown && (
+        <Result
+          comparison={shown}
+          stale={shown.notes_changed && !working}
+          onOpenLine={onOpenLine}
+          meetingRecorded={detail.meeting.recorded}
+          choosing={older ? null : { detail, liveJob }}
+        />
+      )}
     </section>
   )
 }
@@ -46,7 +63,16 @@ function ordered(sources: readonly NoteSource[]): NoteSource[] {
   return [...sources.filter((s) => s.mine), ...sources.filter((s) => !s.mine)]
 }
 
-function Result({ comparison, stale, onOpenLine }: { comparison: Comparison; stale: boolean; onOpenLine: (segmentId: number) => void }) {
+interface ResultProps {
+  comparison: Comparison
+  stale: boolean
+  onOpenLine: (segmentId: number) => void
+  meetingRecorded: boolean
+  /** Set for the latest version, whose choices can change; an earlier one shows its own as they were. */
+  choosing: { detail: MeetingDetail; liveJob: Job | undefined } | null
+}
+
+function Result({ comparison, stale, onOpenLine, meetingRecorded, choosing }: ResultProps) {
   const [kind, setKind] = useState<Kind>('all')
   const [person, setPerson] = useState<string | null>(null)
   const [bothOpen, setBothOpen] = useState(false)
@@ -106,13 +132,14 @@ function Result({ comparison, stale, onOpenLine }: { comparison: Comparison; sta
           {disagreements.length === 0 ? (
             <p className={styles.muted}>No disagreements found.</p>
           ) : (
-            <ul className={styles.disagreements}>
-              {disagreements.map((item, i) => (
-                <li key={i}>
-                  <DisagreementBlock item={item} rank={rank} columns={sources.length} onOpenLine={onOpenLine} />
-                </li>
-              ))}
-            </ul>
+            <Disagreements
+              comparison={comparison}
+              shown={disagreements}
+              rank={rank}
+              onOpenLine={onOpenLine}
+              meetingRecorded={meetingRecorded}
+              choosing={choosing}
+            />
           )}
         </Group>
       )}
@@ -237,68 +264,260 @@ function Tag({ source }: { source: NoteSource }) {
   return <span className={cx(styles.tag, source.mine && styles.tagMine)}>{whose(source)}</span>
 }
 
-const COLUMN = [styles.col1, styles.col2, styles.col3]
-
-function DisagreementBlock({
-  item,
-  rank,
-  columns,
-  onOpenLine,
-}: {
-  item: Disagreement
+interface DisagreementsProps {
+  comparison: Comparison
+  /** The ones the person filter leaves. */
+  shown: Disagreement[]
   rank: (source: NoteSource) => number
-  /** One per note in the run, so a person keeps their column from one topic to the next. */
-  columns: number
   onOpenLine: (segmentId: number) => void
-}) {
-  const { transcript } = item
-  const supported = transcript.status === 'supports' ? transcript.supports : null
-  const claims = [...item.claims].sort((a, b) => rank(a.source) - rank(b.source))
-  const layout = columns === 2 ? styles.two : columns === 3 ? styles.three : styles.stacked
+  meetingRecorded: boolean
+  choosing: ResultProps['choosing']
+}
+
+/** One section per topic: the claims to choose from on the left, what the recording says on the right. */
+function Disagreements({ comparison, shown, rank, onOpenLine, meetingRecorded, choosing }: DisagreementsProps) {
+  const [problem, setProblem] = useState<{ index: number | null; text: string } | null>(null)
+  const choices = useComparisonChoices(comparison.meeting_id, comparison.id, (change, e) =>
+    setProblem({
+      index: change.action === 'set' ? change.index : null,
+      text: `${change.action === 'set' ? 'Your choice was' : 'The choices were'} not saved, so they are back as they were: ${errorText(e)}`,
+    }),
+  )
+  // An older service sends no positions or choices: the disagreements are shown without radios.
+  const supported = choicesSupported(comparison)
+  const editable = choosing != null && supported
+  const choose = (change: Parameters<typeof choices.mutate>[0]) => {
+    setProblem(null)
+    choices.mutate(change)
+  }
   return (
     <>
-      <h4 className={styles.topic}>{item.topic}</h4>
-      <ul className={cx(styles.claims, layout)}>
-        {claims.map((claim) => {
-          const isSupported = supported?.label === claim.source.label
+      {editable && (
+        <ChoicesBar comparison={comparison} onAccept={() => choose({ action: 'accept' })} onClear={() => choose({ action: 'clear' })} />
+      )}
+      {problem?.index == null && problem && (
+        <p className={styles.error} role="alert">
+          {problem.text}
+        </p>
+      )}
+      <ol className={styles.topics}>
+        {shown.map((item) => {
+          const index = supported ? item.index : comparison.disagreements.indexOf(item)
           return (
-            <li key={claim.source.label} className={cx(styles.claim, columns <= 3 && COLUMN[rank(claim.source)])}>
-              <span className={styles.claimHead}>
-                <Tag source={claim.source} />
-                {isSupported && (
-                  <span className={styles.supported}>
-                    <Icon name="check" size={11} />
-                    Supported<span className="visually-hidden"> by the transcript</span>
-                  </span>
-                )}
-              </span>
-              <p className={styles.text}>{claim.text}</p>
+            <li key={index} className={styles.item}>
+              <DisagreementBlock
+                item={item}
+                index={index}
+                rank={rank}
+                recorded={comparison.transcript_used}
+                noRecording={!meetingRecorded}
+                name={`choice-${String(comparison.id)}-${String(index)}`}
+                choices={supported ? (editable ? 'editable' : 'shown') : 'none'}
+                onChoose={(choice) => choose({ action: 'set', index, choice })}
+                onOpenLine={onOpenLine}
+              />
+              {problem?.index === index && (
+                <p className={cx(styles.error, styles.itemError)} role="alert">
+                  {problem.text}
+                </p>
+              )}
             </li>
           )
         })}
-      </ul>
-      {transcript.status !== 'no_transcript' && (
-        <div className={styles.verdict}>
-          <span>
-            {supported
-              ? `The transcript supports ${supported.mine ? 'you' : supported.author}`
-              : 'The transcript does not settle this.'}
-          </span>
-          {transcript.lines.map((line) => (
-            <button
-              key={line.segment_id}
-              type="button"
-              className={cx(styles.chipLine, 'num', 'press')}
-              aria-label={`Open the transcript at ${formatTimestamp(line.start_ms)}`}
-              title={line.speaker ? `${line.speaker}: ${line.text}` : line.text}
-              onClick={() => onOpenLine(line.segment_id)}
-            >
-              {formatTimestamp(line.start_ms)}
-            </button>
-          ))}
-          {transcript.comment && <span className={styles.comment}>{transcript.comment}</span>}
+      </ol>
+      {editable && (
+        <div className={styles.update}>
+          <ApplyChoices detail={choosing.detail} comparison={comparison} liveJob={choosing.liveJob} above />
         </div>
       )}
+    </>
+  )
+}
+
+/** How many are left, with the two actions on all of them. */
+function ChoicesBar({ comparison, onAccept, onClear }: { comparison: Comparison; onAccept: () => void; onClear: () => void }) {
+  const [confirming, setConfirming] = useState(false)
+  const anchor = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const suggested = comparison.disagreements.filter((d) => d.choice == null && d.suggested != null).length
+  const chosen = comparison.disagreements.some((d) => d.choice != null)
+  const close = () => {
+    setConfirming(false)
+    trigger.current?.focus()
+  }
+  return (
+    <div className={styles.bar}>
+      {/* Only the count changes as choices are made, so this says little. */}
+      <p className={styles.barText} aria-live="polite">
+        {choicesLine(comparison.disagreements)}
+      </p>
+      <div className={styles.barActions}>
+        {/* aria-disabled, not disabled, so focus stays on the button that just did its work. */}
+        <Button
+          size="sm"
+          variant={suggested > 0 ? 'primary' : 'ghost'}
+          aria-disabled={suggested === 0 ? true : undefined}
+          onClick={() => {
+            if (suggested > 0) onAccept()
+          }}
+        >
+          Accept suggestions
+        </Button>
+        <div className={floating.anchor} ref={anchor}>
+          <Button
+            ref={trigger}
+            size="sm"
+            variant="ghost"
+            aria-disabled={chosen ? undefined : true}
+            onClick={() => {
+              if (chosen) setConfirming(true)
+            }}
+          >
+            Clear choices
+          </Button>
+          {confirming && (
+            <Popover label="Clear every choice?" anchor={anchor} trigger={trigger} onClose={() => setConfirming(false)}>
+              <div className={bar.confirm}>
+                <p className={bar.confirmTitle}>Clear every choice?</p>
+                <p className={bar.confirmText}>The combined notes stay as they are.</p>
+                <div className={bar.confirmActions}>
+                  <Button size="sm" variant="ghost" data-autofocus onClick={close}>
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => {
+                      close()
+                      onClear()
+                    }}
+                  >
+                    Clear choices
+                  </Button>
+                </div>
+              </div>
+            </Popover>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+type Choice = NonNullable<Disagreement['choice']>
+
+interface BlockProps {
+  item: Disagreement
+  index: number
+  rank: (source: NoteSource) => number
+  /** The run had the transcript. */
+  recorded: boolean
+  /** The meeting has no recording at all. */
+  noRecording: boolean
+  name: string
+  /** shown: an earlier version's choices, fixed; none: a service without choices, so no radios. */
+  choices: 'editable' | 'shown' | 'none'
+  onChoose: (choice: Choice) => void
+  onOpenLine: (segmentId: number) => void
+}
+
+function DisagreementBlock({ item, index, rank, recorded, noRecording, name, choices, onChoose, onOpenLine }: BlockProps) {
+  const topicId = useId()
+  const { transcript, choice } = item
+  const supported = transcript.status === 'supports' ? transcript.supports : null
+  // Yours first; each keeps its position in the comparison, which is what a choice names.
+  const claims = item.claims.map((claim, position) => ({ claim, position })).sort((a, b) => rank(a.claim.source) - rank(b.claim.source))
+  const lines = transcript.status === 'supports' || transcript.status === 'not_settled' ? transcript.lines : []
+  const quiet = noRecording
+    ? 'This meeting has no recording.'
+    : !recorded
+      ? 'The transcript was not part of this comparison.'
+      : supported == null
+        ? 'Nothing in the recording settles this one.'
+        : null
+  return (
+    <>
+      <div className={styles.head}>
+        <span className={cx(styles.number, 'num')} aria-hidden="true">
+          {index + 1}
+        </span>
+        <h4 id={topicId} className={styles.topic}>
+          {item.topic || 'Untitled'}
+        </h4>
+        {choices !== 'none' && (
+          <span className={cx(styles.state, choice == null && styles.stateOpen)}>{choice == null ? 'Not chosen yet' : 'Chosen'}</span>
+        )}
+      </div>
+      {choices === 'none' ? (
+        <ul className={styles.claims}>
+          {claims.map(({ claim, position }) => (
+            <li key={position} className={styles.claimBody}>
+              <span className={styles.claimHead}>
+                <Tag source={claim.source} />
+                {supported?.label === claim.source.label && <span className={styles.supported}>Supported by the recording</span>}
+              </span>
+              <span className={styles.text}>{claim.text}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div role="radiogroup" aria-labelledby={topicId} className={styles.claims}>
+          {claims.map(({ claim, position }) => {
+            const isSupported = supported?.label === claim.source.label
+            return (
+              <label key={position} className={styles.claim}>
+                <input
+                  type="radio"
+                  className={controls.radio}
+                  name={name}
+                  checked={choice?.kind === 'claim' && choice.claim === position}
+                  disabled={choices !== 'editable'}
+                  onChange={() => onChoose({ kind: 'claim', claim: position })}
+                />
+                <span className={styles.claimBody}>
+                  <span className={styles.claimHead}>
+                    <Tag source={claim.source} />
+                    {isSupported && <span className={styles.supported}>Supported by the recording</span>}
+                  </span>
+                  <span className={styles.text}>{claim.text}</span>
+                </span>
+              </label>
+            )
+          })}
+          <label className={cx(styles.claim, styles.both)}>
+            <input
+              type="radio"
+              className={controls.radio}
+              name={name}
+              checked={choice?.kind === 'both'}
+              disabled={choices !== 'editable'}
+              onChange={() => onChoose({ kind: 'both', claim: null })}
+            />
+            <span>{item.claims.length > 2 ? 'Keep all' : 'Keep both'}</span>
+          </label>
+        </div>
+      )}
+      <div className={styles.recording}>
+        <span className={styles.recordingLabel}>In the recording</span>
+        {lines.length > 0 && (
+          <span className={styles.lines}>
+            {lines.map((line) => (
+              <button
+                key={line.segment_id}
+                type="button"
+                className={cx(styles.chipLine, 'num', 'press')}
+                aria-label={`Open the transcript at ${formatTimestamp(line.start_ms)}`}
+                title={line.speaker ? `${line.speaker}: ${line.text}` : line.text}
+                onClick={() => onOpenLine(line.segment_id)}
+              >
+                {formatTimestamp(line.start_ms)}
+              </button>
+            ))}
+          </span>
+        )}
+        {transcript.comment && <p className={styles.comment}>{transcript.comment}</p>}
+        {quiet && <p className={styles.comment}>{quiet}</p>}
+      </div>
     </>
   )
 }

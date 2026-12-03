@@ -122,78 +122,110 @@
   transform: none;
 }
 
-/* Disagreements */
-.disagreements {
-  display: grid;
-  gap: var(--space-6);
-  margin: 0;
+/* Disagreements: one section per topic, apart by space and one divider line; the claims to choose
+   from on the left, what the recording says on the right. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px var(--space-4);
+  margin-bottom: var(--space-2);
+}
+
+.barText {
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+.barActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-left: -4px;
+}
+
+.error {
+  margin-top: 8px;
+  font-size: var(--fs-label);
+  color: var(--danger-text);
+  overflow-wrap: anywhere;
+}
+
+.topics {
+  margin: var(--space-4) 0 0;
   padding: 0;
   list-style: none;
 }
 
+.item {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 8px 40px;
+  padding: 28px 0;
+  border-top: 1px solid var(--divider);
+}
+
+.head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+}
+
+.number {
+  flex: none;
+  min-width: 1ch;
+  color: var(--muted);
+  font-weight: 500;
+}
+
 .topic {
+  flex: 1;
   font-size: var(--fs-body);
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
+/* Plain words, not a pill; warm while there is still something to choose. */
+.state {
+  flex: none;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+.stateOpen {
+  color: var(--text);
+  font-weight: 500;
+}
+
 .claims {
   display: grid;
-  gap: 12px var(--space-5);
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.stacked {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.col1 {
-  grid-column: 1;
-}
-
-.col2 {
-  grid-column: 2;
-}
-
-.col3 {
-  grid-column: 3;
-}
-
-/* Rows of one column keep the source order, without gaps for notes that say nothing here. */
-@container comparison (max-width: 640px) {
-  .three {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .three > .claim {
-    grid-column: auto;
-  }
-}
-
-@container comparison (max-width: 440px) {
-  .two {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .two > .claim {
-    grid-column: auto;
-  }
+  align-content: start;
+  gap: 14px;
 }
 
 .claim {
   display: grid;
-  align-content: start;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 4px 10px;
+  align-items: start;
+  cursor: pointer;
+}
+
+/* The radio lines up with the tag's middle. */
+.claim > input {
+  margin-top: 1px;
+}
+
+.claim:has(input:disabled) {
+  cursor: default;
+}
+
+.claimBody {
+  display: grid;
   gap: 6px;
 }
 
@@ -205,22 +237,61 @@
 }
 
 .supported {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
   color: var(--accent-text);
   font-size: var(--fs-meta);
   font-weight: 500;
 }
 
-.verdict {
+.both {
+  align-items: center;
+  margin-top: 2px;
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+.both > input {
+  margin-top: 0;
+}
+
+.both:has(input:checked) {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.recording {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 8px;
+}
+
+.recordingLabel {
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.lines {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  margin-top: 12px;
-  font-size: var(--fs-meta-lg);
-  color: var(--muted);
+  gap: 6px;
+}
+
+.itemError {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+
+.update {
+  padding-top: var(--space-5);
+}
+
+/* Narrow: what the recording says moves under the claims. */
+@container comparison (max-width: 600px) {
+  .item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
 }
 
 /* A transcript line; 28 px to look like a tag, with a 32 px target. */
@@ -250,8 +321,10 @@
 }
 
 .comment {
-  flex-basis: 100%;
-  font-size: var(--fs-label);
+  font-size: var(--fs-meta-lg);
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 /* Only in one, and in both */

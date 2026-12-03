@@ -46,8 +46,8 @@ interface Props {
   state: MeetingState
   drawerOpen: boolean
   onToggleDrawer: () => void
-  /** Set when the meeting has a comparison: whether its view is open, and how many disagreements it found. */
-  comparison: { open: boolean; disagreements: number } | null
+  /** Set when the meeting has a comparison: whether its view is open, and how many disagreements have no choice yet. */
+  comparison: { open: boolean; toChoose: number } | null
   onToggleComparison: () => void
   /** Whether the ask view is open; null when it cannot be opened, as while recording. */
   askOpen: boolean | null
@@ -163,12 +163,10 @@ export function MeetingTopBar({
           >
             <Icon name="compare" size={16} />
             <span className={styles.transcriptText}>Comparison</span>
-            {comparison.disagreements > 0 && (
+            {comparison.toChoose > 0 && (
               <span className={cx(styles.toggleCount, 'num')}>
-                <span aria-hidden="true">{comparison.disagreements}</span>
-                <span className="visually-hidden">
-                  , {comparison.disagreements} {comparison.disagreements === 1 ? 'disagreement' : 'disagreements'}
-                </span>
+                <span aria-hidden="true">{comparison.toChoose}</span>
+                <span className="visually-hidden">, {comparison.toChoose} left to choose</span>
               </span>
             )}
           </button>

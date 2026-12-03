@@ -15,6 +15,7 @@ const job = (partial: Partial<Job> = {}): Job => ({
   attempts: 1,
   engine: null,
   with_summary: false,
+  applies_choices: false,
   ...partial,
 })
 
@@ -71,7 +72,7 @@ describe('a step without measurable progress', () => {
     const redo = job({ kind: 'redo', step: 'summarize', step_index: 3, progress: 0.5, progress_known: false })
     expect(meetingState(meeting(), redo)).toMatchObject({ detail: '', percent: '', progress: 0, measured: false })
     const compare = job({ kind: 'compare', step: 'compare', step_index: 0, step_count: 1, progress: 0.1, progress_known: false })
-    expect(compareRun(meeting(), compare)).toEqual({ kind: 'running', progress: 0, percent: '', measured: false })
+    expect(compareRun(meeting(), compare)).toEqual({ kind: 'running', choices: false, progress: 0, percent: '', measured: false })
   })
 
   it('counts a job from an older service that does not say as measured', () => {
@@ -230,10 +231,12 @@ describe('compare jobs', () => {
   })
 
   it('give the compare area its run, progress and reason', () => {
-    expect(compareRun(meeting({ job: compare({ state: 'queued' }) }))).toEqual({ kind: 'queued' })
+    expect(compareRun(meeting({ job: compare({ state: 'queued' }) }))).toEqual({ kind: 'queued', choices: false })
+    expect(compareRun(meeting(), compare({ state: 'queued', applies_choices: true }))).toEqual({ kind: 'queued', choices: true })
     expect(compareRun(meeting(), compare({ progress: 0.5 }))).toMatchObject({ kind: 'running', progress: 0.5 })
     expect(compareRun(meeting(), compare({ state: 'failed', error: ' Ollama is not running. ' }))).toEqual({
       kind: 'failed',
+      choices: false,
       error: 'Ollama is not running.',
     })
     expect(compareRun(meeting(), compare({ state: 'done', progress: 1 }))).toEqual({ kind: 'idle' })

@@ -281,6 +281,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meetings/{meeting_id}/comparisons/{comparison_id}/choices/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Choice
+         * @description Chooses one claim of a disagreement, or keeping both. 404 when the comparison has no such
+         *     disagreement, 422 when the claim is not one of its claims, 409 for an earlier version.
+         */
+        put: operations["setComparisonChoice"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/comparisons/{comparison_id}/choices/accept-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Suggestions
+         * @description Chooses the suggested claim of every disagreement that has one and no choice yet. A choice
+         *     already made, "keep both" included, is never changed.
+         */
+        post: operations["acceptComparisonSuggestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/comparisons/{comparison_id}/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Clear Choices
+         * @description Removes every choice of this comparison. The combined notes stay as they are.
+         */
+        delete: operations["clearComparisonChoices"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/comparisons/{comparison_id}/apply-choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Choices
+         * @description Queue a compare job that writes this (the latest) combined draft again with the choices, as
+         *     a new version: a chosen claim replaces its "(to confirm: ...)" wording, and nothing else
+         *     changes. The notes are sent to the engine again, as for a comparison. 409 with the reason
+         *     (Comparison.apply_choices_reason) when it cannot start, or when the draft does not fit.
+         */
+        post: operations["applyComparisonChoices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/{meeting_id}/questions": {
         parameters: {
             query?: never;
@@ -1411,6 +1496,14 @@ export interface components {
              */
             with_summary: boolean;
         };
+        /** ApplyChoicesRequest */
+        ApplyChoicesRequest: {
+            /**
+             * Engine
+             * @description Engine for this update only; null uses the meeting's
+             */
+            engine?: ("ollama" | "claude" | "claude_api" | "openai") | null;
+        };
         /** AudioDevices */
         AudioDevices: {
             /** Available */
@@ -1573,6 +1666,19 @@ export interface components {
              * @description Meetings written from the personal space
              */
             personal: number;
+        };
+        /** ChoiceBody */
+        ChoiceBody: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "claim" | "both";
+            /**
+             * Claim
+             * @description Needed with kind claim: the claim's position
+             */
+            claim?: number | null;
         };
         /** CodeMatch */
         CodeMatch: {
@@ -1879,6 +1985,11 @@ export interface components {
              */
             destination?: string | null;
             /**
+             * Updated From
+             * @description This version's draft was written by updating that version's draft with the owner's choices; the comparison itself is the same. Null for a comparison run. Always sent
+             */
+            updated_from?: number | null;
+            /**
              * Sources
              * @description Every note that went into the run
              */
@@ -1899,6 +2010,21 @@ export interface components {
              * @description The draft as the model wrote it, to go back to
              */
             generated_markdown: string;
+            /**
+             * Open Choices
+             * @description Disagreements without a choice
+             */
+            open_choices: number;
+            /**
+             * Suggested Open
+             * @description Disagreements without a choice that have a suggested claim
+             */
+            suggested_open: number;
+            /**
+             * Apply Choices Reason
+             * @description Why the combined notes cannot be updated with the choices now; null when they can
+             */
+            apply_choices_reason: string | null;
         };
         /** ComparisonVersion */
         ComparisonVersion: {
@@ -1949,9 +2075,19 @@ export interface components {
              * @description Where the engine sent the text when it wrote this, in words; null when not kept
              */
             destination?: string | null;
+            /**
+             * Updated From
+             * @description This version's draft was written by updating that version's draft with the owner's choices; the comparison itself is the same. Null for a comparison run. Always sent
+             */
+            updated_from?: number | null;
         };
         /** Disagreement */
         Disagreement: {
+            /**
+             * Index
+             * @description Position in disagreements, from 0, as the choice routes take it
+             */
+            index: number;
             /** Topic */
             topic: string;
             /**
@@ -1960,6 +2096,27 @@ export interface components {
              */
             claims: components["schemas"]["DisagreementClaim"][];
             transcript: components["schemas"]["TranscriptEvidence"];
+            /** @description The owner's choice; null when not chosen yet */
+            choice: components["schemas"]["DisagreementChoice"] | null;
+            /**
+             * Suggested
+             * @description The position of the one claim the transcript supports; null when it supports none
+             */
+            suggested: number | null;
+        };
+        /** DisagreementChoice */
+        DisagreementChoice: {
+            /**
+             * Kind
+             * @description claim: one claim is right; both: keep both open
+             * @enum {string}
+             */
+            kind: "claim" | "both";
+            /**
+             * Claim
+             * @description With claim: the claim's position in claims, from 0; else null
+             */
+            claim: number | null;
         };
         /** DisagreementClaim */
         DisagreementClaim: {
@@ -2220,6 +2377,12 @@ export interface components {
              * @description Where this job sends the text, fixed when it was queued (and again by a retry): scheme://host:port, or claude-code for the Claude sign-in. Null when not known
              */
             destination?: string | null;
+            /**
+             * Applies Choices
+             * @description A compare job that updates the latest combined notes with the owner's choices (applyComparisonChoices) instead of comparing the notes again. Always sent
+             * @default false
+             */
+            applies_choices: boolean;
         };
         /** LastBackup */
         LastBackup: {
@@ -3233,7 +3396,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "summary" | "code" | "combine" | "ask";
+            kind: "summary" | "code" | "combine" | "ask" | "resolve";
             /** Prompt */
             prompt: string;
             /**
@@ -4328,6 +4491,251 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    setComparisonChoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                comparison_id: number;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChoiceBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    acceptComparisonSuggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                comparison_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    clearComparisonChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                comparison_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    applyComparisonChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                comparison_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApplyChoicesRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

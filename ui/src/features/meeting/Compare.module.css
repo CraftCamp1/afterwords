@@ -147,7 +147,8 @@
 }
 
 /* The compare button sits low on the page, so its questions open upwards. */
-.actions .above {
+.actions .above,
+.apply .above {
   top: auto;
   bottom: calc(100% + 6px);
   transform-origin: bottom left;
@@ -251,6 +252,18 @@
   margin-top: var(--space-4);
   font-size: var(--fs-label);
   color: var(--muted);
+}
+
+/* Updating the combined notes with the choices: the button, then why it cannot run now. */
+.apply {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.apply .muted,
+.apply .error {
+  margin-top: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

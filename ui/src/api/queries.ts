@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { withChoices } from '../lib/compare'
 import { liveLink, type LiveLink } from '../lib/status'
 import { api, timedFetch } from './client'
 import type {
@@ -12,6 +13,8 @@ import type {
   BatchExportRequest,
   CodeRepo,
   CodeRepoCreate,
+  Comparison,
+  Disagreement,
   EngineName,
   EnginePatch,
   EngineStatus,
@@ -446,6 +449,90 @@ export function useCompareNotes(id: number) {
         c.POST('/meetings/{meeting_id}/comparisons', {
           params: { path: { meeting_id: id } },
           body: { after_edit: afterEdit },
+        }),
+      ),
+    onSuccess: () => invalidateAfterJob(queryClient, id),
+  })
+}
+
+type ChoiceChange =
+  { action: 'set'; index: number; choice: NonNullable<Disagreement['choice']> } | { action: 'accept' } | { action: 'clear' }
+
+/**
+ * Choose per disagreement, accept the suggestions or clear them all, shown at once. A failure puts
+ * back what was there; the next answer from the service settles the counts and the reasons.
+ */
+/** `onFailed` hears of every failed save, also one that a later choice has overtaken. */
+export function useComparisonChoices(id: number, comparisonId: number, onFailed: (change: ChoiceChange, error: Error) => void) {
+  const queryClient = useQueryClient()
+  const pending = useRef(0)
+  const put = (change: (c: Comparison) => Comparison) => {
+    queryClient.setQueryData<MeetingDetail>(keys.meeting(id), (old) =>
+      old?.comparison?.id === comparisonId ? { ...old, comparison: change(old.comparison) } : old,
+    )
+    queryClient.setQueryData<Comparison>(keys.comparison(id, comparisonId), (old) => (old ? change(old) : old))
+  }
+  const current = () => queryClient.getQueryData<MeetingDetail>(keys.meeting(id))?.comparison
+  return useMutation({
+    // One at a time, so the service sees and answers the choices in the order they were made.
+    scope: { id: `choices-${String(id)}-${String(comparisonId)}` },
+    mutationFn: (change: ChoiceChange) => {
+      const path = { params: { path: { meeting_id: id, comparison_id: comparisonId } } }
+      if (change.action === 'set') {
+        return api((c) =>
+          c.PUT('/meetings/{meeting_id}/comparisons/{comparison_id}/choices/{index}', {
+            params: { path: { meeting_id: id, comparison_id: comparisonId, index: change.index } },
+            body: change.choice,
+          }),
+        )
+      }
+      if (change.action === 'accept') {
+        return api((c) => c.POST('/meetings/{meeting_id}/comparisons/{comparison_id}/choices/accept-suggestions', path))
+      }
+      return api((c) => c.DELETE('/meetings/{meeting_id}/comparisons/{comparison_id}/choices', path))
+    },
+    onMutate: async (change) => {
+      pending.current += 1
+      await queryClient.cancelQueries({ queryKey: keys.meeting(id) })
+      const before = current()?.disagreements.map((d) => d.choice) ?? []
+      put((c) =>
+        withChoices(c, (d) =>
+          change.action === 'clear'
+            ? null
+            : change.action === 'accept'
+              ? (d.choice ?? (d.suggested != null ? { kind: 'claim', claim: d.suggested } : null))
+              : d.index === change.index
+                ? change.choice
+                : d.choice,
+        ),
+      )
+      return { before }
+    },
+    onError: (error, change, context) => {
+      onFailed(change, error)
+      // Only what this change touched goes back, so a later choice made meanwhile stays.
+      put((c) =>
+        withChoices(c, (d) => (change.action !== 'set' || d.index === change.index ? (context?.before[d.index] ?? null) : d.choice)),
+      )
+    },
+    onSuccess: (comparison) => {
+      // An older answer would undo a choice made after it; the last one carries them all.
+      if (pending.current === 1) put(() => comparison)
+    },
+    onSettled: () => {
+      pending.current -= 1
+      if (pending.current === 0) void queryClient.invalidateQueries({ queryKey: keys.comparisons(id) })
+    },
+  })
+}
+
+export function useApplyChoices(id: number, comparisonId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api((c) =>
+        c.POST('/meetings/{meeting_id}/comparisons/{comparison_id}/apply-choices', {
+          params: { path: { meeting_id: id, comparison_id: comparisonId } },
         }),
       ),
     onSuccess: () => invalidateAfterJob(queryClient, id),

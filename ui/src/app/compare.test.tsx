@@ -438,21 +438,28 @@ describe('the result', () => {
 describe('the comparison view', () => {
   const toggle = () => screen.getByRole('button', { name: /^Comparison/ })
   const view = () => screen.getByRole('region', { name: 'Comparison' })
-  const block = (topic: string) => {
-    const item = screen.getByRole('heading', { name: topic, level: 4 }).closest('li')
-    if (!item) throw new Error(`no block for ${topic}`)
+  const topic = (name: string) => {
+    const item = within(view()).getByRole('heading', { name, level: 4 }).closest('li')
+    if (!item) throw new Error(`no section for ${name}`)
     return item
   }
 
-  it('is a toggle in the top bar, with the number of disagreements', async () => {
+  it('is a toggle in the top bar, with the number left to choose', async () => {
     const { user } = renderApp('#/meetings/10')
-    const button = await screen.findByRole('button', { name: 'Comparison, 3 disagreements' }, WAIT)
+    const button = await screen.findByRole('button', { name: 'Comparison, 3 left to choose' }, WAIT)
     expect(button).toHaveAttribute('aria-pressed', 'false')
 
     await user.click(button)
     expect(button).toHaveAttribute('aria-pressed', 'true')
     expect(window.location.hash).toBe('#/meetings/10?tab=comparison')
     await waitFor(() => expect(within(view()).getByRole('heading', { name: 'Comparison', level: 2 })).toHaveFocus())
+
+    await user.click(within(topic('How long the pilot runs')).getByRole('radio', { name: /^Colleague A/ }))
+    expect(button).toHaveAccessibleName('Comparison, 2 left to choose')
+    await user.click(within(view()).getByRole('button', { name: 'Accept suggestions' }))
+    await user.click(within(topic('When the board gets the plan')).getByRole('radio', { name: 'Keep both' }))
+    // Nothing left to choose: the count goes.
+    expect(button).toHaveAccessibleName('Comparison')
 
     await user.click(button)
     expect(window.location.hash).toBe('#/meetings/10')
@@ -490,49 +497,228 @@ describe('the comparison view', () => {
     expect(screen.queryByRole('region', { name: 'Comparison' })).not.toBeInTheDocument()
   })
 
-  it('puts the disagreements first, side by side with yours first, then the rest', async () => {
+  it('puts the disagreements first, one section each with its claims to choose from, then the rest', async () => {
     renderApp('#/meetings/14?tab=comparison')
     await screen.findByRole('region', { name: 'Comparison' }, WAIT)
     const titles = within(view())
       .getAllByRole('heading', { level: 3 })
       .map((h) => h.textContent)
     expect(titles).toEqual(['Disagreements 3', 'Only in one 4', 'In both (2)'])
+    expect(within(view()).getAllByRole('heading', { level: 4 }).slice(0, 3).map((h) => h.textContent)).toEqual([
+      'When the sprint starts',
+      'How many users to interview',
+      'Who runs the interviews',
+    ])
 
-    const claims = within(block('When the sprint starts')).getAllByRole('listitem')
-    expect(claims.map((c) => c.textContent)).toEqual([
+    // Three notes: three claims, yours first, then one more choice to keep them all.
+    const group = within(view()).getByRole('radiogroup', { name: 'When the sprint starts' })
+    expect(within(group).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual([
       'YouMonday the 12th.',
       'Colleague AWednesday the 14th.',
       'Colleague BMonday the 12th, with the kickoff in the afternoon.',
+      'Keep all',
     ])
-    expect(claims[0]?.parentElement).toHaveClass('three')
-    // A person keeps their column when one of the notes says nothing on a topic.
-    const two = within(block('Who runs the interviews')).getAllByRole('listitem')
-    expect(two.map((c) => c.textContent)).toEqual(['YouColleague B, and I take notes.', 'Colleague BColleague A.'])
-    expect(two[1]).toHaveClass('col3')
-    // No transcript, so no verdict.
-    expect(within(view()).queryByText(/^The transcript/)).not.toBeInTheDocument()
+    expect(within(group).getAllByRole('radio').every((r) => !(r as HTMLInputElement).checked)).toBe(true)
+    expect(within(topic('When the sprint starts')).getByText('Not chosen yet')).toBeInTheDocument()
+    // Two of the three said something on this one, so it has two claims and "Keep both".
+    expect(within(view()).getByRole('radiogroup', { name: 'Who runs the interviews' })).toHaveTextContent(/Keep both$/)
+
+    // No recording: the right column says so, and comes after the claims, so a narrow view stacks it under them.
+    const section = topic('When the sprint starts')
+    const recording = within(section).getByText('In the recording').parentElement
+    expect(recording).toHaveTextContent('In the recordingThis meeting has no recording.')
+    expect(group.compareDocumentPosition(recording as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(section).toHaveClass('item')
+    expect(within(view()).queryByText(/Supported by the recording/)).not.toBeInTheDocument()
 
     const only = screen.getByRole('region', { name: 'Only in one 4' })
     expect(within(only).getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(['You', 'Colleague A', 'Colleague B'])
   })
 
-  it('says what the transcript supports and opens the drawer at its line', async () => {
+  it('says what the recording supports and opens the drawer at its line', async () => {
     const { user } = renderApp('#/meetings/10?tab=comparison')
     await screen.findByRole('region', { name: 'Comparison' }, WAIT)
     expect(within(view()).getAllByText('The transcript is evidence, not the truth. Check before you send.')).toHaveLength(1)
+    expect(within(view()).getByText('3 left to choose. The recording suggests an answer for 2 of them.')).toHaveAttribute('aria-live', 'polite')
 
-    const pilot = block('Where the pilot starts')
-    expect(within(pilot).getByText('The transcript supports you')).toBeInTheDocument()
-    const [mine, theirs] = within(pilot).getAllByRole('listitem')
-    expect(mine).toHaveTextContent(/^You\s*Supported by the transcript/)
-    expect(theirs).not.toHaveTextContent('Supported')
-    expect(within(block('When the board gets the plan')).getByText('The transcript does not settle this.')).toBeInTheDocument()
+    const length = topic('How long the pilot runs')
+    expect(within(length).getByRole('radio', { name: /^Colleague A\s*Supported by the recording/ })).toBeInTheDocument()
+    expect(within(length).getByRole('radio', { name: /^You/ })).not.toHaveAccessibleName(/Supported/)
+    expect(within(length).getByText('Four weeks is confirmed; the training comes before the pilot.')).toBeInTheDocument()
+    expect(within(topic('Where the pilot starts')).getByRole('radio', { name: /^You\s*Supported by the recording/ })).toBeInTheDocument()
+    expect(within(topic('When the board gets the plan')).getByText('Nothing in the recording settles this one.')).toBeInTheDocument()
 
-    await user.click(within(pilot).getByRole('button', { name: 'Open the transcript at 0:14' }))
+    const [first] = within(length).getAllByRole('button', { name: /^Open the transcript at/ })
+    if (!first) throw new Error('no line')
+    await user.click(first)
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/meetings\/10\?tab=comparison&line=\d+$/))
     const drawer = screen.getByRole('complementary', { name: 'Transcript' })
-    expect(within(drawer).getByText(/The east goes first/).closest('li')).toHaveAttribute('aria-current', 'true')
+    expect(within(drawer).getByText(/Right, east first then/).closest('li')).toHaveAttribute('aria-current', 'true')
     expect(view()).toBeInTheDocument()
+  })
+
+  it('chooses at once, keeps focus, and puts a choice back when it is not saved', async () => {
+    const { user, db } = renderApp('#/meetings/10?tab=comparison')
+    await screen.findByRole('region', { name: 'Comparison' }, WAIT)
+    const theirs = within(topic('How long the pilot runs')).getByRole('radio', { name: /^Colleague A/ })
+    await user.click(theirs)
+    expect(theirs).toBeChecked()
+    expect(theirs).toHaveFocus()
+    expect(within(topic('How long the pilot runs')).getByText('Chosen')).toBeInTheDocument()
+    expect(within(view()).getByText('2 left to choose. The recording suggests an answer for 1 of them.')).toBeInTheDocument()
+    await waitFor(() => expect(db.comparisons.find((c) => c.id === 2)?.disagreements[0]?.choice).toEqual({ kind: 'claim', claim: 1 }))
+
+    // Arrow keys move within one topic's group, as radios do.
+    await user.keyboard('{ArrowUp}')
+    const mine = within(topic('How long the pilot runs')).getByRole('radio', { name: /^You/ })
+    expect(mine).toBeChecked()
+    expect(mine).toHaveFocus()
+
+    db.choicesFailure = { status: 500, detail: 'database is locked' }
+    const later = within(topic('When the board gets the plan')).getByRole('radio', { name: /^Colleague A/ })
+    await user.click(later)
+    expect(await within(topic('When the board gets the plan')).findByRole('alert', undefined, WAIT)).toHaveTextContent(
+      /^Your choice was not saved, so they are back as they were/,
+    )
+    expect(later).not.toBeChecked()
+    expect(later).toHaveFocus()
+    expect(within(topic('When the board gets the plan')).getByText('Not chosen yet')).toBeInTheDocument()
+    expect(mine).toBeChecked()
+  })
+
+  it('keeps the last of quick choices, and still says when an earlier one was not saved', async () => {
+    const { db } = renderApp('#/meetings/10?tab=comparison')
+    await screen.findByRole('region', { name: 'Comparison' }, WAIT)
+    const length = topic('How long the pilot runs')
+    const mine = within(length).getByRole('radio', { name: /^You/ })
+    db.choicesFailure = { status: 500, detail: 'database is locked', times: 1 }
+    fireEvent.click(within(length).getByRole('radio', { name: /^Colleague A/ }))
+    fireEvent.click(within(length).getByRole('radio', { name: 'Keep both' }))
+    fireEvent.click(mine)
+    await waitFor(() => expect(mine).toBeChecked())
+
+    expect(await within(length).findByRole('alert', undefined, WAIT)).toHaveTextContent(/^Your choice was not saved/)
+    await waitFor(() => expect(db.comparisons.find((c) => c.id === 2)?.disagreements[0]?.choice).toEqual({ kind: 'claim', claim: 0 }))
+    expect(mine).toBeChecked()
+  })
+
+  it('shows the disagreements without choices when the service has none', async () => {
+    const { db } = renderApp('#/meetings/10?tab=comparison')
+    db.beforeChoices = true
+    await screen.findByRole('region', { name: 'Comparison' }, WAIT)
+    expect(within(topic('How long the pilot runs')).getByText('Four weeks.')).toBeInTheDocument()
+    expect(within(view()).getAllByRole('heading', { level: 4 }).slice(0, 3).map((h) => h.textContent)).toEqual([
+      'How long the pilot runs',
+      'Where the pilot starts',
+      'When the board gets the plan',
+    ])
+    expect(within(view()).queryByRole('radio')).not.toBeInTheDocument()
+    expect(within(view()).queryByText('Not chosen yet')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Accept suggestions' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Clear choices' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Update combined notes with your choices' })).not.toBeInTheDocument()
+  })
+
+  it('accepts the suggestions without changing a choice already made', async () => {
+    const { user, db } = renderApp('#/meetings/10?tab=comparison')
+    await screen.findByRole('region', { name: 'Comparison' }, WAIT)
+    await user.click(within(topic('How long the pilot runs')).getByRole('radio', { name: 'Keep both' }))
+    const accept = within(view()).getByRole('button', { name: 'Accept suggestions' })
+    expect(accept).toHaveClass('primary')
+    await user.click(accept)
+
+    expect(within(topic('How long the pilot runs')).getByRole('radio', { name: 'Keep both' })).toBeChecked()
+    expect(within(topic('Where the pilot starts')).getByRole('radio', { name: /^You/ })).toBeChecked()
+    expect(within(topic('When the board gets the plan')).getByText('Not chosen yet')).toBeInTheDocument()
+    expect(within(view()).getByText('1 left to choose.')).toBeInTheDocument()
+    // Nothing more to accept: quiet, and still focused.
+    expect(accept).toHaveAttribute('aria-disabled', 'true')
+    expect(accept).not.toHaveClass('primary')
+    expect(accept).toHaveFocus()
+    await waitFor(() =>
+      expect(db.comparisons.find((c) => c.id === 2)?.disagreements.map((d) => d.choice)).toEqual([
+        { kind: 'both', claim: null },
+        { kind: 'claim', claim: 0 },
+        null,
+      ]),
+    )
+  })
+
+  it('clears the choices after asking', async () => {
+    const { user, db } = renderApp('#/meetings/10?tab=comparison')
+    await screen.findByRole('region', { name: 'Comparison' }, WAIT)
+    const clear = within(view()).getByRole('button', { name: 'Clear choices' })
+    expect(clear).toHaveAttribute('aria-disabled', 'true')
+    await user.click(clear)
+    expect(screen.queryByRole('dialog', { name: 'Clear every choice?' })).not.toBeInTheDocument()
+
+    await user.click(within(view()).getByRole('button', { name: 'Accept suggestions' }))
+    expect(clear).not.toHaveAttribute('aria-disabled')
+    await user.click(clear)
+    await user.click(within(screen.getByRole('dialog', { name: 'Clear every choice?' })).getByRole('button', { name: 'Cancel' }))
+    expect(clear).toHaveFocus()
+    expect(within(view()).getByText('1 left to choose.')).toBeInTheDocument()
+
+    await user.click(clear)
+    await user.click(within(screen.getByRole('dialog', { name: 'Clear every choice?' })).getByRole('button', { name: 'Clear choices' }))
+    expect(within(view()).getByText('3 left to choose. The recording suggests an answer for 2 of them.')).toBeInTheDocument()
+    expect(within(view()).getAllByText('Not chosen yet')).toHaveLength(3)
+    await waitFor(() => expect(db.comparisons.find((c) => c.id === 2)?.disagreements.every((d) => d.choice == null)).toBe(true))
+  })
+
+  it('updates the combined notes with the choices once there is something to update', async () => {
+    const { user, db } = renderApp('#/meetings/10?tab=comparison')
+    await screen.findByRole('region', { name: 'Comparison' }, WAIT)
+    const update = within(view()).getByRole('button', { name: 'Update combined notes with your choices' })
+    expect(update).toHaveAttribute('aria-disabled', 'true')
+    expect(update).toHaveAccessibleDescription('Choose an answer for a disagreement first.')
+    await user.click(update)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    await user.click(within(view()).getByRole('button', { name: 'Accept suggestions' }))
+    await waitFor(() => expect(update).not.toHaveAttribute('aria-disabled'))
+    // One is still open: choosing comes first, so the update stays quiet.
+    expect(update).not.toHaveClass('primary')
+    await user.click(update)
+    const ask = screen.getByRole('dialog', { name: 'Update combined notes with your choices' })
+    expect(within(ask).getByText(/are sent to Anthropic \(Claude\) to update them/)).toBeInTheDocument()
+    await user.click(within(ask).getByRole('button', { name: 'Update' }))
+    expect(await within(view()).findByText('Updating the combined notes with your choices…', undefined, WAIT)).toBeInTheDocument()
+    expect(update).toHaveFocus()
+    expect(update).toHaveAttribute('aria-disabled', 'true')
+    const job = db.jobs.find((j) => j.meeting_id === 10 && j.applies_choices)
+    expect(job).toMatchObject({ kind: 'compare', state: 'running' })
+
+    if (job) db.jobStarted.set(job.id, Date.now() - 60_000)
+    await waitFor(() => expect(update).toHaveAccessibleDescription('The combined notes already use these choices.'), WAIT)
+    const latest = db.comparisons.at(-1)
+    expect(latest?.updated_from).toBe(2)
+    expect(latest?.body_markdown).toContain('The pilot runs Four weeks (per the recording).')
+    expect(latest?.body_markdown).toContain('(to confirm: after the budget line is agreed on Monday, or next week)')
+    // Choices go with the new version; a new choice makes the update possible again.
+    await user.click(within(topic('When the board gets the plan')).getByRole('radio', { name: /^You/ }))
+    await waitFor(() => expect(update).not.toHaveAttribute('aria-disabled'))
+    // Every one chosen and something to update: the update is the next step, and the only primary one.
+    expect(update).toHaveClass('primary')
+    expect(within(view()).getByRole('button', { name: 'Accept suggestions' })).not.toHaveClass('primary')
+  })
+
+  it('offers the update beside the combined notes, and pauses editing while it runs', async () => {
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
+    const { user, db } = renderApp('#/meetings/10')
+    const notes = await screen.findByRole('region', { name: 'Combined notes' }, WAIT)
+    const update = within(notes).getByRole('button', { name: 'Update combined notes with your choices' })
+    expect(update).toHaveAccessibleDescription('Choose an answer for a disagreement first.')
+    const comparison = db.comparisons.find((c) => c.id === 2)
+    const first = comparison?.disagreements[0]
+    if (first) first.choice = { kind: 'claim', claim: 0 }
+    // As a choice made in another window: the next poll brings it.
+    db.revision += 1
+    await waitFor(() => expect(update).not.toHaveAttribute('aria-disabled'), WAIT)
+    await user.click(update)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await screen.findByText('Editing is paused while the combined notes are updated with your choices.', undefined, WAIT)).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Combined notes' })).toHaveAttribute('readonly')
   })
 
   it('filters on one group, keeps in both folded until asked, and disables empty groups', async () => {

@@ -216,6 +216,59 @@ const SHOTS = [
   },
   { name: 'comparison-view', path: '/#/meetings/10?tab=comparison' },
   { name: 'comparison-view-no-drawer', path: '/#/meetings/10?tab=comparison', act: closeDrawer },
+  {
+    name: 'comparison-choices',
+    path: '/#/meetings/10?tab=comparison',
+    act: (page) => scrollPageTo(page.getByText(/left to choose/).first()),
+  },
+  {
+    name: 'comparison-choices-no-drawer',
+    path: '/#/meetings/10?tab=comparison',
+    act: async (page) => {
+      await closeDrawer(page)
+      await scrollPageTo(page.getByText(/left to choose/).first())
+    },
+  },
+  {
+    name: 'comparison-choices-accepted',
+    path: '/#/meetings/10?tab=comparison',
+    act: async (page) => {
+      await closeDrawer(page)
+      await page.getByRole('button', { name: 'Accept suggestions' }).click()
+      await page.getByText(/^1 left to choose/).first().waitFor()
+      await scrollPageTo(page.getByText(/left to choose/).first())
+    },
+  },
+  {
+    name: 'comparison-choices-update',
+    path: '/#/meetings/10?tab=comparison',
+    act: async (page) => {
+      await closeDrawer(page)
+      await page.getByRole('button', { name: 'Accept suggestions' }).click()
+      await scrollPageTo(page.getByRole('button', { name: 'Update combined notes with your choices' }))
+    },
+  },
+  {
+    name: 'comparison-choices-all-chosen',
+    path: '/#/meetings/10?tab=comparison',
+    act: async (page) => {
+      await closeDrawer(page)
+      await page.getByRole('button', { name: 'Accept suggestions' }).click()
+      await page.getByRole('radiogroup', { name: 'When the board gets the plan' }).getByText('Keep both').click()
+      await scrollPageTo(page.getByRole('button', { name: 'Update combined notes with your choices' }))
+    },
+  },
+  {
+    name: 'comparison-choices-three-no-recording',
+    path: '/#/meetings/14?tab=comparison',
+    act: (page) => scrollPageTo(page.getByText(/left to choose/).first()),
+  },
+  {
+    name: 'narrow-720-comparison-choices',
+    path: '/#/meetings/10?tab=comparison',
+    size: { width: 720, height: 700 },
+    act: (page) => scrollPageTo(page.getByText(/left to choose/).first()),
+  },
   { name: 'comparison-three-sources', path: '/#/meetings/14?tab=comparison' },
   {
     name: 'comparison-filter-only-in-one',

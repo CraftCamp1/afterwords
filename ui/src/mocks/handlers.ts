@@ -31,7 +31,7 @@ import type {
   Tag,
 } from '../api/types'
 import { matchSpans, parsePhrases, type Phrase, type TextPart } from '../lib/search'
-import { EDITED_SINCE_STARTED } from '../lib/compare'
+import { EDITED_SINCE_STARTED, EDITED_SINCE_UPDATE_STARTED } from '../lib/compare'
 import {
   actionItemLines,
   backupRecord,
@@ -483,6 +483,42 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   const latestComparison = (meetingId: number): Comparison | null =>
     db.comparisons.filter((c) => c.meeting_id === meetingId).at(-1) ?? null
 
+  /** The choices that change the notes, as the service compares them: "keep both" is no change. */
+  const appliedNow = (c: Comparison) =>
+    JSON.stringify(c.disagreements.flatMap((d) => (d.choice?.kind === 'claim' ? [[d.index, d.choice.claim]] : [])))
+
+  /** The service's reason the combined notes cannot be updated with the choices, with its wording. */
+  const applyProblem = (c: Comparison): string | null => {
+    if (latestComparison(c.meeting_id)?.id !== c.id) return 'only the latest version of the combined notes can be updated with choices'
+    const now = appliedNow(c)
+    if (now === (db.appliedChoices.get(c.id) ?? '[]')) {
+      return now === '[]' ? 'choose an answer for a disagreement first' : 'the combined notes already use these choices'
+    }
+    const last = latestJob(c.meeting_id)
+    if (last?.state === 'running' || last?.state === 'queued') return `meeting ${c.meeting_id} is being processed; try again when it is done`
+    return null
+  }
+
+  /** A comparison as the service sends it: counts and the reason worked out now. */
+  const comparisonOut = (c: Comparison): Comparison => {
+    if (db.beforeChoices) {
+      // As a service from before choices: none of their fields.
+      const without = (value: object, keys: string[]) =>
+        Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)))
+      return {
+        ...without(c, ['open_choices', 'suggested_open', 'apply_choices_reason']),
+        disagreements: c.disagreements.map((d) => without(d, ['index', 'choice', 'suggested'])),
+      } as unknown as Comparison
+    }
+    const open = c.disagreements.filter((d) => d.choice == null)
+    return {
+      ...c,
+      open_choices: open.length,
+      suggested_open: open.filter((d) => d.suggested != null).length,
+      apply_choices_reason: applyProblem(c),
+    }
+  }
+
   /** The notes a run would get, labelled N1 (mine, when it has text) to Nk, as the service does. */
   const noteSources = (m: MockMeeting): { source: NoteSource; text: string }[] => {
     const notes: { mine: boolean; id: number | null; author: string; text: string }[] = [
@@ -553,8 +589,13 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       engineOf(engine).reason
     if (failure) {
       job.state = 'failed'
-      job.error = failure
+      job.error = job.applies_choices && editedMeanwhile ? EDITED_SINCE_UPDATE_STARTED : failure
       bump()
+      return
+    }
+    const base = latestComparison(meeting.id)
+    if (job.applies_choices && base) {
+      finishChoices(job, meeting, base)
       return
     }
     const notes = noteSources(meeting)
@@ -583,6 +624,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         a && b
           ? [
               {
+                index: 0,
                 topic: 'The first point',
                 claims: [
                   { source: a.source, text: firstLine(a.text) },
@@ -596,12 +638,106 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
                       comment: '',
                     }
                   : { status: 'no_transcript', supports: null, lines: [], comment: '' },
+                choice: null,
+                suggested: segment ? 0 : null,
               },
             ]
           : [],
       body_markdown: draft,
       generated_markdown: draft,
+      open_choices: 0,
+      suggested_open: 0,
+      apply_choices_reason: null,
     })
+    job.state = 'done'
+    job.progress = 1
+    bump()
+  }
+
+  /** The latest comparison for a choice route, or the service's answer when there is none. */
+  const forChoices = (params: Record<string, unknown>): Comparison | Response => {
+    const c = db.comparisons.find((x) => x.meeting_id === Number(params.id) && x.id === Number(params.cid))
+    if (!c) return problem(404, `comparison ${String(params.cid)} not found`)
+    if (latestComparison(c.meeting_id)?.id !== c.id) return problem(409, "only the latest comparison's choices can be changed")
+    const failure = db.choicesFailure
+    if (failure) {
+      if (failure.times !== undefined && --failure.times <= 0) db.choicesFailure = null
+      return problem(failure.status, failure.detail)
+    }
+    return c
+  }
+
+  const choiceHandlers = () => [
+    http.put(url('/meetings/:id/comparisons/:cid/choices/:index'), async ({ params, request }) => {
+      const c = forChoices(params)
+      if (c instanceof Response) return c
+      const d = c.disagreements[Number(params.index)]
+      if (!d) return problem(404, `comparison ${c.id} has no disagreement ${String(params.index)}`)
+      const body = (await request.json()) as { kind: 'claim' | 'both'; claim?: number | null }
+      if (body.kind === 'claim' && (body.claim == null || body.claim >= d.claims.length)) {
+        return problem(422, `disagreement ${d.index} has claims 0 to ${d.claims.length - 1}`)
+      }
+      d.choice = { kind: body.kind, claim: body.kind === 'claim' ? (body.claim ?? null) : null }
+      bump()
+      return json(comparisonOut(c))
+    }),
+    http.post(url('/meetings/:id/comparisons/:cid/choices/accept-suggestions'), ({ params }) => {
+      const c = forChoices(params)
+      if (c instanceof Response) return c
+      for (const d of c.disagreements) if (d.choice == null && d.suggested != null) d.choice = { kind: 'claim', claim: d.suggested }
+      bump()
+      return json(comparisonOut(c))
+    }),
+    http.delete(url('/meetings/:id/comparisons/:cid/choices'), ({ params }) => {
+      const c = forChoices(params)
+      if (c instanceof Response) return c
+      for (const d of c.disagreements) d.choice = null
+      bump()
+      return json(comparisonOut(c))
+    }),
+    http.post(url('/meetings/:id/comparisons/:cid/apply-choices'), ({ params }) => {
+      const c = db.comparisons.find((x) => x.meeting_id === Number(params.id) && x.id === Number(params.cid))
+      const m = find(params.id)
+      if (!c || !m) return problem(404, `comparison ${String(params.cid)} not found`)
+      const reason = applyProblem(c)
+      if (reason) return problem(409, reason)
+      const job = newJob(m.id, { kind: 'compare', step: 'compare', step_index: 0, step_count: 1, engine: m.engine, applies_choices: true })
+      draftEditAtStart.set(job.id, c.edited_at)
+      m.status = 'processing'
+      bump()
+      return json(job, 202)
+    }),
+  ]
+
+  /** A stand-in for the model: each chosen claim takes the place of its "(to confirm: ...)", in order. */
+  const finishChoices = (job: Job, meeting: MockMeeting, base: Comparison) => {
+    let n = 0
+    const draft = base.body_markdown.replace(/\(to confirm: [^)]*\)/g, (marking) => {
+      const d = base.disagreements[n++]
+      if (d?.choice?.kind !== 'claim' || d.choice.claim == null) return marking
+      const claim = d.claims[d.choice.claim]?.text.replace(/\.$/, '') ?? ''
+      return d.choice.claim === d.suggested ? `${claim} (per the recording)` : claim
+    })
+    const engine = job.engine ?? meeting.engine
+    const id = Math.max(0, ...db.comparisons.map((c) => c.id)) + 1
+    db.comparisons.push({
+      ...base,
+      id,
+      job_id: job.id,
+      engine,
+      model: engineModel(engine),
+      template_id: 5,
+      created_at: iso(new Date()),
+      engine_display_name: engineOf(engine).display_name,
+      destination: engineOf(engine).destination,
+      edited: false,
+      edited_at: null,
+      updated_from: base.id,
+      disagreements: base.disagreements.map((d) => ({ ...d })),
+      body_markdown: draft,
+      generated_markdown: draft,
+    })
+    db.appliedChoices.set(id, appliedNow(base))
     job.state = 'done'
     job.progress = 1
     bump()
@@ -779,6 +915,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       error: null,
       attempts: 0,
       engine: null,
+      applies_choices: false,
       ...partial,
     }
     db.jobs.push(job)
@@ -962,7 +1099,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         total_seconds: 0,
         speakers: m.speakers,
         other_notes: m.otherNotes,
-        comparison: latestComparison(m.id),
+        comparison: ((c) => (c ? comparisonOut(c) : null))(latestComparison(m.id)),
       }
       return json(detail)
     }),
@@ -1243,18 +1380,19 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
           edited_at: c.edited_at,
           transcript_used: c.transcript_used,
           notes_changed: c.notes_changed,
+          updated_from: c.updated_from ?? null,
         }))
       return json(versions)
     }),
 
     http.get(url('/meetings/:id/comparison'), ({ params }) => {
       const c = latestComparison(Number(params.id))
-      return c ? json(c) : problem(404, `meeting ${String(params.id)} has no comparison yet`)
+      return c ? json(comparisonOut(c)) : problem(404, `meeting ${String(params.id)} has no comparison yet`)
     }),
 
     http.get(url('/meetings/:id/comparisons/:cid'), ({ params }) => {
       const c = db.comparisons.find((x) => x.meeting_id === Number(params.id) && x.id === Number(params.cid))
-      return c ? json(c) : problem(404, `comparison ${String(params.cid)} not found`)
+      return c ? json(comparisonOut(c)) : problem(404, `comparison ${String(params.cid)} not found`)
     }),
 
     http.put(url('/meetings/:id/comparisons/:cid/draft'), async ({ params, request }) => {
@@ -1269,6 +1407,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       c.edited_at = iso(new Date())
       return json({ comparison_id: c.id, saved: true, edited: c.edited })
     }),
+
+    ...choiceHandlers(),
 
     http.patch(url('/meetings/:id'), async ({ params, request }) => {
       const m = find(params.id)

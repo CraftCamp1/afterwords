@@ -6,7 +6,7 @@ import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
 import { ProgressBar } from '../../components/ProgressBar'
 import { cloudNotice, findEngine, movedDestination, retryLabel, WHERE_UNCHECKED, whereUnchecked } from '../../lib/engines'
-import { otherNoteId } from '../../lib/compare'
+import { openChoices, otherNoteId } from '../../lib/compare'
 import { formatLength } from '../../lib/format'
 import type { HitFocus, Phrase } from '../../lib/search'
 import { meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
@@ -202,7 +202,7 @@ function MeetingView({
         state={state}
         drawerOpen={drawerOpen}
         onToggleDrawer={onToggleDrawer}
-        comparison={detail.comparison ? { open: comparisonOpen, disagreements: (version.shown ?? detail.comparison).disagreements.length } : null}
+        comparison={detail.comparison ? { open: comparisonOpen, toChoose: openChoices((version.shown ?? detail.comparison).disagreements).open } : null}
         onToggleComparison={() => onShowView(comparisonOpen ? null : 'comparison')}
         askOpen={state.kind === 'recording' ? null : askOpen}
         onToggleAsk={() => onShowView(askOpen ? null : 'ask')}
@@ -269,8 +269,8 @@ function MeetingView({
                   {detail.comparison && (
                     <CompareResult
                       ref={combinedRef}
-                      meetingId={meeting.id}
-                      latest={detail.comparison}
+                      detail={{ ...detail, comparison: detail.comparison }}
+                      liveJob={liveJob}
                       version={version}
                       onOpenComparison={() => onShowView('comparison')}
                       paused={state.kind === 'comparing'}

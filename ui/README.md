@@ -140,10 +140,16 @@ Notes from others are added on the meeting page; Compare and combine writes the 
 (editable, with versions) and a comparison. The notes page shows the combined notes and one line on
 what the comparison found, with Open comparison. The comparison is its own view, opened with the
 Comparison toggle in the top bar (shown once a meeting has a comparison, with the number of
-disagreements): disagreements first, each topic with the claims side by side, yours first, and what
-the transcript supports with its lines (a line opens the transcript drawer there); then what only one
-note has, by person; then what both have, folded away. Chips filter on one group, and on one person
-when more than two notes were compared; the choice is not kept. The view shows the version picked on
+disagreements not yet chosen): disagreements first, each topic a section with the claims as radios
+(yours first) and Keep both, and what the recording says with its lines in a column on the right
+(below when the view is narrow; a line opens the transcript drawer there); then what only one note
+has, by person; then what both have, folded away. Choices can only change on the latest version. A
+line above says how many are left to choose and how many the recording has an answer for (a live
+region); Accept suggestions fills those in and Clear choices asks first. A choice is saved at once
+and rolled back with a sentence when the save fails. "Update combined notes with your choices",
+below the disagreements and beside the combined notes, rewrites the combined notes as a new version;
+it asks first for a cloud host not yet accepted and says why when it cannot run. Chips filter on one
+group, and on one person when more than two notes were compared; the choice is not kept. The view shows the version picked on
 the notes page and the state of a running or failed run. It is part of the address
 (`#/meetings/10?tab=comparison`, with `&line=` for a transcript line opened from it), so Back leaves
 it; opening another meeting goes to its notes page.

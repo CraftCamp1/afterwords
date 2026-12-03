@@ -116,26 +116,29 @@ export function meetingState(meeting: Meeting, live?: Job): MeetingState {
   return { kind: 'done' }
 }
 
+/** choices: the job updates the combined notes with the owner's choices instead of comparing. */
 export type CompareRun =
   | { kind: 'idle' }
-  | { kind: 'queued' }
-  | { kind: 'running'; progress: number; percent: string; measured: boolean }
-  | { kind: 'failed'; error: string }
+  | { kind: 'queued'; choices: boolean }
+  | { kind: 'running'; choices: boolean; progress: number; percent: string; measured: boolean }
+  | { kind: 'failed'; choices: boolean; error: string }
 
 /** The meeting's comparison job, when its latest job is one. */
 export function compareRun(meeting: Meeting, live?: Job): CompareRun {
   const job = live ?? meeting.job
   if (job?.kind !== 'compare') return { kind: 'idle' }
+  // An older service does not send it.
+  const choices = job.applies_choices as boolean | undefined ?? false
   switch (job.state) {
     case 'queued':
-      return { kind: 'queued' }
+      return { kind: 'queued', choices }
     case 'running': {
       const measured = progressKnown(job)
       const progress = overallProgress(job)
-      return { kind: 'running', progress, percent: measured ? formatPercent(progress) : '', measured }
+      return { kind: 'running', choices, progress, percent: measured ? formatPercent(progress) : '', measured }
     }
     case 'failed':
-      return { kind: 'failed', error: job.error?.trim() ? job.error.trim() : 'No reason was given.' }
+      return { kind: 'failed', choices, error: job.error?.trim() ? job.error.trim() : 'No reason was given.' }
     case 'done':
       return { kind: 'idle' }
   }
