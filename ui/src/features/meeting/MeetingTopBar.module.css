@@ -207,29 +207,10 @@
   margin-top: 6px;
 }
 
+/* Beside the drawer the bar is short; the toggles keep their icon and their name (for screen readers
+   and as their title), so three of them still leave the tags room. */
 @container topbar (max-width: 780px) {
-  .cloudText {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-}
-
-/* Beside the drawer the bar is short; the toggles keep their icon and their name. */
-@container topbar (max-width: 560px) {
-  .transcript {
-    justify-content: center;
-    min-width: 32px;
-    padding: 0;
-  }
-
-  .toggleCount {
-    display: none;
-  }
-
+  .cloudText,
   .transcriptText {
     position: absolute;
     width: 1px;
@@ -237,5 +218,21 @@
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
+  }
+
+  .transcript {
+    justify-content: center;
+    min-width: 32px;
+    padding: 0 8px;
+  }
+}
+
+@container topbar (max-width: 560px) {
+  .transcript {
+    padding: 0;
+  }
+
+  .toggleCount {
+    display: none;
   }
 }

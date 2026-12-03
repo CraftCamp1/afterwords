@@ -281,6 +281,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meetings/{meeting_id}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Questions
+         * @description The meeting's questions with their answers, oldest first, and whether a question can be asked
+         *     now and where it would be sent. Contacts nothing.
+         */
+        get: operations["listQuestions"];
+        put?: never;
+        /**
+         * Ask Question
+         * @description Queue a question about this meeting only. The answer uses its transcript, the owner's note,
+         *     the latest summary and the earlier answers. 409 while the meeting records, is processed or
+         *     answers another question, before its first processing is done, and when it has no transcript
+         *     and no notes.
+         */
+        post: operations["askQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/questions/{question_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Question
+         * @description Ask a failed question again, with the engine it was asked with. 409 when it did not fail or
+         *     the meeting cannot be asked about now.
+         */
+        post: operations["retryQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/questions/{question_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Question
+         * @description Deletes the question and its answer; one still waiting leaves the queue. 409 while it is being
+         *     answered.
+         */
+        delete: operations["deleteQuestion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/search": {
         parameters: {
             query?: never;
@@ -1807,10 +1877,10 @@ export interface components {
             step_count: number;
             /**
              * Kind
-             * @description redo: a summary redo of a processed meeting; label: speaker labels added to one; compare: compare and combine the meeting's notes (one step, compare). Only process jobs fail the meeting; the others leave it done
+             * @description redo: a summary redo of a processed meeting; label: speaker labels added to one; compare: compare and combine the meeting's notes (one step, compare); ask: answer one question about the meeting (one step, ask; it does not change the meeting's status). Only process jobs fail the meeting; the others leave it done
              * @enum {string}
              */
-            kind: "process" | "redo" | "label" | "compare";
+            kind: "process" | "redo" | "label" | "compare" | "ask";
             /**
              * With Summary
              * @description A label job that also writes the summary again
@@ -1828,7 +1898,7 @@ export interface components {
             progress: number;
             /**
              * Progress Known
-             * @description Whether the current step reports progress as it goes. False for steps that are one call with nothing to measure (merge, summarize, compare): show the step without a percent then. Always sent
+             * @description Whether the current step reports progress as it goes. False for steps that are one call with nothing to measure (merge, summarize, compare, ask): show the step without a percent then. Always sent
              * @default true
              */
             progress_known: boolean;
@@ -2089,6 +2159,150 @@ export interface components {
         Problem: {
             /** Detail */
             detail: string;
+        };
+        /** Question */
+        Question: {
+            /** Id */
+            id: number;
+            /** Meeting Id */
+            meeting_id: number;
+            /**
+             * Job Id
+             * @description The job that answers it, or answered it last; null once that job is gone
+             */
+            job_id: number | null;
+            /** Question */
+            question: string;
+            /**
+             * State
+             * @description pending: queued or being answered (see job_state); failed: see error
+             * @enum {string}
+             */
+            state: "pending" | "answered" | "failed";
+            /**
+             * Job State
+             * @description While pending: queued, waiting for other work of the queue, or running, being answered
+             */
+            job_state?: ("queued" | "running") | null;
+            /**
+             * Answer Markdown
+             * @description Set when answered
+             */
+            answer_markdown: string | null;
+            /**
+             * Citations
+             * @description The transcript lines the answer relies on, in the model's order; checked to be this meeting's lines, so references the model made up and lines gone since are left out
+             */
+            citations: components["schemas"]["TranscriptLine"][];
+            /**
+             * Partial
+             * @description The meeting was too long to send whole: the answer saw the summary, the notes and only the transcript lines that match the question, with their neighbours
+             */
+            partial: boolean;
+            /**
+             * Error
+             * @description Why answering failed, as a sentence to show; never the engine's own text
+             */
+            error: string | null;
+            /**
+             * Engine
+             * @description The engine that answered; null until answered
+             */
+            engine: string | null;
+            /**
+             * Asked Engine
+             * @description The engine its job uses, which a retry uses again; null once that job is gone
+             */
+            asked_engine?: ("ollama" | "claude" | "claude_api" | "openai") | null;
+            /** Model */
+            model: string | null;
+            /**
+             * Engine Display Name
+             * @description The engine's name when it answered
+             */
+            engine_display_name?: string | null;
+            /**
+             * Destination
+             * @description Where the engine sent the text when it answered, in words
+             */
+            destination?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Answered At */
+            answered_at: string | null;
+        };
+        /** QuestionCreate */
+        QuestionCreate: {
+            /**
+             * Question
+             * @description Trimmed; must have text
+             */
+            question: string;
+            /**
+             * Engine
+             * @description Engine for this question; null uses the meeting's
+             */
+            engine?: ("ollama" | "claude" | "claude_api" | "openai") | null;
+        };
+        /** QuestionQueued */
+        QuestionQueued: {
+            question: components["schemas"]["Question"];
+            job: components["schemas"]["Job"];
+        };
+        /** QuestionThread */
+        QuestionThread: {
+            /** Meeting Id */
+            meeting_id: number;
+            /**
+             * Questions
+             * @description Oldest first
+             */
+            questions: components["schemas"]["Question"][];
+            /** Can Ask */
+            can_ask: boolean;
+            /**
+             * Reason
+             * @description Why a question cannot be asked now
+             */
+            reason: string | null;
+            /** Has Transcript */
+            has_transcript: boolean;
+            /**
+             * Own Note
+             * @description The owner's note has text
+             */
+            own_note: boolean;
+            /** Has Summary */
+            has_summary: boolean;
+            /**
+             * Engine
+             * @description The engine a question would use: the meeting's
+             * @enum {string}
+             */
+            engine: "ollama" | "claude" | "claude_api" | "openai";
+            /**
+             * Label
+             * @enum {string}
+             */
+            label: "free" | "fast" | "custom";
+            /**
+             * Is Local
+             * @description False: the question, the notes, the summary and the transcript are sent to the cloud provider; true: nothing leaves this PC
+             */
+            is_local: boolean;
+            /**
+             * Destination
+             * @description Who would get the text, in words: "this PC", or the service and its host
+             */
+            destination: string;
+            /**
+             * Host
+             * @description The host the text is sent to; null for Ollama and the Claude Code sign-in
+             */
+            host: string | null;
         };
         /**
          * RecordingLevels
@@ -2659,7 +2873,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "summary" | "code" | "combine";
+            kind: "summary" | "code" | "combine" | "ask";
             /** Prompt */
             prompt: string;
             /**
@@ -3754,6 +3968,233 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    listQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionThread"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    askQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionQueued"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    retryQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionQueued"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    deleteQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

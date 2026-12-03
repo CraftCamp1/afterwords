@@ -1,0 +1,261 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { resetClient } from '../api/client'
+import { CLOUD_HOSTS_KEY } from '../lib/cloudHosts'
+import { createMockServer } from '../mocks/node'
+import { App } from './App'
+import { Providers } from './Providers'
+import { createQueryClient } from './queryClient'
+
+let stop: (() => void) | null = null
+
+afterEach(() => {
+  stop?.()
+  stop = null
+  window.location.hash = ''
+  localStorage.clear()
+  vi.restoreAllMocks()
+})
+
+function renderApp(hash: string) {
+  const { server, db } = createMockServer('default')
+  server.listen({ onUnhandledFrame: 'error' })
+  resetClient()
+  window.location.hash = hash
+  const client = createQueryClient()
+  const view = render(
+    <Providers client={client}>
+      <App />
+    </Providers>,
+  )
+  stop = () => {
+    view.unmount()
+    client.clear()
+    server.close()
+  }
+  return { db, user: userEvent.setup() }
+}
+
+const WAIT = { timeout: 4000 }
+const CLAUDE = 'Ask Claude (Claude Code sign-in)?'
+
+const askView = () => screen.findByRole('region', { name: 'Ask' }, WAIT)
+const field = () => screen.getByRole('textbox', { name: 'Ask about this meeting' })
+const thread = () => screen.getByRole('list', { name: 'Questions and answers' })
+// The exchanges only: an answer can hold a list of its own.
+const exchanges = () => Array.from(thread().children) as HTMLElement[]
+const exchange = (index: number) => {
+  const found = exchanges()[index]
+  if (!found) throw new Error(`no exchange ${index}`)
+  return found
+}
+
+describe('ask about a meeting', () => {
+  it('opens from the top bar with focus in the field, and closes back to its toggle', async () => {
+    const { user } = renderApp('#/meetings/1')
+    const toggle = await screen.findByRole('button', { name: 'Ask' }, WAIT)
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await user.click(toggle)
+    await askView()
+    expect(window.location.hash).toBe('#/meetings/1?tab=ask')
+    await waitFor(() => expect(field()).toHaveFocus())
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await user.click(toggle)
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Ask' })).not.toBeInTheDocument())
+    expect(toggle).toHaveFocus()
+    expect(screen.getByRole('region', { name: 'Summary' })).toBeInTheDocument()
+  })
+
+  it('shows the thread oldest first, who answered, and opens the transcript at a cited line', async () => {
+    const { user } = renderApp('#/meetings/1?tab=ask')
+    await askView()
+    const items = exchanges()
+    expect(items).toHaveLength(2)
+    expect(items[0]).toHaveTextContent('What did we decide about the export dialog?')
+    expect(items[1]).toHaveTextContent('And who owns what before the release?')
+    // The answer is Markdown, as the summary is.
+    expect(within(exchange(1)).getByText('Release page:').tagName).toBe('STRONG')
+    expect(items[0]).toHaveTextContent(/Answered with Claude/)
+
+    await user.click(within(exchange(0)).getByRole('button', { name: 'Open the transcript at 0:15' }))
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/meetings\/1\?tab=ask&line=\d+$/))
+    const drawer = screen.getByRole('complementary', { name: 'Transcript' })
+    expect(within(drawer).getByText(/The export dialog is one of the two/).closest('li')).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('region', { name: 'Ask' })).toBeInTheDocument()
+  })
+
+  it('offers example questions on an empty thread that fill the field', async () => {
+    const { user } = renderApp('#/meetings/4?tab=ask')
+    await askView()
+    expect(screen.queryByRole('list', { name: 'Questions and answers' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'What was decided?' }))
+    expect(field()).toHaveValue('What was decided?')
+    expect(field()).toHaveFocus()
+  })
+
+  it('asks once before sending to the cloud, then shows the question at once and announces the answer', async () => {
+    const { user, db } = renderApp('#/meetings/4?tab=ask')
+    await askView()
+    await waitFor(() => expect(field()).toHaveFocus())
+    await user.type(field(), 'When does the recording bar hide?{Enter}')
+    const notice = screen.getByRole('dialog', { name: CLAUDE })
+    expect(within(notice).getByText(/The question, the summary and the transcript are sent to Anthropic \(Claude\) to answer it/)).toBeInTheDocument()
+    await user.click(within(notice).getByRole('button', { name: 'Cancel' }))
+    expect(db.questions.some((q) => q.meeting_id === 4)).toBe(false)
+    expect(field()).toHaveFocus()
+    expect(field()).toHaveValue('When does the recording bar hide?')
+
+    await user.keyboard('{Enter}')
+    await user.click(within(screen.getByRole('dialog', { name: CLAUDE })).getByRole('button', { name: 'Continue' }))
+    expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['claude']))
+    const item = await within(await screen.findByRole('list', { name: 'Questions and answers' }, WAIT)).findByText('When does the recording bar hide?')
+    const sent = item.closest('li') as HTMLElement
+    expect(within(sent).getByText('Answering…')).toBeInTheDocument()
+    expect(sent).not.toHaveTextContent(/%/)
+    expect(field()).toHaveValue('')
+    expect(field()).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('aria-disabled', 'true')
+    const job = db.jobs.find((j) => j.meeting_id === 4 && j.kind === 'ask')
+    expect(job).toMatchObject({ state: 'running', engine: 'claude', progress_known: false })
+
+    // Finish at once instead of waiting for the mock's answer.
+    if (job) db.jobStarted.set(job.id, Date.now() - 60_000)
+    expect(await within(sent).findByText(/That is the closest the meeting comes/, undefined, WAIT)).toBeInTheDocument()
+    expect(within(sent).getByRole('button', { name: /^Open the transcript at / })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Answer ready.')).toBeInTheDocument())
+    expect(screen.getByText('Answer ready.').closest('[aria-live="polite"]')).not.toBeNull()
+    expect(field()).toHaveFocus()
+  })
+
+  it('does not ask again for a host accepted when comparing', async () => {
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
+    const { user, db } = renderApp('#/meetings/4?tab=ask')
+    await askView()
+    await user.type(field(), 'Who owns the list?{Enter}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(db.questions.some((q) => q.meeting_id === 4 && q.question === 'Who owns the list?')).toBe(true))
+  })
+
+  it('makes a new line with Shift+Enter and sends nothing empty', async () => {
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
+    const { user, db } = renderApp('#/meetings/4?tab=ask')
+    await askView()
+    await user.type(field(), '{Enter}')
+    await user.type(field(), 'First line{Shift>}{Enter}{/Shift}second line')
+    expect(field()).toHaveValue('First line\nsecond line')
+    expect(db.questions.some((q) => q.meeting_id === 4)).toBe(false)
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(db.questions.find((q) => q.meeting_id === 4)?.question).toBe('First line\nsecond line'))
+  })
+
+  it('shows a question being answered, without a percent, and allows no second one meanwhile', async () => {
+    const { user, db } = renderApp('#/meetings/6?tab=ask')
+    await askView()
+    const items = exchanges()
+    expect(items.at(-1)).toHaveTextContent('Answering…')
+    expect(items.at(-1)).not.toHaveTextContent(/%/)
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('aria-disabled', 'true')
+    await user.type(field(), 'Neste spørsmål{Enter}')
+    expect(db.questions.filter((q) => q.meeting_id === 6)).toHaveLength(2)
+    expect(field()).toHaveValue('Neste spørsmål')
+    expect(screen.queryByText(/answering a question/)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    const remove = screen.getByRole('menuitem', { name: /Delete…/ })
+    expect(remove).toHaveAttribute('aria-disabled', 'true')
+    expect(remove).toHaveTextContent('Wait until the answer is written')
+  })
+
+  it('shows our sentence for a failed answer, and Retry asks again', async () => {
+    const { user, db } = renderApp('#/meetings/5?tab=ask')
+    await askView()
+    const failed = exchange(0)
+    expect(within(failed).getByText('Ollama is not running at http://127.0.0.1:11434. Start it and try again.')).toBeInTheDocument()
+    await user.click(within(failed).getByRole('button', { name: 'Retry' }))
+    expect(await within(failed).findByText('Answering…', undefined, WAIT)).toBeInTheDocument()
+    expect(db.questions.find((q) => q.meeting_id === 5)?.state).toBe('pending')
+    expect(db.jobs.find((j) => j.meeting_id === 5 && j.kind === 'ask')).toMatchObject({ engine: 'ollama' })
+  })
+
+  it('asks before a retry goes to a cloud host not agreed to yet', async () => {
+    const { user, db } = renderApp('#/meetings/5?tab=ask')
+    const failedJob = db.jobs.find((j) => j.meeting_id === 5 && j.kind === 'ask')
+    if (failedJob) failedJob.engine = 'claude'
+    await askView()
+    const failed = exchange(0)
+    const retry = within(failed).getByRole('button', { name: 'Retry' })
+    await user.click(retry)
+    const notice = screen.getByRole('dialog', { name: CLAUDE })
+    expect(within(notice).getByText(/are sent to Anthropic \(Claude\) to answer it/)).toBeInTheDocument()
+    await user.click(within(notice).getByRole('button', { name: 'Cancel' }))
+    expect(retry).toHaveFocus()
+    expect(db.questions.find((q) => q.meeting_id === 5)?.state).toBe('failed')
+
+    await user.click(retry)
+    await user.click(within(screen.getByRole('dialog', { name: CLAUDE })).getByRole('button', { name: 'Continue' }))
+    expect(await within(failed).findByText('Answering…', undefined, WAIT)).toBeInTheDocument()
+    expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['claude']))
+    expect(db.jobs.find((j) => j.meeting_id === 5 && j.kind === 'ask')).toMatchObject({ engine: 'claude', state: 'running' })
+  })
+
+  it('says a question waits while other work runs, and that it is answered once its turn comes', async () => {
+    const { db } = renderApp('#/meetings/6?tab=ask')
+    const job = db.jobs.find((j) => j.meeting_id === 6 && j.kind === 'ask' && j.state === 'running')
+    if (job) job.state = 'queued'
+    await askView()
+    expect(exchanges().at(-1)).toHaveTextContent('Waiting for other work to finish…')
+    if (job) job.state = 'running'
+    db.revision += 1
+    await waitFor(() => expect(exchanges().at(-1)).toHaveTextContent('Answering…'), WAIT)
+    // The sidebar keeps the meeting as it is; a question is never its status.
+    for (const row of screen.getAllByRole('button', { name: /Arkitekturmøte/ })) {
+      expect(row).not.toHaveTextContent(/Answering|Waiting|question/i)
+    }
+  })
+
+  it('announces a second answer in the same visit too', async () => {
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
+    const { user, db } = renderApp('#/meetings/4?tab=ask')
+    await askView()
+    const finish = () => {
+      for (const j of db.jobs) if (j.meeting_id === 4 && j.kind === 'ask' && j.state === 'running') db.jobStarted.set(j.id, Date.now() - 60_000)
+    }
+    const region = () => document.querySelector('[aria-live="polite"]')
+
+    await user.type(field(), 'First?{Enter}')
+    await waitFor(() => expect(db.questions.some((q) => q.meeting_id === 4)).toBe(true))
+    finish()
+    await waitFor(() => expect(region()).toHaveTextContent('Answer ready.'), WAIT)
+
+    await user.type(field(), 'Second?{Enter}')
+    await waitFor(() => expect(region()).toHaveTextContent(/^$/), WAIT)
+    finish()
+    await waitFor(() => expect(region()).toHaveTextContent('Answer ready.'), WAIT)
+    expect(exchanges()).toHaveLength(2)
+  })
+
+  it('says why a meeting without transcript and notes cannot be asked about', async () => {
+    const { user } = renderApp('#/meetings/12?tab=ask')
+    await askView()
+    expect(screen.getByText('The meeting has no transcript and no notes to answer from.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'What was decided?' })).not.toBeInTheDocument()
+    await user.type(field(), 'Anything?{Enter}')
+    expect(screen.queryByRole('list', { name: 'Questions and answers' })).not.toBeInTheDocument()
+  })
+
+  it('copies an answer as Markdown and deletes a question', async () => {
+    const { user, db } = renderApp('#/meetings/1?tab=ask')
+    await askView()
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    const second = exchange(1)
+    await user.click(within(second).getByRole('button', { name: 'Copy this answer' }))
+    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^- \*\*Release page:\*\* Speaker 1, by Friday\n/))
+    expect(await within(second).findByText('Copied')).toBeInTheDocument()
+
+    const first = exchange(0)
+    await user.click(within(first).getByRole('button', { name: 'Delete this question' }))
+    await waitFor(() => expect(exchanges()).toHaveLength(1))
+    expect(db.questions.filter((q) => q.meeting_id === 1)).toHaveLength(1)
+    expect(field()).toBeInTheDocument()
+  })
+})

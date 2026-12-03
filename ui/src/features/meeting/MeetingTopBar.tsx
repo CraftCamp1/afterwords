@@ -39,7 +39,7 @@ import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
 import { TagPicker } from './TagPicker'
 import styles from './MeetingTopBar.module.css'
 import { TriggerText } from './TriggerText'
-import { COMPARISON_TOGGLE_ID, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
+import { ASK_TOGGLE_ID, COMPARISON_TOGGLE_ID, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
 
 interface Props {
   detail: MeetingDetail
@@ -49,6 +49,11 @@ interface Props {
   /** Set when the meeting has a comparison: whether its view is open, and how many disagreements it found. */
   comparison: { open: boolean; disagreements: number } | null
   onToggleComparison: () => void
+  /** Whether the ask view is open; null when it cannot be opened, as while recording. */
+  askOpen: boolean | null
+  onToggleAsk: () => void
+  /** A question is being answered, so the meeting cannot be deleted yet. */
+  answering: boolean
   onDelete: () => void
   onError: (message: string | null) => void
   /** A moment of status text, set here or by the page, such as after Copy path. */
@@ -63,6 +68,9 @@ export function MeetingTopBar({
   onToggleDrawer,
   comparison,
   onToggleComparison,
+  askOpen,
+  onToggleAsk,
+  answering,
   onDelete,
   onError,
   flash,
@@ -131,6 +139,19 @@ export function MeetingTopBar({
         <SaveStatus meetingId={meeting.id} flash={flash} />
       </div>
       <div className={styles.right}>
+        {askOpen != null && (
+          <button
+            id={ASK_TOGGLE_ID}
+            type="button"
+            className={cx(styles.transcript, askOpen && styles.transcriptOn, 'press')}
+            aria-pressed={askOpen}
+            title="Ask"
+            onClick={onToggleAsk}
+          >
+            <Icon name="ask" size={16} />
+            <span className={styles.transcriptText}>Ask</span>
+          </button>
+        )}
         {comparison && (
           <button
             id={COMPARISON_TOGGLE_ID}
@@ -165,7 +186,7 @@ export function MeetingTopBar({
             <span className={styles.transcriptText}>Transcript</span>
           </button>
         )}
-        <MoreMenu detail={detail} state={state} onDelete={onDelete} onError={onError} onFlash={onFlash} />
+        <MoreMenu detail={detail} state={state} answering={answering} onDelete={onDelete} onError={onError} onFlash={onFlash} />
       </div>
     </header>
   )
@@ -219,12 +240,14 @@ function SaveStatus({ meetingId, flash }: { meetingId: number; flash: Flash | nu
 function MoreMenu({
   detail,
   state,
+  answering,
   onDelete,
   onError,
   onFlash,
 }: {
   detail: MeetingDetail
   state: MeetingState
+  answering: boolean
   onDelete: () => void
   onError: (message: string | null) => void
   onFlash: (flash: Flash) => void
@@ -249,6 +272,7 @@ function MoreMenu({
     state.kind === 'recording' ? 'Stop the recording first'
     : state.kind === 'processing' ? 'Wait until processing is done'
     : comparing && !state.queued ? 'Wait until the comparison is done'
+    : answering ? 'Wait until the answer is written'
     : null
   const busy = state.kind === 'processing' || state.kind === 'queued' || state.kind === 'recording' || comparing
   // The service's own rule for exports, so the menu and the answer agree.

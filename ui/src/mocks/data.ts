@@ -10,6 +10,7 @@ import type {
   Job,
   NoteSource,
   OtherNote,
+  Question,
   Segment,
   Settings,
   Space,
@@ -75,6 +76,8 @@ export interface MockDb {
   summaries: Summary[]
   /** Every comparison version, oldest first. */
   comparisons: Comparison[]
+  /** Questions about meetings, oldest first. */
+  questions: Question[]
   jobs: Job[]
   /** When a job started running, for the moving progress in mock mode. */
   jobStarted: Map<number, number>
@@ -541,6 +544,74 @@ const match = (r: MockRepo, path: string, line: number, score: number, symbol: s
   score,
 })
 
+/** A short thread on the weekly sync, one being answered on the architecture meeting, one failed on the coffee chat. */
+function addQuestions(db: MockDb, now: Date, job: (meetingId: number, partial: Partial<Job>) => Job) {
+  let id = 1
+  const line = (meetingId: number, index: number) => {
+    const s = db.meetings.find((m) => m.id === meetingId)?.segments[index]
+    return s ? [{ segment_id: s.id, start_ms: s.start_ms, speaker: s.speaker, text: s.text }] : []
+  }
+  const question = (meetingId: number, text: string, created: Date, rest: Partial<Question>) => {
+    db.questions.push({
+      id: id++,
+      meeting_id: meetingId,
+      job_id: null,
+      question: text,
+      state: 'answered',
+      answer_markdown: null,
+      citations: [],
+      partial: false,
+      error: null,
+      engine: null,
+      asked_engine: null,
+      model: null,
+      engine_display_name: null,
+      destination: null,
+      created_at: iso(created),
+      answered_at: null,
+      ...rest,
+    })
+  }
+  const answered = (engine: EngineName, created: Date) => ({
+    state: 'answered' as const,
+    engine,
+    model: engine === 'claude' ? 'claude-sonnet' : 'qwen3:14b',
+    answered_at: iso(new Date(created.getTime() + 20_000)),
+  })
+
+  const first = at(0, 10, 30, now)
+  question(1, 'What did we decide about the export dialog?', first, {
+    ...answered('claude', first),
+    answer_markdown: 'It moves to the next release instead of being rushed. Design has not started on it, and nobody disagreed with moving it.',
+    citations: [...line(1, 2), ...line(1, 3)],
+  })
+  const second = at(0, 10, 32, now)
+  question(1, 'And who owns what before the release?', second, {
+    ...answered('claude', second),
+    answer_markdown: [
+      '- **Release page:** Speaker 1, by Friday',
+      '- **Migration checklist:** you, by Thursday',
+      '- **Which exports people use:** Speaker 2 asks support; no date was given.',
+    ].join('\n'),
+    citations: [...line(1, 10), ...line(1, 11), ...line(1, 5)],
+  })
+
+  const done = at(2, 9, 10, now)
+  question(6, 'Er fargen på en tagg påkrevd?', done, {
+    ...answered('claude', done),
+    answer_markdown: 'Nei. Fargen er valgfri, og den lagres som heksadesimal.',
+    citations: line(6, 3),
+  })
+  // Never finishes: its start lies in the future, so mock mode always has a question being answered.
+  const asking = job(6, { kind: 'ask', step: 'ask', step_index: 0, step_count: 1, state: 'running', progress: 0, progress_known: false, engine: 'claude' })
+  db.jobStarted.set(asking.id, Number.MAX_SAFE_INTEGER)
+  question(6, 'Hvem sjekker sorteringen av æ, ø og å?', at(0, 8, 45, now), { state: 'pending', job_id: asking.id })
+
+  const error = 'Ollama is not running at http://127.0.0.1:11434. Start it and try again.'
+  const failed = job(5, { kind: 'ask', step: 'ask', step_index: 0, step_count: 1, state: 'failed', progress_known: false, engine: 'ollama', error })
+  question(5, 'Når er flyttingen?', at(1, 11, 0, now), { state: 'failed', error, job_id: failed.id })
+}
+
 /** Linked folders in each state, and meetings with matches, stale matches and none; 10 was never looked up. */
 function addCode(db: MockDb, now: Date, summaryOf: (meetingId: number) => number | null) {
   const ago = (ms: number) => iso(new Date(now.getTime() - ms))
@@ -879,6 +950,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     tags: TAGS.map((t) => ({ ...t })),
     summaries: [],
     comparisons: [],
+    questions: [],
     jobs: [],
     jobStarted: new Map(),
     settings: { ...DEFAULT_SETTINGS },
@@ -1238,6 +1310,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
   job(kickoff.id, { kind: 'compare', step: 'compare', step_index: 0, step_count: 1 })
 
   addCode(db, now, (id) => db.summaries.filter((s) => s.meeting_id === id).at(-1)?.id ?? null)
+  addQuestions(db, now, job)
 
   if (scenario === 'recording' || scenario === 'nosignal') {
     const live = add({

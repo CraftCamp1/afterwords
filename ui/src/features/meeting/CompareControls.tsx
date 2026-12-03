@@ -1,12 +1,13 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { errorText } from '../../api/errors'
 import { useCompareInfo, useCompareNotes, useEngines, useRetryMeeting } from '../../api/queries'
-import type { CompareInfo, Job, MeetingDetail } from '../../api/types'
+import type { Job, MeetingDetail } from '../../api/types'
 import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
 import { Popover } from '../../components/Popover'
 import { ProgressBar } from '../../components/ProgressBar'
+import { acceptHost, hostKey, storedHosts } from '../../lib/cloudHosts'
 import { cloudText, editedSinceStarted, reasonText } from '../../lib/compare'
 import { cx } from '../../lib/cx'
 import { engineName, findEngine, movedDestination, retryLabel, WHERE_UNCHECKED, whereUnchecked } from '../../lib/engines'
@@ -15,32 +16,6 @@ import { combinedKey, saveTypedText, useCombinedDraft, useCombinedDrafts } from 
 import styles from './Compare.module.css'
 import bar from './MeetingTopBar.module.css'
 import { useNoteDrafts } from './noteDraftsContext'
-
-/** The hosts a person has already agreed to send a comparison to; host names only. */
-export const COMPARE_CLOUD_KEY = 'meetingnotes.compareCloudHosts'
-// The old single flag was given for Claude alone, so it no longer counts for any host.
-const OLD_COMPARE_CLOUD_KEY = 'meetingnotes.compareCloudAcknowledged'
-
-function storedHosts(): string[] {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(COMPARE_CLOUD_KEY) ?? '[]')
-    return Array.isArray(value) ? value.filter((h): h is string => typeof h === 'string') : []
-  } catch {
-    return []
-  }
-}
-
-function storeHosts(hosts: string[]) {
-  try {
-    localStorage.setItem(COMPARE_CLOUD_KEY, JSON.stringify(hosts))
-    localStorage.removeItem(OLD_COMPARE_CLOUD_KEY)
-  } catch {
-    // Kept for this session only.
-  }
-}
-
-/** The sign-in engine has no host of its own, so its engine name stands in. */
-const askedFor = (info: CompareInfo) => info.host ?? info.engine
 
 interface Props {
   detail: MeetingDetail
@@ -69,7 +44,7 @@ export function CompareControls({ detail, liveJob, addButton }: Props) {
   // Until the service has said, a run is taken to leave this PC, so it asks first.
   const cloud = info.data ? !info.data.is_local : !(engine?.is_local ?? false)
   const askTitle = `Compare with ${engineName(info.data?.engine ?? meeting.engine, engine)}?`
-  const host = info.data ? askedFor(info.data) : null
+  const host = info.data ? hostKey(info.data) : null
   const acknowledged = host != null && askedHosts.includes(host)
   const working = run.kind === 'queued' || run.kind === 'running'
   // An edit still being typed counts too: it is saved before the run.
@@ -142,11 +117,7 @@ export function CompareControls({ detail, liveJob, addButton }: Props) {
                       size="sm"
                       variant="primary"
                       onClick={() => {
-                        if (host) {
-                          const hosts = [...storedHosts().filter((h) => h !== host), host]
-                          storeHosts(hosts)
-                          setAskedHosts(hosts)
-                        }
+                        if (host) setAskedHosts(acceptHost(host))
                         next('edited')
                       }}
                     >

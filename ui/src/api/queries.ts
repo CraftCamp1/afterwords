@@ -16,6 +16,7 @@ import type {
   MeetingPatch,
   MeetingsQuery,
   NewMeeting,
+  QuestionThread,
   SearchResults,
   Settings,
   SettingsPatch,
@@ -47,6 +48,7 @@ export const keys = {
   comparison: (id: number, comparisonId: number) => ['comparison', id, comparisonId] as const,
   codeRepos: ['codeRepos'] as const,
   codeMatches: (id: number) => ['codeMatches', id] as const,
+  questions: (id: number) => ['questions', id] as const,
 }
 
 export const POLL_MS = 1000
@@ -54,7 +56,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'export', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'export', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'questions']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -423,6 +425,51 @@ export function useCompareNotes(id: number) {
       ),
     onSuccess: () => invalidateAfterJob(queryClient, id),
   })
+}
+
+export function useQuestions(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.questions(id),
+    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/questions', { params: { path: { meeting_id: id } } })),
+    enabled,
+  })
+}
+
+/** Ask, retry or delete a question; the thread shows the change before the next refetch. */
+export function useQuestionActions(id: number) {
+  const queryClient = useQueryClient()
+  const path = (questionId: number) => ({ params: { path: { meeting_id: id, question_id: questionId } } })
+  const update = (change: (thread: QuestionThread) => QuestionThread) =>
+    queryClient.setQueryData<QuestionThread>(keys.questions(id), (thread) => (thread ? change(thread) : thread))
+  const settle = () => {
+    invalidateAfterJob(queryClient, id)
+    void queryClient.invalidateQueries({ queryKey: keys.questions(id) })
+  }
+  const ask = useMutation({
+    mutationFn: (question: string) =>
+      api((c) =>
+        c.POST('/meetings/{meeting_id}/questions', { params: { path: { meeting_id: id } }, body: { question } }),
+      ),
+    onSuccess: ({ question }) => {
+      update((t) => ({ ...t, can_ask: false, questions: [...t.questions, question] }))
+      settle()
+    },
+  })
+  const retry = useMutation({
+    mutationFn: (questionId: number) => api((c) => c.POST('/meetings/{meeting_id}/questions/{question_id}/retry', path(questionId))),
+    onSuccess: ({ question }) => {
+      update((t) => ({ ...t, can_ask: false, questions: t.questions.map((q) => (q.id === question.id ? question : q)) }))
+      settle()
+    },
+  })
+  const remove = useMutation({
+    mutationFn: (questionId: number) => api((c) => c.DELETE('/meetings/{meeting_id}/questions/{question_id}', path(questionId))),
+    onSuccess: (_, questionId) => {
+      update((t) => ({ ...t, questions: t.questions.filter((q) => q.id !== questionId) }))
+      settle()
+    },
+  })
+  return { ask, retry, remove }
 }
 
 export function saveCombinedDraft(id: number, comparisonId: number, bodyMarkdown: string) {

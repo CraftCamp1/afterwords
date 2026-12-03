@@ -42,6 +42,7 @@ const PATHS = {
       <rect x="13.5" y="4" width="7.5" height="16" rx="2.5" />
     </>
   ),
+  ask: <path d="M5 5.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17.5H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z" />,
   sidebar: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="3" />

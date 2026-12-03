@@ -14,6 +14,7 @@ import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineMenu } from './EngineMenu'
 import { CompareResult } from './CompareResult'
 import { CodeSection } from './CodeSection'
+import { AskView } from './AskView'
 import { ComparisonView } from './ComparisonView'
 import { MeetingTopBar, type Flash } from './MeetingTopBar'
 import { NotesSection } from './NotesSection'
@@ -23,18 +24,22 @@ import styles from './MeetingPane.module.css'
 import { StartTimeEditor } from './StartTimeEditor'
 import { SummarySection } from './SummarySection'
 import { TitleEditor } from './TitleEditor'
-import { COMPARISON_TOGGLE_ID } from './transcriptToggle'
+import { ASK_TOGGLE_ID, COMPARISON_TOGGLE_ID } from './transcriptToggle'
 import { useShownComparison } from './useShownComparison'
+
+type View = 'comparison' | 'ask'
 
 const LANGUAGES: Record<string, string> = { en: 'English', no: 'Norwegian', nb: 'Norwegian', nn: 'Norwegian' }
 
 interface Props {
   meetingId: number | null
-  /** Set when a search hit opened the meeting, or the comparison view is open: the part to show, and the transcript line to mark. */
+  /** Set when a search hit opened the meeting, or the comparison or ask view is open: the part to show, and the transcript line to mark. */
   focus: HitFocus | null
   /** The search's words, to mark in the notes' neighbours; empty when not searching. */
   searchPhrases: readonly Phrase[]
   liveJob: Job | undefined
+  /** All queued and running jobs, questions included, from the polled state. */
+  queue: readonly Job[] | undefined
   recording: RecordingStatus | undefined
   /** No meetings at all yet. */
   firstRun: boolean
@@ -47,10 +52,10 @@ interface Props {
   onDelete: (meetingId: number, title: string) => void
   drawerOpen: boolean
   onToggleDrawer: () => void
-  /** Opens the transcript drawer at a line, from the comparison view. */
-  onOpenLine: (segmentId: number) => void
-  /** Switches between the notes page and the comparison view. */
-  onShowComparison: (show: boolean) => void
+  /** Opens the transcript drawer at a line, from the comparison or ask view. */
+  onOpenLine: (view: View, segmentId: number) => void
+  /** Switches between the notes page (null) and the comparison or ask view. */
+  onShowView: (view: View | null) => void
 }
 
 export function MeetingPane(props: Props) {
@@ -108,7 +113,7 @@ export function MeetingPane(props: Props) {
     <MeetingView
       // Opening another hit starts the view again at that hit; a transcript line opens in the drawer,
       // so the page stays where it is, and the comparison view keeps the version picked on the notes page.
-      key={props.focus && props.focus.tab !== 'transcript' && props.focus.tab !== 'comparison' ? `${meetingId}:${props.focus.tab}:${props.focus.line ?? ''}` : meetingId}
+      key={props.focus && !['transcript', 'comparison', 'ask'].includes(props.focus.tab) ? `${meetingId}:${props.focus.tab}:${props.focus.line ?? ''}` : meetingId}
       detail={detail.data}
       {...props}
     />
@@ -131,12 +136,13 @@ function MeetingView({
   focus,
   searchPhrases,
   liveJob,
+  queue,
   recording,
   onDelete,
   drawerOpen,
   onToggleDrawer,
   onOpenLine,
-  onShowComparison,
+  onShowView,
 }: Props & { detail: MeetingDetail }) {
   const { meeting } = detail
   const state = meetingState(meeting, liveJob)
@@ -153,6 +159,10 @@ function MeetingView({
   const comparisonHeading = useRef<HTMLHeadingElement>(null)
   const version = useShownComparison(meeting.id, detail.comparison ?? null)
   const comparisonOpen = focus?.tab === 'comparison' && detail.comparison != null && state.kind !== 'recording'
+  const askOpen = focus?.tab === 'ask' && state.kind !== 'recording'
+  const view: View | null = comparisonOpen ? 'comparison' : askOpen ? 'ask' : null
+  // The meeting cannot be deleted while a question about it is being answered.
+  const answering = queue?.some((j) => j.meeting_id === meeting.id && j.kind === 'ask' && j.state === 'running') ?? false
   const language = meeting.language ? (LANGUAGES[meeting.language] ?? meeting.language) : null
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
 
@@ -161,7 +171,7 @@ function MeetingView({
   useEffect(() => {
     const note = focusTab === 'others' && focusLine != null ? document.getElementById(otherNoteId(focusLine)) : null
     const parts = { notes: notesRef, summary: summaryRef, others: othersRef, combined: combinedRef }
-    const target = note ?? (focusTab && focusTab !== 'transcript' && focusTab !== 'comparison' ? parts[focusTab].current : null)
+    const target = note ?? (focusTab && focusTab !== 'transcript' && focusTab !== 'comparison' && focusTab !== 'ask' ? parts[focusTab].current : null)
     const page = pageRef.current
     // Only the page scrolls: scrollIntoView would also shift the hidden overflow of the frame around
     // it when the part sits near the end.
@@ -170,16 +180,19 @@ function MeetingView({
     page.scrollTop += target.getBoundingClientRect().top - page.getBoundingClientRect().top - margin
   }, [focusTab, focusLine])
 
-  // Each view starts at its top; focus goes to the view that opened, or back to its toggle (not when a
+  // Each view starts at its top, but the ask view at its newest exchange; focus goes to the view that
+  // opened (the ask view takes it into its field once loaded), or back to its toggle (not when a
   // transcript hit closed it from the sidebar).
-  const wasOpen = useRef(comparisonOpen)
+  const wasView = useRef(view)
   useEffect(() => {
-    if (wasOpen.current === comparisonOpen) return
-    wasOpen.current = comparisonOpen
-    if (pageRef.current) pageRef.current.scrollTop = 0
-    if (comparisonOpen) comparisonHeading.current?.focus()
-    else if (focusTab == null) document.getElementById(COMPARISON_TOGGLE_ID)?.focus()
-  }, [comparisonOpen, focusTab])
+    const before = wasView.current
+    if (before === view) return
+    wasView.current = view
+    if (view !== 'ask' && pageRef.current) pageRef.current.scrollTop = 0
+    if (view === 'comparison') comparisonHeading.current?.focus()
+    else if (view === 'ask') return
+    else if (focusTab == null) document.getElementById(before === 'ask' ? ASK_TOGGLE_ID : COMPARISON_TOGGLE_ID)?.focus()
+  }, [view, focusTab])
 
   return (
     <>
@@ -189,7 +202,10 @@ function MeetingView({
         drawerOpen={drawerOpen}
         onToggleDrawer={onToggleDrawer}
         comparison={detail.comparison ? { open: comparisonOpen, disagreements: (version.shown ?? detail.comparison).disagreements.length } : null}
-        onToggleComparison={() => onShowComparison(!comparisonOpen)}
+        onToggleComparison={() => onShowView(comparisonOpen ? null : 'comparison')}
+        askOpen={state.kind === 'recording' ? null : askOpen}
+        onToggleAsk={() => onShowView(askOpen ? null : 'ask')}
+        answering={answering}
         onDelete={() => onDelete(meeting.id, meeting.title)}
         onError={setActionError}
         flash={flash}
@@ -228,12 +244,14 @@ function MeetingView({
             </p>
           )}
 
-          {comparisonOpen ? (
+          {askOpen ? (
+            <AskView detail={detail} queueBusy={queue?.some((j) => j.state === 'running') ?? false} pageRef={pageRef} onOpenLine={(line) => onOpenLine('ask', line)} />
+          ) : comparisonOpen ? (
             <ComparisonView
               detail={detail}
               liveJob={liveJob}
               version={version}
-              onOpenLine={onOpenLine}
+              onOpenLine={(line) => onOpenLine('comparison', line)}
               headingRef={comparisonHeading}
             />
           ) : (
@@ -253,7 +271,7 @@ function MeetingView({
                       meetingId={meeting.id}
                       latest={detail.comparison}
                       version={version}
-                      onOpenComparison={() => onShowComparison(true)}
+                      onOpenComparison={() => onShowView('comparison')}
                       paused={state.kind === 'comparing'}
                     />
                   )}

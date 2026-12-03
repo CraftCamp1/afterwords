@@ -36,4 +36,9 @@ describe('routes', () => {
     expect(focusOf('#/meetings/10?tab=comparison&line=4')).toEqual({ tab: 'comparison', line: 4 })
     expect(focusOf('#/?tab=comparison')).toBeNull()
   })
+
+  it('keeps the ask view and the transcript line opened from it', () => {
+    expect(routeHash(meetingsRoute(1, '', { tab: 'ask', line: 7 }))).toBe('#/meetings/1?tab=ask&line=7')
+    expect(focusOf('#/meetings/1?tab=ask')).toEqual({ tab: 'ask', line: null })
+  })
 })

@@ -1,0 +1,216 @@
+/* Questions about one meeting: the person's own questions in the warm tint on the right, answers on
+   the page's column, and the field after them. */
+.view {
+  margin-top: var(--space-6);
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.muted {
+  margin-top: 8px;
+  font-size: var(--fs-label);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.error {
+  margin-top: 8px;
+  font-size: var(--fs-label);
+  color: var(--danger-text);
+}
+
+/* Empty state: example questions that fill the field. */
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: var(--space-5);
+}
+
+.examplesLabel {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--fs-label);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.example {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--field);
+  color: var(--text);
+  font-size: var(--fs-label);
+}
+
+.example:hover {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.thread {
+  display: grid;
+  gap: var(--space-6);
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exchange {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.question {
+  justify-self: end;
+  max-width: 85%;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: var(--radius-row);
+  background: var(--warm-tint);
+  color: var(--text);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.working {
+  margin: 0;
+  font-size: var(--fs-ui);
+  color: var(--muted);
+}
+
+.answer {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.failed {
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--fs-ui);
+  color: var(--danger-text);
+}
+
+.citations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chipLine {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: var(--fs-label);
+  font-weight: 500;
+}
+
+/* A taller hit area than the chip shows. */
+.chipLine::before {
+  content: '';
+  position: absolute;
+  inset: -2px 0;
+}
+
+.chipLine:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Who answered, quietly, with the answer's own actions after it. Ghost buttons hang their padding
+   left of the column. */
+.byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 4px;
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+.actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.failed .actions {
+  margin-left: -2px;
+}
+
+/* After the newest exchange; the page follows the thread to its end, so the field stays in view. Not
+   sticky: the recording button floats over the bottom of the page. */
+.composer {
+  margin-top: var(--space-6);
+}
+
+.row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.field {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 200px;
+  padding: 11px 16px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: var(--field);
+  color: var(--text);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  field-sizing: content;
+  resize: none;
+}
+
+.field:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Centred on a one-line field, and stays at the bottom as the field grows. */
+.send {
+  padding-bottom: 5px;
+}
+
+.above {
+  top: auto;
+  bottom: calc(100% + 6px);
+  transform-origin: bottom right;
+}
+
+.cloudNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+.cloudNotice svg {
+  flex: none;
+  margin-top: 2px;
+}

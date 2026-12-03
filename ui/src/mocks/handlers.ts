@@ -15,6 +15,8 @@ import type {
   MeetingDetail,
   NewMeeting,
   NoteSource,
+  Question,
+  QuestionThread,
   RecordingLevels,
   RecordingStatus,
   SearchHit,
@@ -32,6 +34,8 @@ const STEPS = ['transcribe', 'label', 'merge', 'summarize', 'cleanup']
 const STEP_MS = 20_000
 const REDO_MS = 4_000
 const COMPARE_MS = 6_000
+const ASK_MS = 3_500
+const MAX_QUESTION_CHARS = 2000
 const SPEAKER_MODEL = 'pyannote/speaker-diarization-community-1'
 const EXPORT_PARTS: readonly ExportPart[] = ['summary', 'combined', 'notes', 'other_notes', 'transcript']
 const MAX_AUTHOR_CHARS = 100
@@ -148,6 +152,14 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   })
 
   const latestJob = (id: number): Job | null => db.jobs.filter((j) => j.meeting_id === id).at(-1) ?? null
+  // As the service: a question never hides the meeting's own job.
+  const ownJob = (id: number): Job | null => db.jobs.filter((j) => j.meeting_id === id && j.kind !== 'ask').at(-1) ?? null
+
+  const questionOut = (q: Question): Question => {
+    const job = db.jobs.find((j) => j.id === q.job_id)
+    const state = q.state === 'pending' ? job?.state : undefined
+    return { ...q, job_state: state === 'queued' || state === 'running' ? state : null, asked_engine: job?.engine ?? null }
+  }
 
   const meetingOut = (m: MockMeeting): Meeting => ({
     id: m.id,
@@ -171,13 +183,13 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       .filter((t) => m.tagIds.includes(t.id))
       .sort((a, b) => a.name.localeCompare(b.name))
       .map(tagOut),
-    job: latestJob(m.id),
+    job: ownJob(m.id),
   })
 
   // The service's rule: until processing reaches the label step.
   const labelsEditable = (m: MockMeeting) => {
     if (m.status === 'recording') return true
-    const job = latestJob(m.id)
+    const job = ownJob(m.id)
     if (!job) return m.status !== 'done'
     if (job.kind !== 'process' || job.state === 'done') return false
     return job.step === 'transcribe' || (job.step === 'label' && job.state !== 'running')
@@ -265,6 +277,10 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         if (elapsed >= COMPARE_MS) finishCompare(job)
         continue
       }
+      if (job.kind === 'ask') {
+        if (elapsed >= ASK_MS) finishAsk(job)
+        continue
+      }
       // Keeps a processing meeting processing, so mock mode always has one to look at.
       const index = Math.floor(elapsed / STEP_MS) % 2
       job.step_index = index
@@ -299,6 +315,85 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         destination: status.destination,
       })
     }
+    bump()
+  }
+
+  /** The service's checks before a question, with its wording. */
+  const askProblem = (m: MockMeeting): string | null => {
+    if (m.status === 'recording') return `meeting ${m.id} is recording; stop it first`
+    const last = latestJob(m.id)
+    if (last?.state === 'running' || last?.state === 'queued') {
+      return last.kind === 'ask'
+        ? `meeting ${m.id} is answering a question; ask again when it is done`
+        : `meeting ${m.id} is being processed; try again when it is done`
+    }
+    if (m.recorded && m.status !== 'done') return `meeting ${m.id} can be asked about once processing is done (it is ${last?.state ?? 'not started'})`
+    if (m.segments.length === 0 && !m.note.trim()) return `meeting ${m.id} has no transcript and no notes to answer from`
+    return null
+  }
+
+  const questionThread = (m: MockMeeting): QuestionThread => {
+    const reason = askProblem(m)
+    const engine = engineOf(m.engine)
+    return {
+      meeting_id: m.id,
+      questions: db.questions.filter((q) => q.meeting_id === m.id).map(questionOut),
+      can_ask: reason == null,
+      reason,
+      has_transcript: m.segments.length > 0,
+      own_note: m.note.trim() !== '',
+      has_summary: db.summaries.some((x) => x.meeting_id === m.id),
+      engine: m.engine,
+      label: engine.label,
+      is_local: engine.is_local,
+      destination: engine.destination ?? 'this PC',
+      host: engine.host ?? null,
+    }
+  }
+
+  const queueAsk = (m: MockMeeting, engine: EngineName) =>
+    newJob(m.id, {
+      kind: 'ask',
+      step: 'ask',
+      step_index: 0,
+      step_count: 1,
+      progress_known: false,
+      engine,
+      destination: destinationKey(db.settings, db.engines, engine),
+    })
+
+  /** A stand-in for the model: points at the line that shares the most words with the question. */
+  const finishAsk = (job: Job) => {
+    job.state = 'done'
+    job.progress = 1
+    const question = db.questions.find((q) => q.job_id === job.id && q.state === 'pending')
+    const meeting = find(job.meeting_id)
+    if (!question || !meeting) return
+    const engine = job.engine ?? meeting.engine
+    const failure = engineOf(engine).reason
+    if (failure) {
+      job.state = 'failed'
+      job.error = failure
+      question.state = 'failed'
+      question.error = failure
+      bump()
+      return
+    }
+    const words = new Set(question.question.toLowerCase().match(/\p{L}{4,}/gu) ?? [])
+    const score = (text: string) => (text.toLowerCase().match(/\p{L}{4,}/gu) ?? []).filter((w) => words.has(w)).length
+    const best = [...meeting.segments].sort((a, b) => score(b.text) - score(a.text))[0]
+    Object.assign(question, {
+      state: 'answered',
+      answer_markdown: best
+        ? `In the meeting, ${best.speaker ?? 'someone'} said: "${best.text}" That is the closest the meeting comes to this question.`
+        : 'The meeting does not say. Your notes do not mention it either.',
+      citations: best ? [{ segment_id: best.id, start_ms: best.start_ms, speaker: best.speaker, text: best.text }] : [],
+      engine,
+      model: engineModel(engine),
+      engine_display_name: engineOf(engine).display_name,
+      destination: engineOf(engine).destination,
+      answered_at: iso(new Date()),
+    } satisfies Partial<Question>)
     bump()
   }
 
@@ -827,6 +922,73 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return new HttpResponse(null, { status: 204 })
     }),
 
+    http.get(url('/meetings/:id/questions'), ({ params }) => {
+      const m = find(params.id)
+      return m ? json(questionThread(m)) : problem(404, `meeting ${String(params.id)} not found`)
+    }),
+
+    http.post(url('/meetings/:id/questions'), async ({ params, request }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const body = (await request.json()) as { question: string; engine?: EngineName | null }
+      const text = body.question.trim()
+      if (!text || text.length > MAX_QUESTION_CHARS) {
+        return json({ detail: [{ loc: ['body', 'question'], msg: 'Write a question.', type: 'invalid' }] }, 422)
+      }
+      const reason = askProblem(m)
+      if (reason) return problem(409, reason)
+      const job = queueAsk(m, body.engine ?? m.engine)
+      const question: Question = {
+        id: Math.max(0, ...db.questions.map((q) => q.id)) + 1,
+        meeting_id: m.id,
+        job_id: job.id,
+        question: text,
+        state: 'pending',
+        answer_markdown: null,
+        citations: [],
+        partial: false,
+        error: null,
+        engine: null,
+        asked_engine: null,
+        model: null,
+        engine_display_name: null,
+        destination: null,
+        created_at: iso(new Date()),
+        answered_at: null,
+      }
+      db.questions.push(question)
+      bump()
+      return json({ question: questionOut(question), job }, 202)
+    }),
+
+    http.post(url('/meetings/:id/questions/:qid/retry'), ({ params }) => {
+      const m = find(params.id)
+      const question = db.questions.find((q) => q.meeting_id === Number(params.id) && q.id === Number(params.qid))
+      if (!m || !question) return problem(404, `meeting ${String(params.id)} has no question ${String(params.qid)}`)
+      if (question.state !== 'failed') return problem(409, `meeting ${m.id}: question ${question.id} did not fail`)
+      const reason = askProblem(m)
+      if (reason) return problem(409, reason)
+      const old = db.jobs.find((j) => j.id === question.job_id)
+      const job = queueAsk(m, old?.engine ?? m.engine)
+      Object.assign(question, { state: 'pending', error: null, job_id: job.id })
+      db.jobs = db.jobs.filter((j) => j !== old)
+      bump()
+      return json({ question: questionOut(question), job }, 202)
+    }),
+
+    http.delete(url('/meetings/:id/questions/:qid'), ({ params }) => {
+      const question = db.questions.find((q) => q.meeting_id === Number(params.id) && q.id === Number(params.qid))
+      if (!question) return problem(404, `meeting ${String(params.id)} has no question ${String(params.qid)}`)
+      const job = db.jobs.find((j) => j.id === question.job_id)
+      if (question.state === 'pending' && job?.state === 'running') {
+        return problem(409, `meeting ${question.meeting_id}: question ${question.id} is being answered; try again when it is done`)
+      }
+      db.questions = db.questions.filter((q) => q !== question)
+      if (job?.state === 'queued' || job?.state === 'failed') db.jobs = db.jobs.filter((j) => j !== job)
+      bump()
+      return new HttpResponse(null, { status: 204 })
+    }),
+
     http.get(url('/meetings/:id/compare-info'), ({ params }) => {
       const m = find(params.id)
       return m ? json(compareInfo(m)) : problem(404, `meeting ${String(params.id)} not found`)
@@ -920,6 +1082,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (m.status === 'recording') return problem(409, `meeting ${m.id} is recording; stop it first`)
       if (latestJob(m.id)?.state === 'running') return problem(409, `meeting ${m.id} is being processed; try again when it is done`)
       db.meetings = db.meetings.filter((x) => x.id !== m.id)
+      db.questions = db.questions.filter((q) => q.meeting_id !== m.id)
       bump()
       return new HttpResponse(null, { status: 204 })
     }),
@@ -927,8 +1090,12 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.post(url('/meetings/:id/retry'), ({ params }) => {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
-      const last = latestJob(m.id)
+      const last = ownJob(m.id)
       if (last?.state !== 'failed') return problem(409, `meeting ${m.id} has no failed job`)
+      const active = latestJob(m.id)
+      if (active?.state === 'running' || active?.state === 'queued') {
+        return problem(409, `meeting ${m.id} is answering a question; try again when it is done`)
+      }
       if (last.error === EDITED_SINCE_STARTED) return problem(409, EDITED_SINCE_STARTED)
       const job = newJob(m.id, {
         kind: last.kind,

@@ -48,7 +48,9 @@ stops with an error, so the mocks can never ship. Other data sets: `?scenario=re
 progress), `?scenario=nosignal` (a recording whose microphone gives no sound), `?scenario=empty` (no meetings, setup done), `?scenario=firstrun` (a new install: the first-run
 setup), `?scenario=localgeneral` (the general engine pointed at a server on this PC) and `?scenario=nomic`
 (no microphone found), for example
-`http://127.0.0.1:5173/?scenario=recording#/meetings/9`.
+`http://127.0.0.1:5173/?scenario=recording#/meetings/9`. The default data has questions on three
+meetings: a short answered thread (meeting 1), one being answered (meeting 6, it never finishes) and
+one that failed (meeting 5); a new question is answered after a few seconds.
 
 ## Checks
 
@@ -74,9 +76,9 @@ set `PW_CHANNEL=chromium` to use a browser downloaded by Playwright instead.
 | Folder | What lives there |
 | --- | --- |
 | `src/api` | Connection seam (`connection.ts`), typed client (`client.ts`), generated `schema.d.ts`, type aliases, error text, and all TanStack Query hooks (`queries.ts`) |
-| `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, batch export request and result text, compare limits and reason text, code folder states and match paths |
+| `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, batch export request and result text, compare limits and reason text, the cloud hosts already accepted (shared by compare and ask), code folder states and match paths |
 | `src/components` | Small shared parts: button, dialog, tabs, Markdown view, engine picker, cloud notice, empty and error states |
-| `src/features` | The screens: `engines` (an engine's fields, key and Test, shared by Settings and the first-run setup), `recording` (top bar, new recording), `sidebar` (with the search box and the new meeting without a recording), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined notes, the comparison view, where in the code), `settings` |
+| `src/features` | The screens: `engines` (an engine's fields, key and Test, shared by Settings and the first-run setup), `recording` (top bar, new recording), `sidebar` (with the search box and the new meeting without a recording), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined notes, the comparison view, the Ask view, where in the code), `settings` |
 | `src/app` | App shell, providers, hash route, theme hook |
 | `src/shell` | Desktop app only: the gate that waits for the service and shows the error screen with Retry, and the bridge to the shell's commands and events |
 | `src-tauri` | The Tauri shell (Rust), see below |
@@ -129,6 +131,22 @@ when more than two notes were compared; the choice is not kept. The view shows t
 the notes page and the state of a running or failed run. It is part of the address
 (`#/meetings/10?tab=comparison`, with `&line=` for a transcript line opened from it), so Back leaves
 it; opening another meeting goes to its notes page.
+
+## Ask about a meeting
+
+The Ask toggle in the top bar (next to Transcript and Comparison; beside the open drawer the toggles
+show only their icons) opens the meeting's Ask view (`#/meetings/1?tab=ask`). It holds the thread,
+oldest first, with the field after it: Enter sends, Shift+Enter starts a new line. A sent question shows
+at once with "Answering…" (no percent), or "Waiting for other work to finish…" while its job is queued
+behind another; a new question waits until it is answered. A question is never shown as the meeting's
+status in the list. Each answer is
+Markdown with its cited lines as time chips (a chip opens the transcript drawer at that line), names
+the engine that wrote it, and has Copy and Delete; a failed one shows the reason and Retry. A new
+answer is announced once to screen readers, and focus stays in the field. An empty thread offers
+example questions that fill the field. Before the first question (or a retry, which uses the engine of
+the failed try) goes to a cloud engine the view asks once per host; a host accepted when comparing is not asked again (both keep it in
+`meetingnotes.compareCloudHosts`). The view says why when a question cannot be asked now. See Ask about
+a meeting in `../service/README.md`.
 
 ## Where in the code
 

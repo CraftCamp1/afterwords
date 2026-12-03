@@ -191,6 +191,17 @@ describe('recordedTracks', () => {
   })
 })
 
+describe('ask jobs', () => {
+  it('are never the live job of the meeting, so a failed redo keeps showing while a question is answered', () => {
+    const ask = job({ id: 9, meeting_id: 1, kind: 'ask', step: 'ask', step_count: 1, state: 'running' })
+    const live = liveJobsByMeeting([ask, job({ id: 3, meeting_id: 2, state: 'running' })])
+    expect(live.has(1)).toBe(false)
+    expect(live.get(2)?.id).toBe(3)
+    const redo = job({ kind: 'redo', step: 'summarize', state: 'failed', error: 'No model.' })
+    expect(meetingState(meeting({ job: redo }), live.get(1))).toMatchObject({ kind: 'failed', redo: true })
+  })
+})
+
 describe('compare jobs', () => {
   const compare = (partial: Partial<Job>) => job({ kind: 'compare', step: 'compare', step_count: 1, engine: 'claude', ...partial })
 

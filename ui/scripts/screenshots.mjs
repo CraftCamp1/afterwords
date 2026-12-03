@@ -220,6 +220,22 @@ const SHOTS = [
     },
   },
   { name: 'compare-failed', path: '/#/meetings/13' },
+  { name: 'ask-thread', path: '/#/meetings/1?tab=ask', act: closeDrawer },
+  // Beside the open drawer, the top bar keeps all three toggles and the tags.
+  { name: 'ask-empty', path: '/#/meetings/4?tab=ask' },
+  { name: 'ask-answering', path: '/#/meetings/6?tab=ask', act: closeDrawer },
+  { name: 'ask-failed', path: '/#/meetings/5?tab=ask', act: closeDrawer },
+  {
+    name: 'ask-cloud-notice',
+    path: '/#/meetings/4?tab=ask',
+    act: async (page) => {
+      await closeDrawer(page)
+      await page.getByRole('textbox', { name: 'Ask about this meeting' }).fill('When does the recording bar hide?')
+      await page.getByRole('textbox', { name: 'Ask about this meeting' }).press('Enter')
+      await page.getByRole('dialog', { name: /^Ask / }).waitFor()
+    },
+  },
+  { name: 'narrow-1100-ask-empty', path: '/#/meetings/4?tab=ask', size: { width: 1100, height: 800 } },
   {
     name: 'compare-notes-changed',
     path: '/#/meetings/10',

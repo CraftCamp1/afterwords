@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
-import { COMPARE_CLOUD_KEY } from '../features/meeting/CompareControls'
+import { CLOUD_HOSTS_KEY } from '../lib/cloudHosts'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
@@ -178,7 +178,7 @@ describe('compare and combine', () => {
     await user.click(
       within(screen.getByRole('dialog', { name: 'Compare with Claude (Claude Code sign-in)?' })).getByRole('button', { name: 'Continue' }),
     )
-    expect(localStorage.getItem(COMPARE_CLOUD_KEY)).toBe(JSON.stringify(['claude']))
+    expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['claude']))
     const status = await screen.findByText('Comparing the notes…', undefined, WAIT)
     // One engine call has no progress to show: words only, and the bar waits instead of counting.
     const live = status.closest('[aria-live]')
@@ -217,7 +217,7 @@ describe('compare and combine', () => {
 
   it('asks again for a host it was not asked about, and keeps only host names', async () => {
     localStorage.setItem('meetingnotes.compareCloudAcknowledged', 'true')
-    localStorage.setItem(COMPARE_CLOUD_KEY, JSON.stringify(['llm.example.test']))
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['llm.example.test']))
     const { user, db } = renderApp('#/meetings/11')
     db.engines.openai = { ...db.engines.openai, baseUrl: 'https://llm2.example.test/v1' }
     const meeting = db.meetings.find((m) => m.id === 11)
@@ -227,12 +227,12 @@ describe('compare and combine', () => {
     await user.click(compare)
     const notice = screen.getByRole('dialog', { name: 'Compare with llm2.example.test?' })
     await user.click(within(notice).getByRole('button', { name: 'Continue' }))
-    expect(localStorage.getItem(COMPARE_CLOUD_KEY)).toBe(JSON.stringify(['llm.example.test', 'llm2.example.test']))
+    expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['llm.example.test', 'llm2.example.test']))
     expect(localStorage.getItem('meetingnotes.compareCloudAcknowledged')).toBeNull()
   })
 
   it('does not ask again for a host already agreed to', async () => {
-    localStorage.setItem(COMPARE_CLOUD_KEY, JSON.stringify(['llm.example.test']))
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['llm.example.test']))
     const { user, db } = renderApp('#/meetings/11')
     const meeting = db.meetings.find((m) => m.id === 11)
     if (meeting) meeting.engine = 'openai'
@@ -319,7 +319,7 @@ describe('the result', () => {
   })
 
   it('saves edits to the combined notes and asks before comparing again', async () => {
-    localStorage.setItem(COMPARE_CLOUD_KEY, JSON.stringify(['claude']))
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
     const { user, db } = renderApp('#/meetings/10')
     const editor = await screen.findByRole('textbox', { name: 'Combined notes' }, WAIT)
     await user.type(editor, 'Checked with the board.')
@@ -342,7 +342,7 @@ describe('the result', () => {
   })
 
   it('fails a run when the combined notes were edited meanwhile', async () => {
-    localStorage.setItem(COMPARE_CLOUD_KEY, JSON.stringify(['claude']))
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
     const { user, db } = renderApp('#/meetings/10')
     const compare = await screen.findByRole('button', { name: 'Compare again' }, WAIT)
     await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
@@ -366,7 +366,7 @@ describe('the result', () => {
   })
 
   it('does not wait for a transcript while comparing', async () => {
-    localStorage.setItem(COMPARE_CLOUD_KEY, JSON.stringify(['claude']))
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
     const { user, db } = renderApp('#/meetings/10')
     const meeting = db.meetings.find((m) => m.id === 10)
     if (meeting) meeting.segments = []

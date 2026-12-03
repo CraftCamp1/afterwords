@@ -27,6 +27,8 @@ export const DRAWER_KEY = 'meetingnotes.transcriptOpen'
 const MAIN_ID = 'main'
 
 const focusMain = () => document.getElementById(MAIN_ID)?.focus()
+// The views beside the notes whose line chips open the transcript drawer.
+const opensLine = (tab: HitFocus['tab'] | undefined): tab is 'comparison' | 'ask' => tab === 'comparison' || tab === 'ask'
 
 export function App() {
   const [route, navigate] = useRoute()
@@ -88,8 +90,8 @@ export function App() {
   // Nothing rather than the empty meetings page, which the setup screen could replace a moment later.
   const setupLoading = setupAsked && setup.isPending
 
-  // A transcript hit opens the drawer at its line, as does a line opened from the comparison view.
-  const lineFocus = focus?.tab === 'transcript' || (focus?.tab === 'comparison' && focus.line != null) ? focus : null
+  // A transcript hit opens the drawer at its line, as does a line opened from the comparison or ask view.
+  const lineFocus = focus?.tab === 'transcript' || (opensLine(focus?.tab) && focus.line != null) ? focus : null
   const transcriptHit = lineFocus ? JSON.stringify(lineFocus) : null
   const [openedFor, setOpenedFor] = useState<string | null>(null)
   if (transcriptHit !== openedFor) {
@@ -128,7 +130,7 @@ export function App() {
     setNotice(null)
     setSidebarOpen(false)
     // Also when the same hit is chosen again after the drawer was closed.
-    if (hit?.tab === 'transcript' || (hit?.tab === 'comparison' && hit.line != null)) setDrawerOpen(true)
+    if (hit?.tab === 'transcript' || (opensLine(hit?.tab) && hit.line != null)) setDrawerOpen(true)
     navigate(meetingsRoute(id, q, hit))
   }
   const leaveMeeting = (message: string | null) => {
@@ -198,6 +200,7 @@ export function App() {
                   focus={focus}
                   searchPhrases={searching ? searchPhrases : []}
                   liveJob={selectedId != null ? liveJobs.get(selectedId) : undefined}
+                  queue={live.snapshot?.jobs}
                   recording={recording}
                   firstRun={firstRun}
                   searching={searching}
@@ -209,8 +212,8 @@ export function App() {
                   }}
                   drawerOpen={drawerOpen}
                   onToggleDrawer={() => setDrawerOpen(!drawerOpen)}
-                  onOpenLine={(line) => openMeeting(selectedId, { tab: 'comparison', line })}
-                  onShowComparison={(show) => navigate(meetingsRoute(selectedId, q, show ? { tab: 'comparison', line: null } : null))}
+                  onOpenLine={(view, line) => openMeeting(selectedId, { tab: view, line })}
+                  onShowView={(view) => navigate(meetingsRoute(selectedId, q, view ? { tab: view, line: null } : null))}
                 />
               )}
             </div>
