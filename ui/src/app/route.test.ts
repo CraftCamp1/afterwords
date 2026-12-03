@@ -6,10 +6,12 @@ const focusOf = (hash: string) => {
 }
 
 describe('routes', () => {
-  it('reads the list, a meeting and settings', () => {
+  it('reads the list, a meeting, action items and settings', () => {
     expect(parseRoute('')).toEqual(meetingsRoute(null))
     expect(parseRoute('#/meetings/12')).toEqual(meetingsRoute(12))
     expect(parseRoute('#/settings')).toEqual({ view: 'settings' })
+    expect(parseRoute('#/action-items')).toEqual({ view: 'action-items' })
+    expect(routeHash({ view: 'action-items' })).toBe('#/action-items')
   })
 
   it('keeps the search query and the hit that opened a meeting', () => {

@@ -1,5 +1,8 @@
 import { http, HttpResponse, type JsonBodyType } from 'msw'
 import type {
+  ActionItem,
+  ActionItemCreate,
+  ActionItemPatch,
   BackupStatus,
   BatchExportRequest,
   CodeMatches,
@@ -24,11 +27,13 @@ import type {
   SearchMeeting,
   SearchRequest,
   Settings,
+  Summary,
   Tag,
 } from '../api/types'
 import { matchSpans, parsePhrases, type Phrase, type TextPart } from '../lib/search'
 import { EDITED_SINCE_STARTED } from '../lib/compare'
 import {
+  actionItemLines,
   backupRecord,
   destinationKey,
   engineStatuses,
@@ -36,6 +41,7 @@ import {
   measuredStep,
   MOCK_DATA_DIR,
   MOCK_EXPORT_DIR,
+  type MockActionItem,
   type MockDb,
   type MockMeeting,
   type MockRepo,
@@ -242,6 +248,34 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         }
 
   const find = (id: unknown) => db.meetings.find((m) => m.id === Number(id))
+
+  const summaryOut = (s: Summary): Summary => ({ ...s, action_item_lines: actionItemLines(s.body_markdown) })
+
+  const actionItemOut = (item: MockActionItem): ActionItem | null => {
+    const m = find(item.meeting_id)
+    return m ? { ...item, meeting_title: m.title, meeting_started_at: m.started_at, meeting_space: m.space } : null
+  }
+
+  const itemTextProblem = (body: Partial<ActionItemCreate>): Response | null => {
+    if (body.task !== undefined && (typeof body.task !== 'string' || !body.task.trim() || body.task.trim().length > 500)) {
+      return json({ detail: [{ loc: ['body', 'task'], msg: 'String should have 1 to 500 characters', type: 'string_too_short' }] }, 422)
+    }
+    for (const field of ['owner', 'due_text'] as const) {
+      const value = body[field]
+      if (value != null && value.trim().length > 100) {
+        return json({ detail: [{ loc: ['body', field], msg: 'String should have at most 100 characters', type: 'string_too_long' }] }, 422)
+      }
+    }
+    return null
+  }
+
+  const orNull = (value: string | null | undefined) => (value?.trim() === '' ? null : (value?.trim() ?? null))
+
+  // The mock reads only ISO dates; the service also reads weekdays and "next week".
+  const dueOf = (text: string | null) => {
+    const date = text && /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null
+    return { due_text: text, due_date: date, due_approximate: false }
+  }
 
   const engineList = () => engineStatuses(db.settings, db.engines)
   const engineOf = (name: EngineName): EngineStatus => {
@@ -922,7 +956,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const summary = db.summaries.filter((s) => s.meeting_id === m.id).at(-1) ?? null
       const detail: MeetingDetail = {
         meeting: meetingOut(m),
-        summary,
+        summary: summary ? summaryOut(summary) : null,
         note: m.note,
         timings: [],
         total_seconds: 0,
@@ -1089,6 +1123,89 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return new HttpResponse(null, { status: 204 })
     }),
 
+    http.get(url('/action-items'), ({ request }) => {
+      const params = new URL(request.url).searchParams
+      const space = params.get('space')
+      const state = params.get('state') ?? 'all'
+      const owner = params.get('owner')
+      const meetingId = params.get('meeting_id')
+      const from = params.get('due_from')
+      const to = params.get('due_to')
+      const found = db.actionItems
+        .map(actionItemOut)
+        .filter((i): i is ActionItem => i != null)
+        .filter((i) => !space || i.meeting_space === space)
+        .filter((i) => state === 'all' || i.done === (state === 'done'))
+        .filter((i) => owner == null || (i.owner ?? '').trim().toLowerCase() === owner.trim().toLowerCase())
+        .filter((i) => !meetingId || i.meeting_id === Number(meetingId))
+        .filter((i) => !from || (i.due_date != null && i.due_date >= from))
+        .filter((i) => !to || (i.due_date != null && i.due_date < to))
+        .sort(
+          (a, b) =>
+            Number(a.done) - Number(b.done) ||
+            (a.done ? (b.done_at ?? '').localeCompare(a.done_at ?? '') : 0) ||
+            Number(a.due_date == null) - Number(b.due_date == null) ||
+            (a.due_date ?? '').localeCompare(b.due_date ?? '') ||
+            b.meeting_started_at.localeCompare(a.meeting_started_at) ||
+            a.position - b.position,
+        )
+      return json(found)
+    }),
+
+    http.post(url('/meetings/:id/action-items'), async ({ params, request }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const body = (await request.json()) as ActionItemCreate
+      const invalid = itemTextProblem(body)
+      if (invalid) return invalid
+      const now = iso(new Date())
+      const item: MockActionItem = {
+        id: Math.max(0, ...db.actionItems.map((i) => i.id)) + 1,
+        meeting_id: m.id,
+        position: Math.max(-1, ...db.actionItems.filter((i) => i.meeting_id === m.id).map((i) => i.position)) + 1,
+        task: body.task.trim(),
+        owner: orNull(body.owner),
+        ...dueOf(orNull(body.due_text)),
+        done: false,
+        done_at: null,
+        source: 'manual',
+        summary_id: null,
+        edited: false,
+        in_summary: false,
+        created_at: now,
+        updated_at: now,
+      }
+      db.actionItems.push(item)
+      bump()
+      return json(actionItemOut(item), 201)
+    }),
+
+    http.patch(url('/meetings/:id/action-items/:itemId'), async ({ params, request }) => {
+      const item = db.actionItems.find((i) => i.meeting_id === Number(params.id) && i.id === Number(params.itemId))
+      if (!item) return problem(404, `meeting ${String(params.id)} has no action item ${String(params.itemId)}`)
+      const body = (await request.json()) as ActionItemPatch
+      const invalid = itemTextProblem(body)
+      if (invalid) return invalid
+      const now = iso(new Date())
+      if (body.task !== undefined && body.task.trim() !== item.task) Object.assign(item, { task: body.task.trim(), edited: true })
+      if (body.owner !== undefined && (orNull(body.owner)) !== item.owner) Object.assign(item, { owner: orNull(body.owner), edited: true })
+      if (body.due_text !== undefined && (orNull(body.due_text)) !== item.due_text) {
+        Object.assign(item, dueOf(orNull(body.due_text)), { edited: true })
+      }
+      if (body.done !== undefined && body.done !== item.done) Object.assign(item, { done: body.done, done_at: body.done ? now : null })
+      item.updated_at = now
+      bump()
+      return json(actionItemOut(item))
+    }),
+
+    http.delete(url('/meetings/:id/action-items/:itemId'), ({ params }) => {
+      const index = db.actionItems.findIndex((i) => i.meeting_id === Number(params.id) && i.id === Number(params.itemId))
+      if (index < 0) return problem(404, `meeting ${String(params.id)} has no action item ${String(params.itemId)}`)
+      db.actionItems.splice(index, 1)
+      bump()
+      return new HttpResponse(null, { status: 204 })
+    }),
+
     http.get(url('/meetings/:id/compare-info'), ({ params }) => {
       const m = find(params.id)
       return m ? json(compareInfo(m)) : problem(404, `meeting ${String(params.id)} not found`)
@@ -1183,6 +1300,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (latestJob(m.id)?.state === 'running') return problem(409, `meeting ${m.id} is being processed; try again when it is done`)
       db.meetings = db.meetings.filter((x) => x.id !== m.id)
       db.questions = db.questions.filter((q) => q.meeting_id !== m.id)
+      db.actionItems = db.actionItems.filter((i) => i.meeting_id !== m.id)
       bump()
       return new HttpResponse(null, { status: 204 })
     }),
@@ -1242,7 +1360,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
 
     http.get(url('/meetings/:id/summary'), ({ params }) => {
       const s = db.summaries.filter((x) => x.meeting_id === Number(params.id)).at(-1)
-      return s ? json(s) : problem(404, `meeting ${String(params.id)} has no summary yet`)
+      return s ? json(summaryOut(s)) : problem(404, `meeting ${String(params.id)} has no summary yet`)
     }),
 
     http.get(url('/meetings/:id/summaries'), ({ params }) => {
@@ -1263,7 +1381,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
 
     http.get(url('/meetings/:id/summaries/:sid'), ({ params }) => {
       const s = db.summaries.find((x) => x.meeting_id === Number(params.id) && x.id === Number(params.sid))
-      return s ? json(s) : problem(404, `summary ${String(params.sid)} not found`)
+      return s ? json(summaryOut(s)) : problem(404, `summary ${String(params.sid)} not found`)
     }),
 
     http.post(url('/meetings/:id/summaries'), async ({ params, request }) => {

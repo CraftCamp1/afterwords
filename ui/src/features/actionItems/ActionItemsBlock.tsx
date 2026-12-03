@@ -1,0 +1,97 @@
+import { useId, useRef, useState } from 'react'
+import { useActionItemActions, useActionItems } from '../../api/queries'
+import { Button } from '../../components/Button'
+import { ErrorState } from '../../components/States'
+import { useToday } from '../../lib/useToday'
+import { ActionItemRow, ItemForm } from './ActionItemRow'
+import styles from './ActionItems.module.css'
+import { useTicks } from './useTicks'
+
+interface Props {
+  meetingId: number
+  hasSummary: boolean
+}
+
+/** The meeting's action items with their ticks, under the summary; items can be added by hand here. */
+export function ActionItemsBlock({ meetingId, hasSummary }: Props) {
+  const items = useActionItems({ meeting_id: meetingId })
+  const { add, update, remove } = useActionItemActions()
+  const ticks = useTicks(String(meetingId))
+  const [adding, setAdding] = useState(false)
+  const [announcement, setAnnouncement] = useState('')
+  const today = useToday()
+  const headingId = useId()
+  const addButton = useRef<HTMLButtonElement>(null)
+  const list = [...(items.data ?? [])].sort((a, b) => a.position - b.position || a.id - b.id)
+
+  return (
+    <section className={styles.section} aria-labelledby={headingId}>
+      <div className={styles.sectionHead}>
+        <h2 id={headingId} className={styles.sectionTitle} tabIndex={-1}>
+          Action items
+        </h2>
+        <a className={styles.allLink} href="#/action-items">
+          All action items
+        </a>
+      </div>
+      {items.isError && <ErrorState title="Action items could not be loaded" error={items.error} onRetry={() => void items.refetch()} />}
+      {ticks.error && (
+        <p className={styles.error} role="alert">
+          {ticks.error}
+        </p>
+      )}
+      {items.data && list.length === 0 && !adding && (
+        <p className={styles.sectionEmpty}>
+          {hasSummary
+            ? 'The summary names no action items. Add one if something was agreed.'
+            : 'Action items from the summary show here, and you can add your own.'}
+        </p>
+      )}
+      {list.length > 0 && (
+        <ul className={styles.list}>
+          {list.map((item) => (
+            <li key={item.id}>
+              <ActionItemRow
+                item={item}
+                done={item.done}
+                today={today}
+                showMeeting={false}
+                onTick={(done) => ticks.tick(item, done)}
+                onSave={(patch) => update.mutateAsync({ item, patch })}
+                onDelete={() =>
+                  remove.mutateAsync(item).then(() => {
+                    setAnnouncement('Action item deleted.')
+                    window.setTimeout(() => document.getElementById(headingId)?.focus(), 0)
+                  })
+                }
+                focusInstead={() => document.getElementById(headingId)?.focus()}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding ? (
+        <ItemForm
+          title="Add an action item"
+          submitLabel="Add"
+          onSave={(body) =>
+            add.mutateAsync({ meetingId, body }).then(() => setAnnouncement('Action item added.'))
+          }
+          onDone={() => {
+            setAdding(false)
+            window.setTimeout(() => addButton.current?.focus(), 0)
+          }}
+        />
+      ) : (
+        <div className={styles.addRow}>
+          <Button ref={addButton} size="sm" variant="accent" onClick={() => setAdding(true)}>
+            Add action item
+          </Button>
+        </div>
+      )}
+      <div className="visually-hidden" role="status">
+        {announcement}
+      </div>
+    </section>
+  )
+}

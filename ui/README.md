@@ -51,7 +51,9 @@ setup), `?scenario=localgeneral` (the general engine pointed at a server on this
 `?scenario=backuprunning` (a backup part way) and `?scenario=backupfailed` (the last run failed), for example
 `http://127.0.0.1:5173/?scenario=recording#/meetings/9`. The default data has questions on three
 meetings: a short answered thread (meeting 1), one being answered (meeting 6, it never finishes) and
-one that failed (meeting 5); a new question is answered after a few seconds.
+one that failed (meeting 5); a new question is answered after a few seconds. Action items sit on meetings 1, 4, 6, 8, 10
+and 11, with one overdue, two done (one no longer in the summary) and two added by hand; the mock
+reads only ISO dates from a typed deadline.
 
 ## Checks
 
@@ -79,9 +81,9 @@ set `SCREENSHOT_PORT` when that port is taken. A name filter takes only some sho
 | Folder | What lives there |
 | --- | --- |
 | `src/api` | Connection seam (`connection.ts`), typed client (`client.ts`), generated `schema.d.ts`, type aliases, error text, and all TanStack Query hooks (`queries.ts`) |
-| `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, batch export request and result text, compare limits and reason text, the cloud hosts already accepted (shared by compare and ask), code folder states and match paths, backup sizes and progress text |
+| `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, action item groups, due text and the summary without its action item lines, batch export request and result text, compare limits and reason text, the cloud hosts already accepted (shared by compare and ask), code folder states and match paths, backup sizes and progress text |
 | `src/components` | Small shared parts: button, dialog, tabs, Markdown view, engine picker, cloud notice, empty and error states |
-| `src/features` | The screens: `engines` (an engine's fields, key and Test, shared by Settings and the first-run setup), `recording` (top bar, new recording), `sidebar` (with the search box and the new meeting without a recording), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined notes, the comparison view, the Ask view, where in the code), `settings` |
+| `src/features` | The screens: `engines` (an engine's fields, key and Test, shared by Settings and the first-run setup), `recording` (top bar, new recording), `sidebar` (with the search box, the action items entry and the new meeting without a recording), `actionItems` (the page across meetings and the block on a meeting), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined notes, the comparison view, the Ask view, where in the code), `settings` |
 | `src/app` | App shell, providers, hash route, theme hook |
 | `src/shell` | Desktop app only: the gate that waits for the service and shows the error screen with Retry, and the bridge to the shell's commands and events |
 | `src-tauri` | The Tauri shell (Rust), see below |
@@ -150,6 +152,25 @@ example questions that fill the field. Before the first question (or a retry, wh
 the failed try) goes to a cloud engine the view asks once per host; a host accepted when comparing is not asked again (both keep it in
 `meetingnotes.compareCloudHosts`). The view says why when a question cannot be asked now. See Ask about
 a meeting in `../service/README.md`.
+
+## Action items
+
+The sidebar's Action items entry, under the search box, shows a quiet count of open items in the
+chosen space and opens its own page (`#/action-items`). The page follows the space chosen in the
+sidebar and groups items as Overdue, This week (up to Sunday), Later and No date, with Done after
+them, collapsed under All. Open is the default; Done and All are the other choices, and an owner can
+be chosen too. A tick shows at once and is undone if the service refuses it, with the reason. An
+item ticked or unticked stays where it is until another filter is chosen, so it can be ticked back.
+Each row has the task as the checkbox's label, the owner and deadline as its description (an overdue
+one with a warm dot and "overdue" for screen readers), a link back to the meeting, and Edit and
+Delete; Delete asks first in a small popover, as the meeting's delete does.
+
+A meeting shows its own action items under the summary, in the summary's order, with Add action
+item. When every line of the summary's action item section became an item, the summary of the
+latest version is shown without that section, so the items do not show twice. It is shown whole for
+earlier versions, while the items load or when they could not be loaded, and while a search hit lies
+in that section. Saving an edit that moves an item to another group keeps focus on its Edit button
+there, or gives it to the page title when the item left the list. See Action items in `../service/README.md`.
 
 ## Where in the code
 

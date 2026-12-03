@@ -3,6 +3,10 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClie
 import { liveLink, type LiveLink } from '../lib/status'
 import { api, timedFetch } from './client'
 import type {
+  ActionItem,
+  ActionItemCreate,
+  ActionItemPatch,
+  ActionItemsQuery,
   AudioDevices,
   BackupStatus,
   BatchExportRequest,
@@ -51,6 +55,7 @@ export const keys = {
   codeMatches: (id: number) => ['codeMatches', id] as const,
   questions: (id: number) => ['questions', id] as const,
   backup: ['backup'] as const,
+  actionItems: (query?: ActionItemsQuery) => (query ? (['actionItems', query] as const) : (['actionItems'] as const)),
 }
 
 export const POLL_MS = 1000
@@ -58,7 +63,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'export', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'questions']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'export', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'questions', 'actionItems']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -277,6 +282,15 @@ export function useCodeMatches(id: number) {
   return useQuery({
     queryKey: keys.codeMatches(id),
     queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/code-matches', { params: { path: { meeting_id: id } } })),
+  })
+}
+
+export function useActionItems(query: ActionItemsQuery, enabled = true) {
+  return useQuery({
+    queryKey: keys.actionItems(query),
+    queryFn: () => api((c) => c.GET('/action-items', { params: { query } })),
+    placeholderData: (previous) => previous,
+    enabled,
   })
 }
 
@@ -715,6 +729,56 @@ export function useFindCodeMatches(id: number) {
       api((c) => c.POST('/meetings/{meeting_id}/code-matches', { params: { path: { meeting_id: id } } })),
     onSuccess: (matches) => queryClient.setQueryData(keys.codeMatches(id), matches),
   })
+}
+
+/**
+ * Tick, edit, add and delete action items. A tick shows at once in every list that holds the item and
+ * is put back if the service refuses it; the other changes show when the service answers.
+ */
+export function useActionItemActions() {
+  const queryClient = useQueryClient()
+  const lists = { queryKey: keys.actionItems() }
+  const replace = (item: ActionItem) =>
+    queryClient.setQueriesData<ActionItem[]>(lists, (old) => old?.map((i) => (i.id === item.id ? item : i)))
+  const settle = () => queryClient.invalidateQueries(lists)
+  const path = (item: Pick<ActionItem, 'id' | 'meeting_id'>) => ({ params: { path: { meeting_id: item.meeting_id, item_id: item.id } } })
+
+  const tick = useMutation({
+    mutationFn: ({ item, done }: { item: ActionItem; done: boolean }) =>
+      api((c) => c.PATCH('/meetings/{meeting_id}/action-items/{item_id}', { ...path(item), body: { done } })),
+    onMutate: async ({ item, done }) => {
+      await queryClient.cancelQueries(lists)
+      const before = queryClient.getQueriesData<ActionItem[]>(lists)
+      replace({ ...item, done, done_at: done ? new Date().toISOString() : null })
+      return { before }
+    },
+    onError: (_error, _vars, context) => {
+      for (const [key, data] of context?.before ?? []) queryClient.setQueryData(key, data)
+    },
+    onSuccess: replace,
+    onSettled: settle,
+  })
+  const update = useMutation({
+    mutationFn: ({ item, patch }: { item: ActionItem; patch: ActionItemPatch }) =>
+      api((c) => c.PATCH('/meetings/{meeting_id}/action-items/{item_id}', { ...path(item), body: patch })),
+    onSuccess: (item) => {
+      replace(item)
+      void settle()
+    },
+  })
+  const add = useMutation({
+    mutationFn: ({ meetingId, body }: { meetingId: number; body: ActionItemCreate }) =>
+      api((c) => c.POST('/meetings/{meeting_id}/action-items', { params: { path: { meeting_id: meetingId } }, body })),
+    onSuccess: settle,
+  })
+  const remove = useMutation({
+    mutationFn: (item: ActionItem) => api((c) => c.DELETE('/meetings/{meeting_id}/action-items/{item_id}', path(item))),
+    onSuccess: (_, item) => {
+      queryClient.setQueriesData<ActionItem[]>(lists, (old) => old?.filter((i) => i.id !== item.id))
+      void settle()
+    },
+  })
+  return { tick, update, add, remove }
 }
 
 export function useSetBackupFolder() {

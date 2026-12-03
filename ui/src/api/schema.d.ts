@@ -351,6 +351,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/action-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Action Items
+         * @description Action items across meetings with their meeting's title, start and space: open ones first by
+         *     due date (none last), then done ones, latest ticked first.
+         */
+        get: operations["listActionItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/action-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Action Item
+         * @description An item written by hand; a new summary never changes or removes it.
+         */
+        post: operations["addActionItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/action-items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Action Item
+         * @description Deletes the item. A new summary that has it again brings it back, not ticked.
+         */
+        delete: operations["deleteActionItem"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Action Item
+         * @description Tick or untick, or change task, owner or due; fields left out stay. Changing a text marks the
+         *     item edited, so a new summary leaves it alone.
+         */
+        patch: operations["updateActionItem"];
+        trace?: never;
+    };
     "/search": {
         parameters: {
             query?: never;
@@ -1226,6 +1292,116 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActionItem */
+        ActionItem: {
+            /** Id */
+            id: number;
+            /** Meeting Id */
+            meeting_id: number;
+            /** Meeting Title */
+            meeting_title: string;
+            /**
+             * Meeting Started At
+             * Format: date-time
+             */
+            meeting_started_at: string;
+            /**
+             * Meeting Space
+             * @enum {string}
+             */
+            meeting_space: "work" | "personal";
+            /**
+             * Position
+             * @description Order within the meeting: the summary's order, then the rest
+             */
+            position: number;
+            /** Task */
+            task: string;
+            /**
+             * Owner
+             * @description As written; null when not stated
+             */
+            owner: string | null;
+            /**
+             * Due Text
+             * @description The deadline as written; null when not stated
+             */
+            due_text: string | null;
+            /**
+             * Due Date
+             * @description The day due_text names, when that is clear; null for text such as "soon" or 3/4
+             */
+            due_date: string | null;
+            /**
+             * Due Approximate
+             * @description due_date was worked out from the meeting's day ("Friday", "next week")
+             */
+            due_approximate: boolean;
+            /** Done */
+            done: boolean;
+            /** Done At */
+            done_at: string | null;
+            /**
+             * Source
+             * @description summary: taken from a summary; manual: added by hand
+             * @enum {string}
+             */
+            source: "summary" | "manual";
+            /**
+             * Summary Id
+             * @description The summary version the item was last found in
+             */
+            summary_id: number | null;
+            /**
+             * Edited
+             * @description Task, owner or due changed by hand; a new summary leaves it alone
+             */
+            edited: boolean;
+            /**
+             * In Summary
+             * @description The latest summary has the item; false for items added by hand, and for done or edited items that a newer summary no longer has
+             */
+            in_summary: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ActionItemCreate */
+        ActionItemCreate: {
+            /** Task */
+            task: string;
+            /** Owner */
+            owner?: string | null;
+            /**
+             * Due Text
+             * @description The deadline in words or as a date
+             */
+            due_text?: string | null;
+        };
+        /** ActionItemPatch */
+        ActionItemPatch: {
+            /** Task */
+            task?: string;
+            /**
+             * Owner
+             * @description Empty or null clears it
+             */
+            owner?: string | null;
+            /**
+             * Due Text
+             * @description Empty or null clears it
+             */
+            due_text?: string | null;
+            /** Done */
+            done?: boolean;
+        };
         /** AddSpeakerLabels */
         AddSpeakerLabels: {
             /**
@@ -2066,6 +2242,13 @@ export interface components {
              * @description Meetings still recording, whose audio was left out
              */
             skipped_recording: number;
+        };
+        /** LineRange */
+        LineRange: {
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
         };
         /** LogseqExport */
         LogseqExport: {
@@ -2976,6 +3159,11 @@ export interface components {
              * @description Where the engine sent the text when it wrote this, in words; null when not kept
              */
             destination?: string | null;
+            /**
+             * Action Item Lines
+             * @description Lines of body_markdown (from 0, end exclusive) holding action item sections that became action items whole, every line an item or a line saying there are none; the latest version's items are shown on their own (listActionItems), so these lines can be left out. Empty unless the meeting's items were taken from this very summary. Always sent
+             */
+            action_item_lines?: components["schemas"]["LineRange"][];
         };
         /** SummaryVersion */
         SummaryVersion: {
@@ -4367,6 +4555,209 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    listActionItems: {
+        parameters: {
+            query?: {
+                space?: ("work" | "personal") | null;
+                state?: "open" | "done" | "all";
+                /** @description The whole name, any case */
+                owner?: string | null;
+                /** @description Inclusive; items without a due date are left out */
+                due_from?: string | null;
+                /** @description Exclusive; items without a due date are left out */
+                due_to?: string | null;
+                meeting_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionItem"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    addActionItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActionItemCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionItem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    deleteActionItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    updateActionItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActionItemPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionItem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

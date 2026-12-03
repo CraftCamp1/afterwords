@@ -1,8 +1,9 @@
 import type { UseQueryResult } from '@tanstack/react-query'
 import { use } from 'react'
-import { useTags } from '../../api/queries'
+import { useActionItems, useTags } from '../../api/queries'
 import type { Job, Meeting, RecordingStatus } from '../../api/types'
 import { Icon } from '../../components/Icon'
+import { openCount } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import { filtersToQuery, type Filters, type SpaceFilter } from '../../lib/filters'
 import type { HitFocus } from '../../lib/search'
@@ -27,6 +28,8 @@ interface Props {
   onFiltersChange: (filters: Filters) => void
   settingsOpen: boolean
   onOpenSettings: () => void
+  actionItemsOpen: boolean
+  onOpenActionItems: () => void
   query: string
   onSearch: (query: string) => void
   meetings: UseQueryResult<Meeting[]>
@@ -91,6 +94,8 @@ export function Sidebar(props: Props) {
         </div>
       )}
 
+      <ActionItemsEntry space={filters.space} open={props.actionItemsOpen} onOpen={props.onOpenActionItems} />
+
       <div role="group" aria-label="Space" className={styles.spaces}>
         {SPACE_ITEMS.map((item) => {
           const on = filters.space === item.value
@@ -129,6 +134,28 @@ export function Sidebar(props: Props) {
         />
       )}
     </nav>
+  )
+}
+
+/** Opens the action items page; the number is the open items in the chosen space. */
+function ActionItemsEntry({ space, open, onOpen }: { space: SpaceFilter; open: boolean; onOpen: () => void }) {
+  const items = useActionItems(space === 'all' ? {} : { space })
+  const count = openCount(items.data)
+  return (
+    <button
+      type="button"
+      className={cx(styles.navRow, open && styles.navRowOn, 'press')}
+      aria-current={open ? 'page' : undefined}
+      onClick={onOpen}
+    >
+      <span>Action items</span>
+      {count > 0 && (
+        <span className={styles.navCount}>
+          {count}
+          <span className="visually-hidden"> open</span>
+        </span>
+      )}
+    </button>
   )
 }
 

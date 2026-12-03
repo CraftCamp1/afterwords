@@ -1,0 +1,132 @@
+import type { ActionItem, LineRange } from '../api/types'
+
+export type DueGroup = 'overdue' | 'week' | 'later' | 'none'
+export type StateFilter = 'open' | 'done' | 'all'
+
+export const GROUP_TITLES: Record<DueGroup | 'done', string> = {
+  overdue: 'Overdue',
+  week: 'This week',
+  later: 'Later',
+  none: 'No date',
+  done: 'Done',
+}
+
+/** "No owner" in the owner filter; an owner can never be empty, so it cannot clash. */
+export const NO_OWNER = ''
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** A local day as YYYY-MM-DD, the form due dates come in. */
+export function dayKey(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+/** The Sunday that ends today's week (weeks start on Monday). */
+function weekEnd(today: Date): string {
+  const end = new Date(today)
+  end.setDate(today.getDate() + ((7 - today.getDay()) % 7))
+  return dayKey(end)
+}
+
+export function dueGroup(item: ActionItem, today: Date): DueGroup {
+  if (!item.due_date) return 'none'
+  const now = dayKey(today)
+  if (item.due_date < now) return 'overdue'
+  return item.due_date <= weekEnd(today) ? 'week' : 'later'
+}
+
+export function isOverdue(item: ActionItem, today: Date): boolean {
+  return !item.done && dueGroup(item, today) === 'overdue'
+}
+
+const byDue = (a: ActionItem, b: ActionItem) =>
+  (a.due_date ?? '').localeCompare(b.due_date ?? '') ||
+  b.meeting_started_at.localeCompare(a.meeting_started_at) ||
+  a.position - b.position
+
+export interface Group {
+  key: DueGroup | 'done'
+  items: ActionItem[]
+}
+
+/**
+ * Open items by due, then done ones, latest ticked first; empty groups are left out. `doneAs` holds
+ * items ticked or unticked while the list is open, so they stay where they were until it is left.
+ */
+export function groupItems(items: readonly ActionItem[], today: Date, doneAs: ReadonlyMap<number, boolean> = new Map()): Group[] {
+  const open: Record<DueGroup, ActionItem[]> = { overdue: [], week: [], later: [], none: [] }
+  const done: ActionItem[] = []
+  for (const item of items) {
+    if (doneAs.get(item.id) ?? item.done) done.push(item)
+    else open[dueGroup(item, today)].push(item)
+  }
+  const groups: Group[] = (['overdue', 'week', 'later', 'none'] as const).map((key) => ({ key, items: open[key].sort(byDue) }))
+  done.sort((a, b) => (b.done_at ?? '').localeCompare(a.done_at ?? '') || byDue(a, b))
+  groups.push({ key: 'done', items: done })
+  return groups.filter((g) => g.items.length > 0)
+}
+
+export function filterItems(
+  items: readonly ActionItem[],
+  state: StateFilter,
+  owner: string | null,
+  doneAs: ReadonlyMap<number, boolean> = new Map(),
+): ActionItem[] {
+  return items.filter((item) => {
+    const done = doneAs.get(item.id) ?? item.done
+    if (state === 'open' && done) return false
+    if (state === 'done' && !done) return false
+    if (owner === null) return true
+    return owner === NO_OWNER ? !item.owner : ownerKey(item.owner ?? '') === ownerKey(owner)
+  })
+}
+
+const ownerKey = (owner: string) => owner.trim().toLocaleLowerCase()
+
+/** The owners named on the items, once each whatever the case, sorted. */
+export function ownersOf(items: readonly ActionItem[]): string[] {
+  const found = new Map<string, string>()
+  for (const item of items) {
+    const name = item.owner?.trim()
+    if (name && !found.has(ownerKey(name))) found.set(ownerKey(name), name)
+  }
+  return [...found.values()].sort((a, b) => a.localeCompare(b))
+}
+
+export function openCount(items: readonly ActionItem[] | undefined): number {
+  return items?.filter((i) => !i.done).length ?? 0
+}
+
+function formatDay(day: string, locale?: string): string {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(y ?? 0, (m ?? 1) - 1, d ?? 1))
+}
+
+/** "Due Friday, about Fri 4 Dec": the words as written, and the day they were read as. */
+export function dueText(item: ActionItem, locale?: string): string | null {
+  if (!item.due_text) return null
+  if (!item.due_date) return `Due ${item.due_text}`
+  const day = formatDay(item.due_date, locale)
+  if (item.due_text.trim() === item.due_date) return `Due ${day}`
+  return `Due ${item.due_text}, ${item.due_approximate ? 'about ' : ''}${day}`
+}
+
+const inRanges = (i: number, ranges: readonly LineRange[]) => ranges.some((r) => i >= r.start && i < r.end)
+
+/** The summary without the lines its action items stand in for. */
+export function withoutLines(markdown: string, ranges: readonly LineRange[] | undefined): string {
+  if (!ranges || ranges.length === 0) return markdown
+  return markdown
+    .split(/\r?\n/)
+    .filter((_, i) => !inRanges(i, ranges))
+    .join('\n')
+}
+
+/** The lines withoutLines leaves out. */
+export function linesIn(markdown: string, ranges: readonly LineRange[] | undefined): string {
+  if (!ranges || ranges.length === 0) return ''
+  return markdown
+    .split(/\r?\n/)
+    .filter((_, i) => inRanges(i, ranges))
+    .join('\n')
+}

@@ -1,12 +1,13 @@
 import { useState, type Ref } from 'react'
-import { useEngines, useSummaries, useSummary } from '../../api/queries'
+import { useActionItems, useEngines, useSummaries, useSummary } from '../../api/queries'
 import type { EngineStatus, MeetingDetail, SummaryVersion } from '../../api/types'
 import { MarkdownView } from '../../components/Markdown'
 import { Menu } from '../../components/Menu'
 import { ErrorState, Loading } from '../../components/States'
+import { linesIn, withoutLines } from '../../lib/actionItems'
 import { writerName } from '../../lib/engines'
 import { formatDateTime } from '../../lib/format'
-import type { Phrase } from '../../lib/search'
+import { matchSpans, type Phrase } from '../../lib/search'
 import type { MeetingState } from '../../lib/status'
 import bar from './MeetingTopBar.module.css'
 import styles from './SummarySection.module.css'
@@ -30,8 +31,17 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
   const [versionId, setVersionId] = useState<number | null>(null)
   const latestId = detail.summary?.id ?? null
   const older = useSummary(meeting.id, versionId != null && versionId !== latestId ? versionId : null)
-  const shown = versionId == null || versionId === latestId ? detail.summary : older.data
-  const startsWithHeading = shown ? /^\s*#{1,6}\s/.test(shown.body_markdown) : false
+  const latest = versionId == null || versionId === latestId
+  const shown = latest ? detail.summary : older.data
+  const items = useActionItems({ meeting_id: meeting.id }, detail.summary != null)
+  // The latest version's action items are listed with their ticks below, so its own section can go:
+  // not before they are there, nor while a search hit is in it. An older version shows its own.
+  const ranges = shown?.action_item_lines
+  const itemsShown = items.isSuccess && !items.isPlaceholderData
+  const hitInSection = searchPhrases.length > 0 && matchSpans(linesIn(shown?.body_markdown ?? '', ranges), searchPhrases).length > 0
+  const hide = latest && itemsShown && !hitInSection
+  const text = shown ? (hide ? withoutLines(shown.body_markdown, ranges) : shown.body_markdown) : ''
+  const startsWithHeading = /^\s*#{1,6}\s/.test(text)
 
   if (!detail.summary) {
     // A failure says so under the title; nothing more to add here.
@@ -52,7 +62,7 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
       {!startsWithHeading && <h2 className={styles.heading}>Summary</h2>}
       {versionId != null && versionId !== latestId && older.isPending && <Loading label="Loading the version" />}
       {versionId != null && versionId !== latestId && older.isError && <ErrorState error={older.error} />}
-      {shown && <MarkdownView text={shown.body_markdown} phrases={searchPhrases} />}
+      {shown && <MarkdownView text={text} phrases={searchPhrases} />}
       {shown && (
         <div className={styles.byline}>
           <span>

@@ -12,7 +12,7 @@ export interface MeetingsRoute {
   focus: { tab: HitTab; line: number | null } | null
 }
 
-export type Route = MeetingsRoute | { view: 'settings' }
+export type Route = MeetingsRoute | { view: 'settings' } | { view: 'action-items' }
 
 const TABS: readonly HitTab[] = ['summary', 'transcript', 'notes', 'others', 'combined', 'comparison', 'ask']
 const WITH_LINE: readonly HitTab[] = ['transcript', 'others', 'comparison', 'ask']
@@ -24,6 +24,7 @@ export function meetingsRoute(meetingId: number | null, q = '', focus: MeetingsR
 export function parseRoute(hash: string): Route {
   const [path = '', search = ''] = hash.replace(/^#\/?/, '').split('?', 2)
   if (path === 'settings') return { view: 'settings' }
+  if (path === 'action-items') return { view: 'action-items' }
   const match = /^meetings\/(\d+)$/.exec(path)
   const meetingId = match ? Number(match[1]) : null
   const params = new URLSearchParams(search)
@@ -35,6 +36,7 @@ export function parseRoute(hash: string): Route {
 
 export function routeHash(route: Route): string {
   if (route.view === 'settings') return '#/settings'
+  if (route.view === 'action-items') return '#/action-items'
   const params = new URLSearchParams()
   if (route.q) params.set('q', route.q)
   if (route.focus && route.meetingId != null) {

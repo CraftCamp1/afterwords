@@ -1,0 +1,330 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { delay, http, HttpResponse, type RequestHandler } from 'msw'
+import { MOCK_CONNECTION } from '../api/connection'
+import { resetClient } from '../api/client'
+import type { Scenario } from '../mocks/data'
+import { createMockServer } from '../mocks/node'
+import { App } from './App'
+import { Providers } from './Providers'
+import { createQueryClient } from './queryClient'
+
+let stop: (() => void) | null = null
+
+afterEach(() => {
+  stop?.()
+  stop = null
+  window.location.hash = ''
+  localStorage.clear()
+})
+
+function renderApp(hash: string, scenario: Scenario = 'default', ...overrides: RequestHandler[]) {
+  const { server, db } = createMockServer(scenario)
+  server.listen({ onUnhandledFrame: 'error' })
+  server.use(...overrides)
+  resetClient()
+  window.location.hash = hash
+  const client = createQueryClient()
+  const view = render(
+    <Providers client={client}>
+      <App />
+    </Providers>,
+  )
+  stop = () => {
+    view.unmount()
+    client.clear()
+    server.close()
+  }
+  return { db, server, user: userEvent.setup() }
+}
+
+const WAIT = { timeout: 4000 }
+const url = (path: string) => `${MOCK_CONNECTION.baseUrl}${path}`
+const OVERDUE = 'Send the pilot plan to the steering group'
+const NO_DATE = 'Ask the support team which exports customers use most'
+const DONE = 'Try the list at 1024 pixels wide'
+
+const pageTitle = () => screen.findByRole('heading', { level: 1, name: 'Action items' }, WAIT)
+const group = (name: string | RegExp) => {
+  const heading = screen.getByRole('heading', { level: 2, name })
+  const section = heading.closest('section')
+  if (!section) throw new Error('no group section')
+  return section
+}
+const show = (state: string) => within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: state })
+const box = (task: string) => screen.getByRole('checkbox', { name: task })
+
+describe('action items page', () => {
+  it('groups open items by due, with a link back to each meeting', async () => {
+    const { user } = renderApp('#/action-items')
+    await pageTitle()
+    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    expect(show('Open')).toHaveAttribute('aria-pressed', 'true')
+
+    const overdue = group(/^Overdue/)
+    expect(within(overdue).getByRole('checkbox', { name: OVERDUE })).not.toBeChecked()
+    expect(within(overdue).getByText(/\(overdue\)/)).toBeInTheDocument()
+    expect(within(group(/^No date/)).getByRole('checkbox', { name: NO_DATE })).toBeInTheDocument()
+    expect(within(group(/^Later/)).getByRole('checkbox', { name: 'Send the receipts to the travel office' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /^Done/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: DONE })).not.toBeInTheDocument()
+
+    const link = within(overdue).getByRole('link', { name: /^Steering group: rollout plan/ })
+    expect(link).toHaveAttribute('href', '#/meetings/10')
+    await user.click(link)
+    await screen.findByRole('region', { name: 'Summary' }, WAIT)
+    expect(window.location.hash).toBe('#/meetings/10')
+  })
+
+  it('keeps Done collapsed under All, and lists only done items under Done', async () => {
+    const { user } = renderApp('#/action-items')
+    await pageTitle()
+    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+
+    await user.click(show('All'))
+    const toggle = within(group(/^Done/)).getByRole('button', { name: /^Done/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('checkbox', { name: DONE })).not.toBeInTheDocument()
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(box(DONE)).toBeChecked()
+
+    await user.click(show('Done'))
+    expect(box(DONE)).toBeChecked()
+    expect(screen.queryByRole('checkbox', { name: OVERDUE })).not.toBeInTheDocument()
+    expect(within(screen.getByRole('heading', { level: 2, name: /^Done/ })).queryByRole('button')).toBeNull()
+  })
+
+  it('ticks at once, keeps the item in place, and unticks it again', async () => {
+    const { db, user } = renderApp('#/action-items')
+    await pageTitle()
+    await user.click(await screen.findByRole('checkbox', { name: OVERDUE }, WAIT))
+    expect(box(OVERDUE)).toBeChecked()
+    await waitFor(() => expect(db.actionItems.find((i) => i.task === OVERDUE)?.done).toBe(true))
+    // Still in its group under Open, so it can be unticked from the keyboard.
+    expect(within(group(/^Overdue/)).getByRole('checkbox', { name: OVERDUE })).toHaveFocus()
+
+    await user.click(box(OVERDUE))
+    expect(box(OVERDUE)).not.toBeChecked()
+    await waitFor(() => expect(db.actionItems.find((i) => i.task === OVERDUE)?.done).toBe(false))
+    expect(db.actionItems.find((i) => i.task === OVERDUE)?.done_at).toBeNull()
+
+    await user.click(box(OVERDUE))
+    await waitFor(() => expect(db.actionItems.find((i) => i.task === OVERDUE)?.done).toBe(true))
+    // Another filter lets the ticked item go.
+    await user.click(show('All'))
+    await user.click(show('Open'))
+    expect(screen.queryByRole('checkbox', { name: OVERDUE })).not.toBeInTheDocument()
+  })
+
+  it('rolls a refused tick back and says so', async () => {
+    const { server, user } = renderApp('#/action-items')
+    await pageTitle()
+    server.use(http.patch(url('/meetings/:id/action-items/:itemId'), () => HttpResponse.json({ detail: 'disk full' }, { status: 503 })))
+    await user.click(await screen.findByRole('checkbox', { name: OVERDUE }, WAIT))
+    expect(await screen.findByRole('alert', {}, WAIT)).toHaveTextContent(/^Not saved/)
+    await waitFor(() => expect(box(OVERDUE)).not.toBeChecked())
+  })
+
+  it('filters by owner and follows the space chosen in the sidebar', async () => {
+    const { user } = renderApp('#/action-items')
+    await pageTitle()
+    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    const owner = screen.getByRole('combobox', { name: 'Owner' })
+
+    await user.selectOptions(owner, 'Speaker 1')
+    expect(box(NO_DATE)).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: OVERDUE })).not.toBeInTheDocument()
+
+    await user.selectOptions(owner, 'No owner')
+    expect(box('Send the receipts to the travel office')).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: NO_DATE })).not.toBeInTheDocument()
+
+    await user.selectOptions(owner, 'Everyone')
+    await user.click(within(screen.getByRole('group', { name: 'Space' })).getByRole('button', { name: 'Personal' }))
+    expect(await screen.findByText('Personal meetings only', {}, WAIT)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: OVERDUE })).not.toBeInTheDocument())
+    expect(box('Send the receipts to the travel office')).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/action-items')
+  })
+
+  it('edits an item on its row', async () => {
+    const { db, user } = renderApp('#/action-items')
+    await pageTitle()
+    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    await user.click(screen.getByRole('button', { name: `Edit: ${OVERDUE}` }))
+    const form = screen.getByRole('form', { name: 'Edit the action item' })
+    const task = within(form).getByRole('textbox', { name: 'Task' })
+    expect(task).toHaveFocus()
+    await user.clear(task)
+    await user.type(task, 'Send the revised pilot plan')
+    await user.clear(within(form).getByRole('textbox', { name: 'Owner' }))
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+
+    const edited = await screen.findByRole('checkbox', { name: 'Send the revised pilot plan' }, WAIT)
+    expect(edited).toBeInTheDocument()
+    const saved = db.actionItems.find((i) => i.task === 'Send the revised pilot plan')
+    expect(saved?.owner).toBeNull()
+    expect(saved?.edited).toBe(true)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit: Send the revised pilot plan' })).toHaveFocus())
+
+    // Escape leaves the row as it was.
+    await user.click(screen.getByRole('button', { name: 'Edit: Send the revised pilot plan' }))
+    await user.type(screen.getByRole('textbox', { name: 'Task' }), ' now')
+    await user.keyboard('{Escape}')
+    expect(box('Send the revised pilot plan')).toBeInTheDocument()
+  })
+
+  it('keeps focus on an edited item that moved to another group, or gives it to the title when it left', async () => {
+    const { user } = renderApp('#/action-items')
+    await pageTitle()
+    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    await user.click(screen.getByRole('button', { name: `Edit: ${OVERDUE}` }))
+    await user.clear(screen.getByRole('textbox', { name: 'Due' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(within(group(/^No date/)).getByRole('button', { name: `Edit: ${OVERDUE}` })).toHaveFocus())
+    expect(screen.queryByRole('heading', { name: /^Overdue/ })).not.toBeInTheDocument()
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Owner' }), 'me')
+    await user.click(screen.getByRole('button', { name: `Edit: ${OVERDUE}` }))
+    const owner = screen.getByRole('textbox', { name: 'Owner' })
+    await user.clear(owner)
+    await user.type(owner, 'Speaker 2')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: OVERDUE })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Action items' })).toHaveFocus())
+  })
+
+  it('deletes an item after confirming', async () => {
+    const { db, user } = renderApp('#/action-items')
+    await pageTitle()
+    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    await user.click(screen.getByRole('button', { name: `Delete: ${OVERDUE}` }))
+    const confirm = screen.getByRole('dialog', { name: 'Delete this action item?' })
+    await user.click(within(confirm).getByRole('button', { name: 'Cancel' }))
+    expect(box(OVERDUE)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: `Delete: ${OVERDUE}` }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete this action item?' })).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: OVERDUE })).not.toBeInTheDocument())
+    expect(db.actionItems.some((i) => i.task === OVERDUE)).toBe(false)
+    expect(screen.getByText('Action item deleted.')).toHaveAttribute('role', 'status')
+    // Its group went with it, so focus lands on the page title.
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Action items' })).toHaveFocus())
+  })
+
+  it('fills in when the service takes items from older summaries after the start', async () => {
+    const { db } = renderApp('#/action-items')
+    await pageTitle()
+    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    const taken = db.actionItems.find((i) => i.task === NO_DATE)
+    if (!taken) throw new Error('no item')
+    db.actionItems.push({ ...taken, id: 99, task: 'Taken after the start' })
+    db.revision += 1
+    expect(await screen.findByRole('checkbox', { name: 'Taken after the start' }, { timeout: 6000 })).toBeInTheDocument()
+  })
+
+  it('says plainly when there is nothing', async () => {
+    renderApp('#/action-items', 'empty')
+    await pageTitle()
+    expect(await screen.findByText(/^No action items yet\./, {}, WAIT)).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Owner' })).not.toBeInTheDocument()
+  })
+})
+
+describe('action items in the sidebar', () => {
+  it('shows the open count and opens the page', async () => {
+    const { db, user } = renderApp('#/meetings/1')
+    const entry = await screen.findByRole('button', { name: /^Action items/ }, WAIT)
+    const open = db.actionItems.filter((i) => !i.done).length
+    await waitFor(() => expect(entry).toHaveTextContent(`${open} open`))
+    expect(entry).not.toHaveAttribute('aria-current')
+    await user.click(entry)
+    await pageTitle()
+    expect(window.location.hash).toBe('#/action-items')
+    expect(entry).toHaveAttribute('aria-current', 'page')
+  })
+})
+
+describe('action items on a meeting', () => {
+  const block = () => screen.findByRole('region', { name: 'Action items' }, WAIT)
+
+  it('lists the items in summary order and hides the summary section they came from', async () => {
+    renderApp('#/meetings/1')
+    const items = await block()
+    await within(items).findByRole('checkbox', { name: 'Write the migration checklist' }, WAIT)
+    expect(within(items).getAllByRole('checkbox')).toHaveLength(3)
+    expect(within(items).getAllByRole('checkbox')[1]).toHaveAccessibleName(NO_DATE)
+    expect(within(items).queryByRole('link', { name: /Weekly sync/ })).not.toBeInTheDocument()
+    expect(within(items).getByRole('link', { name: 'All action items' })).toHaveAttribute('href', '#/action-items')
+
+    const summary = screen.getByRole('region', { name: 'Summary' })
+    expect(within(summary).getByRole('heading', { name: 'Decisions' })).toBeInTheDocument()
+    expect(within(summary).queryByRole('heading', { name: 'Action items' })).not.toBeInTheDocument()
+    expect(within(summary).queryByText(/Write the migration checklist/)).not.toBeInTheDocument()
+  })
+
+  it('keeps the summary whole while the items are loading or could not be loaded', async () => {
+    renderApp('#/meetings/1', 'default', http.get(url('/action-items'), () => delay('infinite')))
+    const summary = await screen.findByRole('region', { name: 'Summary' }, WAIT)
+    expect(within(summary).getByRole('heading', { name: 'Action items' })).toBeInTheDocument()
+    stop?.()
+    stop = null
+
+    renderApp('#/meetings/1', 'default', http.get(url('/action-items'), () => HttpResponse.json({ detail: 'disk full' }, { status: 503 })))
+    const items = await block()
+    expect(await within(items).findByText('Action items could not be loaded', {}, WAIT)).toBeInTheDocument()
+    const failed = screen.getByRole('region', { name: 'Summary' })
+    expect(within(failed).getByRole('heading', { name: 'Action items' })).toBeInTheDocument()
+    expect(within(failed).getByText(/Write the migration checklist/)).toBeInTheDocument()
+  })
+
+  it('keeps the summary whole when a search hit is in its action items', async () => {
+    renderApp('#/meetings/1?q=release+page')
+    const items = await block()
+    await within(items).findByRole('checkbox', { name: 'Write the migration checklist' }, WAIT)
+    const summary = screen.getByRole('region', { name: 'Summary' })
+    expect(within(summary).getByRole('heading', { name: 'Action items' })).toBeInTheDocument()
+    expect(summary).toHaveTextContent('Update the release page with the new scope')
+    expect(within(summary).getAllByText('page', { selector: 'mark' }).length).toBeGreaterThan(0)
+  })
+
+  it('keeps the summary whole when its section is more than a list', async () => {
+    renderApp('#/meetings/4')
+    await block()
+    const summary = screen.getByRole('region', { name: 'Summary' })
+    expect(within(summary).getByRole('heading', { name: 'Action items' })).toBeInTheDocument()
+  })
+
+  it('adds an item by hand and ticks it', async () => {
+    const { db, user } = renderApp('#/meetings/1')
+    const items = await block()
+    await within(items).findByRole('checkbox', { name: 'Write the migration checklist' }, WAIT)
+    await user.click(within(items).getByRole('button', { name: 'Add action item' }))
+    const form = within(items).getByRole('form', { name: 'Add an action item' })
+
+    await user.click(within(form).getByRole('button', { name: 'Add' }))
+    expect(within(form).getByRole('alert')).toHaveTextContent('Write the task.')
+
+    await user.type(within(form).getByRole('textbox', { name: 'Task' }), 'Share the checklist with the team')
+    await user.type(within(form).getByRole('textbox', { name: 'Due' }), '2026-12-24')
+    await user.click(within(form).getByRole('button', { name: 'Add' }))
+
+    const added = await within(items).findByRole('checkbox', { name: 'Share the checklist with the team' }, WAIT)
+    expect(within(items).getAllByRole('checkbox').at(-1)).toBe(added)
+    expect(added.closest('li')).toHaveTextContent('Added by hand')
+    const saved = db.actionItems.find((i) => i.task === 'Share the checklist with the team')
+    expect(saved).toMatchObject({ meeting_id: 1, source: 'manual', owner: null, due_date: '2026-12-24' })
+    await waitFor(() => expect(within(items).getByRole('button', { name: 'Add action item' })).toHaveFocus())
+
+    await user.click(added)
+    await waitFor(() => expect(db.actionItems.find((i) => i.id === saved?.id)?.done).toBe(true))
+  })
+
+  it('tells a meeting without items how to add one', async () => {
+    renderApp('#/meetings/3')
+    const items = await block()
+    expect(await within(items).findByText(/names no action items|show here/, {}, WAIT)).toBeInTheDocument()
+    expect(within(items).queryByRole('checkbox')).not.toBeInTheDocument()
+  })
+})

@@ -59,7 +59,12 @@ export type BackupStatus = S['BackupStatus']
 export type BackupRunning = S['BackupRunning']
 export type LastBackup = S['LastBackup']
 export type BackupFailure = S['BackupFailure']
+export type ActionItem = S['ActionItem']
+export type ActionItemCreate = S['ActionItemCreate']
+export type ActionItemPatch = S['ActionItemPatch']
+export type LineRange = S['LineRange']
 
 export type Space = Meeting['space']
 export type EngineName = Meeting['engine']
 export type MeetingsQuery = NonNullable<operations['listMeetings']['parameters']['query']>
+export type ActionItemsQuery = NonNullable<operations['listActionItems']['parameters']['query']>

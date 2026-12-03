@@ -171,6 +171,43 @@
   font-weight: 500;
 }
 
+/* Action items */
+.navRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 34px;
+  margin: -6px -4px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--text);
+  font-weight: 500;
+  text-align: left;
+}
+
+.navRow:hover {
+  background: var(--hover);
+}
+
+.navRowOn,
+.navRowOn:hover {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.navCount {
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.navRowOn .navCount {
+  color: inherit;
+}
+
 /* Space filter */
 .spaces {
   display: flex;

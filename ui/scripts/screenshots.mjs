@@ -296,6 +296,28 @@ const SHOTS = [
     size: { width: 760, height: 760 },
     act: (page) => page.getByRole('button', { name: 'Show meetings' }).click(),
   },
+  { name: 'action-items', path: '/#/action-items' },
+  {
+    name: 'action-items-all',
+    path: '/#/action-items',
+    act: async (page) => {
+      await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'All' }).click()
+      await page.getByRole('button', { name: /^Done/, expanded: false }).click()
+    },
+  },
+  { name: 'action-items-owner', path: '/#/action-items', act: (page) => page.getByRole('combobox', { name: 'Owner' }).selectOption('me') },
+  {
+    name: 'action-items-editing',
+    path: '/#/action-items',
+    act: (page) => page.getByRole('button', { name: /^Edit: Send the pilot plan/ }).click(),
+  },
+  { name: 'action-items-empty', path: '/?scenario=empty#/action-items' },
+  {
+    name: 'action-items-meeting',
+    path: '/#/meetings/1',
+    act: (page) => scrollPageTo(page.getByRole('heading', { name: 'Action items', exact: true }).last()),
+  },
+  { name: 'narrow-720-action-items', path: '/#/action-items', size: { width: 720, height: 700 } },
 ]
 
 const server = await createServer({

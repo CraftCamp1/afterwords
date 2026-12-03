@@ -10,6 +10,7 @@ import { otherNoteId } from '../../lib/compare'
 import { formatLength } from '../../lib/format'
 import type { HitFocus, Phrase } from '../../lib/search'
 import { meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
+import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineMenu } from './EngineMenu'
 import { CompareResult } from './CompareResult'
@@ -278,6 +279,7 @@ function MeetingView({
                   {meeting.recorded && (
                     <SummarySection ref={summaryRef} detail={detail} state={state} searchPhrases={searchPhrases} />
                   )}
+                  <ActionItemsBlock meetingId={meeting.id} hasSummary={detail.summary != null} />
                   {meeting.recorded && detail.summary && (
                     <CodeSection meetingId={meeting.id} onFlash={setFlash} onError={setActionError} />
                   )}

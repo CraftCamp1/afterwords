@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveState, useMeeting, useMeetings, useSetup, useTags } from '../api/queries'
+import { ActionItemsPage } from '../features/actionItems/ActionItemsPage'
 import { FirstRunSetup } from '../features/engines/FirstRunSetup'
 import { DeleteToast } from '../features/meeting/DeleteToast'
 import { MeetingPane } from '../features/meeting/MeetingPane'
@@ -143,6 +144,11 @@ export function App() {
     const open = now.view === 'meetings' ? now : null
     navigate(meetingsRoute(open?.meetingId ?? null, next, open?.focus ?? null), { replace: true })
   }
+  const openActionItems = () => {
+    if (sidebarOpen) sidebarTrigger.current = null
+    setSidebarOpen(false)
+    navigate({ view: 'action-items' })
+  }
   const openSettings = (section?: string) => {
     setSidebarOpen(false)
     navigate({ view: 'settings' })
@@ -159,10 +165,13 @@ export function App() {
             filters={filters}
             onFiltersChange={(next) => {
               setFilters(next)
-              if (route.view !== 'meetings') openMeeting(selectedId)
+              // The action items page follows the space; settings give way to the list.
+              if (route.view === 'settings') openMeeting(selectedId)
             }}
             settingsOpen={route.view === 'settings'}
             onOpenSettings={() => openSettings()}
+            actionItemsOpen={route.view === 'action-items'}
+            onOpenActionItems={openActionItems}
             query={q}
             onSearch={search}
             meetings={meetings}
@@ -182,6 +191,8 @@ export function App() {
             <div className={styles.column}>
               {route.view === 'settings' ? (
                 <SettingsPage theme={theme} />
+              ) : route.view === 'action-items' ? (
+                <ActionItemsPage space={filters.space} />
               ) : setupLoading ? null : showSetup && setup.data ? (
                 <FirstRunSetup
                   setup={setup.data}

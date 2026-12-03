@@ -1,6 +1,7 @@
 // Invented sample data for the mock mode and the tests. Times are relative to "now" so the list
 // always has a Today and a Yesterday.
 import type {
+  ActionItem,
   AudioDevices,
   BackupFailure,
   CodeRepo,
@@ -10,6 +11,7 @@ import type {
   EngineStatus,
   Job,
   LastBackup,
+  LineRange,
   NoteSource,
   OtherNote,
   Question,
@@ -81,6 +83,9 @@ export interface MockCodeMatches {
   topics: CodeTopic[]
 }
 
+/** An action item as stored; the meeting's title, start and space are joined in when it is sent. */
+export type MockActionItem = Omit<ActionItem, 'meeting_title' | 'meeting_started_at' | 'meeting_space'>
+
 export interface MockDb {
   revision: number
   meetings: MockMeeting[]
@@ -125,6 +130,7 @@ export interface MockDb {
   /** How long a mock index run takes. */
   indexMs: number
   backup: MockBackup
+  actionItems: MockActionItem[]
 }
 
 export interface MockBackup {
@@ -640,6 +646,88 @@ function addQuestions(db: MockDb, now: Date, job: (meetingId: number, partial: P
 }
 
 /** Linked folders in each state, and meetings with matches, stale matches and none; 10 was never looked up. */
+/**
+ * The lines of a summary's action items section, when every line in it is a bullet, as the service
+ * reports them; only "## " headings are looked at, which is all the sample summaries use.
+ */
+export function actionItemLines(body: string): LineRange[] {
+  const lines = body.split('\n')
+  const ranges: LineRange[] = []
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^##\s+(Action items|Oppgaver|Aksjonspunkter)\s*$/i.test(lines[i] ?? '')) continue
+    let end = i + 1
+    while (end < lines.length && !/^#{1,6}\s/.test(lines[end] ?? '')) end++
+    if (lines.slice(i + 1, end).every((l) => !l.trim() || /^\s*[-*]\s/.test(l))) ranges.push({ start: i, end })
+  }
+  return ranges
+}
+
+const DAY_MS = 24 * HOUR
+const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** The first given weekday (0 is Sunday) after a day, as the service reads "Friday". */
+function weekdayAfter(day: Date, weekday: number): Date {
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() + (((weekday - day.getDay() + 6) % 7) + 1))
+}
+
+function addActionItems(db: MockDb, now: Date) {
+  let id = 1
+  const startOf = (meetingId: number) => new Date(db.meetings.find((m) => m.id === meetingId)?.started_at ?? now)
+  const latest = (meetingId: number) => db.summaries.filter((s) => s.meeting_id === meetingId).at(-1)?.id ?? null
+  const item = (meetingId: number, fields: Partial<MockActionItem> & { task: string }) => {
+    const start = startOf(meetingId)
+    const position = db.actionItems.filter((i) => i.meeting_id === meetingId).length
+    const summary = fields.source !== 'manual'
+    db.actionItems.push({
+      id: id++,
+      meeting_id: meetingId,
+      position,
+      owner: null,
+      due_text: null,
+      due_date: null,
+      due_approximate: false,
+      done: false,
+      done_at: null,
+      source: summary ? 'summary' : 'manual',
+      summary_id: summary ? latest(meetingId) : null,
+      edited: false,
+      in_summary: summary,
+      created_at: iso(start),
+      updated_at: iso(start),
+      ...fields,
+    })
+  }
+  const sync = startOf(1)
+  item(1, { task: 'Write the migration checklist', owner: 'me', due_text: 'Thursday', due_date: dayOf(weekdayAfter(sync, 4)), due_approximate: true })
+  item(1, { task: 'Ask the support team which exports customers use most', owner: 'Speaker 1' })
+  item(1, { task: 'Update the release page with the new scope', owner: 'Speaker 2', due_text: 'Friday', due_date: dayOf(weekdayAfter(sync, 5)), due_approximate: true })
+
+  const design = startOf(4)
+  item(4, { task: 'Try the list at 1024 pixels wide', owner: 'me', done: true, done_at: iso(new Date(design.getTime() + 3 * HOUR)) })
+  const nextFriday = new Date(design.getFullYear(), design.getMonth(), design.getDate() + 7 - ((design.getDay() + 6) % 7) + 4)
+  item(4, { task: 'Write empty-state text for a new install', owner: 'Speaker 1', due_text: 'next week', due_date: dayOf(nextFriday), due_approximate: true })
+
+  const arch = startOf(6)
+  item(6, { task: 'Skrive migreringen', owner: 'meg', due_text: 'fredag', due_date: dayOf(weekdayAfter(arch, 5)), due_approximate: true })
+  item(6, { task: 'Sjekke at æ, ø og å sorteres riktig', owner: 'Speaker 1' })
+  item(6, {
+    task: 'Velge farger for de første taggene',
+    owner: 'meg',
+    done: true,
+    done_at: iso(new Date(arch.getTime() + 20 * HOUR)),
+    in_summary: false,
+  })
+
+  const overdue = new Date(now.getTime() - 2 * DAY_MS)
+  item(10, { task: 'Send the pilot plan to the steering group', owner: 'me', due_text: dayOf(overdue), due_date: dayOf(overdue) })
+
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0)
+  item(11, { task: 'Book a room for the follow-up workshop', owner: 'me', due_text: 'end of month', due_date: dayOf(monthEnd), due_approximate: true, source: 'manual', in_summary: false })
+
+  const later = new Date(now.getTime() + 12 * DAY_MS)
+  item(8, { task: 'Send the receipts to the travel office', due_text: dayOf(later), due_date: dayOf(later), source: 'manual', in_summary: false })
+}
+
 function addCode(db: MockDb, now: Date, summaryOf: (meetingId: number) => number | null) {
   const ago = (ms: number) => iso(new Date(now.getTime() - ms))
   const tools = repo(
@@ -1048,6 +1136,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     codeMatches: new Map(),
     indexMs: 4000,
     backup: createBackup(scenario, now),
+    actionItems: [],
   }
   if (scenario === 'empty' || scenario === 'firstrun') return db
 
@@ -1385,6 +1474,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
 
   addCode(db, now, (id) => db.summaries.filter((s) => s.meeting_id === id).at(-1)?.id ?? null)
   addQuestions(db, now, job)
+  addActionItems(db, now)
 
   if (scenario === 'recording' || scenario === 'nosignal') {
     const live = add({
