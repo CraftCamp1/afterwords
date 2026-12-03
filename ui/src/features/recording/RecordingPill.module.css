@@ -290,3 +290,8 @@
   color: var(--muted);
   font-size: var(--fs-label);
 }
+
+/* Follows the pointer while a pane is resized. */
+:global(:root[data-resizing]) .dock {
+  transition: none;
+}

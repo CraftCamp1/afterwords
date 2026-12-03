@@ -227,6 +227,14 @@
   }
 }
 
+/* A short bar caps the space and engine menus at a fixed width, so the tags keep some room and the
+   menus never run into the toggles. */
+@container topbar (max-width: 600px) {
+  .left > div:not(.shrink) > .ghost {
+    max-width: 120px;
+  }
+}
+
 @container topbar (max-width: 560px) {
   .transcript {
     padding: 0;

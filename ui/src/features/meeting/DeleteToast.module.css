@@ -47,3 +47,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Follows the pointer while a pane is resized. */
+:global(:root[data-resizing]) .toast {
+  transition: none;
+}

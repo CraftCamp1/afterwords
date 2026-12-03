@@ -25,6 +25,8 @@ const openCopyForLlm = async (page) => {
   await page.getByRole('dialog', { name: 'Copy' }).getByText(/ characters$/).waitFor()
 }
 
+const PANES_MAX = { sidebar: 480, drawer: 640 }
+
 const COMPARE_CLOUD_KEY = 'meetingnotes.compareCloudAcknowledged'
 
 // Scrolls only the meeting page, as the app does; scrollIntoView would also move the frame around it.
@@ -318,6 +320,31 @@ const SHOTS = [
     act: (page) => scrollPageTo(page.getByRole('heading', { name: 'Action items', exact: true }).last()),
   },
   { name: 'narrow-720-action-items', path: '/#/action-items', size: { width: 720, height: 700 } },
+  { name: 'panes-sidebar-min', path: '/#/meetings/1', widths: { sidebar: 240 } },
+  { name: 'panes-sidebar-max', path: '/#/meetings/1', widths: { sidebar: 480 } },
+  { name: 'panes-drawer-min', path: '/#/meetings/1', widths: { drawer: 300 } },
+  { name: 'panes-drawer-max', path: '/#/meetings/1', widths: { drawer: 640 } },
+  { name: 'panes-max', path: '/#/meetings/1', widths: PANES_MAX },
+  { name: 'narrow-1280-panes-max', path: '/#/meetings/1', size: { width: 1280, height: 800 }, widths: PANES_MAX },
+  { name: 'narrow-1100-panes-max', path: '/#/meetings/4?tab=ask', size: { width: 1100, height: 800 }, widths: PANES_MAX },
+  {
+    name: 'narrow-1280-panes-max-comparison',
+    path: '/#/meetings/10?tab=comparison',
+    size: { width: 1280, height: 800 },
+    widths: PANES_MAX,
+  },
+  {
+    name: 'narrow-1280-panes-max-comparison-three',
+    path: '/#/meetings/14?tab=comparison',
+    size: { width: 1280, height: 800 },
+    widths: PANES_MAX,
+  },
+  { name: 'narrow-1280-panes-max-action-items', path: '/#/action-items', size: { width: 1280, height: 800 }, widths: PANES_MAX },
+  {
+    name: 'panes-handle-focus',
+    path: '/#/meetings/1',
+    act: (page) => page.getByRole('separator', { name: 'Resize transcript' }).focus(),
+  },
 ]
 
 const server = await createServer({
@@ -336,6 +363,13 @@ try {
       if (filter && !shot.name.includes(filter)) continue
       // A new context each time, so the stored drawer state and pending deletes start fresh.
       const context = await browser.newContext({ viewport: shot.size ?? WIDE, colorScheme: theme })
+      if (shot.widths) {
+        await context.addInitScript((widths) => localStorage.setItem('meetingnotes.paneWidths', JSON.stringify(widths)), {
+          sidebar: 300,
+          drawer: 360,
+          ...shot.widths,
+        })
+      }
       const page = await context.newPage()
       page.on('pageerror', (error) => console.error(`page error: ${error.message}`))
       await page.goto(`http://127.0.0.1:${port}${shot.path}`)

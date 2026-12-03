@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveState, useMeeting, useMeetings, useSetup, useTags } from '../api/queries'
+import { ResizeHandle } from '../components/ResizeHandle'
 import { ActionItemsPage } from '../features/actionItems/ActionItemsPage'
 import { FirstRunSetup } from '../features/engines/FirstRunSetup'
 import { DeleteToast } from '../features/meeting/DeleteToast'
@@ -13,6 +14,7 @@ import { SEARCH_INPUT_ID } from '../features/sidebar/searchFocus'
 import { Sidebar } from '../features/sidebar/Sidebar'
 import { SIDEBAR_OVERLAY_QUERY, SidebarToggleContext } from '../features/sidebar/sidebarToggle'
 import { filtersToQuery, NO_FILTERS, withoutMissingTag, type Filters } from '../lib/filters'
+import { PANE_LIMITS, usePaneWidths } from '../lib/paneWidths'
 import { parsePhrases, type HitFocus } from '../lib/search'
 import { liveJobsByMeeting } from '../lib/status'
 import { useMediaQuery } from '../lib/useMediaQuery'
@@ -90,6 +92,8 @@ export function App() {
   const showSetup = setupAsked && setup.data?.setup_done === false
   // Nothing rather than the empty meetings page, which the setup screen could replace a moment later.
   const setupLoading = setupAsked && setup.isPending
+  const drawerBeside = drawerShown && !drawerOverlay
+  const { rootRef: appRef, layout: paneBounds, preview: previewPane, commit: commitPane } = usePaneWidths(!sidebarOverlay, drawerBeside)
 
   // A transcript hit opens the drawer at its line, as does a line opened from the comparison or ask view.
   const lineFocus = focus?.tab === 'transcript' || (opensLine(focus?.tab) && focus.line != null) ? focus : null
@@ -158,7 +162,7 @@ export function App() {
   return (
     <OpenSettingsContext value={openSettings}>
       <SidebarToggleContext value={sidebarToggle}>
-        <div className={styles.app}>
+        <div ref={appRef} className={styles.app}>
           <Sidebar
             open={sidebarOpen}
             onClose={() => setSidebarOpen(false)}
@@ -181,10 +185,21 @@ export function App() {
             selectedFocus={focus}
             onOpen={openMeeting}
           />
+          {!sidebarOverlay && (
+            <ResizeHandle
+              label="Resize meeting list"
+              growsTo="right"
+              {...paneBounds.sidebar}
+              initial={PANE_LIMITS.sidebar.initial}
+              className={styles.sidebarHandle}
+              onPreview={(width) => previewPane('sidebar', width)}
+              onCommit={(width) => commitPane('sidebar', width)}
+            />
+          )}
           {sidebarOpen && <div className={styles.backdrop} aria-hidden="true" onClick={() => setSidebarOpen(false)} />}
           <main
             id={MAIN_ID}
-            className={cx(styles.main, drawerShown && !drawerOverlay && styles.drawerBeside)}
+            className={cx(styles.main, drawerBeside && styles.drawerBeside)}
             tabIndex={-1}
             inert={sidebarOpen}
           >
@@ -238,6 +253,17 @@ export function App() {
               }}
               focusAfter={focusMain}
             />
+            {drawerBeside && (
+              <ResizeHandle
+                label="Resize transcript"
+                growsTo="left"
+                {...paneBounds.drawer}
+                initial={PANE_LIMITS.drawer.initial}
+                className={styles.drawerHandle}
+                onPreview={(width) => previewPane('drawer', width)}
+                onCommit={(width) => commitPane('drawer', width)}
+              />
+            )}
             {drawerShown && (
               <TranscriptDrawer
                 key={selectedId}

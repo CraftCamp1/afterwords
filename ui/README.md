@@ -65,7 +65,7 @@ reads only ISO dates from a typed deadline.
 | `npm run build` | Type check and production build into `dist/` |
 | `npm run api:types` | Regenerates `src/api/schema.d.ts` from `../service/openapi.json` |
 | `npm run api:check` | Fails when `src/api/schema.d.ts` is older than `../service/openapi.json` |
-| `npm run screenshots` | Mock-mode screenshots of the main states at 1440x900, and narrow widths 1000, 760 and 720, light and dark, into `screenshots/` (not committed) |
+| `npm run screenshots` | Mock-mode screenshots of the main states at 1440x900, narrow widths 1280, 1100, 1000, 760 and 720, and the side panes at their limits, light and dark, into `screenshots/` (not committed) |
 
 After the API changes: run `uv run meetingnotes openapi --out openapi.json` in `../service`, then
 `npm run api:types` here, and fix what the type check reports.
@@ -89,6 +89,17 @@ set `SCREENSHOT_PORT` when that port is taken. A name filter takes only some sho
 | `src-tauri` | The Tauri shell (Rust), see below |
 | `src/mocks` | Invented sample data and MSW handlers, used by mock mode and the tests |
 | `src/styles` | Design tokens (`tokens.css`), global rules, shared input styles |
+
+## Side panes
+
+The meeting list (240 to 480 px) and the transcript drawer beside the page (300 to 640 px) are resized
+by dragging their inner edge, or with the edge focused: Left and Right move it 16 px (48 px with Shift),
+Home and End go to the narrowest and widest, Enter or a double-click goes back to the default. The page
+between them keeps at least 480 px; when the window is too narrow for the chosen widths the drawer gives
+way first, then the list, and both come back when the window grows. The widths are kept on this PC in
+`meetingnotes.paneWidths` (`src/lib/paneWidths.ts` sets them as `--sidebar-width` and `--drawer-width`
+on the app's root). Where the list or the drawer lies over the page, it has no handle and its default
+width.
 
 ## Engines
 

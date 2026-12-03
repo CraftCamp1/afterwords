@@ -103,3 +103,9 @@ mark {
 .press:active:not(:disabled, [aria-disabled='true']) {
   transform: scale(0.97);
 }
+
+/* While a pane is resized by pointer. */
+:root[data-resizing] {
+  cursor: col-resize;
+  user-select: none;
+}
