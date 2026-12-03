@@ -13,3 +13,15 @@ phase0/data/
 phase0/out/
 phase0/*.log
 fixtures/private/
+
+# local runs, databases and secrets never belong in the repo
+.run/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+*.pem
+*.key
+shell.json
+!.env.example
