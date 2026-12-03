@@ -11,7 +11,7 @@ log = logging.getLogger(__name__)
 
 API_BASE_URL = "https://api.anthropic.com"
 API_HOST = "api.anthropic.com"
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = "claude-sonnet-5-5"
 PROVIDER = "Claude (API key)"
 INSTALL_COMMAND = "uv sync --extra claude-api"
 NOT_INSTALLED = "The Claude API-key engine is not installed in this app (the anthropic package is missing)."

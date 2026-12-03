@@ -75,7 +75,7 @@ class Settings:
     ollama_timeout_s: float = 900.0
     claude_model: str = ""
     # Claude with the person's own API key (the claude_api engine); the key is in the credential store.
-    claude_api_model: str = "claude-opus-5-5"
+    claude_api_model: str = "claude-sonnet-5-5"
     claude_api_timeout_s: float = 600.0
     # Any OpenAI-compatible service (the openai engine), e.g. https://api.example.com/v1 or a local
     # server such as http://127.0.0.1:1234/v1. The key, if it needs one, is in the credential store.

@@ -359,7 +359,7 @@ def test_claude_api_streams_from_the_messages_api_with_the_key_only_in_its_heade
     assert KEY not in str(request.url) and KEY not in request.content.decode()
     assert claude_api_module.FALLBACK_BETA in request.headers["anthropic-beta"]
     body = json.loads(request.content)
-    assert body["model"] == "claude-opus-5-5" and body["system"] == "SYSTEM" and body["stream"] is True
+    assert body["model"] == "claude-sonnet-5-5" and body["system"] == "SYSTEM" and body["stream"] is True
     assert body["messages"] == [{"role": "user", "content": "USER"}]
     assert body["thinking"] == {"type": "adaptive"} and body["output_config"] == {"effort": "high"}
     assert body["fallbacks"] == "default" and body["max_tokens"] >= 4096 and "temperature" not in body
@@ -733,12 +733,12 @@ def test_api_engine_settings_are_checked_per_engine(deps):
         assert response.status_code == 422 and "pa55word" not in response.text
         response = client.patch("/engines/claude", json={"base_url": HOSTED})
         assert response.status_code == 422 and response.json()["detail"][0]["loc"] == ["body", "base_url"]
-        assert client.get("/engines").json()[2]["model"] == "claude-opus-5-5"
-        response = client.patch("/engines/claude_api", json={"model": "claude-sonnet-5-5"})
-        assert response.status_code == 200 and response.json()["model"] == "claude-sonnet-5-5"
+        assert client.get("/engines").json()[2]["model"] == "claude-sonnet-5-5"
+        response = client.patch("/engines/claude_api", json={"model": "claude-opus-5-5"})
+        assert response.status_code == 200 and response.json()["model"] == "claude-opus-5-5"
         response = client.patch("/engines/openai", json={"context_tokens": 100})
         assert response.status_code == 422
-    assert Settings.load(deps.data_dir).claude_api_model == "claude-sonnet-5-5"
+    assert Settings.load(deps.data_dir).claude_api_model == "claude-opus-5-5"
 
 
 def test_api_test_route_reports_the_result(deps, monkeypatch):
