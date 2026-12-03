@@ -10,19 +10,21 @@ Track = Literal["mic", "system"]
 MeetingStatus = Literal["recording", "queued", "processing", "done", "failed"]
 JobState = Literal["queued", "running", "done", "failed"]
 # "redo" runs from the summarize step for a meeting that is already processed; "label" adds speaker
-# labels to one, and summarizes again only when asked; "compare" compares and combines its notes.
-JobKind = Literal["process", "redo", "label", "compare"]
+# labels to one, and summarizes again only when asked; "compare" compares and combines its notes;
+# "ask" answers one question about it.
+JobKind = Literal["process", "redo", "label", "compare", "ask"]
 # How speaker labelling went for a meeting; None when it was not asked for.
 LabelsState = Literal["done", "skipped", "failed"]
-TemplateKind = Literal["summary", "code", "combine"]
+TemplateKind = Literal["summary", "code", "combine", "ask"]
 SearchSource = Literal["transcript", "summary", "note", "other_note", "combined"]
 ExportTarget = Literal["file", "logseq"]
 
 # Order matters: a job resumes at its stored step and runs the rest in this order.
 STEPS = ("transcribe", "label", "merge", "summarize", "cleanup")
 COMPARE_STEP = "compare"
-ALL_STEPS = (*STEPS, COMPARE_STEP)
-# Steps that report progress as they go; merge is instant, summarize and compare are one engine call.
+ASK_STEP = "ask"
+ALL_STEPS = (*STEPS, COMPARE_STEP, ASK_STEP)
+# Steps that report progress as they go; merge is instant, summarize, compare and ask are one engine call.
 MEASURED_STEPS = frozenset({"transcribe", "label", "cleanup"})
 
 ME_LABEL = "me"
@@ -35,6 +37,8 @@ def job_steps(kind: str, with_summary: bool = False) -> tuple[str, ...]:
         return ("label", "summarize", "cleanup") if with_summary else ("label", "cleanup")
     if kind == "compare":
         return (COMPARE_STEP,)
+    if kind == "ask":
+        return (ASK_STEP,)
     return STEPS
 
 
@@ -187,6 +191,30 @@ class Comparison:
     @property
     def edited(self) -> bool:
         return self.body_markdown != self.generated_markdown
+
+
+QuestionState = Literal["pending", "answered", "failed"]
+
+
+@dataclass(frozen=True)
+class Question:
+    """One question about a meeting and its answer. citations are segment ids; error is our own sentence."""
+
+    id: int
+    meeting_id: int
+    job_id: int | None
+    question: str
+    state: QuestionState
+    answer_markdown: str | None
+    citations: tuple[int, ...]
+    partial: bool
+    error: str | None
+    engine: str | None
+    model: str | None
+    created_at: str
+    answered_at: str | None
+    engine_display_name: str | None = None
+    destination: str | None = None
 
 
 @dataclass(frozen=True)

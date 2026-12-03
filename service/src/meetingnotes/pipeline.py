@@ -8,12 +8,13 @@ from pathlib import Path
 
 from meetingnotes import coderepos, store
 from meetingnotes.config import Settings
+from meetingnotes.core import ask as ask_notes
 from meetingnotes.core import compare as compare_notes
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.speakers import assign_speakers, final_labels
 from meetingnotes.core.summarize import summarize as summarize_segments
-from meetingnotes.models import COMPARE_STEP, OTHERS_LABEL, Job, Meeting, Track
+from meetingnotes.models import ASK_STEP, COMPARE_STEP, OTHERS_LABEL, Job, Meeting, Track
 from meetingnotes.ports import Diarizer, Progress, SummaryEngine, TrackTranscript, Transcriber
 
 log = logging.getLogger(__name__)
@@ -301,6 +302,70 @@ def compare(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> Non
     on_progress(1.0)
 
 
+# Search hits to pick excerpts from when a meeting is too long to send whole.
+ASK_SEARCH_HITS = 200
+
+
+def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
+    """Answer the question the running job was queued for, from this meeting only."""
+    job = store.latest_job(ctx.conn, meeting_id)
+    question = store.question_for_job(ctx.conn, job.id) if job is not None else None
+    if question is None or question.state != "pending":
+        # Deleted while queued, or answered before a crash.
+        log.info("meeting %d: no question waiting for job %s", meeting_id, job.id if job else None)
+        on_progress(1.0)
+        return
+    meeting = store.get_meeting(ctx.conn, meeting_id)
+    _, template = store.get_template(ctx.conn, "ask")
+    summary = store.latest_summary(ctx.conn, meeting_id)
+    earlier = [
+        ask_notes.Exchange(q.question, q.answer_markdown or "")
+        for q in store.list_questions(ctx.conn, meeting_id)
+        if q.id < question.id and q.state == "answered"
+    ]
+    match = ask_notes.match_expression(ask_notes.search_terms(question.question))
+    ranked = store.rank_segments(ctx.conn, meeting_id, match, ASK_SEARCH_HITS) if match else []
+    engine = engine_for_job(ctx, job, meeting)
+    request = ask_notes.build_request(
+        template,
+        question.question,
+        store.get_segments(ctx.conn, meeting_id),
+        notes=store.get_note(ctx.conn, meeting_id),
+        summary=summary.body_markdown if summary else "",
+        history=earlier,
+        max_input_chars=engine.input_limit(ask_notes.ASK_OUTPUT_TOKENS),
+        ranked=ranked,
+    )
+    on_progress(0.1)
+    output_tokens = ask_notes.ASK_OUTPUT_TOKENS
+    reply = engine.complete(system=request.system, user=request.user, max_output_tokens=output_tokens)
+    answer = ask_notes.parse_reply(reply, request.segment_ids)
+    store.answer_question(
+        ctx.conn,
+        question.id,
+        answer_markdown=answer.text,
+        citations=list(answer.citations),
+        partial=request.partial,
+        engine=engine.name,
+        model=engine.model,
+        **writer(ctx.settings, engine.name),
+    )
+    log.info(
+        "meeting %d question %d answered with %s: %d of %d lines sent, %d earlier questions, %d chars"
+        " out, %d citations, %d references dropped",
+        meeting_id,
+        question.id,
+        engine.name,
+        request.lines_sent,
+        request.lines_total,
+        request.history_sent,
+        len(answer.text),
+        len(answer.citations),
+        answer.dropped,
+    )
+    on_progress(1.0)
+
+
 def delete_audio(audio_dir: str | None) -> int:
     """Delete only the two track files, then the folder if it is empty. Returns files deleted."""
     deleted = 0
@@ -359,4 +424,5 @@ STEP_FUNCTIONS: dict[str, StepFunction] = {
     "summarize": summarize,
     "cleanup": code_and_cleanup,
     COMPARE_STEP: compare,
+    ASK_STEP: ask,
 }

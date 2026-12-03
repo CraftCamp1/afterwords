@@ -610,7 +610,7 @@ def cmd_show(args: argparse.Namespace, io: Io) -> int:
         )
         if not m.recorded:
             io.say("No recording: this meeting holds notes only.")
-        job = store.latest_job(conn, m.id)
+        job = store.latest_job(conn, m.id, with_ask=False)
         if job and job.state != "done":
             error = f": {job.error}" if job.error else ""
             io.say(f"Job {job.state} at step {job.step} ({job.progress:.0%}){error}")
@@ -863,7 +863,7 @@ def cmd_retry(args: argparse.Namespace, io: Io) -> int:
         except KeyError:
             io.fail(f"no meeting {args.id}")
             return 1
-        job = store.latest_job(conn, args.id)
+        job = store.latest_job(conn, args.id, with_ask=False)
         if job is None:
             io.fail(f"meeting {args.id} has no job")
             return 1

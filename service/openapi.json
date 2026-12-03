@@ -1496,6 +1496,319 @@
         }
       }
     },
+    "/meetings/{meeting_id}/questions": {
+      "get": {
+        "tags": [
+          "ask"
+        ],
+        "summary": "List Questions",
+        "description": "The meeting's questions with their answers, oldest first, and whether a question can be asked\nnow and where it would be sent. Contacts nothing.",
+        "operationId": "listQuestions",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionThread"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ask"
+        ],
+        "summary": "Ask Question",
+        "description": "Queue a question about this meeting only. The answer uses its transcript, the owner's note,\nthe latest summary and the earlier answers. 409 while the meeting records, is processed or\nanswers another question, before its first processing is done, and when it has no transcript\nand no notes.",
+        "operationId": "askQuestion",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionQueued"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/questions/{question_id}/retry": {
+      "post": {
+        "tags": [
+          "ask"
+        ],
+        "summary": "Retry Question",
+        "description": "Ask a failed question again, with the engine it was asked with. 409 when it did not fail or\nthe meeting cannot be asked about now.",
+        "operationId": "retryQuestion",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Question Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionQueued"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/questions/{question_id}": {
+      "delete": {
+        "tags": [
+          "ask"
+        ],
+        "summary": "Delete Question",
+        "description": "Deletes the question and its answer; one still waiting leaves the queue. 409 while it is being\nanswered.",
+        "operationId": "deleteQuestion",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Question Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/search": {
       "post": {
         "tags": [
@@ -6450,10 +6763,11 @@
               "process",
               "redo",
               "label",
-              "compare"
+              "compare",
+              "ask"
             ],
             "title": "Kind",
-            "description": "redo: a summary redo of a processed meeting; label: speaker labels added to one; compare: compare and combine the meeting's notes (one step, compare). Only process jobs fail the meeting; the others leave it done"
+            "description": "redo: a summary redo of a processed meeting; label: speaker labels added to one; compare: compare and combine the meeting's notes (one step, compare); ask: answer one question about the meeting (one step, ask; it does not change the meeting's status). Only process jobs fail the meeting; the others leave it done"
           },
           "with_summary": {
             "type": "boolean",
@@ -6480,7 +6794,7 @@
           "progress_known": {
             "type": "boolean",
             "title": "Progress Known",
-            "description": "Whether the current step reports progress as it goes. False for steps that are one call with nothing to measure (merge, summarize, compare): show the step without a percent then. Always sent",
+            "description": "Whether the current step reports progress as it goes. False for steps that are one call with nothing to measure (merge, summarize, compare, ask): show the step without a percent then. Always sent",
             "default": true
           },
           "error": {
@@ -7135,6 +7449,350 @@
           "detail"
         ],
         "title": "Problem"
+      },
+      "Question": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "meeting_id": {
+            "type": "integer",
+            "title": "Meeting Id"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id",
+            "description": "The job that answers it, or answered it last; null once that job is gone"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "answered",
+              "failed"
+            ],
+            "title": "State",
+            "description": "pending: queued or being answered (see job_state); failed: see error"
+          },
+          "job_state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "queued",
+                  "running"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job State",
+            "description": "While pending: queued, waiting for other work of the queue, or running, being answered"
+          },
+          "answer_markdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer Markdown",
+            "description": "Set when answered"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/TranscriptLine"
+            },
+            "type": "array",
+            "title": "Citations",
+            "description": "The transcript lines the answer relies on, in the model's order; checked to be this meeting's lines, so references the model made up and lines gone since are left out"
+          },
+          "partial": {
+            "type": "boolean",
+            "title": "Partial",
+            "description": "The meeting was too long to send whole: the answer saw the summary, the notes and only the transcript lines that match the question, with their neighbours"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why answering failed, as a sentence to show; never the engine's own text"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine",
+            "description": "The engine that answered; null until answered"
+          },
+          "asked_engine": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ollama",
+                  "claude",
+                  "claude_api",
+                  "openai"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asked Engine",
+            "description": "The engine its job uses, which a retry uses again; null once that job is gone"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "engine_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Display Name",
+            "description": "The engine's name when it answered"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination",
+            "description": "Where the engine sent the text when it answered, in words"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "answered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "meeting_id",
+          "job_id",
+          "question",
+          "state",
+          "answer_markdown",
+          "citations",
+          "partial",
+          "error",
+          "engine",
+          "model",
+          "created_at",
+          "answered_at"
+        ],
+        "title": "Question"
+      },
+      "QuestionCreate": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Question",
+            "description": "Trimmed; must have text"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ollama",
+                  "claude",
+                  "claude_api",
+                  "openai"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine",
+            "description": "Engine for this question; null uses the meeting's"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "QuestionCreate"
+      },
+      "QuestionQueued": {
+        "properties": {
+          "question": {
+            "$ref": "#/components/schemas/Question"
+          },
+          "job": {
+            "$ref": "#/components/schemas/Job"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question",
+          "job"
+        ],
+        "title": "QuestionQueued"
+      },
+      "QuestionThread": {
+        "properties": {
+          "meeting_id": {
+            "type": "integer",
+            "title": "Meeting Id"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/Question"
+            },
+            "type": "array",
+            "title": "Questions",
+            "description": "Oldest first"
+          },
+          "can_ask": {
+            "type": "boolean",
+            "title": "Can Ask"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why a question cannot be asked now"
+          },
+          "has_transcript": {
+            "type": "boolean",
+            "title": "Has Transcript"
+          },
+          "own_note": {
+            "type": "boolean",
+            "title": "Own Note",
+            "description": "The owner's note has text"
+          },
+          "has_summary": {
+            "type": "boolean",
+            "title": "Has Summary"
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "ollama",
+              "claude",
+              "claude_api",
+              "openai"
+            ],
+            "title": "Engine",
+            "description": "The engine a question would use: the meeting's"
+          },
+          "label": {
+            "type": "string",
+            "enum": [
+              "free",
+              "fast",
+              "custom"
+            ],
+            "title": "Label"
+          },
+          "is_local": {
+            "type": "boolean",
+            "title": "Is Local",
+            "description": "False: the question, the notes, the summary and the transcript are sent to the cloud provider; true: nothing leaves this PC"
+          },
+          "destination": {
+            "type": "string",
+            "title": "Destination",
+            "description": "Who would get the text, in words: \"this PC\", or the service and its host"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host",
+            "description": "The host the text is sent to; null for Ollama and the Claude Code sign-in"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meeting_id",
+          "questions",
+          "can_ask",
+          "reason",
+          "has_transcript",
+          "own_note",
+          "has_summary",
+          "engine",
+          "label",
+          "is_local",
+          "destination",
+          "host"
+        ],
+        "title": "QuestionThread"
       },
       "RecordingLevels": {
         "properties": {
@@ -8520,7 +9178,8 @@
             "enum": [
               "summary",
               "code",
-              "combine"
+              "combine",
+              "ask"
             ],
             "title": "Kind"
           },

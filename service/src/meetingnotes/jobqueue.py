@@ -8,10 +8,11 @@ from collections.abc import Callable
 
 from meetingnotes import priority, store
 from meetingnotes.config import Settings
+from meetingnotes.core.ask import MAX_QUESTIONS, AskError, clean_question
 from meetingnotes.core.compare import CompareError, build_request, label_notes
 from meetingnotes.core.summarize import SummarizeError
 from meetingnotes.engines import EngineError
-from meetingnotes.models import COMPARE_STEP, Job
+from meetingnotes.models import ASK_STEP, COMPARE_STEP, Job, Question
 from meetingnotes.pipeline import (
     STEP_FUNCTIONS,
     PipelineContext,
@@ -41,6 +42,7 @@ SAFE_ERRORS = (
     PipelineError,
     SummarizeError,
     CompareError,
+    AskError,
     AudioFormatError,
     RecorderStateError,
     DeviceLost,
@@ -52,6 +54,25 @@ _PATH = re.compile(r"(?:\b[A-Za-z]:[\\/]|\\\\|(?<![\w:/.])/(?=[\w.-]+/))[^\s'\"<
 
 def redact_paths(text: str) -> str:
     return _PATH.sub("<path>", text)
+
+
+# Ollama passes on the server's own error text after these; a question's error never shows it.
+_SERVER_TEXT = re.compile(r"^(Ollama returned HTTP \d+|Ollama error)\s*:.*", re.DOTALL)
+QUESTION_FAILED = "The question could not be answered because of an unexpected error."
+QUESTION_GAVE_UP = "Answering stopped the worker each time, so it was given up."
+
+
+def question_error(exc: BaseException) -> str:
+    """The sentence shown under a question whose answer failed: our own words, never the engine's."""
+    if not isinstance(exc, (EngineError, PipelineError, AskError)):
+        return QUESTION_FAILED
+    message = _SERVER_TEXT.sub(r"\1", redact_paths(str(exc)).strip())
+    if not message:
+        return QUESTION_FAILED
+    if len(message) > MAX_ERROR_CHARS:
+        message = message[: MAX_ERROR_CHARS - 3].rstrip() + "..."
+    message = message[0].upper() + message[1:]
+    return message if message.endswith((".", "!", "?")) else f"{message}."
 
 
 def error_text(exc: BaseException) -> str:
@@ -113,10 +134,12 @@ class JobRunner:
         conn = self.ctx.conn
         if job.attempts >= MAX_ATTEMPTS:
             gave_up = f"gave up after {MAX_ATTEMPTS} attempts: processing stopped in this step each time"
-            self._fail(job, job.step, gave_up)
+            self._fail(job, job.step, gave_up, QUESTION_GAVE_UP)
             return
         job = store.start_job_attempt(conn, job.id)
-        store.update_meeting(conn, job.meeting_id, status="processing")
+        # A question leaves the meeting as it is: its transcript and summary stay usable meanwhile.
+        if job.kind != "ask":
+            store.update_meeting(conn, job.meeting_id, status="processing")
         step = job.step
         steps = job.steps
         try:
@@ -127,7 +150,7 @@ class JobRunner:
                 self._run_step(job, step, steps, index)
         except Exception as exc:
             self._rollback()
-            self._fail(job, step, error_text(exc))
+            self._fail(job, step, error_text(exc), question_error(exc))
         except BaseException:
             # Ctrl+C or a supervised stop is not a crash: give the attempt back, the step runs again.
             self._rollback()
@@ -138,16 +161,22 @@ class JobRunner:
         if self.ctx.conn.in_transaction:
             self.ctx.conn.execute("ROLLBACK")
 
-    def _fail(self, job: Job, step: str, error: str) -> None:
+    def _fail(self, job: Job, step: str, error: str, question_error: str = QUESTION_FAILED) -> None:
         conn = self.ctx.conn
         # A failed redo or label job leaves the transcript and the earlier summaries usable; the job
         # shows the error.
         status = "failed" if job.kind == "process" else "done"
+        # The job is shown too, so it carries the same sentence, never the engine's own text.
+        if job.kind == "ask":
+            error = question_error
         # One transaction: a redo accepted between the two writes would have its "queued" overwritten.
         conn.execute("BEGIN IMMEDIATE")
         try:
             store.update_job(conn, job.id, state="failed", error=error)
-            store.update_meeting(conn, job.meeting_id, status=status)
+            if job.kind == "ask":
+                store.fail_question(conn, job.id, question_error)
+            else:
+                store.update_meeting(conn, job.meeting_id, status=status)
             conn.execute("COMMIT")
         except Exception:
             conn.execute("ROLLBACK")
@@ -179,7 +208,8 @@ class JobRunner:
             store.update_job(conn, job.id, step=steps[index + 1], progress=0.0)
         else:
             store.update_job(conn, job.id, state="done", progress=1.0)
-            store.update_meeting(conn, job.meeting_id, status="done")
+            if job.kind != "ask":
+                store.update_meeting(conn, job.meeting_id, status="done")
         conn.execute("COMMIT")
         log.info("job %d meeting %d step %s took %.2f s", job.id, job.meeting_id, step, seconds)
 
@@ -205,9 +235,12 @@ def refresh_destination(conn: sqlite3.Connection, meeting_id: int, settings: Set
 
 def retry(conn: sqlite3.Connection, meeting_id: int, settings: Settings | None = None) -> Job:
     """A retry is the person's own choice, so the job takes the address its engine has now."""
-    latest = store.latest_job(conn, meeting_id)
+    latest = store.latest_job(conn, meeting_id, with_ask=False)
     if latest is None or latest.state != "failed":
         raise ValueError(f"meeting {meeting_id} has no failed job")
+    active = store.latest_job(conn, meeting_id)
+    if active is not None and active.state in ("queued", "running"):
+        raise ValueError(f"meeting {meeting_id} is answering a question; try again when it is done")
     if latest.kind == "compare":
         check_draft_not_edited(conn, latest)
     fields: dict = {"state": "queued", "progress": 0.0, "error": None, "attempts": 0}
@@ -245,7 +278,10 @@ def _check_recorded(recorded: bool, meeting_id: int, what: str) -> None:
 
 
 def _check_processed(conn: sqlite3.Connection, meeting_id: int, what: str) -> None:
-    latest = store.latest_job(conn, meeting_id)
+    active = store.latest_job(conn, meeting_id)
+    if active is not None and active.kind == "ask" and active.state in ("queued", "running"):
+        raise ValueError(f"meeting {meeting_id} is answering a question; try again when it is done")
+    latest = store.latest_job(conn, meeting_id, with_ask=False)
     failed_rework = latest is not None and latest.state == "failed" and latest.kind != "process"
     if latest is None or (latest.state != "done" and not failed_rework):
         state = latest.state if latest else "not started"
@@ -361,3 +397,99 @@ def compare_notes(
     )
     store.update_meeting(conn, meeting_id, status="queued")
     return job
+
+
+def check_can_ask(conn: sqlite3.Connection, meeting_id: int) -> None:
+    """ValueError saying why the meeting cannot be asked about now."""
+    meeting = store.get_meeting(conn, meeting_id)
+    if meeting.status == "recording":
+        raise ValueError(f"meeting {meeting_id} is recording; stop it first")
+    latest = store.latest_job(conn, meeting_id)
+    if latest is not None and latest.state in ("queued", "running"):
+        if latest.kind == "ask":
+            raise ValueError(f"meeting {meeting_id} is answering a question; ask again when it is done")
+        raise ValueError(f"meeting {meeting_id} is being processed; try again when it is done")
+    if meeting.recorded:
+        _check_processed(conn, meeting_id, "can be asked about")
+    if not store.has_transcript(conn, meeting_id) and not store.get_note(conn, meeting_id).strip():
+        raise ValueError(f"meeting {meeting_id} has no transcript and no notes to answer from")
+
+
+def _queue_ask(
+    conn: sqlite3.Connection, meeting_id: int, engine: str | None, settings: Settings | None
+) -> Job:
+    # Fixed now, so a later change of the meeting's engine cannot send the question elsewhere.
+    engine = engine or store.get_meeting(conn, meeting_id).engine
+    destination = fixed_destination(conn, meeting_id, engine, settings)
+    return store.enqueue_job(
+        conn, meeting_id, step=ASK_STEP, engine=engine, kind="ask", destination=destination
+    )
+
+
+def ask_question(
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    question: str,
+    engine: str | None = None,
+    *,
+    settings: Settings | None = None,
+) -> tuple[Question, Job]:
+    """Queue a question about the meeting. One at a time per meeting: the next waits for this answer,
+    which uses the earlier ones as context."""
+    text = clean_question(question)
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        check_can_ask(conn, meeting_id)
+        if store.count_questions(conn, meeting_id) >= MAX_QUESTIONS:
+            raise ValueError(f"meeting {meeting_id} has {MAX_QUESTIONS} questions; delete some to ask more")
+        # In one transaction with the question, so the worker never finds the job without it.
+        job = _queue_ask(conn, meeting_id, engine, settings)
+        added = store.add_question(conn, meeting_id, text, job.id)
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    return added, job
+
+
+def retry_question(
+    conn: sqlite3.Connection, meeting_id: int, question_id: int, *, settings: Settings | None = None
+) -> tuple[Question, Job]:
+    """Ask a failed question again with the engine it was asked with, at the address it has now.
+    KeyError when there is no such question."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        question = store.get_question(conn, meeting_id, question_id)
+        if question.state != "failed":
+            raise ValueError(f"meeting {meeting_id}: question {question_id} did not fail")
+        check_can_ask(conn, meeting_id)
+        old = store.get_job(conn, question.job_id) if question.job_id is not None else None
+        job = _queue_ask(conn, meeting_id, old.engine if old else None, settings)
+        store.requeue_question(conn, question_id, job.id)
+        if old is not None:
+            store.delete_job(conn, old.id)
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    return store.get_question(conn, meeting_id, question_id), job
+
+
+def delete_question(conn: sqlite3.Connection, meeting_id: int, question_id: int) -> None:
+    """KeyError when there is no such question; ValueError while it is being answered. A question still
+    waiting is taken out of the queue with its job, a failed one goes with its failed job."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        question = store.get_question(conn, meeting_id, question_id)
+        job = store.get_job(conn, question.job_id) if question.job_id is not None else None
+        if question.state == "pending" and job is not None and job.state == "running":
+            raise ValueError(
+                f"meeting {meeting_id}: question {question_id} is being answered; try again when it is done"
+            )
+        store.delete_question(conn, meeting_id, question_id)
+        if job is not None and job.state in ("queued", "failed"):
+            store.delete_job(conn, job.id)
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise

@@ -35,6 +35,10 @@ ROUTES = [
     ("POST", "/meetings/1/export/logseq"),
     ("POST", "/export/batch"),
     ("GET", "/export/folders"),
+    ("GET", "/meetings/1/questions"),
+    ("POST", "/meetings/1/questions"),
+    ("POST", "/meetings/1/questions/1/retry"),
+    ("DELETE", "/meetings/1/questions/1"),
 ]
 
 

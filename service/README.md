@@ -182,11 +182,12 @@ The running service does not serve the schema.
 
 | Area | Routes |
 | --- | --- |
-| Service | `GET /health`; `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries or tags change). A job's `progress_known` is false while its step has nothing to measure (merge, summarize, compare: one call); show such a step without a percent |
+| Service | `GET /health`; `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries or tags change). A job's `progress_known` is false while its step has nothing to measure (merge, summarize, compare, ask: one call); show such a step without a percent |
 | Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=` (newest first, with tags and latest job), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `GET`, `PATCH` (title, started_at, space, engine; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
 | Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine`; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
 | Notes from others | `GET`, `POST /meetings/{id}/other-notes` (`author` 1 to 100 characters, `body_markdown` up to 100,000; at most 20 per meeting, 409 then); `GET`, `PATCH`, `DELETE /meetings/{id}/other-notes/{note_id}` |
 | Compare | `GET /meetings/{id}/compare-info?engine=` (engine, model, whether it runs on this PC, the notes and transcript it would get, whether it can run and why not; no network), `POST /meetings/{id}/comparisons` (optional `engine`, `after_edit`; 202 with the job, `kind: "compare"`; 409 with the reason), `GET /meetings/{id}/comparisons` (versions), `GET /meetings/{id}/comparison` (latest; 404 when none), `GET /meetings/{id}/comparisons/{cid}`, `PUT /meetings/{id}/comparisons/{cid}/draft` (save the edited combined draft). See Compare notes |
+| Ask | `GET /meetings/{id}/questions` (the thread, oldest first, each waiting question with its `job_state`, `queued` or `running`, and the engine it was asked with, `asked_engine`; with whether a question can be asked now and why not, and the engine that would answer; no network), `POST /meetings/{id}/questions` (`question` up to 2,000 characters, optional `engine`; 202 with the question and its job, `kind: "ask"`; 409 with the reason), `POST /meetings/{id}/questions/{qid}/retry` (a failed one; 202, 409), `DELETE /meetings/{id}/questions/{qid}` (204; 409 while it is being answered). See Ask about a meeting |
 | Search | `POST /search` (body: `q` and the same filters as `GET /meetings`, `limit`, `offset`; see Search below) |
 | Transcript | `GET /meetings/{id}/transcript`, `GET /meetings/{id}/speakers`, `PUT /meetings/{id}/speakers/{label}` (display name), `POST /meetings/{id}/speaker-labels` (add labels afterwards, optional `with_summary`; 409 once the audio is deleted), `DELETE /meetings/{id}/speaker-labels` |
 | Speakers | `GET /speakers` (whether labelling can run and why not; this PC only, no network), `PUT /speakers/token` (write-only), `DELETE /speakers/token` |
@@ -199,7 +200,7 @@ The running service does not serve the schema.
 Times are ISO 8601 in UTC (`2026-03-02T09:00:00Z`). The `from` and `to` filters and a new
 `started_at` must carry a UTC offset; `from` is inclusive, `to` exclusive. Engines are `ollama` (shown
 as "free"), `claude` and `claude_api` ("fast"), and `openai`, any OpenAI-compatible service ("custom"). Errors are `{"detail": ...}` and never hold transcript, note,
-summary or comparison text, author names or file paths; a 422 lists the fields that failed, without the values sent.
+summary, comparison, question or answer text, author names or file paths; a 422 lists the fields that failed, without the values sent.
 
 `PATCH /settings` takes only the fields `GET /settings` returns and saves `settings.json`; the job
 worker reads the file again before each job. `GET /engines` contacts only servers on this PC; the
@@ -310,6 +311,29 @@ it is on this PC (Ollama) or sends the notes and transcript to the cloud (Claude
 when the run is queued. With Ollama the run keeps room in `ollama_num_ctx` for a 4096-token answer,
 so less input fits than for a summary; `compare-info` says when the notes are too long. Added notes
 cannot be signed "Me", "You" or "Myself"; the owner's note is marked as such in the prompt.
+
+## Ask about a meeting
+
+A question about one meeting queues a job (`kind: "ask"`, one step `ask`, no percent) with the engine
+and its destination fixed when it is queued, like a comparison. The engine gets the transcript (line
+id, time and speaker per line), my own note and the latest summary, and up to 6 earlier questions and
+answers of the thread as context; the instructions are the `ask` template, the answer format is fixed
+by the app. Notes from others are not sent. The answer names the lines it rests on; ids the engine was
+not shown are dropped, and a cited line that is gone later (the transcript was made again) is left out
+when the thread is read. When the material does not answer the question, the answer says so.
+
+When the transcript does not fit the engine's input limit, the lines that match the question's words
+(the transcript search, with two lines around each) are sent instead, the summary always, and the
+answer is marked `partial`. Earlier questions are dropped before that happens.
+
+One question at a time per meeting, and not while another job of the meeting is queued or running or
+before processing is done; a meeting with neither a transcript nor a note cannot be asked about. While
+a question waits or is answered, the meeting gets no other job (409). An ask job never changes the
+meeting's status and is never the meeting's `job`, so a failed redo or label job stays visible, and
+`POST /meetings/{id}/retry` retries that job, never a question. A failed answer keeps the question with
+our own sentence (`error`); the question's own retry asks it again with the same engine. A question can
+be deleted on its own (not while it is being answered), with its job when that is queued or failed;
+deleting the meeting deletes its questions. At most 200 per meeting.
 
 ## Where in the code
 
@@ -424,12 +448,12 @@ no service and download no model.
 - If the service is killed while recording, that meeting stays in status `recording` until the
   next `record`, `import`, `worker` or `serve` finishes it (see Commands). Audio not yet written to
   disk when the process died is lost.
-- Nothing about transcripts, notes, summaries, comparisons or authors is written to the logs; they hold ids, counts and
+- Nothing about transcripts, notes, summaries, comparisons, questions, answers or authors is written to the logs; they hold ids, counts and
   durations only.
 - Speaker labels run on the CPU and can take a long time on long meetings; see Speaker labels.
-- A database opened by this version is upgraded in place (schema version 6) and is not supported by
+- A database opened by this version is upgraded in place (schema version 9) and is not supported by
   older versions of the app, which do not know label jobs, export records, notes from others,
-  comparisons or the new columns; copy `meetingnotes.db`
+  comparisons, questions or the new columns; copy `meetingnotes.db`
   first if you may need to go back.
 - OpenVINO's usage statistics come from its model conversion tools, which the app does not use; the
   speech runtime has none, and the app sets `OPENVINO_TELEMETRY_OPTOUT=1` anyway.

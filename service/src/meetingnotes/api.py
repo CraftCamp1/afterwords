@@ -270,6 +270,31 @@ def _comparison_version(c: models.Comparison, notes_hash: str) -> dict[str, Any]
     }
 
 
+def _questions(
+    conn: sqlite3.Connection, meeting_id: int, questions: list[models.Question]
+) -> list[m.Question]:
+    # Checked again on reading: a transcript made again since has other line ids.
+    found = store.segments_by_id(conn, meeting_id, [ref for q in questions for ref in q.citations])
+    jobs = {q.job_id: store.get_job(conn, q.job_id) for q in questions if q.job_id is not None}
+    return [
+        m.Question.model_validate(
+            asdict(q)
+            | {
+                "job_state": job.state
+                if q.state == "pending" and (job := jobs.get(q.job_id)) and job.state in ("queued", "running")
+                else None,
+                "asked_engine": job.engine if (job := jobs.get(q.job_id)) else None,
+                "citations": [
+                    m.TranscriptLine(segment_id=s.id, start_ms=s.start_ms, speaker=s.speaker, text=s.text)
+                    for ref in q.citations
+                    if (s := found.get(ref)) is not None and s.id is not None
+                ]
+            }
+        )
+        for q in questions
+    ]
+
+
 def _comparison(conn: sqlite3.Connection, c: models.Comparison) -> m.Comparison:
     data = json.loads(c.result_json)
     sources = {s["label"]: m.NoteSource.model_validate(s) for s in data["sources"]}
@@ -790,6 +815,111 @@ def create_app(
         comparison_or_404(meeting_id, comparison_id)
         saved = store.save_combined_draft(conn(), meeting_id, comparison_id, body.body_markdown)
         return m.CombinedDraftSaved(comparison_id=comparison_id, saved=True, edited=saved.edited)
+
+    # Questions
+
+    def question_or_404(meeting_id: int, question_id: int) -> models.Question:
+        meeting_or_404(meeting_id)
+        try:
+            return store.get_question(conn(), meeting_id, question_id)
+        except KeyError:
+            raise HTTPException(404, f"meeting {meeting_id} has no question {question_id}") from None
+
+    @app.get(
+        "/meetings/{meeting_id}/questions",
+        operation_id="listQuestions",
+        tags=["ask"],
+        responses=NOT_FOUND,
+    )
+    async def list_questions(meeting_id: m.DbId) -> m.QuestionThread:
+        """The meeting's questions with their answers, oldest first, and whether a question can be asked
+        now and where it would be sent. Contacts nothing."""
+        meeting = meeting_or_404(meeting_id)
+        db = conn()
+        try:
+            jobqueue.check_can_ask(db, meeting_id)
+            reason = None
+        except ValueError as exc:
+            reason = str(exc)
+        name = meeting.engine
+        where, host = engine_status.destination(deps.settings, name)
+        return m.QuestionThread(
+            meeting_id=meeting_id,
+            questions=_questions(db, meeting_id, store.list_questions(db, meeting_id)),
+            can_ask=reason is None,
+            reason=reason,
+            has_transcript=store.has_transcript(db, meeting_id),
+            own_note=bool(store.get_note(db, meeting_id).strip()),
+            has_summary=store.latest_summary(db, meeting_id) is not None,
+            engine=name,
+            label=engine_status.ENGINE_LABELS[name],
+            is_local=engine_status.is_local(deps.settings, name),
+            destination=where,
+            host=host,
+        )
+
+    @app.post(
+        "/meetings/{meeting_id}/questions",
+        operation_id="askQuestion",
+        tags=["ask"],
+        status_code=202,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def ask_question(meeting_id: m.DbId, body: m.QuestionCreate) -> m.QuestionQueued:
+        """Queue a question about this meeting only. The answer uses its transcript, the owner's note,
+        the latest summary and the earlier answers. 409 while the meeting records, is processed or
+        answers another question, before its first processing is done, and when it has no transcript
+        and no notes."""
+        meeting_or_404(meeting_id)
+        db = conn()
+        try:
+            question, job = jobqueue.ask_question(
+                db, meeting_id, body.question, body.engine, settings=deps.settings
+            )
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d question %d queued as job %d", meeting_id, question.id, job.id)
+        return m.QuestionQueued(question=_questions(db, meeting_id, [question])[0], job=_job(job))
+
+    @app.post(
+        "/meetings/{meeting_id}/questions/{question_id}/retry",
+        operation_id="retryQuestion",
+        tags=["ask"],
+        status_code=202,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def retry_question(meeting_id: m.DbId, question_id: m.DbId) -> m.QuestionQueued:
+        """Ask a failed question again, with the engine it was asked with. 409 when it did not fail or
+        the meeting cannot be asked about now."""
+        question_or_404(meeting_id, question_id)
+        db = conn()
+        try:
+            question, job = jobqueue.retry_question(db, meeting_id, question_id, settings=deps.settings)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d question %d queued again as job %d", meeting_id, question_id, job.id)
+        return m.QuestionQueued(question=_questions(db, meeting_id, [question])[0], job=_job(job))
+
+    @app.delete(
+        "/meetings/{meeting_id}/questions/{question_id}",
+        operation_id="deleteQuestion",
+        tags=["ask"],
+        status_code=204,
+        response_class=Response,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def delete_question(meeting_id: m.DbId, question_id: m.DbId) -> Response:
+        """Deletes the question and its answer; one still waiting leaves the queue. 409 while it is being
+        answered."""
+        question_or_404(meeting_id, question_id)
+        try:
+            jobqueue.delete_question(conn(), meeting_id, question_id)
+        except KeyError:
+            raise HTTPException(404, f"meeting {meeting_id} has no question {question_id}") from None
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d question %d deleted", meeting_id, question_id)
+        return Response(status_code=204)
 
     # Search
 

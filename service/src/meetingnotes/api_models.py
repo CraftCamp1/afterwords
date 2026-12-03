@@ -16,7 +16,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from meetingnotes.config import is_local_folder
-from meetingnotes.core import compare
+from meetingnotes.core import ask, compare
 from meetingnotes.engines import EngineConfigError
 from meetingnotes.engines.keys import MAX_KEY_CHARS, check_key_format
 from meetingnotes.engines.ollama import MIN_NUM_CTX, check_loopback_url
@@ -26,6 +26,7 @@ from meetingnotes.models import (
     JobState,
     LabelsState,
     MeetingStatus,
+    QuestionState,
     SearchSource,
     TemplateKind,
     Track,
@@ -38,7 +39,7 @@ SpaceName = Literal["work", "personal"]
 EngineName = Literal["ollama", "claude", "claude_api", "openai"]
 EngineLabel = Literal["free", "fast", "custom"]
 KeyEngineName = Literal["claude_api", "openai"]
-StepName = Literal["transcribe", "label", "merge", "summarize", "cleanup", "compare"]
+StepName = Literal["transcribe", "label", "merge", "summarize", "cleanup", "compare", "ask"]
 RecorderState = Literal["idle", "recording", "paused", "stopped"]
 TranscriberName = Literal["openvino", "faster-whisper"]
 ComputeType = Literal[
@@ -153,7 +154,8 @@ class Job(BaseModel):
     step_count: int
     kind: JobKind = Field(
         description="redo: a summary redo of a processed meeting; label: speaker labels added to one;"
-        " compare: compare and combine the meeting's notes (one step, compare). Only process jobs"
+        " compare: compare and combine the meeting's notes (one step, compare); ask: answer one question"
+        " about the meeting (one step, ask; it does not change the meeting's status). Only process jobs"
         " fail the meeting; the others leave it done"
     )
     with_summary: bool = Field(description="A label job that also writes the summary again")
@@ -162,7 +164,8 @@ class Job(BaseModel):
     progress_known: bool = Field(
         default=True,
         description="Whether the current step reports progress as it goes. False for steps that are one"
-        " call with nothing to measure (merge, summarize, compare): show the step without a percent then."
+        " call with nothing to measure (merge, summarize, compare, ask): show the step without a percent"
+        " then."
         " Always sent",
     )
     error: str | None
@@ -477,6 +480,93 @@ class CompareInfo(BaseModel):
     can_compare: bool
     reason: str | None = Field(description="Why a run cannot start now")
     latest_edited: bool = Field(description="The latest combined draft was edited; a run needs after_edit")
+
+
+# Questions
+
+
+class QuestionCreate(Request):
+    question: str = Field(
+        min_length=1, max_length=ask.MAX_QUESTION_CHARS, description="Trimmed; must have text"
+    )
+    engine: EngineName | None = Field(
+        default=None, description="Engine for this question; null uses the meeting's"
+    )
+
+    @field_validator("question")
+    @classmethod
+    def _clean(cls, value: str) -> str:
+        try:
+            return ask.clean_question(value)
+        except ValueError:
+            raise _plain("Write a question.") from None
+
+
+class Question(BaseModel):
+    id: int
+    meeting_id: int
+    job_id: int | None = Field(
+        description="The job that answers it, or answered it last; null once that job is gone"
+    )
+    question: str
+    state: QuestionState = Field(
+        description="pending: queued or being answered (see job_state); failed: see error"
+    )
+    job_state: Literal["queued", "running"] | None = Field(
+        None,
+        description="While pending: queued, waiting for other work of the queue, or running, being answered",
+    )
+    answer_markdown: str | None = Field(description="Set when answered")
+    citations: list[TranscriptLine] = Field(
+        description="The transcript lines the answer relies on, in the model's order; checked to be this"
+        " meeting's lines, so references the model made up and lines gone since are left out"
+    )
+    partial: bool = Field(
+        description="The meeting was too long to send whole: the answer saw the summary, the notes and"
+        " only the transcript lines that match the question, with their neighbours"
+    )
+    error: str | None = Field(
+        description="Why answering failed, as a sentence to show; never the engine's own text"
+    )
+    engine: str | None = Field(description="The engine that answered; null until answered")
+    asked_engine: EngineName | None = Field(
+        None,
+        description="The engine its job uses, which a retry uses again; null once that job is gone",
+    )
+    model: str | None
+    engine_display_name: str | None = Field(None, description="The engine's name when it answered")
+    destination: str | None = Field(
+        None, description="Where the engine sent the text when it answered, in words"
+    )
+    created_at: datetime
+    answered_at: datetime | None
+
+
+class QuestionThread(BaseModel):
+    meeting_id: int
+    questions: list[Question] = Field(description="Oldest first")
+    can_ask: bool
+    reason: str | None = Field(description="Why a question cannot be asked now")
+    has_transcript: bool
+    own_note: bool = Field(description="The owner's note has text")
+    has_summary: bool
+    engine: EngineName = Field(description="The engine a question would use: the meeting's")
+    label: EngineLabel
+    is_local: bool = Field(
+        description="False: the question, the notes, the summary and the transcript are sent to the cloud"
+        " provider; true: nothing leaves this PC"
+    )
+    destination: str = Field(
+        description='Who would get the text, in words: "this PC", or the service and its host'
+    )
+    host: str | None = Field(
+        description="The host the text is sent to; null for Ollama and the Claude Code sign-in"
+    )
+
+
+class QuestionQueued(BaseModel):
+    question: Question
+    job: Job
 
 
 class AddSpeakerLabels(Request):

@@ -19,6 +19,7 @@ from meetingnotes.models import (
     Job,
     Meeting,
     OtherNote,
+    Question,
     Repo,
     SearchHit,
     SearchPage,
@@ -692,6 +693,98 @@ def segments_by_id(conn: sqlite3.Connection, meeting_id: int, segment_ids: list[
     return {r["id"]: Segment(**dict(r)) for r in rows}
 
 
+# Questions
+
+
+def _question(row: sqlite3.Row) -> Question:
+    data = dict(row)
+    data["citations"] = tuple(json.loads(data.pop("citations_json")))
+    data["partial"] = bool(data["partial"])
+    return Question(**data)
+
+
+def add_question(conn: sqlite3.Connection, meeting_id: int, question: str, job_id: int) -> Question:
+    cur = conn.execute(
+        "INSERT INTO questions (meeting_id, job_id, question, created_at) VALUES (?, ?, ?, ?)",
+        (meeting_id, job_id, question, now_iso()),
+    )
+    return get_question(conn, meeting_id, cur.lastrowid)
+
+
+def get_question(conn: sqlite3.Connection, meeting_id: int, question_id: int) -> Question:
+    row = conn.execute(
+        "SELECT * FROM questions WHERE id = ? AND meeting_id = ?", (question_id, meeting_id)
+    ).fetchone()
+    if row is None:
+        raise KeyError(f"question {question_id}")
+    return _question(row)
+
+
+def list_questions(conn: sqlite3.Connection, meeting_id: int) -> list[Question]:
+    rows = conn.execute("SELECT * FROM questions WHERE meeting_id = ? ORDER BY id", (meeting_id,))
+    return [_question(r) for r in rows]
+
+
+def count_questions(conn: sqlite3.Connection, meeting_id: int) -> int:
+    return conn.execute("SELECT COUNT(*) FROM questions WHERE meeting_id = ?", (meeting_id,)).fetchone()[0]
+
+
+def question_for_job(conn: sqlite3.Connection, job_id: int) -> Question | None:
+    row = conn.execute("SELECT * FROM questions WHERE job_id = ?", (job_id,)).fetchone()
+    return _question(row) if row else None
+
+
+def answer_question(
+    conn: sqlite3.Connection,
+    question_id: int,
+    *,
+    answer_markdown: str,
+    citations: list[int],
+    partial: bool,
+    engine: str,
+    model: str,
+    engine_display_name: str | None = None,
+    destination: str | None = None,
+) -> None:
+    conn.execute(
+        "UPDATE questions SET state = 'answered', answer_markdown = ?, citations_json = ?, partial = ?,"
+        " error = NULL, engine = ?, model = ?, engine_display_name = ?, destination = ?, answered_at = ?"
+        " WHERE id = ?",
+        (
+            answer_markdown, json.dumps(citations), int(partial), engine, model, engine_display_name,
+            destination, now_iso(), question_id,
+        ),
+    )
+
+
+def fail_question(conn: sqlite3.Connection, job_id: int, error: str) -> None:
+    conn.execute(
+        "UPDATE questions SET state = 'failed', error = ? WHERE job_id = ? AND state = 'pending'",
+        (error, job_id),
+    )
+
+
+def requeue_question(conn: sqlite3.Connection, question_id: int, job_id: int) -> None:
+    conn.execute(
+        "UPDATE questions SET state = 'pending', error = NULL, job_id = ? WHERE id = ?", (job_id, question_id)
+    )
+
+
+def delete_question(conn: sqlite3.Connection, meeting_id: int, question_id: int) -> bool:
+    cur = conn.execute("DELETE FROM questions WHERE id = ? AND meeting_id = ?", (question_id, meeting_id))
+    return cur.rowcount > 0
+
+
+def rank_segments(conn: sqlite3.Connection, meeting_id: int, match: str, limit: int) -> list[int]:
+    """This meeting's segment ids that match, best first."""
+    rows = conn.execute(
+        "SELECT g.id FROM segments_fts JOIN segments g ON g.id = segments_fts.rowid"
+        " WHERE segments_fts MATCH ? AND g.meeting_id = ? ORDER BY bm25(segments_fts) LIMIT ?",
+        (match, meeting_id, limit),
+    )
+    return [r[0] for r in rows]
+
+
 # Exports
 
 
@@ -739,6 +832,10 @@ def enqueue_job(
     return get_job(conn, cur.lastrowid)
 
 
+def delete_job(conn: sqlite3.Connection, job_id: int) -> None:
+    conn.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
+
+
 def get_job(conn: sqlite3.Connection, job_id: int) -> Job:
     row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
     if row is None:
@@ -746,19 +843,22 @@ def get_job(conn: sqlite3.Connection, job_id: int) -> Job:
     return _job(row)
 
 
-def latest_job(conn: sqlite3.Connection, meeting_id: int) -> Job | None:
+def latest_job(conn: sqlite3.Connection, meeting_id: int, *, with_ask: bool = True) -> Job | None:
+    """Without ask jobs: the meeting's own job, which a question never hides."""
     row = conn.execute(
-        "SELECT * FROM jobs WHERE meeting_id = ? ORDER BY id DESC LIMIT 1", (meeting_id,)
+        "SELECT * FROM jobs WHERE meeting_id = ? AND (? OR kind != 'ask') ORDER BY id DESC LIMIT 1",
+        (meeting_id, int(with_ask)),
     ).fetchone()
     return _job(row) if row else None
 
 
 def latest_jobs(conn: sqlite3.Connection, meeting_ids: list[int]) -> dict[int, Job]:
+    """Each meeting's own latest job, leaving out ask jobs."""
     if not meeting_ids:
         return {}
     rows = conn.execute(
         "SELECT * FROM jobs WHERE id IN (SELECT MAX(id) FROM jobs"
-        " WHERE meeting_id IN (SELECT value FROM json_each(?)) GROUP BY meeting_id)",
+        " WHERE meeting_id IN (SELECT value FROM json_each(?)) AND kind != 'ask' GROUP BY meeting_id)",
         (json.dumps(meeting_ids),),
     )
     return {r["meeting_id"]: _job(r) for r in rows}
