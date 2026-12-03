@@ -182,21 +182,47 @@
   font-size: var(--fs-label);
 }
 
-.meter {
+.meters {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 3px;
+  gap: 10px;
   height: 22px;
   min-width: 0;
   overflow: hidden;
 }
 
+.meter {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: 100%;
+}
+
+/* Full height, scaled: a changing level never moves anything around it. */
 .bar {
   flex: none;
   width: 3px;
+  height: 100%;
   border-radius: 3px;
   background: var(--on-accent-muted);
+  transition: transform 100ms linear;
+}
+
+/* Warm is "yours" across the app. */
+.mine .bar {
+  background: var(--warm);
+}
+
+.silent .bar {
+  background: var(--on-accent-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    transition: none;
+  }
 }
 
 .round {
@@ -244,4 +270,23 @@
   color: var(--danger-text);
   font-size: var(--fs-label);
   transform: translateX(-50%);
+}
+
+.hintRegion {
+  position: absolute;
+  bottom: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.hint {
+  width: max-content;
+  max-width: 360px;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-menu);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: var(--fs-label);
 }

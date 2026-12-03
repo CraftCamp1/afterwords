@@ -11,3 +11,20 @@
   background: var(--accent);
   transition: width 600ms linear;
 }
+
+/* The same pulse as the loading placeholders. */
+.working {
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .working {
+    animation: none;
+  }
+}

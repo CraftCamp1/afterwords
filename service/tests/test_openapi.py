@@ -35,7 +35,17 @@ def test_every_operation_documents_401_and_a_typed_success():
         success = [code for code in operation["responses"] if code.startswith("2")]
         assert len(success) == 1, (method, path)
         if success[0] != "204":
-            assert operation["responses"][success[0]]["content"]["application/json"]["schema"], (method, path)
+            content = operation["responses"][success[0]]["content"]
+            typed = content["text/event-stream"]["itemSchema"] if "text/event-stream" in content else (
+                content["application/json"]["schema"]
+            )
+            assert typed, (method, path)
+
+
+def test_the_levels_stream_names_its_event_model():
+    content = api.openapi_schema()["paths"]["/recording/levels"]["get"]["responses"]["200"]["content"]
+    data = content["text/event-stream"]["itemSchema"]["properties"]["data"]
+    assert data["contentSchema"] == {"$ref": "#/components/schemas/RecordingLevels"}
 
 
 def test_schema_literals_match_the_code():

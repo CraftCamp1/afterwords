@@ -18,7 +18,10 @@ import type {
   Template,
 } from '../api/types'
 
-export type Scenario = 'default' | 'recording' | 'empty' | 'nomic' | 'firstrun' | 'localgeneral'
+export type Scenario = 'default' | 'recording' | 'nosignal' | 'empty' | 'nomic' | 'firstrun' | 'localgeneral'
+
+/** As the service: merge, summarize and compare are one call with nothing to measure. */
+export const measuredStep = (step: string) => step === 'transcribe' || step === 'label' || step === 'cleanup'
 
 export interface MockTag {
   id: number
@@ -90,6 +93,8 @@ export interface MockDb {
     pausedAt: number | null
     /** For trying a computer-audio track that stays silent. */
     systemSilent?: boolean
+    /** A microphone that is open but gives no sound, such as one muted on the headset. */
+    micSilent?: boolean
   } | null
   nextId: number
   /** Files the mock export wrote, by meeting and target, so a re-export says it replaced one. */
@@ -966,6 +971,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       with_summary: false,
       state: 'done',
       progress: 1,
+      progress_known: measuredStep(partial.step ?? 'cleanup'),
       error: null,
       attempts: 1,
       engine: null,
@@ -1233,7 +1239,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
 
   addCode(db, now, (id) => db.summaries.filter((s) => s.meeting_id === id).at(-1)?.id ?? null)
 
-  if (scenario === 'recording') {
+  if (scenario === 'recording' || scenario === 'nosignal') {
     const live = add({
       id: 9,
       title: 'Standup',
@@ -1252,6 +1258,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       startedAt: Date.now() - 14 * MIN - 32_000,
       pausedMs: 0,
       pausedAt: null,
+      micSilent: scenario === 'nosignal',
     }
   }
   return db

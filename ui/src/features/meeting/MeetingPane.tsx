@@ -9,7 +9,7 @@ import { cloudNotice, findEngine, movedDestination, retryLabel, WHERE_UNCHECKED,
 import { otherNoteId } from '../../lib/compare'
 import { formatLength } from '../../lib/format'
 import type { HitFocus, Phrase } from '../../lib/search'
-import { meetingState, recordedTracks, type MeetingState } from '../../lib/status'
+import { meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineMenu } from './EngineMenu'
 import { CompareResult } from './CompareResult'
@@ -218,7 +218,7 @@ function MeetingView({
           </div>
           {state.kind === 'processing' && (
             <div className={styles.progress}>
-              <ProgressBar value={state.progress} label="Processing progress" />
+              <ProgressBar value={state.progress} label="Processing progress" working={!state.measured} />
             </div>
           )}
           {state.kind === 'failed' && <FailureLine detail={detail} state={state} />}
@@ -290,7 +290,7 @@ function StatusMeta({ state, paused }: { state: MeetingState; paused: boolean })
     case 'processing': {
       const what = state.redo ? 'Redoing the summary' : state.labels ? `Adding speaker labels: ${state.step.toLowerCase()}` : state.step
       const detail = state.detail ? state.detail.charAt(0).toLowerCase() + state.detail.slice(1) : ''
-      return <span className="num">{detail ? `${what}, ${detail}` : what}</span>
+      return <span className="num">{workingText(what, detail, state.measured)}</span>
     }
     default:
       return null

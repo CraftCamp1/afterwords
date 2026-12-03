@@ -262,3 +262,53 @@ def test_find_device_prefers_exact_name_then_case_insensitive_part():
     assert find_device(devices, "Microphone") is devices[1]
     assert find_device(devices, "headset") is devices[0]
     assert find_device(devices, "Webcam") is None
+
+
+def test_levels_follow_the_loudness_of_each_source_and_fall_after_it(tmp_path):
+    rec, clock, mic, system = make(tmp_path, system=FakeSource(value=0.001))
+    assert rec.levels() is None
+    rec.start()
+    run(rec, clock, 0.5, mic, system)
+    levels = rec.levels()
+    assert levels.mic.level == pytest.approx(1 + 20 * np.log10(0.5) / 60, abs=0.01)
+    assert levels.system.level == pytest.approx(1 + 20 * np.log10(0.001) / 60, abs=0.01)
+    assert levels.mic.signal and levels.system.signal
+
+    run(rec, clock, 0.2)
+    assert levels.mic.level - 0.35 < rec.levels().mic.level < levels.mic.level
+    run(rec, clock, 1.0)
+    assert rec.levels().mic.level == 0.0
+    rec.stop()
+    assert rec.levels() is None
+
+
+def test_a_source_without_sound_for_five_seconds_has_no_signal(tmp_path):
+    rec, clock, mic, system = make(tmp_path, mic=FakeSource(value=0.0))
+    rec.start()
+    run(rec, clock, 4.0, mic, system)
+    assert rec.levels().mic.signal
+    run(rec, clock, 1.5, mic, system)
+    levels = rec.levels()
+    assert not levels.mic.signal and levels.mic.level == 0.0
+    assert levels.system.signal
+
+
+def test_a_lost_source_has_no_signal_and_a_paused_recording_shows_quiet_meters(tmp_path):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic, system)
+    system.lost = True
+    system.failing_opens = 1000
+    run(rec, clock, 10.0, mic, system)
+    assert rec.levels().system.signal
+    run(rec, clock, 6.0, mic, system)
+    assert not rec.levels().system.signal and rec.levels().mic.signal
+
+    rec.pause()
+    paused = rec.levels()
+    assert (paused.mic.level, paused.mic.signal, paused.system.signal) == (0.0, True, True)
+    run(rec, clock, 10.0, mic)
+    rec.resume()
+    # Time in the pause does not count as silence.
+    assert rec.levels().mic.signal
+    rec.stop()

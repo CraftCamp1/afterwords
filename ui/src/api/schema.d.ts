@@ -1080,6 +1080,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/recording/levels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Levels
+         * @description Server-sent events, about ten a second, while this recording runs; the stream ends when it
+         *     stops (at once when none runs).
+         */
+        get: operations["streamRecordingLevels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1805,6 +1826,12 @@ export interface components {
              * @description Progress of the current step, 0 to 1
              */
             progress: number;
+            /**
+             * Progress Known
+             * @description Whether the current step reports progress as it goes. False for steps that are one call with nothing to measure (merge, summarize, compare): show the step without a percent then. Always sent
+             * @default true
+             */
+            progress_known: boolean;
             /** Error */
             error: string | null;
             /** Attempts */
@@ -2062,6 +2089,14 @@ export interface components {
         Problem: {
             /** Detail */
             detail: string;
+        };
+        /**
+         * RecordingLevels
+         * @description One reading of the level meters. Numbers only: no audio is sent, stored or logged.
+         */
+        RecordingLevels: {
+            mic: components["schemas"]["SourceLevel"];
+            system: components["schemas"]["SourceLevel"];
         };
         /** RecordingStatus */
         RecordingStatus: {
@@ -2406,6 +2441,19 @@ export interface components {
              * @description This part matches a search word; show it highlighted
              */
             match: boolean;
+        };
+        /** SourceLevel */
+        SourceLevel: {
+            /**
+             * Level
+             * @description Loudness now: 0 at -60 dBFS or below, 1 at full scale
+             */
+            level: number;
+            /**
+             * Signal
+             * @description False when the source gave no sound for a while (microphone 5 s, computer audio 15 s), or is not open
+             */
+            signal: boolean;
         };
         /** Speaker */
         Speaker: {
@@ -6306,6 +6354,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    streamRecordingLevels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ValidationProblem"];
                 };
             };
         };

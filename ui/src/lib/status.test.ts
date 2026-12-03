@@ -1,5 +1,5 @@
 import type { Job, Meeting } from '../api/types'
-import { compareRun, liveJobsByMeeting, liveLink, meetingState, overallProgress, recordedTracks, STALE_AFTER_MS } from './status'
+import { compareRun, liveJobsByMeeting, liveLink, meetingState, overallProgress, recordedTracks, STALE_AFTER_MS, workingText } from './status'
 
 const job = (partial: Partial<Job> = {}): Job => ({
   id: 1,
@@ -10,6 +10,7 @@ const job = (partial: Partial<Job> = {}): Job => ({
   kind: 'process',
   state: 'running',
   progress: 0,
+  progress_known: true,
   error: null,
   attempts: 1,
   engine: null,
@@ -52,15 +53,50 @@ describe('overallProgress', () => {
   })
 })
 
+describe('a step without measurable progress', () => {
+  const summarizing = job({ step: 'summarize', step_index: 3, progress: 0.9, progress_known: false })
+
+  it('holds the bar where the step began and gives no percent', () => {
+    expect(overallProgress(summarizing)).toBeCloseTo(0.6)
+    expect(meetingState(meeting({ status: 'processing' }), summarizing)).toMatchObject({
+      kind: 'processing',
+      step: 'Writing summary',
+      detail: 'Step 4 of 5',
+      percent: '',
+      measured: false,
+    })
+  })
+
+  it('makes a redo and a comparison wait at zero, in words only', () => {
+    const redo = job({ kind: 'redo', step: 'summarize', step_index: 3, progress: 0.5, progress_known: false })
+    expect(meetingState(meeting(), redo)).toMatchObject({ detail: '', percent: '', progress: 0, measured: false })
+    const compare = job({ kind: 'compare', step: 'compare', step_index: 0, step_count: 1, progress: 0.1, progress_known: false })
+    expect(compareRun(meeting(), compare)).toEqual({ kind: 'running', progress: 0, percent: '', measured: false })
+  })
+
+  it('counts a job from an older service that does not say as measured', () => {
+    const old = { ...job({ progress: 0.5 }), progress_known: undefined } as unknown as Job
+    expect(meetingState(meeting({ status: 'processing' }), old)).toMatchObject({ measured: true, percent: '10%' })
+  })
+})
+
+describe('workingText', () => {
+  it('gives the bar percent with a measured step and an ellipsis without one', () => {
+    expect(workingText('Transcribing', 'step 1 of 5, 8% done', true)).toBe('Transcribing, step 1 of 5, 8% done')
+    expect(workingText('Writing summary', 'step 4 of 5', false)).toBe('Writing summary, step 4 of 5…')
+    expect(workingText('Writing summary', '', false)).toBe('Writing summary…')
+  })
+})
+
 describe('meetingState', () => {
   it('shows a running job with its step and position', () => {
     const state = meetingState(meeting({ status: 'processing' }), job({ progress: 0.4 }))
-    expect(state).toMatchObject({ kind: 'processing', step: 'Transcribing', detail: 'Step 1 of 5, 40%', redo: false })
+    expect(state).toMatchObject({ kind: 'processing', step: 'Transcribing', detail: 'Step 1 of 5, 8% done', percent: '8%', measured: true, redo: false })
   })
 
   it('prefers the live job from the state snapshot over the listed one', () => {
     const listed = meeting({ status: 'processing', job: job({ progress: 0.1 }) })
-    expect(meetingState(listed, job({ progress: 0.9 }))).toMatchObject({ detail: 'Step 1 of 5, 90%' })
+    expect(meetingState(listed, job({ progress: 0.9 }))).toMatchObject({ detail: 'Step 1 of 5, 18% done' })
   })
 
   it('shows a failed meeting with the safe error text', () => {
@@ -96,7 +132,7 @@ describe('meetingState', () => {
       labels: true,
       redo: false,
       step: 'Labelling speakers',
-      detail: 'Step 1 of 2, 50%',
+      detail: 'Step 1 of 2, 25% done',
       progress: 0.25,
     })
     const failed = meeting({ status: 'done', job: job({ kind: 'label', state: 'failed', step: 'label', error: 'No token.' }) })

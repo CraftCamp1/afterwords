@@ -10,7 +10,7 @@ import socket
 import sqlite3
 import sys
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -22,6 +22,7 @@ from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.sse import EventSourceResponse
 from pydantic import AwareDatetime
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -66,6 +67,9 @@ NOT_FOUND = {404: _PROBLEM}
 CONFLICT = {409: _PROBLEM}
 NOT_FOUND_OR_CONFLICT = {404: _PROBLEM, 409: _PROBLEM}
 EXPORT_PROBLEMS = {404: _PROBLEM, 409: _PROBLEM, 503: _PROBLEM}
+
+# The level meters' rate while recording: enough for bars that follow speech.
+LEVELS_INTERVAL_S = 0.1
 
 # How long shutdown waits for a background index run to stop between two files.
 INDEX_STOP_TIMEOUT_S = 10.0
@@ -139,7 +143,10 @@ def _job(job: models.Job) -> m.Job:
     # The runner stores whatever step a job names and fails it at an unknown one, so show it as it is.
     steps = job.steps
     index = steps.index(job.step) if job.step in steps else None
-    return m.Job.model_validate(asdict(job) | {"step_index": index, "step_count": len(steps)})
+    return m.Job.model_validate(
+        asdict(job)
+        | {"step_index": index, "step_count": len(steps), "progress_known": job.step in models.MEASURED_STEPS}
+    )
 
 
 def labels_editable(meeting: models.Meeting, job: models.Job | None) -> bool:
@@ -1520,7 +1527,31 @@ def create_app(
     async def status() -> m.RecordingStatus:
         return recording_status()
 
+    @app.get(
+        "/recording/levels",
+        operation_id="streamRecordingLevels",
+        tags=["recording"],
+        response_class=EventSourceResponse,
+    )
+    async def levels() -> AsyncIterator[m.RecordingLevels]:
+        """Server-sent events, about ten a second, while this recording runs; the stream ends when it
+        stops (at once when none runs)."""
+        # One open request instead of fast polling: the access log gets one line per recording.
+        session = state.session
+        while session is not None and state.session is session and not _shutting_down(app):
+            reading = session.levels()
+            if reading is None:
+                return
+            yield m.RecordingLevels.model_validate(asdict(reading))
+            await asyncio.sleep(LEVELS_INTERVAL_S)
+
     return app
+
+
+def _shutting_down(app: FastAPI) -> bool:
+    # uvicorn waits for open responses before it stops; an endless stream would hold it up.
+    server = getattr(app.state, "server", None)
+    return bool(server is not None and server.should_exit)
 
 
 def _transition(action: Callable[[], None]) -> None:
@@ -1600,6 +1631,7 @@ def serve(
             timeout_graceful_shutdown=5,
         )
         server = uvicorn.Server(config)
+        app.state.server = server
         if exit_on_stdin_eof:
             _exit_when_closed(stdin or sys.stdin, server)
         run(server, sock)

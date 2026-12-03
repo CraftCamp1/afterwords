@@ -1,0 +1,106 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { resetClient } from '../api/client'
+import type { Scenario } from '../mocks/data'
+import { createMockServer } from '../mocks/node'
+import { App } from './App'
+import { Providers } from './Providers'
+import { createQueryClient } from './queryClient'
+
+let stop: (() => void) | null = null
+
+afterEach(() => {
+  stop?.()
+  stop = null
+  window.location.hash = ''
+  localStorage.clear()
+})
+
+function renderApp(scenario: Scenario = 'recording', hash = '#/meetings/9') {
+  const { server, db } = createMockServer(scenario)
+  server.listen({ onUnhandledFrame: 'error' })
+  resetClient()
+  window.location.hash = hash
+  const client = createQueryClient()
+  const view = render(
+    <Providers client={client}>
+      <App />
+    </Providers>,
+  )
+  stop = () => {
+    view.unmount()
+    client.clear()
+    server.close()
+  }
+  return { db, user: userEvent.setup() }
+}
+
+const WAIT = { timeout: 4000 }
+
+const scales = (meter: Element) =>
+  Array.from(meter.children, (bar) => Number(/scaleY\(([\d.]+)\)/.exec((bar as HTMLElement).style.transform)?.[1]))
+const REST = 0.15
+const moving = (meter: Element) => scales(meter).some((s) => s > REST)
+
+async function meters() {
+  const recorder = await screen.findByRole('region', { name: /^Recorder/ })
+  await within(recorder).findByRole('button', { name: 'Pause recording' }, WAIT)
+  const mic = recorder.querySelector('[data-meter="mic"]')
+  const system = recorder.querySelector('[data-meter="system"]')
+  if (!mic || !system) throw new Error('meters not found')
+  return { recorder, mic, system }
+}
+
+describe('level meters in the recording pill', () => {
+  it('moves the bars of both sources from the level events', async () => {
+    renderApp('recording')
+    const { mic, system } = await meters()
+    await waitFor(() => expect(moving(mic)).toBe(true), WAIT)
+    const before = scales(mic).join()
+    await waitFor(() => expect(scales(mic).join()).not.toBe(before), WAIT)
+    await waitFor(() => expect(moving(system)).toBe(true), WAIT)
+    expect(mic).toHaveAttribute('title', 'Microphone level')
+    expect(system).toHaveAttribute('title', 'PC sound level')
+  })
+
+  it('keeps the meters out of what a screen reader hears and never announces levels', async () => {
+    renderApp('recording')
+    const { recorder, mic } = await meters()
+    await waitFor(() => expect(moving(mic)).toBe(true), WAIT)
+    expect(mic.closest('[aria-hidden="true"]')).not.toBeNull()
+    const live = Array.from(recorder.querySelectorAll('[aria-live], [role="status"], [role="alert"]'))
+    expect(live.map((el) => el.textContent).join('')).not.toMatch(/\d|level/i)
+    expect(recorder).toHaveAccessibleName('Recorder: Microphone and computer audio')
+  })
+
+  it('says quietly when the microphone gives no sound, and stops saying it when paused', async () => {
+    const { user } = renderApp('nosignal')
+    const { recorder, mic } = await meters()
+    const hint = await within(recorder).findByText('No sound from the microphone', undefined, WAIT)
+    expect(hint.closest('[aria-live="polite"]')).not.toBeNull()
+    expect(scales(mic).every((s) => s === REST)).toBe(true)
+    await user.click(within(recorder).getByRole('button', { name: 'Pause recording' }))
+    await waitFor(() => expect(within(recorder).queryByText('No sound from the microphone')).toBeNull(), WAIT)
+  })
+})
+
+describe('processing status', () => {
+  it('shows the bar percent beside a measured step, and words only for a step without progress', async () => {
+    const { db } = renderApp('default', '#/meetings/2')
+    const list = await screen.findByRole('region', { name: 'All meetings' })
+    const item = (await within(list).findByText('Transcribing', undefined, WAIT)).closest('button')
+    if (!item) throw new Error('item not found')
+    const bar = within(item).getByRole('progressbar')
+    await waitFor(() => expect(item).toHaveTextContent(`${bar.getAttribute('aria-valuenow') ?? ''}%`))
+    expect(await screen.findByText(/^Transcribing, step 1 of 5, \d+% done$/, undefined, WAIT)).toBeInTheDocument()
+
+    const job = db.jobs.find((j) => j.meeting_id === 2 && j.state === 'running')
+    if (!job) throw new Error('job not found')
+    Object.assign(job, { kind: 'redo', step: 'summarize', step_index: 3, progress_known: false })
+    await within(list).findByText('Redoing summary…', undefined, WAIT)
+    expect(await screen.findByText('Redoing the summary…', undefined, WAIT)).toBeInTheDocument()
+    const listed = within(list).getByText('Redoing summary…').closest('button')
+    expect(listed).not.toHaveTextContent('%')
+    expect(within(listed as HTMLElement).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
+  })
+})

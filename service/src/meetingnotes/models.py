@@ -22,6 +22,8 @@ ExportTarget = Literal["file", "logseq"]
 STEPS = ("transcribe", "label", "merge", "summarize", "cleanup")
 COMPARE_STEP = "compare"
 ALL_STEPS = (*STEPS, COMPARE_STEP)
+# Steps that report progress as they go; merge is instant, summarize and compare are one engine call.
+MEASURED_STEPS = frozenset({"transcribe", "label", "cleanup"})
 
 ME_LABEL = "me"
 OTHERS_LABEL = "others"

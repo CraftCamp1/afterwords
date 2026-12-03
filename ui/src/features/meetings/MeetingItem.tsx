@@ -2,7 +2,7 @@ import type { Job, Meeting } from '../../api/types'
 import { ProgressBar } from '../../components/ProgressBar'
 import { cx } from '../../lib/cx'
 import { formatLength, formatTime, tagText } from '../../lib/format'
-import { meetingState, type MeetingState } from '../../lib/status'
+import { meetingState, workingText, type MeetingState } from '../../lib/status'
 import styles from './MeetingItem.module.css'
 
 interface Props {
@@ -71,12 +71,11 @@ function Status({ state, paused }: { state: MeetingState; paused: boolean }) {
       return (
         <span className={styles.status}>
           <span className={cx(styles.dot, styles.dotAccent)} aria-hidden="true" />
-          <span className="num">
-            {state.redo ? 'Redoing summary' : state.step} {state.percent}
-          </span>
+          <span>{workingText(state.redo ? 'Redoing summary' : state.step, '', state.measured)}</span>
           <span className={styles.progress}>
-            <ProgressBar value={state.progress} label={`${state.step} progress`} />
+            <ProgressBar value={state.progress} label={`${state.step} progress`} working={!state.measured} />
           </span>
+          {state.percent && <span className="num">{state.percent}</span>}
         </span>
       )
     case 'failed':

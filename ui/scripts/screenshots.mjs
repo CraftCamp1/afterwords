@@ -80,6 +80,7 @@ const SHOTS = [
   { name: 'meeting-drawer-open', path: '/#/meetings/1' },
   { name: 'meeting-drawer-closed', path: '/#/meetings/1', act: closeDrawer },
   { name: 'recording', path: '/?scenario=recording#/meetings/9' },
+  { name: 'recording-no-signal', path: '/?scenario=nosignal#/meetings/9' },
   { name: 'processing', path: '/#/meetings/2' },
   { name: 'summary-failed', path: '/#/meetings/3' },
   { name: 'queued', path: '/#/meetings/7' },
@@ -283,7 +284,9 @@ try {
       page.on('pageerror', (error) => console.error(`page error: ${error.message}`))
       await page.goto(`http://127.0.0.1:${port}${shot.path}`)
       await page.waitForSelector('main')
-      await page.waitForLoadState('networkidle')
+      // The recorder's level stream stays open, so a recording page never goes network-idle.
+      if (/scenario=(recording|nosignal)/.test(shot.path)) await page.getByRole('button', { name: 'Pause recording' }).waitFor()
+      else await page.waitForLoadState('networkidle')
       await page.waitForTimeout(400)
       if (shot.act) await shot.act(page)
       await page.waitForTimeout(700)

@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import threading
 import time
 from datetime import UTC, datetime
 
@@ -13,6 +14,7 @@ from test_api import add_meeting, client_for, client_with_worker, wait_for_statu
 
 NEW_ROUTES = [
     ("GET", "/events/state"),
+    ("GET", "/recording/levels"),
     ("PATCH", "/meetings/1"),
     ("DELETE", "/meetings/1"),
     ("PUT", "/meetings/1/tags/1"),
@@ -459,6 +461,52 @@ def test_revision_ignores_progress_and_notes_but_counts_tags(deps):
         assert client.get("/events/state").json()["jobs"][0]["progress"] == pytest.approx(0.5)
         make_tag(client)
         assert client.get("/events/state").json()["revision"] == revision + 1
+
+
+@pytest.mark.parametrize(
+    "step, known",
+    [("transcribe", True), ("label", True), ("merge", False), ("summarize", False), ("cleanup", True)],
+)
+def test_a_job_says_whether_its_step_has_measurable_progress(deps, step, known):
+    meeting_id = add_meeting(deps, processed=False)
+    conn = deps.connect()
+    store.update_job(conn, store.latest_job(conn, meeting_id).id, state="running", step=step, progress=0.3)
+    conn.close()
+    with client_for(deps) as client:
+        [job] = client.get("/events/state").json()["jobs"]
+    assert job["progress_known"] is known
+    assert job["progress"] == pytest.approx(0.3)
+
+
+def level_events(response):
+    for line in response.iter_lines():
+        if line.startswith("data: "):
+            yield json.loads(line.removeprefix("data: "))
+
+
+def test_levels_stream_is_empty_without_a_recording(deps):
+    with client_for(deps) as client, client.stream("GET", "/recording/levels") as response:
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/event-stream")
+        assert list(level_events(response)) == []
+
+
+def test_levels_stream_numbers_while_recording_and_ends_when_it_stops(deps):
+    with client_for(deps) as client:
+        client.post("/recording/start")
+        with client.stream("GET", "/recording/levels") as response:
+            events = level_events(response)
+            first = next(events)
+            assert set(first) == {"mic", "system"}
+            for source in first.values():
+                assert set(source) == {"level", "signal"}
+                assert 0.0 <= source["level"] <= 1.0 and source["signal"] is True
+            next(events)
+            stopper = threading.Timer(0.05, lambda: client.post("/recording/stop"))
+            stopper.start()
+            rest = list(events)
+            stopper.join()
+        assert len(rest) < 50
 
 
 def test_recording_stop_returns_the_full_meeting(deps):

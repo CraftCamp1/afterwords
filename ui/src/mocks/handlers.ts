@@ -15,6 +15,7 @@ import type {
   MeetingDetail,
   NewMeeting,
   NoteSource,
+  RecordingLevels,
   RecordingStatus,
   SearchHit,
   SearchMeeting,
@@ -24,7 +25,7 @@ import type {
 } from '../api/types'
 import { matchSpans, parsePhrases, type Phrase, type TextPart } from '../lib/search'
 import { EDITED_SINCE_STARTED } from '../lib/compare'
-import { destinationKey, engineStatuses, isLoopback, MOCK_EXPORT_DIR, type MockDb, type MockMeeting, type MockRepo } from './data'
+import { destinationKey, engineStatuses, isLoopback, measuredStep, MOCK_EXPORT_DIR, type MockDb, type MockMeeting, type MockRepo } from './data'
 
 const STEPS = ['transcribe', 'label', 'merge', 'summarize', 'cleanup']
 /** How long a mock step takes, so progress visibly moves. */
@@ -234,6 +235,16 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     }
   }
 
+  /** Invented meter readings that move like speech; a silent source has no signal. */
+  const mockLevels = (t: number): RecordingLevels => {
+    const rec = db.recording
+    const speech = (phase: number) => Math.max(0, 0.45 + 0.3 * Math.sin(t / 170 + phase) + 0.2 * Math.sin(t / 53 + 2 * phase))
+    return {
+      mic: rec?.micSilent ? { level: 0, signal: false } : { level: Math.min(1, speech(0)), signal: true },
+      system: rec?.systemSilent ? { level: 0, signal: false } : { level: Math.min(1, speech(2.1) * 0.8), signal: true },
+    }
+  }
+
   /** Moves running mock jobs along: process jobs loop through their steps, redo jobs finish. */
   const advanceJobs = () => {
     for (const job of db.jobs) {
@@ -258,6 +269,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const index = Math.floor(elapsed / STEP_MS) % 2
       job.step_index = index
       job.step = STEPS[index] ?? 'transcribe'
+      job.progress_known = measuredStep(job.step)
       job.progress = (elapsed % STEP_MS) / STEP_MS
     }
   }
@@ -534,6 +546,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       with_summary: false,
       state: 'running',
       progress: 0,
+      progress_known: measuredStep(partial.step ?? 'transcribe'),
       error: null,
       attempts: 0,
       engine: null,
@@ -1308,6 +1321,31 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     }),
 
     http.get(url('/recording/status'), () => json(recordingStatus())),
+
+    http.get(url('/recording/levels'), ({ request }) => {
+      const encoder = new TextEncoder()
+      let timer: ReturnType<typeof setInterval> | undefined
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const send = () => {
+            if (db.recording?.state !== 'recording' || request.signal.aborted) {
+              clearInterval(timer)
+              controller.close()
+              return
+            }
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(mockLevels(Date.now()))}
+
+`))
+          }
+          send()
+          timer = setInterval(send, 100)
+        },
+        cancel() {
+          clearInterval(timer)
+        },
+      })
+      return new HttpResponse(stream, { headers: { 'Content-Type': 'text/event-stream' } })
+    }),
 
     http.get(url('/meetings/:id/export'), ({ params, request }) => {
       const m = find(params.id)

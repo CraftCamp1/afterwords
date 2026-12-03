@@ -17,7 +17,7 @@ from meetingnotes.locks import FileLock
 from meetingnotes.models import Job, Meeting
 from meetingnotes.pipeline import PipelineContext, cleanup, delete_audio
 from meetingnotes.ports import Diarizer, SummaryEngine, Transcriber
-from meetingnotes.recorder import AudioSource, Recorder, RecorderStatus, RecordingResult
+from meetingnotes.recorder import AudioSource, Recorder, RecorderLevels, RecorderStatus, RecordingResult
 from meetingnotes.recovery import recover_recordings
 from meetingnotes.transcribe import TranscriberUnavailableError
 
@@ -275,6 +275,9 @@ class RecordingSession:
 
     def status(self) -> RecorderStatus:
         return self.recorder.status()
+
+    def levels(self) -> RecorderLevels | None:
+        return self.recorder.levels()
 
     def stop(self) -> tuple[Meeting, Job]:
         # If this raises, the lock stays held: stop can be called again, or a later process recovers it.

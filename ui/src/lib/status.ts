@@ -14,10 +14,28 @@ export function stepLabel(step: string): string {
   return STEP_LABELS[step] ?? step
 }
 
-/** Progress over the whole pipeline, 0 to 1. A redo only runs the summary step, so its own progress is used. */
+/** Whether the running step reports progress. An older service does not say; its steps all counted. */
+export function progressKnown(job: Job): boolean {
+  return (job.progress_known as boolean | undefined) !== false
+}
+
+/**
+ * Progress over the whole pipeline, 0 to 1. A redo only runs the summary step, so its own progress is
+ * used. A step without measurable progress holds the bar where the step began.
+ */
 export function overallProgress(job: Job): number {
-  if (job.kind === 'redo' || job.step_index == null || job.step_count <= 0) return clamp(job.progress)
-  return clamp((job.step_index + clamp(job.progress)) / job.step_count)
+  const step = progressKnown(job) ? clamp(job.progress) : 0
+  if (job.kind === 'redo' || job.step_index == null || job.step_count <= 0) return step
+  return clamp((job.step_index + step) / job.step_count)
+}
+
+/**
+ * The one rule for a running job's words, used wherever it shows: the step, its position, and the bar's
+ * percent when the step reports progress; an ellipsis instead when it cannot, as one engine call cannot.
+ */
+export function workingText(what: string, detail: string, measured: boolean): string {
+  const text = detail ? `${what}, ${detail}` : what
+  return measured ? text : `${text}…`
 }
 
 const clamp = (n: number) => Math.min(1, Math.max(0, Number.isFinite(n) ? n : 0))
@@ -25,7 +43,19 @@ const clamp = (n: number) => Math.min(1, Math.max(0, Number.isFinite(n) ? n : 0)
 export type MeetingState =
   | { kind: 'recording' }
   | { kind: 'queued'; redo: boolean; labels: boolean }
-  | { kind: 'processing'; redo: boolean; labels: boolean; step: string; detail: string; percent: string; progress: number }
+  | {
+      kind: 'processing'
+      redo: boolean
+      labels: boolean
+      step: string
+      /** Position and percent, for workingText. */
+      detail: string
+      /** The bar's value as text; empty when the step has no measurable progress. */
+      percent: string
+      progress: number
+      /** The step reports progress; otherwise the bar holds and shows that work goes on. */
+      measured: boolean
+    }
   | { kind: 'failed'; redo: boolean; labels: boolean; summary: boolean; step: string; error: string; engine: EngineName }
   /** Notes being compared: the recording, transcript and summary are done and usable. */
   | { kind: 'comparing'; queued: boolean }
@@ -48,18 +78,20 @@ export function meetingState(meeting: Meeting, live?: Job): MeetingState {
   // Speaker labels added to a processed meeting: its transcript and summary stay usable meanwhile.
   const labels = job?.kind === 'label'
   if (job?.state === 'running') {
-    const detail =
-      redo || job.step_index == null
-        ? formatPercent(job.progress)
-        : `Step ${job.step_index + 1} of ${job.step_count}, ${formatPercent(job.progress)}`
+    const measured = progressKnown(job)
+    const progress = overallProgress(job)
+    const percent = measured ? formatPercent(progress) : ''
+    const position = redo || job.step_index == null ? '' : `Step ${job.step_index + 1} of ${job.step_count}`
+    const done = percent && `${percent} done`
     return {
       kind: 'processing',
       redo,
       labels,
       step: stepLabel(job.step),
-      detail,
-      percent: formatPercent(job.progress),
-      progress: overallProgress(job),
+      detail: [position, done].filter(Boolean).join(', '),
+      percent,
+      progress,
+      measured,
     }
   }
   if (job?.state === 'queued') return { kind: 'queued', redo, labels }
@@ -78,7 +110,7 @@ export function meetingState(meeting: Meeting, live?: Job): MeetingState {
   }
   if (meeting.status === 'queued') return { kind: 'queued', redo: false, labels: false }
   if (meeting.status === 'processing') {
-    return { kind: 'processing', redo: false, labels: false, step: 'Processing', detail: '', percent: '', progress: 0 }
+    return { kind: 'processing', redo: false, labels: false, step: 'Processing', detail: '', percent: '', progress: 0, measured: false }
   }
   return { kind: 'done' }
 }
@@ -86,7 +118,7 @@ export function meetingState(meeting: Meeting, live?: Job): MeetingState {
 export type CompareRun =
   | { kind: 'idle' }
   | { kind: 'queued' }
-  | { kind: 'running'; progress: number; percent: string }
+  | { kind: 'running'; progress: number; percent: string; measured: boolean }
   | { kind: 'failed'; error: string }
 
 /** The meeting's comparison job, when its latest job is one. */
@@ -96,8 +128,11 @@ export function compareRun(meeting: Meeting, live?: Job): CompareRun {
   switch (job.state) {
     case 'queued':
       return { kind: 'queued' }
-    case 'running':
-      return { kind: 'running', progress: clamp(job.progress), percent: formatPercent(job.progress) }
+    case 'running': {
+      const measured = progressKnown(job)
+      const progress = overallProgress(job)
+      return { kind: 'running', progress, percent: measured ? formatPercent(progress) : '', measured }
+    }
     case 'failed':
       return { kind: 'failed', error: job.error?.trim() ? job.error.trim() : 'No reason was given.' }
     case 'done':

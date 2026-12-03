@@ -179,12 +179,12 @@ describe('compare and combine', () => {
       within(screen.getByRole('dialog', { name: 'Compare with Claude (Claude Code sign-in)?' })).getByRole('button', { name: 'Continue' }),
     )
     expect(localStorage.getItem(COMPARE_CLOUD_KEY)).toBe(JSON.stringify(['claude']))
-    const status = await screen.findByText('Comparing the notes', undefined, WAIT)
-    // Only the words are announced; the percent sits next to them and on the bar.
+    const status = await screen.findByText('Comparing the notes…', undefined, WAIT)
+    // One engine call has no progress to show: words only, and the bar waits instead of counting.
     const live = status.closest('[aria-live]')
-    expect(live).toHaveTextContent(/^Comparing the notes$/)
-    expect(live?.parentElement).toHaveTextContent(/Comparing the notes\s*\d+\s?%/)
-    expect(screen.getByRole('progressbar', { name: 'Comparison progress' })).toBeInTheDocument()
+    expect(live).toHaveTextContent(/^Comparing the notes…$/)
+    expect(live?.parentElement).not.toHaveTextContent(/%/)
+    expect(screen.getByRole('progressbar', { name: 'Comparison progress' })).toHaveAttribute('aria-valuenow', '0')
     // The button that started the run keeps focus, and cannot start another.
     expect(compare).toHaveFocus()
     expect(compare).toHaveAttribute('aria-disabled', 'true')
@@ -373,7 +373,7 @@ describe('the result', () => {
     const compare = await screen.findByRole('button', { name: 'Compare again' }, WAIT)
     await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
     await user.click(compare)
-    await screen.findByText('Comparing the notes', undefined, WAIT)
+    await screen.findByText('Comparing the notes…', undefined, WAIT)
     const drawer = screen.getByRole('complementary', { name: 'Transcript' })
     expect(await within(drawer).findByText('No speech was found in this recording.', undefined, WAIT)).toBeInTheDocument()
     expect(within(drawer).queryByText(/appears here when transcription is done/)).not.toBeInTheDocument()

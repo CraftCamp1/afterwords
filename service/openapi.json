@@ -4881,6 +4881,70 @@
           }
         }
       }
+    },
+    "/recording/levels": {
+      "get": {
+        "tags": [
+          "recording"
+        ],
+        "summary": "Levels",
+        "description": "Server-sent events, about ten a second, while this recording runs; the stream ends when it\nstops (at once when none runs).",
+        "operationId": "streamRecordingLevels",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string",
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "$ref": "#/components/schemas/RecordingLevels"
+                      }
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6413,6 +6477,12 @@
             "title": "Progress",
             "description": "Progress of the current step, 0 to 1"
           },
+          "progress_known": {
+            "type": "boolean",
+            "title": "Progress Known",
+            "description": "Whether the current step reports progress as it goes. False for steps that are one call with nothing to measure (merge, summarize, compare): show the step without a percent then. Always sent",
+            "default": true
+          },
           "error": {
             "anyOf": [
               {
@@ -7065,6 +7135,23 @@
           "detail"
         ],
         "title": "Problem"
+      },
+      "RecordingLevels": {
+        "properties": {
+          "mic": {
+            "$ref": "#/components/schemas/SourceLevel"
+          },
+          "system": {
+            "$ref": "#/components/schemas/SourceLevel"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mic",
+          "system"
+        ],
+        "title": "RecordingLevels",
+        "description": "One reading of the level meters. Numbers only: no audio is sent, stored or logged."
       },
       "RecordingStatus": {
         "properties": {
@@ -7875,6 +7962,28 @@
           "match"
         ],
         "title": "SnippetPart"
+      },
+      "SourceLevel": {
+        "properties": {
+          "level": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Level",
+            "description": "Loudness now: 0 at -60 dBFS or below, 1 at full scale"
+          },
+          "signal": {
+            "type": "boolean",
+            "title": "Signal",
+            "description": "False when the source gave no sound for a while (microphone 5 s, computer audio 15 s), or is not open"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "signal"
+        ],
+        "title": "SourceLevel"
       },
       "Speaker": {
         "properties": {

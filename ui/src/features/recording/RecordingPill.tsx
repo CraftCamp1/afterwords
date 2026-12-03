@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useDevices, useRecordingControls, type Live } from '../../api/queries'
 import { errorText } from '../../api/errors'
-import type { RecordingStatus } from '../../api/types'
+import { useRecordingLevels } from '../../api/levels'
+import type { RecordingStatus, SourceLevel } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
+import { barScales, noSignalText } from '../../lib/levels'
 import { recordedTracks } from '../../lib/status'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { formatClock, formatTime } from '../../lib/format'
@@ -20,8 +22,9 @@ interface Props {
 
 type Kind = 'connecting' | 'unknown' | 'idle' | 'recording' | 'paused'
 
-// The service has no input level yet, so the meter stands still at this shape.
-const BARS = [10, 16, 22, 12, 18, 8, 20, 14, 22, 10, 16, 12, 18, 9]
+// Readings per second the meters show: about ten, or two without motion.
+const LEVELS_MS = 100
+const LEVELS_REDUCED_MS = 500
 
 /** The one place on the page that starts, shows and stops a recording. */
 export function RecordingPill({ live, firstRun, onOpenMeeting, onOpenSettings }: Props) {
@@ -60,7 +63,7 @@ export function RecordingPill({ live, firstRun, onOpenMeeting, onOpenSettings }:
         )}
       >
         {active ? (
-          <LiveControls key="live" recording={recording} />
+          <LiveControls key="live" recording={recording} reducedMotion={reducedMotion} />
         ) : (
           <div key={`idle-${kind}-${String(noMic)}`} className={styles.content}>
             {kind === 'idle' && !noMic && (
@@ -107,12 +110,14 @@ export function RecordingPill({ live, firstRun, onOpenMeeting, onOpenSettings }:
   )
 }
 
-function LiveControls({ recording }: { recording: RecordingStatus }) {
+function LiveControls({ recording, reducedMotion }: { recording: RecordingStatus; reducedMotion: boolean }) {
   const { pause, resume, stop } = useRecordingControls()
   const paused = recording.state === 'paused'
   const busy = pause.isPending || resume.isPending || stop.isPending
   const error = pause.error ?? resume.error ?? stop.error
   const clock = formatClock(recording.elapsed_ms)
+  const levels = useRecordingLevels(!paused, reducedMotion ? LEVELS_REDUCED_MS : LEVELS_MS)
+  const hint = error ? null : noSignalText(levels)
   return (
     <>
       <div className={cx(styles.content, styles.live)}>
@@ -121,10 +126,10 @@ function LiveControls({ recording }: { recording: RecordingStatus }) {
           {clock}
         </span>
         {paused && <span className={styles.pausedText}>Paused</span>}
-        <span className={styles.meter} aria-hidden="true">
-          {BARS.map((h, i) => (
-            <span key={i} className={styles.bar} style={{ height: h }} />
-          ))}
+        {/* Decoration only: levels are never announced; a missing source is, below. */}
+        <span className={styles.meters} aria-hidden="true">
+          <Meter source="mic" label="Microphone level" reading={levels?.mic} />
+          <Meter source="system" label="PC sound level" reading={levels?.system} />
         </span>
         {paused ? (
           <button type="button" className={cx(styles.round, 'press')} aria-label="Resume recording" onClick={() => resume.mutate()} disabled={busy}>
@@ -145,7 +150,21 @@ function LiveControls({ recording }: { recording: RecordingStatus }) {
           {errorText(error)}
         </p>
       )}
+      <div className={styles.hintRegion} aria-live="polite">
+        {hint && <p className={styles.hint}>{hint}</p>}
+      </div>
     </>
+  )
+}
+
+function Meter({ source, label, reading }: { source: 'mic' | 'system'; label: string; reading: SourceLevel | undefined }) {
+  const silent = reading?.signal === false
+  return (
+    <span className={cx(styles.meter, source === 'mic' && styles.mine, silent && styles.silent)} data-meter={source} title={label}>
+      {barScales(silent ? 0 : (reading?.level ?? 0)).map((scale, i) => (
+        <span key={i} className={styles.bar} style={{ transform: `scaleY(${scale.toFixed(3)})` }} />
+      ))}
+    </span>
   )
 }
 

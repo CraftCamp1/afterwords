@@ -10,7 +10,7 @@ import { ProgressBar } from '../../components/ProgressBar'
 import { cloudText, editedSinceStarted, reasonText } from '../../lib/compare'
 import { cx } from '../../lib/cx'
 import { engineName, findEngine, movedDestination, retryLabel, WHERE_UNCHECKED, whereUnchecked } from '../../lib/engines'
-import { compareRun } from '../../lib/status'
+import { compareRun, workingText } from '../../lib/status'
 import { combinedKey, saveTypedText, useCombinedDraft, useCombinedDrafts } from './combinedDraftsContext'
 import styles from './Compare.module.css'
 import bar from './MeetingTopBar.module.css'
@@ -239,7 +239,7 @@ export function CompareRunStatus({ detail, liveJob, starting = false }: RunProps
     run.kind === 'queued'
       ? 'Comparison queued, starts after the current job.'
       : run.kind === 'running'
-        ? 'Comparing the notes'
+        ? workingText('Comparing the notes', '', run.measured)
         : failed != null
           ? `The comparison could not be written: ${failed.replace(/\.$/, '')}.`
           : null
@@ -249,7 +249,7 @@ export function CompareRunStatus({ detail, liveJob, starting = false }: RunProps
       {/* Only the status words are live; the bar carries the percent. */}
       <div className={cx(styles.run, statusText != null && styles.runShown, failed != null && styles.runFailed)}>
         <div aria-live="polite">{statusText && <p>{statusText}</p>}</div>
-        {run.kind === 'running' && <span className="num">{run.percent}</span>}
+        {run.kind === 'running' && run.percent && <span className="num">{run.percent}</span>}
         {failed != null && !editedSinceStarted(failed) && (
           <Button size="sm" variant="accent" disabled={retry.isPending} onClick={() => void retryRun()}>
             {retry.isPending ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
@@ -259,7 +259,7 @@ export function CompareRunStatus({ detail, liveJob, starting = false }: RunProps
       {failed != null && !editedSinceStarted(failed) && unchecked && <p className={styles.muted}>{WHERE_UNCHECKED}</p>}
       {run.kind === 'running' && (
         <div className={styles.progress}>
-          <ProgressBar value={run.progress} label="Comparison progress" />
+          <ProgressBar value={run.progress} label="Comparison progress" working={!run.measured} />
         </div>
       )}
       {(problem ?? retry.error) && (

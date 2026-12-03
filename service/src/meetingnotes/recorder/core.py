@@ -5,6 +5,7 @@ plays, a device that vanished) is padded with silence up to the clock, so a samp
 same moment in mic.wav and system.wav.
 """
 import logging
+import math
 import threading
 import time
 from collections.abc import Callable
@@ -26,6 +27,15 @@ SLACK_S = 0.1
 RETRY_FIRST_S = 0.5
 RETRY_MAX_S = 5.0
 _PAD_CHUNK = TARGET_RATE * 10
+# Level meters: a block's peak on a dB scale from this floor (0) to full scale (1).
+LEVEL_FLOOR_DB = -60.0
+# A meter falls from full to empty in about two thirds of a second, so speech reads as movement.
+LEVEL_FALL_PER_S = 1.5
+# Below this peak (-80 dBFS) a source counts as silent: a muted microphone sends zeros or near it.
+SIGNAL_PEAK = 1e-4
+# Silence this long means no signal. The others in a call can be quiet for a while; a muted
+# microphone should show soon.
+NO_SIGNAL_S: dict[Track, float] = {"mic": 5.0, "system": 15.0}
 
 State = Literal["idle", "recording", "paused", "stopped"]
 
@@ -63,6 +73,19 @@ class RecorderStatus:
 
 
 @dataclass(frozen=True)
+class SourceLevel:
+    level: float
+    # False when the source gave no sound above the floor for its NO_SIGNAL_S, or is not open.
+    signal: bool
+
+
+@dataclass(frozen=True)
+class RecorderLevels:
+    mic: SourceLevel
+    system: SourceLevel
+
+
+@dataclass(frozen=True)
 class RecordingResult:
     mic_path: Path
     system_path: Path
@@ -74,6 +97,12 @@ def to_mono(samples: np.ndarray) -> np.ndarray:
     if data.ndim == 2:
         data = data.mean(axis=1, dtype=np.float32)
     return data.reshape(-1)
+
+
+def peak_level(peak: float) -> float:
+    if peak <= 0.0:
+        return 0.0
+    return min(1.0, max(0.0, 1.0 - 20.0 * math.log10(peak) / LEVEL_FLOOR_DB))
 
 
 class LinearResampler:
@@ -160,6 +189,8 @@ class _Track:
     retry_at: float = 0.0
     backoff: float = RETRY_FIRST_S
     starved: bool = False
+    # (level, when, last sound): replaced as one tuple, so levels() reads it without the lock.
+    meter: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
 
 class Recorder:
@@ -202,6 +233,7 @@ class Recorder:
             now = self._clock()
             for track in self._tracks:
                 self._open(track, now)
+                track.meter = (0.0, now, now)
             self._since = now
             self._state = "recording"
         if self._poll_interval is not None:
@@ -225,6 +257,8 @@ class Recorder:
             self._require("resume", "paused")
             now = self._clock()
             self._drain(now)
+            for track in self._tracks:
+                track.meter = (0.0, now, now)
             self._since = now
             self._state = "recording"
 
@@ -266,6 +300,24 @@ class Recorder:
                 system_active=live and system.active,
             )
 
+    def levels(self) -> RecorderLevels | None:
+        """The meters, or None when not recording. Takes no lock: it must never hold up the poll."""
+        state = self._state
+        if state not in ("recording", "paused"):
+            return None
+        now = self._clock()
+        mic, system = (self._source_level(track, now, state == "paused") for track in self._tracks)
+        return RecorderLevels(mic=mic, system=system)
+
+    def _source_level(self, track: _Track, now: float, paused: bool) -> SourceLevel:
+        if paused:
+            return SourceLevel(level=0.0, signal=True)
+        level, at, heard = track.meter
+        return SourceLevel(
+            level=max(0.0, level - LEVEL_FALL_PER_S * max(0.0, now - at)),
+            signal=now - heard < NO_SIGNAL_S[track.name],
+        )
+
     def step(self) -> None:
         """One poll: read both sources, pad to the clock, retry lost sources."""
         with self._lock:
@@ -301,6 +353,11 @@ class Recorder:
                 self._open(track, now)
             if track.active:
                 block = self._read(track, now)
+                try:
+                    self._measure(track, block, now)
+                except Exception as exc:
+                    # A meter must never stop the poll: that would end the recording.
+                    log.debug("%s level failed: %s", track.name, type(exc).__name__)
                 if block is not None and len(block):
                     # After a quiet spell the first block is the newest audio, so it ends at the clock.
                     end_at = target if track.starved else None
@@ -309,6 +366,17 @@ class Recorder:
                 else:
                     track.starved = True
             track.writer.pad_to(target - self._slack if track.active else target)
+
+    def _measure(self, track: _Track, block: np.ndarray | None, now: float) -> None:
+        level, at, heard = track.meter
+        level = max(0.0, level - LEVEL_FALL_PER_S * max(0.0, now - at))
+        if block is not None and block.size:
+            # max/min instead of abs(): no copy of the block.
+            peak = max(float(block.max()), -float(block.min()))
+            if peak >= SIGNAL_PEAK:
+                heard = now
+            level = max(level, peak_level(peak))
+        track.meter = (level, now, heard)
 
     def _drain(self, now: float) -> None:
         # Paused time is cut from both tracks: whatever arrives meanwhile is discarded.

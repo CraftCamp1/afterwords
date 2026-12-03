@@ -688,6 +688,7 @@ def test_the_live_state_shows_a_compare_job(cdeps):
             "queued",
             "compare",
         )
+        assert job["progress_known"] is False
         assert state["revision"] > before
         assert client.get("/meetings").json()[0]["status"] == "queued"
 

@@ -159,6 +159,12 @@ class Job(BaseModel):
     with_summary: bool = Field(description="A label job that also writes the summary again")
     state: JobState
     progress: float = Field(ge=0, le=1, description="Progress of the current step, 0 to 1")
+    progress_known: bool = Field(
+        default=True,
+        description="Whether the current step reports progress as it goes. False for steps that are one"
+        " call with nothing to measure (merge, summarize, compare): show the step without a percent then."
+        " Always sent",
+    )
     error: str | None
     attempts: int
     engine: EngineName | None = Field(description="Summary engine for this job only; null uses the meeting's")
@@ -511,6 +517,21 @@ class RecordingStatus(BaseModel):
     elapsed_ms: int
     mic_active: bool
     system_active: bool
+
+
+class SourceLevel(BaseModel):
+    level: float = Field(ge=0, le=1, description="Loudness now: 0 at -60 dBFS or below, 1 at full scale")
+    signal: bool = Field(
+        description="False when the source gave no sound for a while (microphone 5 s, computer audio 15 s),"
+        " or is not open"
+    )
+
+
+class RecordingLevels(BaseModel):
+    """One reading of the level meters. Numbers only: no audio is sent, stored or logged."""
+
+    mic: SourceLevel
+    system: SourceLevel
 
 
 class RecordingStopped(BaseModel):
