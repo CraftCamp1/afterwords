@@ -206,6 +206,9 @@ queued job keeps the address its engine had when it was queued and fails rather 
 `POST /meetings/{id}/retry` is the person's own choice, so it takes the address the engine has now
 and the job it returns names it (`destination`). An API key belongs to one address (scheme, host and
 port) and is never sent to a server on this PC just to see whether it answers.
+A summary or comparison keeps the engine's name and destination as they were when it was written
+(`engine_display_name`, `destination`; null on older ones). An engine's `reason` is a plain sentence;
+a command that fixes it, if any, is in `hint`.
 
 Cross-origin requests are allowed only from the Tauri app (`tauri://localhost`,
 `http(s)://tauri.localhost`) and from dev servers named with `serve --dev-origin
@@ -392,7 +395,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `openai_name` | empty | Shown instead of the host name |
 | `openai_context_tokens` | `32768` | The model's context window (at least 4096) |
 | `openai_timeout_s` | `600` | Seconds before an `openai` call gives up |
-| `setup_done` | `false` | The first-run setup was finished |
+| `setup_done` | `false` | The first-run setup was finished. Choosing `default_engine` (in settings or with `engines use`) also finishes it, and `GET /setup` counts an install with meetings, or a settings file from before this setting, as set up |
 | `mic_device` | empty | Microphone name from `meetingnotes devices`; empty is the Windows default |
 | `system_device` | empty | Output to capture; empty is the Windows default |
 | `export_dir` | empty | Folder for Markdown files; empty uses `Meeting notes` in the user's Documents folder. Must be a full path on this PC, not a network path |

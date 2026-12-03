@@ -27,19 +27,19 @@ def input_chars(num_ctx: int, max_output_tokens: int | None = None) -> int:
 def check_loopback_url(url: str) -> str:
     parts = urlsplit(url.strip())
     if parts.scheme not in ("http", "https"):
-        raise EngineConfigError(f"Ollama URL must start with http:// or https://, got {parts.scheme!r}")
+        raise EngineConfigError("The Ollama address must start with http:// or https://.")
     if parts.username is not None or parts.password is not None or "@" in parts.netloc:
-        raise EngineConfigError("Ollama URL must not contain a user name or password")
+        raise EngineConfigError("The Ollama address must not contain a user name or password.")
     host = (parts.hostname or "").lower()
     if not is_loopback_host(host):
         raise EngineConfigError(
-            f"Ollama URL host {host!r} is not this machine. The local engine only talks to "
+            f"The Ollama address {host} is not this PC. The local engine only talks to "
             "127.0.0.1, localhost or ::1, so a transcript never leaves the PC."
         )
     try:
         _ = parts.port
     except ValueError as exc:
-        raise EngineConfigError(f"Ollama URL has an invalid port: {url!r}") from exc
+        raise EngineConfigError("The Ollama address has an invalid port.") from exc
     return f"{parts.scheme}://{parts.netloc}{parts.path}".rstrip("/")
 
 
@@ -80,7 +80,7 @@ class OllamaEngine:
 
     def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str:
         if not self.model:
-            raise EngineError("No Ollama model is set. Choose one in settings (see `ollama list`).")
+            raise EngineError("No Ollama model is chosen. Choose one in settings.")
         size = len(system) + len(user)
         limit = self.input_limit(max_output_tokens)
         if size > limit:
@@ -114,7 +114,7 @@ class OllamaEngine:
             raise EngineError(f"Ollama request failed: {type(exc).__name__}") from exc
         if response.status_code == 404:
             raise EngineError(
-                f"Ollama model {self.model!r} is not available. Run `ollama pull {self.model}` first."
+                f"The Ollama model {self.model} is not downloaded yet. Download it in Ollama first."
             )
         if response.status_code != 200:
             raise EngineError(f"Ollama returned HTTP {response.status_code}: {_error_text(response)}")

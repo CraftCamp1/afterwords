@@ -13,7 +13,7 @@ import httpx
 from meetingnotes.config import Settings
 from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, get_engine
 from meetingnotes.engines import keys as engine_keys
-from meetingnotes.engines.claude_api import API_HOST, INSTALL_HINT
+from meetingnotes.engines.claude_api import API_HOST, INSTALL_COMMAND
 from meetingnotes.engines.claude_api import PROVIDER as CLAUDE_API_PROVIDER
 from meetingnotes.engines.ollama import check_loopback_url
 from meetingnotes.engines.ollama import input_chars as ollama_input_chars
@@ -59,6 +59,8 @@ class EngineStatus:
     usable: bool
     reason: str | None = None
     note: str | None = None
+    # A command that fixes the reason, for the CLI and for people who want it; never in the sentence.
+    hint: str | None = None
     display_name: str = ""
     # Who gets the text: "this PC", or the service and its host.
     destination: str = "this PC"
@@ -192,7 +194,12 @@ def anthropic_sdk_installed() -> bool:
 
 
 def _status(
-    settings: Settings, name: str, reason: str | None, note: str | None = None, **extra: bool
+    settings: Settings,
+    name: str,
+    reason: str | None,
+    note: str | None = None,
+    hint: str | None = None,
+    **extra: bool,
 ) -> EngineStatus:
     where, host = destination(settings, name)
     return EngineStatus(
@@ -203,6 +210,7 @@ def _status(
         usable=reason is None,
         reason=reason,
         note=note,
+        hint=hint,
         display_name=display_name(settings, name),
         destination=where,
         host=host,
@@ -219,21 +227,21 @@ def ollama_status(settings: Settings) -> EngineStatus:
     except EngineConfigError as exc:
         return _status(settings, "ollama", str(exc))
     if not model:
-        return _status(settings, "ollama", "No Ollama model is set (ollama_model).")
+        return _status(settings, "ollama", "No Ollama model is chosen.")
     try:
         names = ollama_models(url)
     except OllamaUnreachable:
         return _status(settings, "ollama", f"Ollama is not running at {url}.")
     if model not in names and f"{model}:latest" not in names:
-        reason = f"The model {model!r} is not pulled in Ollama: run `ollama pull {model}`."
-        return _status(settings, "ollama", reason)
+        reason = f"The model {model} is not downloaded in Ollama yet."
+        return _status(settings, "ollama", reason, hint=f"ollama pull {model}")
     return _status(settings, "ollama", None)
 
 
 def claude_status(settings: Settings) -> EngineStatus:
     if not claude_sdk_installed():
-        reason = "The claude-agent-sdk package is missing: run uv sync --extra claude."
-        return _status(settings, "claude", reason)
+        reason = "The Claude sign-in engine is not installed in this app."
+        return _status(settings, "claude", reason, hint="uv sync --extra claude")
     return _status(settings, "claude", None, "The Claude Code sign-in is checked at the first summary.")
 
 
@@ -241,7 +249,8 @@ def claude_api_status(settings: Settings) -> EngineStatus:
     key_set, problem = engine_keys.key_state("claude_api", settings)
     extra = {"uses_key": True, "key_set": key_set}
     if not anthropic_sdk_installed():
-        return _status(settings, "claude_api", INSTALL_HINT, **extra)
+        reason = "The Claude API-key engine is not installed in this app."
+        return _status(settings, "claude_api", reason, hint=INSTALL_COMMAND, **extra)
     if problem:
         return _status(settings, "claude_api", problem, **extra)
     if not key_set:
@@ -251,7 +260,7 @@ def claude_api_status(settings: Settings) -> EngineStatus:
 
 def openai_status(settings: Settings, *, probe: bool = True) -> EngineStatus:
     if not settings.openai_base_url.strip():
-        return _status(settings, "openai", "No service address is set (openai_base_url).", uses_key=True)
+        return _status(settings, "openai", "No service address is set.", uses_key=True)
     try:
         endpoint = check_base_url(settings.openai_base_url)
     except EngineConfigError as exc:
@@ -259,7 +268,7 @@ def openai_status(settings: Settings, *, probe: bool = True) -> EngineStatus:
     key_set, problem = engine_keys.key_state("openai", settings)
     extra = {"uses_key": True, "key_set": key_set}
     if not settings.openai_model.strip():
-        return _status(settings, "openai", "No model is set (openai_model).", **extra)
+        return _status(settings, "openai", "No model is chosen.", **extra)
     if endpoint.is_local:
         # A local server often needs no key.
         if probe and not local_server_reachable(endpoint.url):

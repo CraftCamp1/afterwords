@@ -1,13 +1,12 @@
-import { useDevices, useEngines, useSettings } from '../../api/queries'
+import { useDevices, useSettings } from '../../api/queries'
 import type { Settings } from '../../api/types'
-import { CloudNotice } from '../../components/CloudNotice'
 import { ErrorState, Loading } from '../../components/States'
-import { cx } from '../../lib/cx'
 import controls from '../../styles/controls.module.css'
-import { ENGINE_LIST, ENGINES, SPACES } from '../../lib/engines'
+import { SPACES } from '../../lib/engines'
 import type { ThemePreference } from '../../lib/theme'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { CodeSettings } from './CodeSettings'
+import { EnginesSettings } from './EnginesSettings'
 import { ExportSettings } from './ExportSettings'
 import { NumberField, SelectField, TextField, type Option } from './fields'
 import styles from './SettingsPage.module.css'
@@ -61,11 +60,13 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
 
   return (
     <>
+      <EnginesSettings settings={settings} />
+
       <SettingsSection
         id="recording"
         title="Recording"
         settings={settings}
-        keys={['mic_device', 'system_device', 'default_space', 'default_engine']}
+        keys={['mic_device', 'system_device', 'default_space']}
         description="Which devices are recorded, and the defaults for a new recording."
         extra={
           devices.data && !devices.data.available ? (
@@ -93,50 +94,6 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
               value={d.get('default_space')}
               onChange={(v) => d.choose('default_space', v === 'personal' ? 'personal' : 'work')}
               options={SPACES}
-            />
-            <SelectField
-              label="Default summary engine"
-              value={d.get('default_engine')}
-              onChange={(v) => d.choose('default_engine', v === 'claude' ? 'claude' : 'ollama')}
-              options={ENGINE_LIST.map((e) => ({ value: e.name, label: e.label }))}
-            />
-            <div className={styles.wide}>
-              <CloudNotice engine={d.get('default_engine')} />
-            </div>
-          </div>
-        )}
-      </SettingsSection>
-
-      <SettingsSection
-        id="engines"
-        title="Summary engines"
-        settings={settings}
-        keys={['claude_model', 'ollama_model', 'ollama_url']}
-        description="Transcription always runs on this PC. Only the summary can use the cloud."
-        extra={<EngineStatusList />}
-      >
-        {(d) => (
-          <div className={styles.grid}>
-            <TextField
-              label="Claude model"
-              hint="Empty uses the Claude Code default."
-              value={d.get('claude_model')}
-              onChange={(v) => d.set('claude_model', v)}
-              onBlur={d.commit}
-            />
-            <TextField
-              label="Ollama model"
-              hint="A model you have pulled, such as qwen3:14b."
-              value={d.get('ollama_model')}
-              onChange={(v) => d.set('ollama_model', v)}
-              onBlur={d.commit}
-            />
-            <TextField
-              label="Ollama address"
-              hint="Must be on this PC."
-              value={d.get('ollama_url')}
-              onChange={(v) => d.set('ollama_url', v)}
-              onBlur={d.commit}
             />
           </div>
         )}
@@ -289,36 +246,5 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
         </fieldset>
       </section>
     </>
-  )
-}
-
-function EngineStatusList() {
-  const engines = useEngines()
-  if (engines.isPending) return <Loading label="Checking the engines" />
-  if (engines.isError) return <ErrorState title="Engine status unknown" error={engines.error} />
-  return (
-    <ul className={styles.engines}>
-      {engines.data.map((engine) => {
-        const info = ENGINES[engine.name]
-        return (
-          <li key={engine.name} className={styles.engine}>
-            <span className={cx(styles.dot, engine.usable ? styles.ready : styles.notReady)} aria-hidden="true" />
-            <div>
-              <p className={styles.engineName}>
-                {info.label}
-                <span className={styles.engineModel}>
-                  {engine.name === 'claude' ? 'Claude' : 'Ollama'}
-                  {engine.model ? `, ${engine.model}` : ''}
-                </span>
-              </p>
-              <p className={styles.engineText}>
-                {engine.usable ? 'Ready.' : 'Not ready.'} {engine.reason ?? engine.note ?? ''}
-              </p>
-              {info.cloud && <p className={styles.engineText}>Sends the transcript and your notes to Claude.</p>}
-            </div>
-          </li>
-        )
-      })}
-    </ul>
   )
 }

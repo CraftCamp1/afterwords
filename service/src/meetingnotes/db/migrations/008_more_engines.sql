@@ -12,3 +12,10 @@ BEGIN SELECT RAISE(ABORT, 'unknown summary engine'); END;
 -- engine points elsewhere by the time it runs fails instead of sending. NULL: not fixed (older jobs,
 -- and jobs that never ask an engine).
 ALTER TABLE jobs ADD COLUMN destination TEXT;
+
+-- Who wrote a summary or comparison, as the engine was named and where it sent the text then, so the
+-- record stays true after the engine's address changes. NULL on rows written before this.
+ALTER TABLE summaries ADD COLUMN engine_display_name TEXT;
+ALTER TABLE summaries ADD COLUMN destination TEXT;
+ALTER TABLE comparisons ADD COLUMN engine_display_name TEXT;
+ALTER TABLE comparisons ADD COLUMN destination TEXT;

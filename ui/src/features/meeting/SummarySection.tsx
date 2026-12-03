@@ -1,19 +1,19 @@
 import { useState, type Ref } from 'react'
-import { useSummaries, useSummary } from '../../api/queries'
-import type { MeetingDetail, SummaryVersion } from '../../api/types'
+import { useEngines, useSummaries, useSummary } from '../../api/queries'
+import type { EngineStatus, MeetingDetail, SummaryVersion } from '../../api/types'
 import { MarkdownView } from '../../components/Markdown'
 import { Menu } from '../../components/Menu'
 import { ErrorState, Loading } from '../../components/States'
-import { providerName } from '../../lib/engines'
+import { writerName } from '../../lib/engines'
 import { formatDateTime } from '../../lib/format'
 import type { Phrase } from '../../lib/search'
 import type { MeetingState } from '../../lib/status'
 import bar from './MeetingTopBar.module.css'
 import styles from './SummarySection.module.css'
 
-function versionLabel(version: SummaryVersion, latest: boolean): string {
+function versionLabel(version: SummaryVersion, latest: boolean, engines: readonly EngineStatus[] | undefined): string {
   const when = formatDateTime(new Date(version.created_at))
-  return `${when}, ${providerName(version.engine)}${latest ? ' (latest)' : ''}`
+  return `${when}, ${writerName(version, engines)}${latest ? ' (latest)' : ''}`
 }
 
 interface Props {
@@ -26,6 +26,7 @@ interface Props {
 export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
   const { meeting } = detail
   const versions = useSummaries(meeting.id, detail.summary != null)
+  const engines = useEngines().data
   const [versionId, setVersionId] = useState<number | null>(null)
   const latestId = detail.summary?.id ?? null
   const older = useSummary(meeting.id, versionId != null && versionId !== latestId ? versionId : null)
@@ -55,8 +56,8 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
       {shown && (
         <div className={styles.byline}>
           <span>
-            Written {formatDateTime(new Date(shown.created_at))} with {providerName(shown.engine)}
-            {shown.model ? ` (${shown.model})` : ''}
+            Written {formatDateTime(new Date(shown.created_at))} with {writerName(shown, engines)}
+            {shown.model ? `, ${shown.model}` : ''}
           </span>
           {versions.data && versions.data.length > 1 && (
             <Menu
@@ -66,7 +67,7 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
               buttonClassName={bar.ghost}
               items={versions.data.map((v, i) => ({
                 key: String(v.id),
-                label: versionLabel(v, i === 0),
+                label: versionLabel(v, i === 0, engines),
                 checked: v.id === (versionId ?? latestId),
                 onSelect: () => setVersionId(v.id),
               }))}

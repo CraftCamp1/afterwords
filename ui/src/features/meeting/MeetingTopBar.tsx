@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
 import {
   exportText,
+  useEngines,
   useExportFile,
   useExportFolders,
   useExportLogseq,
@@ -17,7 +18,17 @@ import { Icon } from '../../components/Icon'
 import { Menu, type MenuItem } from '../../components/Menu'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
-import { ENGINES, SPACES } from '../../lib/engines'
+import {
+  cloudNotice,
+  destinationName,
+  engineName,
+  findEngine,
+  movedDestination,
+  SPACES,
+  WHERE_UNCHECKED,
+  whereText,
+  whereUnchecked,
+} from '../../lib/engines'
 import type { MeetingState } from '../../lib/status'
 import { FLASH_MS, useSavedFlash } from '../../lib/useSavedFlash'
 import { SidebarButton } from '../sidebar/Sidebar'
@@ -59,8 +70,20 @@ export function MeetingTopBar({
 }: Props) {
   const { meeting } = detail
   const update = useUpdateMeeting(meeting.id)
-  const cloud = ENGINES[meeting.engine].cloud
-  const cloudText = meeting.recorded ? 'Summary is written by Claude' : 'Combined notes are written by Claude'
+  const engines = useEngines()
+  const engine = findEngine(engines.data, meeting.engine)
+  const unchecked = !engine && whereUnchecked(engines)
+  const notice = engine ? cloudNotice(engine) : null
+  // Short in the bar; the whole sentence is its title.
+  const cloud =
+    engine && notice
+      ? {
+          text: whereText(engine),
+          title: meeting.recorded
+            ? notice
+            : `Your notes and the notes from others are sent to ${destinationName(engine)} to combine them.`,
+        }
+      : null
   const change = (patch: Parameters<typeof update.mutate>[0]) => {
     onError(null)
     update.mutate(patch, { onError: (e) => onError(`Not saved: ${errorText(e)}`) })
@@ -95,9 +118,14 @@ export function MeetingTopBar({
         />
         <TagPicker meeting={meeting} />
         {cloud && (
-          <span className={styles.cloud} title={cloudText}>
+          <span className={styles.cloud} title={cloud.title}>
             <Icon name="cloud" size={15} />
-            <span className={styles.cloudText}>{cloudText}</span>
+            <span className={styles.cloudText}>{cloud.text}</span>
+          </span>
+        )}
+        {unchecked && (
+          <span className={styles.cloud}>
+            <span className={styles.cloudText}>{WHERE_UNCHECKED}</span>
           </span>
         )}
         <SaveStatus meetingId={meeting.id} flash={flash} />
@@ -212,6 +240,8 @@ function MoreMenu({
   const exportFile = useExportFile(meeting.id)
   const exportLogseq = useExportLogseq(meeting.id)
   const folders = useExportFolders()
+  const engines = useEngines().data
+  const engineStatus = findEngine(engines, meeting.engine)
   const logseqProblem = folders.data && !folders.data.logseq_ready ? (folders.data.logseq_problem ?? '') : null
 
   const comparing = state.kind === 'comparing'
@@ -322,9 +352,11 @@ function MoreMenu({
   ]
   // A meeting without a recording has no transcript, so no summary to retry or redo.
   if (meeting.recorded && state.kind === 'failed' && state.summary) {
+    const moved = state.redo ? null : movedDestination(meeting.job?.destination, findEngine(engines, state.engine))
     items.push({
       key: 'retry',
       label: 'Retry summary',
+      hint: moved ? (moved.is_local ? 'Now runs on this PC' : `Now sent to ${destinationName(moved)}`) : undefined,
       onSelect: () => {
         onError(null)
         const after = { onError: (e: unknown) => onError(errorText(e)) }
@@ -336,7 +368,7 @@ function MoreMenu({
     items.push({
       key: 'redo',
       label: 'Redo summary',
-      hint: `A new version with ${ENGINES[meeting.engine].label.toLowerCase()}. Earlier ones are kept.`,
+      hint: `A new version with ${engineName(meeting.engine, engineStatus)}. Earlier ones are kept.`,
       disabled: busy,
       onSelect: () => {
         onError(null)

@@ -1,11 +1,11 @@
 import { useEffect, useId, useState, type Ref } from 'react'
 import { errorText } from '../../api/errors'
-import { useComparisons } from '../../api/queries'
-import type { Comparison, ComparisonVersion } from '../../api/types'
+import { useComparisons, useEngines } from '../../api/queries'
+import type { Comparison, ComparisonVersion, EngineStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Menu } from '../../components/Menu'
 import { ErrorState, Loading } from '../../components/States'
-import { providerName } from '../../lib/engines'
+import { writerName } from '../../lib/engines'
 import { formatDateTime } from '../../lib/format'
 import { useSaveAnnouncement } from '../../lib/useSaveAnnouncement'
 import { useSavedFlash } from '../../lib/useSavedFlash'
@@ -16,9 +16,9 @@ import { OLDER_VERSION_HINT, type ShownComparison } from './useShownComparison'
 
 const MAX_DRAFT_CHARS = 100_000
 
-function versionLabel(version: ComparisonVersion, latest: boolean): string {
+function versionLabel(version: ComparisonVersion, latest: boolean, engines: readonly EngineStatus[] | undefined): string {
   const when = formatDateTime(new Date(version.created_at))
-  return `${when}, ${providerName(version.engine)}${version.edited ? ', edited' : ''}${latest ? ' (latest)' : ''}`
+  return `${when}, ${writerName(version, engines)}${version.edited ? ', edited' : ''}${latest ? ' (latest)' : ''}`
 }
 
 interface Props {
@@ -35,6 +35,7 @@ interface Props {
 /** The combined draft to edit and send on, and one line on what the comparison found. */
 export function CompareResult({ meetingId, latest, version, onOpenComparison, paused, ref }: Props) {
   const versions = useComparisons(meetingId, true)
+  const engines = useEngines().data
   const { shown, older, olderQuery, pickedId, pick } = version
 
   return (
@@ -46,8 +47,8 @@ export function CompareResult({ meetingId, latest, version, onOpenComparison, pa
           <CombinedNotes meetingId={meetingId} comparison={shown} older={older} paused={paused} />
           <div className={styles.byline}>
             <span>
-              Written {formatDateTime(new Date(shown.created_at))} with {providerName(shown.engine)}
-              {shown.model ? ` (${shown.model})` : ''}
+              Written {formatDateTime(new Date(shown.created_at))} with {writerName(shown, engines)}
+              {shown.model ? `, ${shown.model}` : ''}
             </span>
             {versions.data && versions.data.length > 1 && (
               <Menu
@@ -57,7 +58,7 @@ export function CompareResult({ meetingId, latest, version, onOpenComparison, pa
                 buttonClassName={bar.ghost}
                 items={versions.data.map((v, i) => ({
                   key: String(v.id),
-                  label: versionLabel(v, i === 0),
+                  label: versionLabel(v, i === 0, engines),
                   checked: v.id === (pickedId ?? latest.id),
                   onSelect: () => pick(v.id),
                 }))}

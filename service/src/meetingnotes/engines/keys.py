@@ -36,7 +36,7 @@ def secret_name(engine: str, settings: Settings) -> str:
         from meetingnotes.engines.openai_compat import check_base_url
 
         if not settings.openai_base_url.strip():
-            raise NoAddressError("Set the service's address (openai_base_url) before its key.")
+            raise NoAddressError("Set the service's address before its key.")
         try:
             origin = check_base_url(settings.openai_base_url).origin
         except ValueError as exc:

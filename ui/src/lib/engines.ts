@@ -1,24 +1,115 @@
-import type { EngineName } from '../api/types'
+import type { EngineName, EngineStatus } from '../api/types'
 
-export interface EngineInfo {
-  name: EngineName
-  label: string
-  cloud: boolean
+/** Engines that need nothing else installed first; Ollama, a separate install, last. */
+export const ENGINE_ORDER: readonly EngineName[] = ['claude', 'claude_api', 'openai', 'ollama']
+
+/** Names to show only while the service's list is loading; never used to say where text goes. */
+const FALLBACK_NAMES: Record<EngineName, string> = {
+  ollama: 'Ollama on this PC',
+  claude: 'Claude (Claude Code sign-in)',
+  claude_api: 'Claude (API key)',
+  openai: 'OpenAI-compatible service',
 }
 
-export const ENGINES: Record<EngineName, EngineInfo> = {
-  ollama: { name: 'ollama', label: 'Free, on this PC', cloud: false },
-  claude: { name: 'claude', label: 'Fast, cloud', cloud: true },
+export function findEngine(list: readonly EngineStatus[] | undefined, name: string): EngineStatus | undefined {
+  return list?.find((e) => e.name === name)
 }
 
-export const ENGINE_LIST: readonly EngineInfo[] = [ENGINES.claude, ENGINES.ollama]
-
-/** Who wrote a summary or comparison, from its engine name. */
-export function providerName(engine: string): string {
-  return engine === 'claude' ? 'Claude' : engine === 'ollama' ? 'Ollama on this PC' : engine
+export function engineName(name: EngineName, status: EngineStatus | undefined): string {
+  const shown = status?.display_name?.trim()
+  if (shown) return shown
+  return FALLBACK_NAMES[name]
 }
 
-export const CLOUD_NOTICE = 'The transcript and your notes are sent to Claude to write the summary.'
+/**
+ * The general engine's own name as typed, for its field. The list gives the name to show, which falls
+ * back to the host name or a generic name when none was typed.
+ */
+export function ownDisplayName(status: EngineStatus): string {
+  const shown = status.display_name?.trim() ?? ''
+  return shown === status.host || shown === FALLBACK_NAMES.openai ? '' : shown
+}
+
+export interface Written {
+  engine: string
+  engine_display_name?: string | null
+  destination?: string | null
+}
+
+/**
+ * Who wrote a summary or comparison: the name and destination stored when it was written, so it stays
+ * true after the engine's address changes. Older versions have none, so the engine as it is now is used.
+ */
+export function writerName(written: Written, list: readonly EngineStatus[] | undefined): string {
+  const stored = written.engine_display_name?.trim()
+  if (stored) return onThisPc(written.engine, stored, written.destination?.startsWith('this PC') ?? false)
+  const known = ENGINE_ORDER.find((name) => name === written.engine)
+  if (!known) return written.engine
+  const status = findEngine(list, known)
+  return onThisPc(known, engineName(known, status), status?.is_local ?? false)
+}
+
+function onThisPc(engine: string, name: string, local: boolean): string {
+  return engine === 'openai' && local && !name.includes('this PC') ? `${name} on this PC` : name
+}
+
+/** Said wherever the text's destination would be, when the engine list could not be loaded. */
+export const WHERE_UNCHECKED = 'Where the text goes could not be checked.'
+
+/** The engine list failed and there is nothing from before to go on (not merely still loading). */
+export function whereUnchecked(engines: { data?: unknown; isError: boolean }): boolean {
+  return engines.isError && engines.data === undefined
+}
+
+/** Where the text goes, short: "Stays on this PC" or "Sent to <host or service>". */
+export function whereText(status: EngineStatus): string {
+  return status.is_local ? 'Stays on this PC' : `Sent to ${status.host ?? status.destination ?? 'the cloud'}`
+}
+
+export function destinationName(status: EngineStatus): string {
+  return status.destination ?? status.host ?? 'the cloud'
+}
+
+/** The sentence for a summary run; null when nothing leaves this PC. */
+export function cloudNotice(status: EngineStatus): string | null {
+  return status.is_local ? null : `The transcript and your notes are sent to ${destinationName(status)} to write the summary.`
+}
+
+/** Readiness in words: "Ready." or the missing thing the service names. */
+export function readyText(status: EngineStatus): string {
+  return status.usable ? 'Ready.' : (status.reason ?? 'Not ready.')
+}
+
+/**
+ * Where the engine sends text now, in the form the service fixes on a job (scheme://host:port, or
+ * claude-code for the sign-in). Null when it cannot be told from the list, as for Ollama's address.
+ */
+export function destinationKey(status: EngineStatus): string | null {
+  if (status.name === 'claude') return 'claude-code'
+  if (status.name === 'claude_api') return status.host ? `https://${status.host}:443` : null
+  if (status.name === 'openai' && status.base_url) {
+    try {
+      const url = new URL(status.base_url)
+      const port = url.port || (url.protocol === 'https:' ? '443' : '80')
+      return `${url.protocol}//${url.hostname}:${port}`
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
+/** A retry goes where the engine points now; set when that is not where the failed try went. */
+export function movedDestination(jobDestination: string | null | undefined, status: EngineStatus | undefined): EngineStatus | null {
+  if (!jobDestination || !status) return null
+  const now = destinationKey(status)
+  return now != null && now !== jobDestination ? status : null
+}
+
+/** The retry button's text when the destination moved. */
+export function retryLabel(status: EngineStatus): string {
+  return status.is_local ? 'Retry on this PC' : `Retry with ${status.host ?? destinationName(status)}`
+}
 
 export const SPACES = [
   { value: 'work', label: 'Work' },

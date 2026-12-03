@@ -1,0 +1,133 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import { errorText } from '../../api/errors'
+import { useCompleteSetup, useEngines } from '../../api/queries'
+import type { EngineName, SetupStatus } from '../../api/types'
+import { Button } from '../../components/Button'
+import { cx } from '../../lib/cx'
+import { ENGINE_ORDER, engineName, findEngine } from '../../lib/engines'
+import controls from '../../styles/controls.module.css'
+import page from '../settings/SettingsPage.module.css'
+import { SidebarButton } from '../sidebar/Sidebar'
+import { EngineLines, EngineSetup } from './EngineSetup'
+import styles from './FirstRun.module.css'
+
+const NEEDS: Record<EngineName, string> = {
+  claude: 'Needs Claude Code installed and signed in on this PC.',
+  claude_api: 'Needs your own Claude API key.',
+  openai: "Needs the service's address and model, and usually a key.",
+  ollama: 'Needs a separate install: Ollama, running on this PC with a model pulled.',
+}
+
+interface Props {
+  setup: SetupStatus
+  /** Finished: the engine is the default now. */
+  onDone: (engine: EngineName) => void
+  /** Hides the screen until the app starts again. */
+  onLater: () => void
+}
+
+/** Shown in the main area until a first engine is chosen; the sidebar stays usable beside it. */
+export function FirstRunSetup({ setup, onDone, onLater }: Props) {
+  const engines = useEngines().data ?? setup.engines
+  const [chosen, setChosen] = useState<EngineName>(setup.default_engine)
+  const complete = useCompleteSetup()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const id = useId()
+  const status = findEngine(engines, chosen)
+  const name = engineName(chosen, status)
+  const blocked = !status?.usable || complete.isPending
+
+  useEffect(() => heading.current?.focus(), [])
+
+  return (
+    <div className={page.page}>
+      <div className={page.bar}>
+        <SidebarButton />
+      </div>
+      <div className={page.scroll}>
+        <div className={page.reading}>
+          <h1 ref={heading} className={cx(page.pageTitle, styles.title)} tabIndex={-1}>
+            Choose a summary engine
+          </h1>
+          <p className={styles.intro}>
+            Meetings are transcribed on this PC. An engine then writes the summary from the transcript and your notes.
+            Pick one and set it up; you can change it later in Settings.
+          </p>
+
+          <fieldset className={styles.choices}>
+            <legend className="visually-hidden">Summary engine</legend>
+            {ENGINE_ORDER.map((engine) => {
+              const s = findEngine(engines, engine)
+              if (!s) return null
+              const nameId = `${id}-${engine}-name`
+              const textId = `${id}-${engine}-text`
+              return (
+                <label key={engine} className={cx(styles.choice, chosen === engine && styles.chosen)}>
+                  <input
+                    type="radio"
+                    name={`${id}-engine`}
+                    className={controls.radio}
+                    checked={chosen === engine}
+                    aria-labelledby={nameId}
+                    aria-describedby={textId}
+                    onChange={() => {
+                      setChosen(engine)
+                      complete.reset()
+                    }}
+                  />
+                  <span id={nameId} className={styles.choiceName}>
+                    {engineName(engine, s)}
+                  </span>
+                  <span id={textId} className={styles.choiceText}>
+                    <EngineLines status={s} />
+                    <span className={styles.needs}>{NEEDS[engine]}</span>
+                  </span>
+                </label>
+              )
+            })}
+          </fieldset>
+
+          {status && (
+            <section className={styles.setup} aria-labelledby={`${id}-setup`}>
+              <h2 id={`${id}-setup`} className={styles.setupTitle}>
+                Set up {name}
+              </h2>
+              <EngineSetup key={chosen} status={status} />
+            </section>
+          )}
+
+          <div className={styles.finish}>
+            {/* aria-disabled, not disabled: the button stays focusable, so its note can be reached. */}
+            <Button
+              variant="primary"
+              aria-disabled={blocked ? true : undefined}
+              aria-describedby={status?.usable ? undefined : `${id}-finish-note`}
+              onClick={() => {
+                if (blocked) return
+                complete.mutate(chosen, { onSuccess: () => onDone(chosen) })
+              }}
+            >
+              {complete.isPending ? 'Finishing…' : 'Finish'}
+            </Button>
+            <Button variant="ghost" onClick={onLater}>
+              Set up later
+            </Button>
+            {status && !status.usable && (
+              <p id={`${id}-finish-note`} className={styles.finishNote}>
+                Finish is possible once {name} is ready.
+              </p>
+            )}
+            {complete.error && (
+              <p className={styles.error} role="alert">
+                Not finished: {errorText(complete.error)}
+              </p>
+            )}
+          </div>
+          <p className={styles.keys}>
+            Keys are kept in Windows Credential Manager on this PC. Nothing is shared with anyone else who uses the app.
+          </p>
+        </div>
+      </div>
+    </div>
+  )
+}

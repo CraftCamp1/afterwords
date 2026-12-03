@@ -6,6 +6,8 @@ import type {
   CodeRepoCreate,
   CompareInfo,
   Comparison,
+  EngineName,
+  EngineStatus,
   ExportFormat,
   ExportPart,
   Job,
@@ -22,7 +24,7 @@ import type {
 } from '../api/types'
 import { matchSpans, parsePhrases, type Phrase, type TextPart } from '../lib/search'
 import { EDITED_SINCE_STARTED } from '../lib/compare'
-import { engineStatuses, MOCK_EXPORT_DIR, type MockDb, type MockMeeting, type MockRepo } from './data'
+import { destinationKey, engineStatuses, isLoopback, MOCK_EXPORT_DIR, type MockDb, type MockMeeting, type MockRepo } from './data'
 
 const STEPS = ['transcribe', 'label', 'merge', 'summarize', 'cleanup']
 /** How long a mock step takes, so progress visibly moves. */
@@ -34,6 +36,36 @@ const EXPORT_PARTS: readonly ExportPart[] = ['summary', 'combined', 'notes', 'ot
 const MAX_AUTHOR_CHARS = 100
 const MAX_NOTE_CHARS = 100_000
 const MAX_OTHER_NOTES = 20
+
+const ENGINE_NAMES: readonly EngineName[] = ['ollama', 'claude', 'claude_api', 'openai']
+const engineName = (value: unknown) => ENGINE_NAMES.find((n) => n === value)
+
+/** The service's address rules, with its wording. */
+function baseUrlProblem(value: string): string | null {
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return 'The service address must start with https:// (or http:// on this PC)'
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return 'The service address must start with https:// (or http:// on this PC)'
+  if (url.username || url.password) return 'The service address must not contain a user name, password or key'
+  if (url.search || url.hash) return 'The service address must not have a query (?...) or a fragment (#...)'
+  const host = url.hostname.replace(/^\[|\]$/g, '')
+  if (url.protocol === 'http:' && !isLoopback(host)) {
+    return `The service address for ${host} must use https://; plain http is only allowed on this PC`
+  }
+  return null
+}
+
+function originOf(value: string): string {
+  try {
+    const url = new URL(value)
+    return `${url.protocol}//${url.hostname}:${url.port}`
+  } catch {
+    return ''
+  }
+}
 
 const problem = (status: number, detail: string) => HttpResponse.json({ detail }, { status })
 const json = (body: JsonBodyType, status = 200) => HttpResponse.json(body, { status })
@@ -164,6 +196,24 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
 
   const find = (id: unknown) => db.meetings.find((m) => m.id === Number(id))
 
+  const engineList = () => engineStatuses(db.settings, db.engines)
+  const engineOf = (name: EngineName): EngineStatus => {
+    const found = engineList().find((e) => e.name === name)
+    if (!found) throw new Error(`unknown engine ${name}`)
+    return found
+  }
+  const setupStatus = () => {
+    const engines = engineList()
+    return {
+      // As the service: an install with meetings counts as set up.
+      setup_done: db.engines.setupDone || db.meetings.length > 0,
+      default_engine: db.settings.default_engine,
+      any_ready: engines.some((e) => e.usable),
+      engines,
+    }
+  }
+  const engineModel = (name: EngineName) => engineOf(name).model || (name === 'claude' ? 'claude-sonnet' : name)
+
   const bump = () => {
     db.revision += 1
   }
@@ -218,20 +268,23 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     job.progress = 1
     if (!meeting) return
     const engine = job.engine ?? meeting.engine
-    if (engine === 'ollama' && !db.settings.ollama_model.trim()) {
+    const status = engineOf(engine)
+    if (!status.usable) {
       job.state = 'failed'
-      job.error = 'No Ollama model is set (ollama_model).'
+      job.error = status.reason
     } else {
       const previous = db.summaries.filter((s) => s.meeting_id === meeting.id).at(-1)
       db.summaries.push({
         id: Math.max(0, ...db.summaries.map((s) => s.id)) + 1,
         meeting_id: meeting.id,
         engine,
-        model: engine === 'claude' ? 'claude-sonnet' : db.settings.ollama_model,
+        model: engineModel(engine),
         template_id: 1,
         job_id: job.id,
         created_at: iso(new Date()),
-        body_markdown: `${previous?.body_markdown ?? '## Summary\n'}\n_Redone with the ${engine === 'claude' ? 'fast' : 'free'} engine._\n`,
+        body_markdown: `${previous?.body_markdown ?? '## Summary\n'}\n_Redone with ${status.display_name ?? engine}._\n`,
+        engine_display_name: status.display_name,
+        destination: status.destination,
       })
     }
     bump()
@@ -266,11 +319,14 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
 
   const compareInfo = (m: MockMeeting): CompareInfo => {
     const reason = compareProblem(m)
+    const engine = engineOf(m.engine)
     return {
       engine: m.engine,
-      label: m.engine === 'claude' ? 'fast' : 'free',
-      is_local: m.engine === 'ollama',
-      model: m.engine === 'claude' ? db.settings.claude_model : db.settings.ollama_model,
+      label: engine.label,
+      is_local: engine.is_local,
+      model: engine.model,
+      destination: engine.destination,
+      host: engine.host,
       own_note: m.note.trim() !== '',
       other_notes: m.otherNotes.filter((n) => n.body_markdown.trim()).length,
       has_transcript: m.segments.length > 0,
@@ -304,7 +360,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     const failure =
       (editedMeanwhile ? EDITED_SINCE_STARTED : null) ??
       db.compareFailure ??
-      (engine === 'ollama' && !db.settings.ollama_model.trim() ? 'No Ollama model is set (ollama_model).' : null)
+      engineOf(engine).reason
     if (failure) {
       job.state = 'failed'
       job.error = failure
@@ -321,9 +377,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       meeting_id: meeting.id,
       job_id: job.id,
       engine,
-      model: engine === 'claude' ? 'claude-sonnet' : db.settings.ollama_model,
+      model: engineModel(engine),
       template_id: 3,
       created_at: iso(new Date()),
+      engine_display_name: engineOf(engine).display_name,
+      destination: engineOf(engine).destination,
       edited: false,
       edited_at: null,
       transcript_used: segment != null,
@@ -766,7 +824,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
       const reason = compareProblem(m)
       if (reason) return problem(409, reason)
-      const body = (await request.json().catch(() => null)) as { engine?: 'ollama' | 'claude' | null; after_edit?: boolean } | null
+      const body = (await request.json().catch(() => null)) as { engine?: EngineName | null; after_edit?: boolean } | null
       if (latestComparison(m.id)?.edited && !body?.after_edit) {
         return problem(409, `meeting ${m.id}: the latest combined draft was edited; ask for a new version to keep it as an earlier version`)
       }
@@ -866,6 +924,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         step_index: last.step_index,
         step_count: last.step_count,
         engine: last.engine,
+        // A retry is the person's own choice, so it goes where the engine points now.
+        destination: destinationKey(db.settings, db.engines, last.engine ?? m.engine),
       })
       if (last.kind === 'process' || last.kind === 'compare') m.status = 'processing'
       if (last.kind === 'compare') draftEditAtStart.set(job.id, latestComparison(m.id)?.edited_at ?? null)
@@ -938,7 +998,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         return problem(409, `meeting ${m.id} can be summarized again once processing is done (it is ${state}${hint})`)
       }
       if (!m.recorded || m.segments.length === 0) return problem(409, `meeting ${m.id} has no transcript to summarize`)
-      const body = (await request.json().catch(() => null)) as { engine?: 'ollama' | 'claude' | null } | null
+      const body = (await request.json().catch(() => null)) as { engine?: EngineName | null } | null
       const job = newJob(m.id, { kind: 'redo', step: 'summarize', step_index: 3, engine: body?.engine ?? null })
       bump()
       return json(job, 202)
@@ -1047,6 +1107,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.patch(url('/settings'), async ({ request }) => {
       const body = (await request.json()) as Partial<Settings>
       db.settings = { ...db.settings, ...body }
+      if (body.default_engine !== undefined) db.engines.setupDone = true
       return json(db.settings)
     }),
 
@@ -1054,7 +1115,101 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       json({ ...db.devices, mic_device: db.settings.mic_device, system_device: db.settings.system_device }),
     ),
 
-    http.get(url('/engines'), () => json(engineStatuses(db.settings))),
+    http.get(url('/engines'), () => json(engineList())),
+
+    http.patch(url('/engines/:name'), async ({ params, request }) => {
+      const name = engineName(params.name)
+      if (!name) return problem(422, 'unknown engine')
+      const body = (await request.json()) as { model?: string; base_url?: string; display_name?: string; context_tokens?: number }
+      const allowed: Record<EngineName, readonly string[]> = {
+        ollama: ['model', 'context_tokens'],
+        claude: ['model'],
+        claude_api: ['model'],
+        openai: ['model', 'base_url', 'display_name', 'context_tokens'],
+      }
+      const issues: { loc: string[]; msg: string; type: string }[] = []
+      for (const field of Object.keys(body)) {
+        if (!allowed[name].includes(field)) issues.push({ loc: ['body', field], msg: 'This engine has no such setting.', type: 'value_error' })
+      }
+      const minTokens = 4096
+      if (body.context_tokens !== undefined && body.context_tokens < minTokens) {
+        issues.push({ loc: ['body', 'context_tokens'], msg: `At least ${minTokens} tokens.`, type: 'invalid' })
+      }
+      if (body.model !== undefined && body.model.length > 300) {
+        issues.push({ loc: ['body', 'model'], msg: 'String should have at most 300 characters', type: 'string_too_long' })
+      }
+      const base = body.base_url?.trim()
+      if (base) {
+        const problemText = baseUrlProblem(base)
+        if (problemText) issues.push({ loc: ['body', 'base_url'], msg: `Value error, ${problemText}`, type: 'value_error' })
+      }
+      if (issues.length > 0) return json({ detail: issues }, 422)
+      const o = db.engines.openai
+      if (body.model !== undefined) {
+        const model = body.model.trim()
+        if (name === 'ollama') db.settings = { ...db.settings, ollama_model: model }
+        else if (name === 'claude') db.settings = { ...db.settings, claude_model: model }
+        else if (name === 'claude_api') db.engines.claudeApi.model = model
+        else o.model = model
+      }
+      if (body.context_tokens !== undefined) {
+        if (name === 'ollama') db.engines.ollamaContextTokens = body.context_tokens
+        else o.contextTokens = body.context_tokens
+      }
+      if (body.display_name !== undefined) o.name = body.display_name.trim()
+      if (base !== undefined) {
+        const next = base.replace(/\/+$/, '')
+        // A key belongs to one address: moving it deletes the old address's key.
+        if (originOf(next) !== originOf(o.baseUrl)) o.keySet = false
+        o.baseUrl = next
+      }
+      return json(engineOf(name))
+    }),
+
+    http.put(url('/engines/:name/key'), async ({ params, request }) => {
+      const name = engineName(params.name)
+      if (name !== 'claude_api' && name !== 'openai') return problem(422, 'this engine does not use a key')
+      const body = (await request.json()) as { key: string }
+      // The value is checked and dropped; the mock keeps only that one is set.
+      if (!/^[\x21-\x7e]{8,500}$/.test(body.key.trim())) {
+        return json({ detail: [{ loc: ['body', 'key'], msg: 'That does not look like an API key: 8 to 500 characters, no spaces.', type: 'value_error' }] }, 422)
+      }
+      if (name === 'openai' && !db.engines.openai.baseUrl) return problem(409, "Set the service's address before its key.")
+      if (name === 'claude_api') db.engines.claudeApi.keySet = true
+      else db.engines.openai.keySet = true
+      return json(engineOf(name))
+    }),
+
+    http.delete(url('/engines/:name/key'), ({ params }) => {
+      const name = engineName(params.name)
+      if (name !== 'claude_api' && name !== 'openai') return problem(422, 'this engine does not use a key')
+      if (name === 'claude_api') db.engines.claudeApi.keySet = false
+      else db.engines.openai.keySet = false
+      return json(engineOf(name))
+    }),
+
+    http.post(url('/engines/:name/test'), async ({ params }) => {
+      const name = engineName(params.name)
+      if (!name) return problem(422, 'unknown engine')
+      await new Promise((resolve) => setTimeout(resolve, db.engines.testDelayMs))
+      const fixed = db.engines.tests[name]
+      if (fixed) return json({ ok: fixed.ok, reason: fixed.reason, elapsed_ms: fixed.elapsedMs })
+      const status = engineOf(name)
+      return json({ ok: status.usable, reason: status.reason, elapsed_ms: status.usable ? 1240 : 35 })
+    }),
+
+    http.get(url('/setup'), () => json(setupStatus())),
+
+    http.post(url('/setup'), async ({ request }) => {
+      const body = (await request.json()) as { default_engine: string }
+      const name = engineName(body.default_engine)
+      if (!name) return problem(422, 'unknown engine')
+      const status = engineOf(name)
+      if (!status.usable) return problem(409, `${status.display_name ?? name} is not ready: ${status.reason ?? ''}`)
+      db.settings = { ...db.settings, default_engine: name }
+      db.engines.setupDone = true
+      return json(setupStatus())
+    }),
 
     http.get(url('/words'), () => json({ words: db.words })),
 
@@ -1087,7 +1242,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const body = (await request.json().catch(() => null)) as {
         title?: string | null
         space?: 'work' | 'personal' | null
-        engine?: 'ollama' | 'claude' | null
+        engine?: EngineName | null
         label_speakers?: boolean | null
       } | null
       const id = db.nextId++

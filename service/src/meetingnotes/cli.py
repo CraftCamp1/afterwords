@@ -986,6 +986,8 @@ def cmd_engines_list(args: argparse.Namespace, io: Io) -> int:
         default = "  (default)" if s.name == settings.default_engine else ""
         io.say(f"{s.name}: {s.display_name}{default}")
         io.say(f"  Ready:     {'yes' if s.usable else 'no'}" + (f": {s.reason}" if s.reason else ""))
+        if s.hint:
+            io.say(f"  Fix:       {s.hint}")
         io.say(f"  Text goes: {s.destination}")
         if s.model:
             io.say(f"  Model:     {s.model}")
@@ -1034,7 +1036,9 @@ def cmd_engines_set(args: argparse.Namespace, io: Io) -> int:
     for f in dataclasses.fields(Settings):
         setattr(io.deps.settings, f.name, getattr(settings, f.name))
     status = engine_status.engine_status(io.deps.settings, args.name)
-    ready = "ready" if status.usable else f"not ready: {status.reason}"
+    ready = "ready" if status.usable else f"not ready: {status.reason}" + (
+        f" Fix: {status.hint}" if status.hint else ""
+    )
     io.say(f"{args.name} saved; the text goes to {status.destination}. It is {ready}")
     return 0
 
@@ -1087,7 +1091,8 @@ def cmd_engines_use(args: argparse.Namespace, io: Io) -> int:
     settings = io.deps.settings
     status = engine_status.engine_status(settings, args.name)
     if not status.usable and not args.force:
-        io.fail(f"the {args.name} engine is not ready: {status.reason} (use --force to choose it anyway)")
+        fix = f" Fix: {status.hint}." if status.hint else ""
+        io.fail(f"the {args.name} engine is not ready: {status.reason}{fix} (--force chooses it anyway)")
         return 1
     saved = dataclasses.replace(Settings.load(io.deps.data_dir), default_engine=args.name, setup_done=True)
     saved.save(io.deps.data_dir)

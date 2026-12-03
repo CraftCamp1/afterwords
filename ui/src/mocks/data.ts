@@ -18,7 +18,7 @@ import type {
   Template,
 } from '../api/types'
 
-export type Scenario = 'default' | 'recording' | 'empty' | 'nomic'
+export type Scenario = 'default' | 'recording' | 'empty' | 'nomic' | 'firstrun' | 'localgeneral'
 
 export interface MockTag {
   id: number
@@ -76,6 +76,7 @@ export interface MockDb {
   /** When a job started running, for the moving progress in mock mode. */
   jobStarted: Map<number, number>
   settings: Settings
+  engines: MockEngines
   /** Whether a Hugging Face token is set; the mock never keeps the value. */
   speakersToken: boolean
   words: string[]
@@ -670,7 +671,7 @@ export const DEFAULT_SETTINGS: Settings = {
   whisper_compute_type: 'int8',
   whisper_batch_size: 8,
   ollama_url: 'http://127.0.0.1:11434',
-  ollama_model: '',
+  ollama_model: 'qwen3:14b',
   claude_model: '',
   mic_device: '',
   system_device: '',
@@ -702,28 +703,168 @@ export const DEVICES: AudioDevices = {
   system_device: '',
 }
 
-export function engineStatuses(settings: Settings): EngineStatus[] {
+/** The engines' own settings and stored keys, as far as the mock needs them; never a key's value. */
+export interface MockEngines {
+  setupDone: boolean
+  ollamaRunning: boolean
+  ollamaContextTokens: number
+  claudeApi: { model: string; keySet: boolean }
+  openai: { baseUrl: string; name: string; model: string; contextTokens: number; keySet: boolean; serverUp: boolean }
+  /** For trying Test: a fixed outcome per engine, instead of one that follows whether it is ready. */
+  tests: Partial<Record<EngineName, { ok: boolean; reason: string | null; elapsedMs: number }>>
+  /** How long a mock test takes to answer. */
+  testDelayMs: number
+}
+
+const KEY_CHECKED_LATER = 'The key is checked at the first summary, or by a test.'
+
+export function createEngines(scenario: Scenario): MockEngines {
+  const engines: MockEngines = {
+    setupDone: scenario !== 'firstrun',
+    ollamaRunning: false,
+    ollamaContextTokens: 8192,
+    claudeApi: { model: 'claude-opus-5-5', keySet: false },
+    openai: {
+      baseUrl: 'https://llm.example.test/v1',
+      name: '',
+      model: 'example-large',
+      contextTokens: 32768,
+      keySet: true,
+      serverUp: true,
+    },
+    tests: {},
+    testDelayMs: 600,
+  }
+  if (scenario === 'localgeneral') {
+    engines.openai = { ...engines.openai, baseUrl: 'http://127.0.0.1:1234/v1', model: 'local-model', keySet: false }
+  }
+  if (scenario === 'firstrun') {
+    engines.openai = { ...engines.openai, baseUrl: '', model: '', keySet: false }
+  }
+  return engines
+}
+
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/^\[|\]$/g, '')
+  } catch {
+    return null
+  }
+}
+
+export const isLoopback = (host: string) => host === '127.0.0.1' || host === 'localhost' || host === '::1'
+
+/** The service's status rules for each engine, with its wording. */
+export function engineStatuses(settings: Settings, engines: MockEngines): EngineStatus[] {
+  const status = (
+    name: EngineName,
+    label: EngineStatus['label'],
+    fields: Partial<EngineStatus> & { display_name: string },
+    reason: string | null,
+    note: string | null = null,
+  ): EngineStatus => ({
+    name,
+    label,
+    is_local: false,
+    model: '',
+    usable: reason == null,
+    reason,
+    note: reason == null ? note : null,
+    hint: null,
+    destination: 'this PC',
+    host: null,
+    uses_key: false,
+    key_set: false,
+    base_url: null,
+    context_tokens: null,
+    ...fields,
+  })
+
   const ollamaModel = settings.ollama_model.trim()
-  return [
+  const ollama = status(
+    'ollama',
+    'free',
+    { display_name: 'Ollama on this PC', is_local: true, model: ollamaModel, context_tokens: engines.ollamaContextTokens },
+    !ollamaModel
+      ? 'No Ollama model is chosen.'
+      : engines.ollamaRunning
+        ? null
+        : `Ollama is not running at ${settings.ollama_url}.`,
+  )
+
+  const claude = status(
+    'claude',
+    'fast',
+    { display_name: 'Claude (Claude Code sign-in)', model: settings.claude_model, destination: 'Anthropic (Claude)' },
+    null,
+    'The Claude Code sign-in is checked at the first summary.',
+  )
+
+  const api = engines.claudeApi
+  const claudeApi = status(
+    'claude_api',
+    'fast',
     {
-      name: 'ollama',
-      label: 'free',
-      is_local: true,
-      model: ollamaModel,
-      usable: false,
-      reason: ollamaModel ? `Ollama is not running at ${settings.ollama_url}.` : 'No Ollama model is set (ollama_model).',
-      note: null,
+      display_name: 'Claude (API key)',
+      model: api.model,
+      destination: 'Anthropic (api.anthropic.com)',
+      host: 'api.anthropic.com',
+      uses_key: true,
+      key_set: api.keySet,
     },
+    api.keySet ? null : 'No Claude API key is set.',
+    KEY_CHECKED_LATER,
+  )
+
+  const o = engines.openai
+  const host = o.baseUrl ? hostOf(o.baseUrl) : null
+  const local = host != null && isLoopback(host)
+  const openai = status(
+    'openai',
+    'custom',
     {
-      name: 'claude',
-      label: 'fast',
-      is_local: false,
-      model: settings.claude_model,
-      usable: true,
-      reason: null,
-      note: 'The Claude Code sign-in is checked at the first summary.',
+      display_name: o.name ? o.name : (host ?? 'OpenAI-compatible service'),
+      model: o.model,
+      is_local: local,
+      destination: !host
+        ? 'an OpenAI-compatible service (no address set)'
+        : local
+          ? `this PC (${host})`
+          : o.name
+            ? `${o.name} (${host})`
+            : host,
+      host,
+      uses_key: true,
+      key_set: host ? o.keySet : false,
+      base_url: o.baseUrl,
+      context_tokens: o.contextTokens,
     },
-  ]
+    !host
+      ? 'No service address is set.'
+      : !o.model
+        ? 'No model is chosen.'
+        : local
+          ? o.serverUp
+            ? null
+            : `No server answers at ${o.baseUrl}. Start it and try again.`
+          : o.keySet
+            ? null
+            : `No API key is set for ${host}.`,
+    local ? null : KEY_CHECKED_LATER,
+  )
+  return [ollama, claude, claudeApi, openai]
+}
+
+/** Where an engine sends text now, as the service fixes it on a job. */
+export function destinationKey(settings: Settings, engines: MockEngines, name: EngineName): string {
+  if (name === 'claude') return 'claude-code'
+  if (name === 'claude_api') return 'https://api.anthropic.com:443'
+  try {
+    const url = new URL(name === 'ollama' ? settings.ollama_url : engines.openai.baseUrl)
+    return `${url.protocol}//${url.hostname}:${url.port || (url.protocol === 'https:' ? '443' : '80')}`
+  } catch {
+    return ''
+  }
 }
 
 export function createDb(scenario: Scenario, now = new Date()): MockDb {
@@ -736,6 +877,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     jobs: [],
     jobStarted: new Map(),
     settings: { ...DEFAULT_SETTINGS },
+    engines: createEngines(scenario),
     speakersToken: false,
     words: ['Kubernetes', 'Grafana', 'OpenVINO', 'Logseq'],
     templates: [
@@ -756,7 +898,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     codeMatches: new Map(),
     indexMs: 4000,
   }
-  if (scenario === 'empty') return db
+  if (scenario === 'empty' || scenario === 'firstrun') return db
 
   let jobId = 1
   let summaryId = 1
@@ -842,6 +984,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       job_id: null,
       created_at: iso(created),
       body_markdown: body,
+      engine_display_name: null,
+      destination: null,
     })
   }
 
@@ -987,7 +1131,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     state: 'failed',
     progress: 0,
     engine: 'ollama',
-    error: 'No Ollama model is set (ollama_model).',
+    error: 'No Ollama model is chosen.',
   })
 
   const rollout = add({

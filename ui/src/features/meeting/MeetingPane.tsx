@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, errorText } from '../../api/errors'
-import { useMeeting, useRedoSummary, useRetryMeeting, useUpdateMeeting } from '../../api/queries'
+import { useEngines, useMeeting, useRedoSummary, useRetryMeeting, useUpdateMeeting } from '../../api/queries'
 import type { EngineName, Job, MeetingDetail, RecordingStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
 import { ProgressBar } from '../../components/ProgressBar'
-import { CLOUD_NOTICE, ENGINES } from '../../lib/engines'
+import { cloudNotice, findEngine, movedDestination, retryLabel, WHERE_UNCHECKED, whereUnchecked } from '../../lib/engines'
 import { otherNoteId } from '../../lib/compare'
 import { formatLength } from '../../lib/format'
 import type { HitFocus, Phrase } from '../../lib/search'
@@ -322,20 +322,29 @@ function FailureLine({ detail, state }: { detail: MeetingDetail; state: Extract<
       <p>
         {what}: {reason}.
       </p>
-      {state.redo ? <RedoAgain detail={detail} failedEngine={state.engine} /> : <Retry meetingId={detail.meeting.id} engine={state.engine} />}
+      {state.redo ? (
+        <RedoAgain detail={detail} failedEngine={state.engine} />
+      ) : (
+        <Retry meetingId={detail.meeting.id} engine={state.engine} failedDestination={detail.meeting.job?.destination} />
+      )}
     </section>
   )
 }
 
-function Retry({ meetingId, engine }: { meetingId: number; engine: EngineName }) {
+/** A retry sends to where the engine points now, so a moved address is named on the button. */
+function Retry({ meetingId, engine, failedDestination }: { meetingId: number; engine: EngineName; failedDestination: string | null | undefined }) {
   const retry = useRetryMeeting(meetingId)
+  const engines = useEngines()
+  const status = findEngine(engines.data, engine)
+  const moved = movedDestination(failedDestination, status)
+  const notice = status ? cloudNotice(status) : whereUnchecked(engines) ? WHERE_UNCHECKED : null
   return (
     <>
       <div className={styles.failureActions}>
         <Button size="sm" variant="accent" onClick={() => retry.mutate()} disabled={retry.isPending}>
-          {retry.isPending ? 'Retrying…' : 'Retry'}
+          {retry.isPending ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
         </Button>
-        {ENGINES[engine].cloud && <span className={styles.failureNote}>{CLOUD_NOTICE}</span>}
+        {notice && <span className={styles.failureNote}>{notice}</span>}
       </div>
       {retry.error && <p className={styles.problem}>{errorText(retry.error)}</p>}
     </>
@@ -347,6 +356,9 @@ function RedoAgain({ detail, failedEngine }: { detail: MeetingDetail; failedEngi
   const redo = useRedoSummary(detail.meeting.id)
   const [picked, setPicked] = useState<EngineName | null>(null)
   const engine = picked ?? failedEngine
+  const engines = useEngines()
+  const status = findEngine(engines.data, engine)
+  const notice = status ? cloudNotice(status) : whereUnchecked(engines) ? WHERE_UNCHECKED : null
   return (
     <>
       <div className={styles.failureActions}>
@@ -354,7 +366,7 @@ function RedoAgain({ detail, failedEngine }: { detail: MeetingDetail; failedEngi
           {redo.isPending ? 'Queuing…' : 'Try again'}
         </Button>
         <EngineMenu value={engine} onChange={setPicked} label="Engine for the new try" />
-        {ENGINES[engine].cloud && <span className={styles.failureNote}>{CLOUD_NOTICE}</span>}
+        {notice && <span className={styles.failureNote}>{notice}</span>}
       </div>
       {redo.error && <p className={styles.problem}>{errorText(redo.error)}</p>}
     </>

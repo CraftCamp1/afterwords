@@ -2686,7 +2686,7 @@
           "settings"
         ],
         "summary": "Update Settings",
-        "description": "Change some settings. Unknown or non-editable keys are refused (422).",
+        "description": "Change some settings. Unknown or non-editable keys are refused (422). Choosing the default\nengine also finishes the first-run setup.",
         "operationId": "updateSettings",
         "requestBody": {
           "content": {
@@ -3126,7 +3126,7 @@
           "settings"
         ],
         "summary": "Get Setup",
-        "description": "First-run state: whether setup was finished, the default engine, and which engines are ready.",
+        "description": "First-run state: whether setup was finished, the default engine, and which engines are ready.\nAn install that already has meetings, or a settings file from before the setup existed, counts\nas set up.",
         "operationId": "getSetup",
         "responses": {
           "200": {
@@ -5694,6 +5694,30 @@
             "title": "Notes Changed",
             "description": "My note or an added note was added, changed or deleted since this version was made"
           },
+          "engine_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Display Name",
+            "description": "The engine's name when it wrote this; null for versions written before it was kept"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination",
+            "description": "Where the engine sent the text when it wrote this, in words; null when not kept"
+          },
           "sources": {
             "items": {
               "$ref": "#/components/schemas/NoteSource"
@@ -5828,6 +5852,30 @@
             "type": "boolean",
             "title": "Notes Changed",
             "description": "My note or an added note was added, changed or deleted since this version was made"
+          },
+          "engine_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Display Name",
+            "description": "The engine's name when it wrote this; null for versions written before it was kept"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination",
+            "description": "Where the engine sent the text when it wrote this, in words; null when not kept"
           }
         },
         "type": "object",
@@ -5995,6 +6043,18 @@
               }
             ],
             "title": "Note"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint",
+            "description": "A command that fixes the reason, for those who want it; not part of the sentence"
           },
           "display_name": {
             "anyOf": [
@@ -8126,6 +8186,30 @@
           "body_markdown": {
             "type": "string",
             "title": "Body Markdown"
+          },
+          "engine_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Display Name",
+            "description": "The engine's name when it wrote this; null for versions written before it was kept"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination",
+            "description": "Where the engine sent the text when it wrote this, in words; null when not kept"
           }
         },
         "type": "object",
@@ -8185,6 +8269,30 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "engine_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Display Name",
+            "description": "The engine's name when it wrote this; null for versions written before it was kept"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination",
+            "description": "Where the engine sent the text when it wrote this, in words; null when not kept"
           }
         },
         "type": "object",

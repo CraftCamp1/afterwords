@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { errorText } from '../../api/errors'
-import { useCompareInfo, useCompareNotes, useRetryMeeting } from '../../api/queries'
-import type { Job, MeetingDetail } from '../../api/types'
+import { useCompareInfo, useCompareNotes, useEngines, useRetryMeeting } from '../../api/queries'
+import type { CompareInfo, Job, MeetingDetail } from '../../api/types'
 import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
@@ -9,15 +9,38 @@ import { Popover } from '../../components/Popover'
 import { ProgressBar } from '../../components/ProgressBar'
 import { cloudText, editedSinceStarted, reasonText } from '../../lib/compare'
 import { cx } from '../../lib/cx'
-import { ENGINES } from '../../lib/engines'
+import { engineName, findEngine, movedDestination, retryLabel, WHERE_UNCHECKED, whereUnchecked } from '../../lib/engines'
 import { compareRun } from '../../lib/status'
-import { useStoredFlag } from '../../lib/useStoredFlag'
 import { combinedKey, saveTypedText, useCombinedDraft, useCombinedDrafts } from './combinedDraftsContext'
 import styles from './Compare.module.css'
 import bar from './MeetingTopBar.module.css'
 import { useNoteDrafts } from './noteDraftsContext'
 
-export const COMPARE_CLOUD_KEY = 'meetingnotes.compareCloudAcknowledged'
+/** The hosts a person has already agreed to send a comparison to; host names only. */
+export const COMPARE_CLOUD_KEY = 'meetingnotes.compareCloudHosts'
+// The old single flag was given for Claude alone, so it no longer counts for any host.
+const OLD_COMPARE_CLOUD_KEY = 'meetingnotes.compareCloudAcknowledged'
+
+function storedHosts(): string[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(COMPARE_CLOUD_KEY) ?? '[]')
+    return Array.isArray(value) ? value.filter((h): h is string => typeof h === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function storeHosts(hosts: string[]) {
+  try {
+    localStorage.setItem(COMPARE_CLOUD_KEY, JSON.stringify(hosts))
+    localStorage.removeItem(OLD_COMPARE_CLOUD_KEY)
+  } catch {
+    // Kept for this session only.
+  }
+}
+
+/** The sign-in engine has no host of its own, so its engine name stands in. */
+const askedFor = (info: CompareInfo) => info.host ?? info.engine
 
 interface Props {
   detail: MeetingDetail
@@ -36,13 +59,18 @@ export function CompareControls({ detail, liveJob, addButton }: Props) {
   const notes = useNoteDrafts()
   const combined = useCombinedDrafts()
   const combinedDraft = useCombinedDraft(combinedKey(meeting.id, comparison?.id ?? -1))
-  const [acknowledged, setAcknowledged] = useStoredFlag(COMPARE_CLOUD_KEY, false)
+  const [askedHosts, setAskedHosts] = useState(storedHosts)
   const [ask, setAsk] = useState<'cloud' | 'edited' | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
 
-  const cloud = info.data ? !info.data.is_local : ENGINES[meeting.engine].cloud
+  const engine = findEngine(useEngines().data, info.data?.engine ?? meeting.engine)
+  // Until the service has said, a run is taken to leave this PC, so it asks first.
+  const cloud = info.data ? !info.data.is_local : !(engine?.is_local ?? false)
+  const askTitle = `Compare with ${engineName(info.data?.engine ?? meeting.engine, engine)}?`
+  const host = info.data ? askedFor(info.data) : null
+  const acknowledged = host != null && askedHosts.includes(host)
   const working = run.kind === 'queued' || run.kind === 'running'
   // An edit still being typed counts too: it is saved before the run.
   const edited =
@@ -96,9 +124,9 @@ export function CompareControls({ detail, liveJob, addButton }: Props) {
               {comparison ? 'Compare again' : 'Compare and combine'}
             </Button>
             {ask === 'cloud' && info.data && (
-              <Popover label="Compare with Claude?" anchor={anchor} trigger={trigger} className={styles.above} onClose={() => setAsk(null)}>
+              <Popover label={askTitle} anchor={anchor} trigger={trigger} className={styles.above} onClose={() => setAsk(null)}>
                 <div className={bar.confirm}>
-                  <p className={bar.confirmTitle}>Compare with Claude?</p>
+                  <p className={bar.confirmTitle}>{askTitle}</p>
                   <p className={styles.cloudNotice}>
                     <Icon name="cloud" size={15} />
                     <span>{cloudText(info.data)}</span>
@@ -114,7 +142,11 @@ export function CompareControls({ detail, liveJob, addButton }: Props) {
                       size="sm"
                       variant="primary"
                       onClick={() => {
-                        setAcknowledged(true)
+                        if (host) {
+                          const hosts = [...storedHosts().filter((h) => h !== host), host]
+                          storeHosts(hosts)
+                          setAskedHosts(hosts)
+                        }
                         next('edited')
                       }}
                     >
@@ -187,6 +219,10 @@ export function CompareRunStatus({ detail, liveJob, starting = false }: RunProps
   const notes = useNoteDrafts()
   const combined = useCombinedDrafts()
   const [problem, setProblem] = useState<string | null>(null)
+  const failedJob = meeting.job?.kind === 'compare' ? meeting.job : null
+  const engines = useEngines()
+  const moved = movedDestination(failedJob?.destination, findEngine(engines.data, failedJob?.engine ?? meeting.engine))
+  const unchecked = whereUnchecked(engines)
 
   const retryRun = async () => {
     setProblem(null)
@@ -216,10 +252,11 @@ export function CompareRunStatus({ detail, liveJob, starting = false }: RunProps
         {run.kind === 'running' && <span className="num">{run.percent}</span>}
         {failed != null && !editedSinceStarted(failed) && (
           <Button size="sm" variant="accent" disabled={retry.isPending} onClick={() => void retryRun()}>
-            {retry.isPending ? 'Retrying…' : 'Retry'}
+            {retry.isPending ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
           </Button>
         )}
       </div>
+      {failed != null && !editedSinceStarted(failed) && unchecked && <p className={styles.muted}>{WHERE_UNCHECKED}</p>}
       {run.kind === 'running' && (
         <div className={styles.progress}>
           <ProgressBar value={run.progress} label="Comparison progress" />

@@ -74,9 +74,9 @@ class OpenAICompatibleEngine:
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         if not base_url.strip():
-            raise EngineConfigError("No address is set for the OpenAI-compatible engine (openai_base_url)")
+            raise EngineConfigError("No service address is set.")
         if context_tokens < MIN_NUM_CTX:
-            raise EngineConfigError(f"openai_context_tokens must be at least {MIN_NUM_CTX}")
+            raise EngineConfigError(f"The context size must be at least {MIN_NUM_CTX} tokens.")
         endpoint = check_base_url(base_url)
         self.base_url = endpoint.url
         self.host = endpoint.host
@@ -96,7 +96,7 @@ class OpenAICompatibleEngine:
 
     def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str:
         if not self.model:
-            raise EngineError(f"No model is set for {self.provider} (openai_model).")
+            raise EngineError(f"No model is chosen for {self.provider}.")
         if self._key is None and not self.is_local:
             raise EngineError(f"No API key is set for {self.provider}. Add it in settings.")
         size = len(system) + len(user)
@@ -152,7 +152,7 @@ class OpenAICompatibleEngine:
             )
         if status == 404:
             raise EngineError(
-                f"{self.provider} does not know the model {self.model!r}, or the address is wrong (HTTP 404)."
+                f"{self.provider} does not know the model {self.model}, or the address is wrong (HTTP 404)."
             )
         if status == 429:
             raise EngineError(
@@ -160,8 +160,8 @@ class OpenAICompatibleEngine:
             )
         if status == 413 or (status == 400 and is_too_long(response)):
             raise EngineError(
-                f"The text is too long for this model at {self.provider}. Lower openai_context_tokens to"
-                " the model's real context size."
+                f"The text is too long for this model at {self.provider}. Set the engine's context size"
+                " to the model's real one."
             )
         raise EngineError(f"{self.provider} returned {shown}")
 

@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { resetClient } from '../api/client'
 import { MOCK_CONNECTION } from '../api/connection'
-import { CLOUD_NOTICE } from '../lib/engines'
 import type { Scenario } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
@@ -158,21 +157,49 @@ describe('closing the app', () => {
   })
 })
 
+const CLOUD_NOTICE = 'The transcript and your notes are sent to Anthropic (Claude) to write the summary.'
+
 describe('engines and failures', () => {
   it('says what a retry sends with the engine the failed job used', async () => {
     const { db } = renderApp('default', '#/meetings/3')
     for (const job of db.jobs) if (job.meeting_id === 3) job.engine = 'claude'
     const status = await screen.findByRole('region', { name: 'Status' })
-    expect(within(status).getByText(CLOUD_NOTICE)).toBeInTheDocument()
+    expect(await within(status).findByText(CLOUD_NOTICE)).toBeInTheDocument()
+  })
+
+  it('names where a retry sends the text when the engine moved since the failed try', async () => {
+    const { db, user } = renderApp('default', '#/meetings/3')
+    for (const job of db.jobs) {
+      if (job.meeting_id !== 3) continue
+      job.engine = 'openai'
+      job.destination = 'https://old.example.test:443'
+    }
+    const status = await screen.findByRole('region', { name: 'Status' })
+    const retry = await within(status).findByRole('button', { name: 'Retry with llm.example.test' })
+    expect(within(status).getByText(/sent to llm\.example\.test to write the summary/)).toBeInTheDocument()
+    await user.click(retry)
+    await waitFor(() => expect(db.jobs.filter((j) => j.meeting_id === 3).at(-1)?.destination).toBe('https://llm.example.test:443'))
+  })
+
+  it('says plain Retry when the failed try went where the engine points now', async () => {
+    const { db } = renderApp('default', '#/meetings/3')
+    for (const job of db.jobs) {
+      if (job.meeting_id !== 3) continue
+      job.engine = 'openai'
+      job.destination = 'https://llm.example.test:443'
+    }
+    const status = await screen.findByRole('region', { name: 'Status' })
+    await within(status).findByText(/sent to llm\.example\.test/)
+    expect(within(status).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 
   it('offers another try with an engine choice after a failed redo', async () => {
     const { db, user } = renderApp('default', '#/meetings/8')
     const status = await screen.findByRole('region', { name: 'Status' })
-    const engine = within(status).getByRole('button', { name: 'Engine for the new try: Free, on this PC' })
+    const engine = await within(status).findByRole('button', { name: 'Engine for the new try: Ollama on this PC' })
     expect(within(status).queryByText(CLOUD_NOTICE)).not.toBeInTheDocument()
     await user.click(engine)
-    await user.click(screen.getByRole('menuitemradio', { name: /^Fast, cloud/ }))
+    await user.click(screen.getByRole('menuitemradio', { name: /^Claude \(Claude Code sign-in\)/ }))
     expect(within(status).getByText(CLOUD_NOTICE)).toBeInTheDocument()
     await user.click(within(status).getByRole('button', { name: 'Try again' }))
     await waitFor(() => {

@@ -107,6 +107,9 @@ class Settings:
                 log.warning("settings.json: invalid %s, using the default", f.name)
                 continue
             values[f.name] = value
+        if "setup_done" not in raw:
+            # A file saved before the first-run setup existed: this install was set up already.
+            values["setup_done"] = True
         return cls(**values)
 
     def save(self, directory: Path | None = None) -> None:

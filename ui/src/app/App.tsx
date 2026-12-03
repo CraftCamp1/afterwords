@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLiveState, useMeeting, useMeetings, useTags } from '../api/queries'
+import { useLiveState, useMeeting, useMeetings, useSetup, useTags } from '../api/queries'
+import { FirstRunSetup } from '../features/engines/FirstRunSetup'
 import { DeleteToast } from '../features/meeting/DeleteToast'
 import { MeetingPane } from '../features/meeting/MeetingPane'
 import { TranscriptDrawer } from '../features/meeting/TranscriptDrawer'
@@ -17,6 +18,7 @@ import { useMediaQuery } from '../lib/useMediaQuery'
 import { useStoredFlag } from '../lib/useStoredFlag'
 import { cx } from '../lib/cx'
 import styles from './App.module.css'
+import { OpenSettingsContext } from './openSettings'
 import { meetingsRoute, parseRoute } from './route'
 import { useRoute } from './useRoute'
 import { useTheme } from './useTheme'
@@ -78,6 +80,13 @@ export function App() {
   // A meeting without a recording has no transcript to show.
   const drawerShown = route.view === 'meetings' && selectedId != null && drawerOpen && selected?.recorded !== false
   const firstRun = meetings.data?.length === 0 && filters === NO_FILTERS && !searching
+  const setup = useSetup()
+  // Not kept anywhere: "Set up later" lasts until the app starts again.
+  const [setupLater, setSetupLater] = useState(false)
+  const setupAsked = route.view === 'meetings' && selectedId == null && !setupLater
+  const showSetup = setupAsked && setup.data?.setup_done === false
+  // Nothing rather than the empty meetings page, which the setup screen could replace a moment later.
+  const setupLoading = setupAsked && setup.isPending
 
   // A transcript hit opens the drawer at its line, as does a line opened from the comparison view.
   const lineFocus = focus?.tab === 'transcript' || (focus?.tab === 'comparison' && focus.line != null) ? focus : null
@@ -139,79 +148,96 @@ export function App() {
   }
 
   return (
-    <SidebarToggleContext value={sidebarToggle}>
-      <div className={styles.app}>
-        <Sidebar
-          open={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-          filters={filters}
-          onFiltersChange={(next) => {
-            setFilters(next)
-            if (route.view !== 'meetings') openMeeting(selectedId)
-          }}
-          settingsOpen={route.view === 'settings'}
-          onOpenSettings={() => openSettings()}
-          query={q}
-          onSearch={search}
-          meetings={meetings}
-          liveJobs={liveJobs}
-          recording={recording}
-          selectedId={selectedId}
-          selectedFocus={focus}
-          onOpen={openMeeting}
-        />
-        {sidebarOpen && <div className={styles.backdrop} aria-hidden="true" onClick={() => setSidebarOpen(false)} />}
-        <main
-          id={MAIN_ID}
-          className={cx(styles.main, drawerShown && !drawerOverlay && styles.drawerBeside)}
-          tabIndex={-1}
-          inert={sidebarOpen}
-        >
-          <div className={styles.column}>
-            {route.view === 'settings' ? (
-              <SettingsPage theme={theme} />
-            ) : (
-              <MeetingPane
+    <OpenSettingsContext value={openSettings}>
+      <SidebarToggleContext value={sidebarToggle}>
+        <div className={styles.app}>
+          <Sidebar
+            open={sidebarOpen}
+            onClose={() => setSidebarOpen(false)}
+            filters={filters}
+            onFiltersChange={(next) => {
+              setFilters(next)
+              if (route.view !== 'meetings') openMeeting(selectedId)
+            }}
+            settingsOpen={route.view === 'settings'}
+            onOpenSettings={() => openSettings()}
+            query={q}
+            onSearch={search}
+            meetings={meetings}
+            liveJobs={liveJobs}
+            recording={recording}
+            selectedId={selectedId}
+            selectedFocus={focus}
+            onOpen={openMeeting}
+          />
+          {sidebarOpen && <div className={styles.backdrop} aria-hidden="true" onClick={() => setSidebarOpen(false)} />}
+          <main
+            id={MAIN_ID}
+            className={cx(styles.main, drawerShown && !drawerOverlay && styles.drawerBeside)}
+            tabIndex={-1}
+            inert={sidebarOpen}
+          >
+            <div className={styles.column}>
+              {route.view === 'settings' ? (
+                <SettingsPage theme={theme} />
+              ) : setupLoading ? null : showSetup && setup.data ? (
+                <FirstRunSetup
+                  setup={setup.data}
+                  onDone={() => {
+                    setNotice('Setup is done. Start a meeting with New recording.')
+                    focusMain()
+                  }}
+                  onLater={() => {
+                    setSetupLater(true)
+                    setNotice('Summaries need an engine. Set one up in Settings when you are ready.')
+                  }}
+                />
+              ) : (
+                <MeetingPane
+                  meetingId={selectedId}
+                  focus={focus}
+                  searchPhrases={searching ? searchPhrases : []}
+                  liveJob={selectedId != null ? liveJobs.get(selectedId) : undefined}
+                  recording={recording}
+                  firstRun={firstRun}
+                  searching={searching}
+                  notice={notice}
+                  onGone={leaveMeeting}
+                  onDelete={(id, title) => {
+                    deletes.schedule(id, title)
+                    leaveMeeting(null)
+                  }}
+                  drawerOpen={drawerOpen}
+                  onToggleDrawer={() => setDrawerOpen(!drawerOpen)}
+                  onOpenLine={(line) => openMeeting(selectedId, { tab: 'comparison', line })}
+                  onShowComparison={(show) => navigate(meetingsRoute(selectedId, q, show ? { tab: 'comparison', line: null } : null))}
+                />
+              )}
+            </div>
+            {/* The setup screen stays calm; a recording that runs anyway keeps its controls. */}
+            {(!showSetup || recording?.active) && (
+              <RecordingPill live={live} firstRun={firstRun} onOpenMeeting={openMeeting} onOpenSettings={openSettings} />
+            )}
+            <DeleteToast
+              onUndone={(ids) => {
+                if (ids.length === 1 && ids[0] != null) openMeeting(ids[0])
+              }}
+              focusAfter={focusMain}
+            />
+            {drawerShown && (
+              <TranscriptDrawer
+                key={selectedId}
                 meetingId={selectedId}
-                focus={focus}
+                focusLine={lineFocus?.line ?? null}
                 searchPhrases={searching ? searchPhrases : []}
-                liveJob={selectedId != null ? liveJobs.get(selectedId) : undefined}
-                recording={recording}
-                firstRun={firstRun}
-                searching={searching}
-                notice={notice}
-                onGone={leaveMeeting}
-                onDelete={(id, title) => {
-                  deletes.schedule(id, title)
-                  leaveMeeting(null)
-                }}
-                drawerOpen={drawerOpen}
-                onToggleDrawer={() => setDrawerOpen(!drawerOpen)}
-                onOpenLine={(line) => openMeeting(selectedId, { tab: 'comparison', line })}
-                onShowComparison={(show) => navigate(meetingsRoute(selectedId, q, show ? { tab: 'comparison', line: null } : null))}
+                liveJob={liveJobs.get(selectedId)}
+                overlay={drawerOverlay}
+                onClose={() => setDrawerOpen(false)}
               />
             )}
-          </div>
-          <RecordingPill live={live} firstRun={firstRun} onOpenMeeting={openMeeting} onOpenSettings={openSettings} />
-          <DeleteToast
-            onUndone={(ids) => {
-              if (ids.length === 1 && ids[0] != null) openMeeting(ids[0])
-            }}
-            focusAfter={focusMain}
-          />
-          {drawerShown && (
-            <TranscriptDrawer
-              key={selectedId}
-              meetingId={selectedId}
-              focusLine={lineFocus?.line ?? null}
-              searchPhrases={searching ? searchPhrases : []}
-              liveJob={liveJobs.get(selectedId)}
-              overlay={drawerOverlay}
-              onClose={() => setDrawerOpen(false)}
-            />
-          )}
-        </main>
-      </div>
-    </SidebarToggleContext>
+          </main>
+        </div>
+      </SidebarToggleContext>
+    </OpenSettingsContext>
   )
 }

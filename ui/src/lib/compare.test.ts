@@ -12,11 +12,11 @@ describe('reasonText', () => {
 
 describe('cloudText', () => {
   it('lists only the parts that are sent', () => {
-    expect(cloudText({ own_note: true, other_notes: 2, has_transcript: true })).toBe(
-      'Your notes, the added notes and the transcript are sent to Claude to write the comparison.',
+    expect(cloudText({ own_note: true, other_notes: 2, has_transcript: true, destination: 'Anthropic (Claude)' })).toBe(
+      'Your notes, the added notes and the transcript are sent to Anthropic (Claude) to write the comparison.',
     )
-    expect(cloudText({ own_note: false, other_notes: 2, has_transcript: false })).toBe(
-      'The added notes are sent to Claude to write the comparison.',
+    expect(cloudText({ own_note: false, other_notes: 2, has_transcript: false, destination: 'llm.example.test' })).toBe(
+      'The added notes are sent to llm.example.test to write the comparison.',
     )
   })
 })

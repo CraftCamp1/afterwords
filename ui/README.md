@@ -45,7 +45,9 @@ npm run dev:mock
 Runs the app on invented sample data through a mock service worker (MSW), with no service needed.
 Changes are kept until the page reloads. Mock mode is for the dev server only: `vite build --mode mock`
 stops with an error, so the mocks can never ship. Other data sets: `?scenario=recording` (a recording in
-progress), `?scenario=empty` (a new install) and `?scenario=nomic` (no microphone found), for example
+progress), `?scenario=empty` (no meetings, setup done), `?scenario=firstrun` (a new install: the first-run
+setup), `?scenario=localgeneral` (the general engine pointed at a server on this PC) and `?scenario=nomic`
+(no microphone found), for example
 `http://127.0.0.1:5173/?scenario=recording#/meetings/9`.
 
 ## Checks
@@ -74,12 +76,29 @@ set `PW_CHANNEL=chromium` to use a browser downloaded by Playwright instead.
 | `src/api` | Connection seam (`connection.ts`), typed client (`client.ts`), generated `schema.d.ts`, type aliases, error text, and all TanStack Query hooks (`queries.ts`) |
 | `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, batch export request and result text, compare limits and reason text, code folder states and match paths |
 | `src/components` | Small shared parts: button, dialog, tabs, Markdown view, engine picker, cloud notice, empty and error states |
-| `src/features` | The screens: `recording` (top bar, new recording), `sidebar` (with the search box and the new meeting without a recording), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined notes, the comparison view, where in the code), `settings` |
+| `src/features` | The screens: `engines` (an engine's fields, key and Test, shared by Settings and the first-run setup), `recording` (top bar, new recording), `sidebar` (with the search box and the new meeting without a recording), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined notes, the comparison view, where in the code), `settings` |
 | `src/app` | App shell, providers, hash route, theme hook |
 | `src/shell` | Desktop app only: the gate that waits for the service and shows the error screen with Retry, and the bridge to the shell's commands and events |
 | `src-tauri` | The Tauri shell (Rust), see below |
 | `src/mocks` | Invented sample data and MSW handlers, used by mock mode and the tests |
 | `src/styles` | Design tokens (`tokens.css`), global rules, shared input styles |
+
+## Engines
+
+Settings > Engines, the first section, has one card per summary engine from `GET /engines`: its name,
+where the text goes ("Stays on this PC" or "Sent to" the host), whether it is ready or what is missing,
+the default marker with Use as default, and the fields that engine has (model; for the general,
+OpenAI-compatible engine also its address, display name and context size), each saved when left. An
+engine that takes a key has a password field that is never filled in: the key is sent once with a plain
+request (not a TanStack mutation, so no cache holds it), the field clears, and the card then says only
+that a key is saved, with Replace and Remove. Test sends the service's fixed test prompt and says how long
+it took or why it failed. Every place that says where text goes (the meeting's top bar, the engine menu,
+the compare notice, the retry button when the engine's address moved since the failed try) takes it
+from the same list; until the list has loaded only the engine names are shown.
+
+While `GET /setup` says `setup_done` is false, the main area shows the first-run setup instead of the
+empty page: the engines to choose from, the chosen one's setup, and Finish (`POST /setup`, enabled once
+that engine is ready). Set up later hides it until the app starts again; nothing is stored.
 
 ## Export
 

@@ -105,7 +105,7 @@ def test_ollama_refuses_input_over_its_limit_without_calling():
 def test_ollama_empty_model_is_a_clear_error(model):
     calls = []
     engine = ollama(lambda r: calls.append(r) or ok_reply(), model=model)
-    with pytest.raises(EngineError, match="No Ollama model is set"):
+    with pytest.raises(EngineError, match="No Ollama model is chosen"):
         engine.complete("s", "u")
     assert calls == []
 
@@ -118,9 +118,9 @@ def test_ollama_not_running_is_a_clear_error():
         ollama(handler).complete("s", "u")
 
 
-def test_ollama_model_not_pulled_suggests_pull():
+def test_ollama_model_not_pulled_says_to_download_it():
     engine = ollama(lambda r: httpx.Response(404, json={"error": "model 'qwen3:8b' not found"}))
-    with pytest.raises(EngineError, match="ollama pull qwen3:8b"):
+    with pytest.raises(EngineError, match="qwen3:8b is not downloaded yet"):
         engine.complete("s", "u")
 
 
@@ -193,7 +193,7 @@ def test_non_loopback_urls_are_refused(url):
 
 
 def test_ollama_engine_refuses_remote_url_at_construction():
-    with pytest.raises(ValueError, match="not this machine"):
+    with pytest.raises(ValueError, match="is not this PC"):
         OllamaEngine("http://ollama.example.com:11434", "m")
 
 
@@ -451,7 +451,7 @@ def test_get_engine_unknown_name_lists_valid_names():
 
 
 def test_get_engine_refuses_remote_ollama_url():
-    with pytest.raises(ValueError, match="not this machine"):
+    with pytest.raises(ValueError, match="is not this PC"):
         get_engine("ollama", Settings(ollama_url="http://10.0.0.5:11434"))
 
 

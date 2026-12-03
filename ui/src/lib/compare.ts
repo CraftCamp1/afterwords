@@ -27,12 +27,12 @@ export const EDITED_SINCE_STARTED = 'The combined notes were edited after this r
 export const editedSinceStarted = (error: string) => error.trim() === EDITED_SINCE_STARTED
 
 /** What leaves the PC, in words: only the parts the run would really send. */
-export function cloudText(info: Pick<CompareInfo, 'own_note' | 'other_notes' | 'has_transcript'>): string {
+export function cloudText(info: Pick<CompareInfo, 'own_note' | 'other_notes' | 'has_transcript' | 'destination'>): string {
   const parts = [
     info.own_note ? 'your notes' : null,
     info.other_notes > 0 ? 'the added notes' : null,
     info.has_transcript ? 'the transcript' : null,
   ].filter((p) => p != null)
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1) ?? ''}` : (parts[0] ?? 'the notes')
-  return `${list.charAt(0).toUpperCase()}${list.slice(1)} are sent to Claude to write the comparison.`
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)} are sent to ${info.destination ?? 'the cloud'} to write the comparison.`
 }

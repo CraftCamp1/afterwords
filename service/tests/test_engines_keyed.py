@@ -215,7 +215,7 @@ def test_openai_unknown_model_is_a_clear_error():
     engine = openai(
         lambda r: httpx.Response(404, json={"error": {"message": "no", "code": "model_not_found"}})
     )
-    with pytest.raises(EngineError, match="does not know the model 'model-x'"):
+    with pytest.raises(EngineError, match="does not know the model model-x,"):
         engine.complete("s", "u")
 
 
@@ -383,11 +383,12 @@ def test_claude_api_without_the_sdk_says_how_to_install_it(monkeypatch):
     import sys
 
     monkeypatch.setitem(sys.modules, "anthropic", None)
-    with pytest.raises(EngineError, match="uv sync --extra claude-api"):
+    with pytest.raises(EngineError, match="not installed"):
         ClaudeApiEngine("", KEY).complete("s", "u")
     monkeypatch.setattr(engine_status, "anthropic_sdk_installed", lambda: False)
     status = engine_status.claude_api_status(Settings())
-    assert not status.usable and "--extra claude-api" in status.reason
+    assert not status.usable and status.reason == "The Claude API-key engine is not installed in this app."
+    assert status.hint == "uv sync --extra claude-api"
 
 
 @pytest.mark.parametrize(
@@ -542,9 +543,9 @@ def test_status_of_the_new_engines_says_what_is_missing(fake_keyring, monkeypatc
     monkeypatch.setattr(engine_status, "local_server_reachable", lambda url: pytest.fail("probed"))
     settings = Settings()
     assert engine_status.claude_api_status(settings).reason == "No Claude API key is set."
-    assert "openai_base_url" in engine_status.openai_status(settings).reason
+    assert engine_status.openai_status(settings).reason == "No service address is set."
     settings.openai_base_url = HOSTED
-    assert "openai_model" in engine_status.openai_status(settings).reason
+    assert engine_status.openai_status(settings).reason == "No model is chosen."
     settings.openai_model = "m"
     status = engine_status.openai_status(settings)
     assert (
@@ -688,7 +689,9 @@ def test_api_lists_every_engine_with_where_the_text_goes(deps, monkeypatch):
     assert list(engines) == ["ollama", "claude", "claude_api", "openai"]
     assert engines["claude_api"]["destination"] == "Anthropic (api.anthropic.com)"
     assert engines["claude_api"]["uses_key"] is True and engines["claude_api"]["key_set"] is False
-    assert engines["openai"]["usable"] is False and "openai_base_url" in engines["openai"]["reason"]
+    assert (
+        engines["openai"]["usable"] is False and engines["openai"]["reason"] == "No service address is set."
+    )
     assert engines["ollama"]["context_tokens"] == 8192 and engines["ollama"]["uses_key"] is False
 
 
@@ -1147,3 +1150,89 @@ def test_cli_retry_names_where_the_text_goes(deps):
     conn.close()
     code, out = run(deps, "retry", str(meeting_id), "--no-process")
     assert code == 0 and "the text goes to" in out
+
+
+# Last round: first run on existing installs, who wrote a text, plain wording
+
+
+def test_setup_counts_as_done_for_an_install_with_meetings(deps):
+    with client_for(deps) as client:
+        assert client.get("/setup").json()["setup_done"] is False
+        add_meeting(deps)
+        assert client.get("/setup").json()["setup_done"] is True
+
+
+def test_a_settings_file_from_before_the_setup_counts_as_done(tmp_path):
+    (tmp_path / "settings.json").write_text(json.dumps({"default_engine": "ollama"}), encoding="utf-8")
+    assert Settings.load(tmp_path).setup_done is True
+    Settings().save(tmp_path)
+    assert Settings.load(tmp_path).setup_done is False
+    assert Settings.load(tmp_path / "nothing-here").setup_done is False
+
+
+def test_choosing_the_default_engine_in_settings_finishes_the_setup(deps):
+    with client_for(deps) as client:
+        assert client.patch("/settings", json={"default_space": "work"}).status_code == 200
+        assert Settings.load(deps.data_dir).setup_done is False
+        assert client.patch("/settings", json={"default_engine": "ollama"}).status_code == 200
+        assert client.get("/setup").json()["setup_done"] is True
+    assert Settings.load(deps.data_dir).setup_done is True
+
+
+def test_summary_and_comparison_keep_who_wrote_them(deps):
+    def handler(request):
+        body = json.loads(request.content)
+        system, user = body["messages"][0]["content"], body["messages"][1]["content"]
+        return chat_reply(compare_reply(system, user))
+
+    meeting_id = add_meeting(deps)
+    with_notes(deps, meeting_id)
+    with client_for(deps) as client:
+        client.patch("/engines/openai", json={"base_url": HOSTED, "model": "m", "display_name": "Work LLM"})
+        conn = deps.connect()
+        jobqueue.redo_summary(conn, meeting_id, "openai")
+        jobqueue_runner = deps.job_runner(conn)
+        jobqueue_runner.ctx.settings = deps.settings
+        jobqueue_runner.ctx.engine_for = lambda name: openai(handler)
+        while jobqueue_runner.run_next():
+            pass
+        jobqueue.compare_notes(conn, meeting_id, "openai")
+        while jobqueue_runner.run_next():
+            pass
+        conn.close()
+        client.patch(
+            "/engines/openai", json={"base_url": "https://other.example.test/v1", "display_name": "B"}
+        )
+        summaries = client.get(f"/meetings/{meeting_id}/summaries").json()
+        comparison = client.get(f"/meetings/{meeting_id}/comparison").json()
+        versions = client.get(f"/meetings/{meeting_id}/comparisons").json()
+    written = ("Work LLM", "Work LLM (llm.example.test)")
+    assert (summaries[0]["engine_display_name"], summaries[0]["destination"]) == written
+    assert summaries[-1]["engine_display_name"] is None and summaries[-1]["destination"] is None
+    assert (comparison["engine_display_name"], comparison["destination"]) == written
+    assert (versions[0]["engine_display_name"], versions[0]["destination"]) == written
+
+
+def test_field_errors_and_setup_refusals_are_plain_sentences(deps):
+    with client_for(deps) as client:
+        response = client.patch("/engines/openai", json={"context_tokens": 100})
+        assert response.json()["detail"][0]["msg"] == "At least 4096 tokens."
+        response = client.patch("/engines/openai", json={"base_url": "http://llm.example.test/v1"})
+        assert response.json()["detail"][0]["msg"].startswith("The service address for llm.example.test")
+        response = client.put("/engines/claude_api/key", json={"key": "short"})
+        assert response.json()["detail"][0]["msg"].startswith("That does not look like an API key")
+        response = client.patch("/engines/claude", json={"base_url": HOSTED})
+        assert response.json()["detail"][0]["msg"] == "This engine has no such setting."
+        response = client.post("/setup", json={"default_engine": "claude_api"})
+        assert response.json()["detail"] == "Claude (API key) is not ready: No Claude API key is set."
+
+
+def test_person_facing_reasons_hold_no_setting_keys_commands_or_quotes(monkeypatch):
+    monkeypatch.setattr(engine_status, "ollama_models", lambda url: [])
+    monkeypatch.setattr(engine_status, "claude_sdk_installed", lambda: False)
+    monkeypatch.setattr(engine_status, "anthropic_sdk_installed", lambda: False)
+    settings = Settings(ollama_model="qwen3")
+    reasons = [s.reason for s in engine_status.engine_statuses(settings)]
+    reasons.append(engine_status.openai_status(Settings(openai_base_url=HOSTED)).reason)
+    for reason in reasons:
+        assert reason and not any(bad in reason for bad in ("_", "`", "'", "uv sync", "ollama pull"))

@@ -8,6 +8,8 @@ import type {
   CodeRepo,
   CodeRepoCreate,
   EngineName,
+  EnginePatch,
+  EngineStatus,
   ExportFormat,
   ExportPart,
   MeetingDetail,
@@ -32,6 +34,7 @@ export const keys = {
   tags: ['tags'] as const,
   settings: ['settings'] as const,
   engines: ['engines'] as const,
+  setup: ['setup'] as const,
   devices: ['devices'] as const,
   words: ['words'] as const,
   templates: ['templates'] as const,
@@ -189,6 +192,10 @@ export function useSettings() {
 
 export function useEngines() {
   return useQuery({ queryKey: keys.engines, queryFn: () => api((c) => c.GET('/engines')), staleTime: 15_000 })
+}
+
+export function useSetup() {
+  return useQuery({ queryKey: keys.setup, queryFn: () => api((c) => c.GET('/setup')) })
 }
 
 export function useDevices() {
@@ -503,7 +510,7 @@ export function useRenameSpeaker(id: number) {
   })
 }
 
-const ENGINE_SETTINGS = ['ollama_url', 'ollama_model', 'claude_model'] as const
+const ENGINE_SETTINGS = ['ollama_url', 'ollama_model', 'claude_model', 'default_engine'] as const
 const EXPORT_SETTINGS = ['export_dir', 'logseq_graph_dir'] as const
 
 export function useUpdateSettings() {
@@ -512,12 +519,69 @@ export function useUpdateSettings() {
     mutationFn: (patch: SettingsPatch) => api((c) => c.PATCH('/settings', { body: patch })),
     onSuccess: (settings: Settings, patch) => {
       queryClient.setQueryData(keys.settings, settings)
-      if (ENGINE_SETTINGS.some((key) => key in patch)) void queryClient.invalidateQueries({ queryKey: keys.engines })
+      if (ENGINE_SETTINGS.some((key) => key in patch)) invalidateEngines(queryClient)
       if (EXPORT_SETTINGS.some((key) => key in patch)) void queryClient.invalidateQueries({ queryKey: keys.exportFolders })
       // The device list itself does not change with a setting, only which device is chosen.
       queryClient.setQueryData<AudioDevices>(keys.devices, (old) =>
         old ? { ...old, mic_device: settings.mic_device, system_device: settings.system_device } : old,
       )
+    },
+  })
+}
+
+function invalidateEngines(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: keys.engines })
+  void queryClient.invalidateQueries({ queryKey: keys.setup })
+  void queryClient.invalidateQueries({ queryKey: ['compareInfo'] })
+}
+
+/** Puts one engine's new status in the list, and refetches what depends on it. */
+export function storeEngine(queryClient: QueryClient, status: EngineStatus) {
+  queryClient.setQueryData<EngineStatus[]>(keys.engines, (old) => old?.map((e) => (e.name === status.name ? status : e)))
+  void queryClient.invalidateQueries({ queryKey: keys.setup })
+  void queryClient.invalidateQueries({ queryKey: keys.settings })
+  void queryClient.invalidateQueries({ queryKey: ['compareInfo'] })
+}
+
+export function useUpdateEngine(name: EngineName) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    // An address can be pasted with more in it than it should hold; it is not kept after the answer.
+    gcTime: 0,
+    mutationFn: (patch: EnginePatch) => api((c) => c.PATCH('/engines/{name}', { params: { path: { name } }, body: patch })),
+    onSuccess: (status) => storeEngine(queryClient, status),
+  })
+}
+
+export type KeyEngineName = Extract<EngineName, 'claude_api' | 'openai'>
+
+/**
+ * Sends a key once. Deliberately not a mutation: TanStack keeps a mutation's variables in its cache,
+ * and the key must live only in the input until it is sent.
+ */
+export function saveEngineKey(name: KeyEngineName, key: string) {
+  return api((c) => c.PUT('/engines/{name}/key', { params: { path: { name } }, body: { key } }))
+}
+
+export function removeEngineKey(name: KeyEngineName) {
+  return api((c) => c.DELETE('/engines/{name}/key', { params: { path: { name } } }))
+}
+
+/** The service gives a test up to about 30 s, retries included. */
+const ENGINE_TEST_TIMEOUT_MS = 45_000
+
+export function testEngine(name: EngineName) {
+  return api((c) => c.POST('/engines/{name}/test', { params: { path: { name } }, fetch: timedFetch(ENGINE_TEST_TIMEOUT_MS) }))
+}
+
+export function useCompleteSetup() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (engine: EngineName) => api((c) => c.POST('/setup', { body: { default_engine: engine } })),
+    onSuccess: (setup) => {
+      queryClient.setQueryData(keys.setup, setup)
+      queryClient.setQueryData(keys.engines, setup.engines)
+      void queryClient.invalidateQueries({ queryKey: keys.settings })
     },
   })
 }

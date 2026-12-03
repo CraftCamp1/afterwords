@@ -349,6 +349,10 @@ def _delete_unused_speakers(conn: sqlite3.Connection, meeting_id: int) -> None:
     )
 
 
+def has_meetings(conn: sqlite3.Connection) -> bool:
+    return conn.execute("SELECT EXISTS (SELECT 1 FROM meetings)").fetchone()[0] == 1
+
+
 def has_transcript(conn: sqlite3.Connection, meeting_id: int) -> bool:
     """True when any segment holds text; the summarize step skips a meeting without."""
     rows = conn.execute("SELECT text FROM segments WHERE meeting_id = ?", (meeting_id,))
@@ -501,11 +505,16 @@ def add_summary(
     template_id: int | None,
     body_markdown: str,
     job_id: int | None = None,
+    engine_display_name: str | None = None,
+    destination: str | None = None,
 ) -> Summary:
     cur = conn.execute(
-        "INSERT INTO summaries (meeting_id, engine, model, template_id, job_id, body_markdown, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (meeting_id, engine, model, template_id, job_id, body_markdown, now_iso()),
+        "INSERT INTO summaries (meeting_id, engine, model, template_id, job_id, body_markdown, created_at,"
+        " engine_display_name, destination) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            meeting_id, engine, model, template_id, job_id, body_markdown, now_iso(), engine_display_name,
+            destination,
+        ),
     )
     row = conn.execute("SELECT * FROM summaries WHERE id = ?", (cur.lastrowid,)).fetchone()
     return Summary(**dict(row))
@@ -601,13 +610,16 @@ def add_comparison(
     draft_markdown: str,
     job_id: int | None = None,
     notes_hash: str | None = None,
+    engine_display_name: str | None = None,
+    destination: str | None = None,
 ) -> Comparison:
     cur = conn.execute(
         "INSERT INTO comparisons (meeting_id, job_id, engine, model, template_id, result_json,"
-        " generated_markdown, body_markdown, created_at, notes_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " generated_markdown, body_markdown, created_at, notes_hash, engine_display_name, destination)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             meeting_id, job_id, engine, model, template_id, result_json, draft_markdown, draft_markdown,
-            now_iso(), notes_hash,
+            now_iso(), notes_hash, engine_display_name, destination,
         ),
     )
     return get_comparison(conn, meeting_id, cur.lastrowid)

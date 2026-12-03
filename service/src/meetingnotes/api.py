@@ -252,7 +252,10 @@ def _other_note(note: models.OtherNote) -> m.OtherNote:
 
 
 def _comparison_version(c: models.Comparison, notes_hash: str) -> dict[str, Any]:
-    fields = ("id", "meeting_id", "job_id", "engine", "model", "template_id", "created_at", "edited_at")
+    fields = (
+        "id", "meeting_id", "job_id", "engine", "model", "template_id", "created_at", "edited_at",
+        "engine_display_name", "destination",
+    )
     return {k: getattr(c, k) for k in fields} | {
         "edited": c.edited,
         "transcript_used": bool(json.loads(c.result_json).get("transcript_used")),
@@ -1039,8 +1042,12 @@ def create_app(
 
     @app.patch("/settings", operation_id="updateSettings", tags=["settings"], responses={503: _PROBLEM})
     async def update_settings(body: m.SettingsPatch) -> m.SettingsOut:
-        """Change some settings. Unknown or non-editable keys are refused (422)."""
-        save_settings(body.model_dump())
+        """Change some settings. Unknown or non-editable keys are refused (422). Choosing the default
+        engine also finishes the first-run setup."""
+        changes = body.model_dump()
+        if "default_engine" in changes:
+            changes["setup_done"] = True
+        save_settings(changes)
         return _settings(deps.settings)
 
     def save_settings(changes: dict[str, Any]) -> None:
@@ -1095,7 +1102,7 @@ def create_app(
         wrong = [field for field in changes if field not in allowed]
         if wrong:
             raise RequestValidationError(
-                [{"loc": ("body", f), "msg": f"the {name} engine has no {f} setting", "type": "value_error"}
+                [{"loc": ("body", f), "msg": "This engine has no such setting.", "type": "value_error"}
                  for f in wrong]
             )
         updates = {allowed[field]: value for field, value in changes.items()}
@@ -1145,11 +1152,13 @@ def create_app(
 
     @app.get("/setup", operation_id="getSetup", tags=["settings"])
     def get_setup() -> m.SetupStatus:
-        """First-run state: whether setup was finished, the default engine, and which engines are ready."""
+        """First-run state: whether setup was finished, the default engine, and which engines are ready.
+        An install that already has meetings, or a settings file from before the setup existed, counts
+        as set up."""
         statuses = engine_status.engine_statuses(deps.settings)
         engines = [m.EngineStatus.model_validate(asdict(s)) for s in statuses]
         return m.SetupStatus(
-            setup_done=deps.settings.setup_done,
+            setup_done=deps.settings.setup_done or store.has_meetings(conn()),
             default_engine=cast(m.EngineName, deps.settings.default_engine),
             any_ready=any(e.usable for e in engines),
             engines=engines,
@@ -1162,7 +1171,7 @@ def create_app(
         """Choose the default engine and mark the first-run setup done. The engine must be ready (409)."""
         status = engine_status.engine_status(deps.settings, body.default_engine)
         if not status.usable:
-            raise HTTPException(409, f"the {body.default_engine} engine is not ready: {status.reason}")
+            raise HTTPException(409, f"{status.display_name} is not ready: {status.reason}")
         save_settings({"default_engine": body.default_engine, "setup_done": True})
         return get_setup()
 

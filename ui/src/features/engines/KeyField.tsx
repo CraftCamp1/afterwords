@@ -1,0 +1,216 @@
+import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { ApiError, errorText } from '../../api/errors'
+import { removeEngineKey, saveEngineKey, storeEngine, type KeyEngineName } from '../../api/queries'
+import type { EngineStatus } from '../../api/types'
+import { Button } from '../../components/Button'
+import floating from '../../components/Floating.module.css'
+import { Popover } from '../../components/Popover'
+import { cx } from '../../lib/cx'
+import controls from '../../styles/controls.module.css'
+import bar from '../meeting/MeetingTopBar.module.css'
+import fieldStyles from '../../components/Field.module.css'
+import styles from './Engines.module.css'
+
+interface Props {
+  status: EngineStatus
+  name: KeyEngineName
+  /** Says it in the engine's live line; quiet when the text already shows next to the field. */
+  announce: (text: string, failed?: boolean, quiet?: boolean) => void
+}
+
+type Focus = 'input' | 'replace' | null
+
+/**
+ * Write-only: the key lives in this input's state until it is sent, and is never read back. It is
+ * sent with a plain request, not a mutation, so no cache ever holds it.
+ */
+export function KeyField({ status, name, announce }: Props) {
+  const queryClient = useQueryClient()
+  const id = useId()
+  const [value, setValue] = useState('')
+  const [replacing, setReplacing] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const replaceButton = useRef<HTMLButtonElement>(null)
+  const removeButton = useRef<HTMLButtonElement>(null)
+  const anchor = useRef<HTMLDivElement>(null)
+  // The element to focus once the next render has put it on the page.
+  const focusNext = useRef<Focus>(null)
+
+  // The new status may come a render later than the local state, so this waits for the element.
+  useEffect(() => {
+    const target = focusNext.current
+    const element = target === 'input' ? input.current : target === 'replace' ? replaceButton.current : null
+    if (!element) return
+    focusNext.current = null
+    element.focus()
+  })
+
+  const needsAddress = name === 'openai' && !status.base_url
+  const keySet = status.key_set === true
+  const showInput = !keySet || replacing
+  const hintId = `${id}-hint`
+  const errorId = `${id}-error`
+  const hint = needsAddress
+    ? 'Set the address first: the key belongs to that address.'
+    : name === 'openai' && status.host
+      ? status.is_local
+        ? `Used only for ${status.host}. A server on this PC often needs no key.`
+        : `Used only for ${status.host}.`
+      : 'Your own key. It is used only for this engine.'
+
+  const save = async (event: SubmitEvent) => {
+    event.preventDefault()
+    const key = value.trim()
+    if (!key || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const next = await saveEngineKey(name, key)
+      setValue('')
+      setReplacing(false)
+      focusNext.current = 'replace'
+      storeEngine(queryClient, next)
+      announce('Key saved.')
+    } catch (e) {
+      const text = e instanceof ApiError ? (e.fields.key ?? e.message) : errorText(e)
+      setError(text)
+      announce(`Key not saved: ${text}`, true, true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const next = await removeEngineKey(name)
+      setConfirming(false)
+      setReplacing(false)
+      focusNext.current = 'input'
+      storeEngine(queryClient, next)
+      announce('Key removed.')
+    } catch (e) {
+      setError(`Not removed: ${errorText(e)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!showInput) {
+    return (
+      <div className={styles.key}>
+        <span className={fieldStyles.label}>API key</span>
+        <div className={styles.keySaved}>
+          <p className={styles.keySavedText}>A key is saved.</p>
+          <Button
+            ref={replaceButton}
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setReplacing(true)
+              focusNext.current = 'input'
+            }}
+          >
+            Replace
+          </Button>
+          <div className={floating.anchor} ref={anchor}>
+            <Button
+              ref={removeButton}
+              size="sm"
+              variant="danger"
+              aria-haspopup="dialog"
+              aria-expanded={confirming}
+              onClick={() => setConfirming(!confirming)}
+            >
+              Remove
+            </Button>
+            {confirming && (
+              <Popover label="Remove the saved key?" anchor={anchor} trigger={removeButton} align="end" onClose={() => setConfirming(false)}>
+                <div className={bar.confirm}>
+                  <p className={bar.confirmTitle}>Remove the saved key?</p>
+                  <p className={bar.confirmText}>Summaries with this engine stop working until a new key is saved.</p>
+                  <div className={bar.confirmActions}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      data-autofocus
+                      onClick={() => {
+                        setConfirming(false)
+                        removeButton.current?.focus()
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button size="sm" variant="danger" disabled={busy} onClick={() => void remove()}>
+                      Remove
+                    </Button>
+                  </div>
+                </div>
+              </Popover>
+            )}
+          </div>
+        </div>
+        <p className={fieldStyles.hint}>{hint}</p>
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <form className={styles.key} onSubmit={(e) => void save(e)}>
+      <label htmlFor={id} className={fieldStyles.label}>
+        {replacing ? 'New API key' : 'API key'}
+      </label>
+      <div className={styles.keyInput}>
+        <input
+          ref={input}
+          id={id}
+          type="password"
+          className={controls.input}
+          aria-describedby={cx(hintId, error && errorId)}
+          aria-invalid={error ? true : undefined}
+          value={value}
+          disabled={needsAddress}
+          placeholder="Paste the key"
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <Button type="submit" size="sm" variant="primary" disabled={!value.trim() || busy || needsAddress}>
+          {busy ? 'Saving…' : 'Save key'}
+        </Button>
+        {replacing && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setReplacing(false)
+              setValue('')
+              setError(null)
+              focusNext.current = 'replace'
+            }}
+          >
+            Cancel
+          </Button>
+        )}
+      </div>
+      <p id={hintId} className={fieldStyles.hint}>
+        {hint}
+      </p>
+      {error && (
+        <p id={errorId} className={styles.error}>
+          {error}
+        </p>
+      )}
+    </form>
+  )
+}

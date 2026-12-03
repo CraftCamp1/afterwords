@@ -169,14 +169,16 @@ describe('compare and combine', () => {
     const compare = await screen.findByRole('button', { name: 'Compare and combine' }, WAIT)
     await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
     await user.click(compare)
-    const notice = screen.getByRole('dialog', { name: 'Compare with Claude?' })
-    expect(within(notice).getByText(/are sent to Claude/)).toBeInTheDocument()
+    const notice = screen.getByRole('dialog', { name: 'Compare with Claude (Claude Code sign-in)?' })
+    expect(within(notice).getByText(/are sent to Anthropic \(Claude\) to write the comparison/)).toBeInTheDocument()
     await user.click(within(notice).getByRole('button', { name: 'Cancel' }))
     expect(db.jobs.some((j) => j.meeting_id === 11)).toBe(false)
 
     await user.click(compare)
-    await user.click(within(screen.getByRole('dialog', { name: 'Compare with Claude?' })).getByRole('button', { name: 'Continue' }))
-    expect(localStorage.getItem(COMPARE_CLOUD_KEY)).toBe('true')
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Compare with Claude (Claude Code sign-in)?' })).getByRole('button', { name: 'Continue' }),
+    )
+    expect(localStorage.getItem(COMPARE_CLOUD_KEY)).toBe(JSON.stringify(['claude']))
     const status = await screen.findByText('Comparing the notes', undefined, WAIT)
     // Only the words are announced; the percent sits next to them and on the bar.
     const live = status.closest('[aria-live]')
@@ -202,6 +204,57 @@ describe('compare and combine', () => {
     expect(screen.getByRole('button', { name: 'Compare again' })).toBeInTheDocument()
   })
 
+  it('names the general engine and its host before a hosted run', async () => {
+    const { user, db } = renderApp('#/meetings/11')
+    const meeting = db.meetings.find((m) => m.id === 11)
+    if (meeting) meeting.engine = 'openai'
+    const compare = await screen.findByRole('button', { name: 'Compare and combine' }, WAIT)
+    await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
+    await user.click(compare)
+    const notice = screen.getByRole('dialog', { name: 'Compare with llm.example.test?' })
+    expect(within(notice).getByText(/are sent to llm\.example\.test to write the comparison/)).toBeInTheDocument()
+  })
+
+  it('asks again for a host it was not asked about, and keeps only host names', async () => {
+    localStorage.setItem('meetingnotes.compareCloudAcknowledged', 'true')
+    localStorage.setItem(COMPARE_CLOUD_KEY, JSON.stringify(['llm.example.test']))
+    const { user, db } = renderApp('#/meetings/11')
+    db.engines.openai = { ...db.engines.openai, baseUrl: 'https://llm2.example.test/v1' }
+    const meeting = db.meetings.find((m) => m.id === 11)
+    if (meeting) meeting.engine = 'openai'
+    const compare = await screen.findByRole('button', { name: 'Compare and combine' }, WAIT)
+    await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
+    await user.click(compare)
+    const notice = screen.getByRole('dialog', { name: 'Compare with llm2.example.test?' })
+    await user.click(within(notice).getByRole('button', { name: 'Continue' }))
+    expect(localStorage.getItem(COMPARE_CLOUD_KEY)).toBe(JSON.stringify(['llm.example.test', 'llm2.example.test']))
+    expect(localStorage.getItem('meetingnotes.compareCloudAcknowledged')).toBeNull()
+  })
+
+  it('does not ask again for a host already agreed to', async () => {
+    localStorage.setItem(COMPARE_CLOUD_KEY, JSON.stringify(['llm.example.test']))
+    const { user, db } = renderApp('#/meetings/11')
+    const meeting = db.meetings.find((m) => m.id === 11)
+    if (meeting) meeting.engine = 'openai'
+    const compare = await screen.findByRole('button', { name: 'Compare and combine' }, WAIT)
+    await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
+    await user.click(compare)
+    expect(screen.queryByRole('dialog', { name: /^Compare with/ })).not.toBeInTheDocument()
+    expect(await screen.findByText(/^Comparing the notes/, undefined, WAIT)).toBeInTheDocument()
+  })
+
+  it('does not ask with the general engine pointed at this PC', async () => {
+    const { user, db } = renderApp('#/meetings/11')
+    db.engines.openai = { ...db.engines.openai, baseUrl: 'http://127.0.0.1:1234/v1', keySet: false }
+    const meeting = db.meetings.find((m) => m.id === 11)
+    if (meeting) meeting.engine = 'openai'
+    const compare = await screen.findByRole('button', { name: 'Compare and combine' }, WAIT)
+    await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
+    await user.click(compare)
+    expect(screen.queryByRole('dialog', { name: /^Compare with/ })).not.toBeInTheDocument()
+    expect(await screen.findByText(/^Comparing the notes/, undefined, WAIT)).toBeInTheDocument()
+  })
+
   it('does not ask with a local engine', async () => {
     const { user, db } = renderApp('#/meetings/11')
     const meeting = db.meetings.find((m) => m.id === 11)
@@ -209,7 +262,7 @@ describe('compare and combine', () => {
     const compare = await screen.findByRole('button', { name: 'Compare and combine' }, WAIT)
     await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
     await user.click(compare)
-    expect(screen.queryByRole('dialog', { name: 'Compare with Claude?' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: /^Compare with/ })).not.toBeInTheDocument()
     expect(await screen.findByText(/^Comparing the notes/, undefined, WAIT)).toBeInTheDocument()
   })
 
@@ -266,7 +319,7 @@ describe('the result', () => {
   })
 
   it('saves edits to the combined notes and asks before comparing again', async () => {
-    localStorage.setItem(COMPARE_CLOUD_KEY, 'true')
+    localStorage.setItem(COMPARE_CLOUD_KEY, JSON.stringify(['claude']))
     const { user, db } = renderApp('#/meetings/10')
     const editor = await screen.findByRole('textbox', { name: 'Combined notes' }, WAIT)
     await user.type(editor, 'Checked with the board.')
@@ -289,7 +342,7 @@ describe('the result', () => {
   })
 
   it('fails a run when the combined notes were edited meanwhile', async () => {
-    localStorage.setItem(COMPARE_CLOUD_KEY, 'true')
+    localStorage.setItem(COMPARE_CLOUD_KEY, JSON.stringify(['claude']))
     const { user, db } = renderApp('#/meetings/10')
     const compare = await screen.findByRole('button', { name: 'Compare again' }, WAIT)
     await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
@@ -313,7 +366,7 @@ describe('the result', () => {
   })
 
   it('does not wait for a transcript while comparing', async () => {
-    localStorage.setItem(COMPARE_CLOUD_KEY, 'true')
+    localStorage.setItem(COMPARE_CLOUD_KEY, JSON.stringify(['claude']))
     const { user, db } = renderApp('#/meetings/10')
     const meeting = db.meetings.find((m) => m.id === 10)
     if (meeting) meeting.segments = []

@@ -69,7 +69,7 @@ describe('the app against the mock service', () => {
     const row = await within(list).findByRole('button', { name: /Weekly sync: release planning/ })
     await user.click(row)
     expect(await screen.findByRole('heading', { name: 'Decisions' })).toBeInTheDocument()
-    expect(screen.getByText('Summary is written by Claude')).toBeInTheDocument()
+    expect(await screen.findByText('Sent to Anthropic (Claude)')).toBeInTheDocument()
     expect(row).toHaveAttribute('aria-current', 'true')
     expect(window.location.hash).toBe('#/meetings/1')
   })
@@ -263,12 +263,12 @@ describe('the app against the mock service', () => {
 
   it('saves a setting when the field is left and shows it saved', async () => {
     const { user, db } = renderApp('default', '#/settings')
-    const input = await screen.findByLabelText('Ollama model')
-    await user.type(input, 'qwen3:14b')
+    const input = await screen.findByLabelText('Hours to keep audio')
+    await user.clear(input)
+    await user.type(input, '12')
     await user.tab()
-    const section = screen.getByRole('region', { name: 'Summary engines' })
-    await within(section).findByText('Saved')
-    expect(db.settings.ollama_model).toBe('qwen3:14b')
+    await within(screen.getByRole('region', { name: 'Audio retention' })).findByText('Saved')
+    expect(db.settings.audio_retention_hours).toBe(12)
   })
 
   it('saves a choice at once', async () => {

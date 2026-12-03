@@ -13,7 +13,8 @@ API_BASE_URL = "https://api.anthropic.com"
 API_HOST = "api.anthropic.com"
 DEFAULT_MODEL = "claude-opus-5-5"
 PROVIDER = "Claude (API key)"
-INSTALL_HINT = "The anthropic package is missing: run uv sync --extra claude-api."
+INSTALL_COMMAND = "uv sync --extra claude-api"
+NOT_INSTALLED = "The Claude API-key engine is not installed in this app (the anthropic package is missing)."
 # Streamed, so a long answer cannot hit the HTTP timeout; thinking shares this room with the answer.
 MAX_TOKENS = 64000
 EFFORT = "high"
@@ -28,7 +29,7 @@ def load_sdk() -> Any:
     try:
         import anthropic
     except ImportError:
-        raise EngineError(INSTALL_HINT) from None
+        raise EngineError(NOT_INSTALLED) from None
     # The SDK's debug log holds the request body, so the prompt; keep it quiet whatever ANTHROPIC_LOG says.
     logging.getLogger("anthropic").setLevel(logging.INFO)
     return anthropic
@@ -115,7 +116,7 @@ def _error(sdk: Any, exc: Exception, model: str) -> EngineError:
     if isinstance(exc, sdk.PaymentRequiredError):
         return EngineError("Claude refused the call because of billing on this API key (HTTP 402).")
     if isinstance(exc, sdk.NotFoundError):
-        return EngineError(f"Claude does not know the model {model!r}, or this key cannot use it (HTTP 404).")
+        return EngineError(f"Claude does not know the model {model}, or this key cannot use it (HTTP 404).")
     if isinstance(exc, sdk.ContentTooLargeError):
         return EngineError("The text is too long for this Claude model (HTTP 413).")
     if isinstance(exc, sdk.RateLimitError):

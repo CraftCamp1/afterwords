@@ -1,7 +1,9 @@
+import { use } from 'react'
 import { useEngines } from '../../api/queries'
 import type { EngineName } from '../../api/types'
-import { Menu } from '../../components/Menu'
-import { ENGINE_LIST, ENGINES } from '../../lib/engines'
+import { ENGINES_SECTION_ID, OpenSettingsContext } from '../../app/openSettings'
+import { Menu, type MenuItem } from '../../components/Menu'
+import { ENGINE_ORDER, engineName, findEngine, WHERE_UNCHECKED, whereText, whereUnchecked } from '../../lib/engines'
 import styles from './MeetingTopBar.module.css'
 import { TriggerText } from './TriggerText'
 
@@ -12,27 +14,33 @@ interface Props {
   label: string
 }
 
-/** The summary engine as a small menu; an engine that cannot run says what to set up. */
+/** The summary engine as a small menu; an engine that cannot run says what is missing. */
 export function EngineMenu({ value, onChange, label }: Props) {
   const engines = useEngines()
+  const openSettings = use(OpenSettingsContext)
+  const current = engineName(value, findEngine(engines.data, value))
+  const items: MenuItem[] = ENGINE_ORDER.map((name) => {
+    const status = findEngine(engines.data, name)
+    const unusable = status != null && !status.usable
+    return {
+      key: name,
+      label: engineName(name, status),
+      checked: name === value,
+      disabled: unusable && name !== value,
+      hint: status ? (unusable ? status.reason ?? 'Not ready' : whereText(status)) : whereUnchecked(engines) ? WHERE_UNCHECKED : undefined,
+      onSelect: () => onChange(name),
+    }
+  })
+  if (engines.data?.some((s) => !s.usable)) {
+    items.push({ key: 'set-up', label: 'Set up engines in Settings', onSelect: () => openSettings(ENGINES_SECTION_ID) })
+  }
   return (
     <Menu
       label={label}
-      button={<TriggerText text={ENGINES[value].label} />}
-      buttonLabel={`${label}: ${ENGINES[value].label}`}
+      button={<TriggerText text={current} />}
+      buttonLabel={`${label}: ${current}`}
       buttonClassName={styles.ghost}
-      items={ENGINE_LIST.map((engine) => {
-        const status = engines.data?.find((s) => s.name === engine.name)
-        const unusable = status != null && !status.usable
-        return {
-          key: engine.name,
-          label: engine.label,
-          checked: engine.name === value,
-          disabled: unusable && engine.name !== value,
-          hint: unusable ? (engine.cloud ? (status.reason ?? 'Not ready') : 'Set up Ollama in Settings') : undefined,
-          onSelect: () => onChange(engine.name),
-        }
-      })}
+      items={items}
     />
   )
 }

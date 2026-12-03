@@ -38,11 +38,45 @@ const scrollSettingsTo = (page, selector) => page.locator(selector).evaluate((el
 
 const startCompare = async (page) => {
   await page.getByRole('button', { name: 'Compare and combine' }).click()
-  await page.getByRole('dialog', { name: 'Compare with Claude?' }).getByRole('button', { name: 'Continue' }).click()
+  await page.getByRole('dialog', { name: /^Compare with/ }).getByRole('button', { name: 'Continue' }).click()
   await page.getByText(/^Comparing the notes/).waitFor()
 }
 
+// Never a real key: an obviously fake value, shown masked by the password field.
+const FAKE_KEY = 'not-a-real-key-0000'
+
+const generalEngineErrors = async (page) => {
+  const card = page.getByRole('region', { name: 'llm.example.test' })
+  const address = card.getByRole('textbox', { name: 'Address' })
+  await address.fill('http://llm.example.test/v1')
+  await address.blur()
+  await card.getByRole('textbox', { name: 'Context size (tokens)' }).fill('100')
+  await card.getByRole('textbox', { name: 'Context size (tokens)' }).press('Enter')
+  await card.getByText('Input should be greater than or equal to 4096.', { exact: true }).waitFor()
+  await scrollSettingsTo(page, '#engine-openai')
+}
+
+const firstRunGeneral = async (page) => {
+  await page.getByRole('radio', { name: 'OpenAI-compatible service' }).check()
+  const address = page.getByRole('textbox', { name: 'Address' })
+  await address.fill('https://llm.example.test/v1')
+  await address.press('Enter')
+  const model = page.getByRole('textbox', { name: 'Model' })
+  await model.fill('example-large')
+  await model.press('Enter')
+  await page.getByLabel('API key', { exact: true }).fill(FAKE_KEY)
+}
+
 const SHOTS = [
+  { name: 'settings-engines', path: '/#/settings' },
+  { name: 'settings-engines-general-errors', path: '/#/settings', act: generalEngineErrors },
+  { name: 'settings-engines-local-general', path: '/?scenario=localgeneral#/settings', act: (page) => scrollSettingsTo(page, '#engine-openai') },
+  { name: 'first-run', path: '/?scenario=firstrun#/' },
+  { name: 'first-run-setting-up', path: '/?scenario=firstrun#/', act: firstRunGeneral },
+  { name: 'narrow-720-settings-engines', path: '/#/settings', size: { width: 720, height: 700 } },
+  { name: 'narrow-720-settings-engines-errors', path: '/#/settings', size: { width: 720, height: 700 }, act: generalEngineErrors },
+  { name: 'narrow-720-first-run', path: '/?scenario=firstrun#/', size: { width: 720, height: 700 } },
+  { name: 'narrow-720-first-run-setting-up', path: '/?scenario=firstrun#/', size: { width: 720, height: 700 }, act: firstRunGeneral },
   { name: 'meeting-drawer-open', path: '/#/meetings/1' },
   { name: 'meeting-drawer-closed', path: '/#/meetings/1', act: closeDrawer },
   { name: 'recording', path: '/?scenario=recording#/meetings/9' },

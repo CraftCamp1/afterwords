@@ -1,6 +1,6 @@
 import { useEngines } from '../api/queries'
 import type { EngineName } from '../api/types'
-import { ENGINE_LIST } from '../lib/engines'
+import { ENGINE_ORDER, engineName, findEngine } from '../lib/engines'
 import controls from '../styles/controls.module.css'
 
 interface Props {
@@ -23,13 +23,13 @@ export function EngineSelect({ id, value, onChange, disabled, describedBy, ariaL
       disabled={disabled}
       aria-describedby={describedBy}
       aria-label={ariaLabel}
-      onChange={(e) => onChange(e.target.value === 'claude' ? 'claude' : 'ollama')}
+      onChange={(e) => onChange(ENGINE_ORDER.find((name) => name === e.target.value) ?? value)}
     >
-      {ENGINE_LIST.map((engine) => {
-        const status = engines.data?.find((s) => s.name === engine.name)
+      {ENGINE_ORDER.map((name) => {
+        const status = findEngine(engines.data, name)
         return (
-          <option key={engine.name} value={engine.name}>
-            {engine.label}
+          <option key={name} value={name}>
+            {engineName(name, status)}
             {status && !status.usable ? ' (not ready)' : ''}
           </option>
         )

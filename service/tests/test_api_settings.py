@@ -180,9 +180,10 @@ def test_engines_report_what_is_missing(deps, monkeypatch):
     with client_for(deps) as client:
         ollama, claude, *_ = client.get("/engines").json()
     assert (ollama["name"], ollama["label"], ollama["usable"]) == ("ollama", "free", False)
-    assert "ollama_model" in ollama["reason"]
+    assert ollama["reason"] == "No Ollama model is chosen."
     assert (claude["name"], claude["label"], claude["usable"]) == ("claude", "fast", False)
-    assert "claude" in claude["reason"]
+    assert claude["reason"] == "The Claude sign-in engine is not installed in this app."
+    assert claude["hint"] == "uv sync --extra claude"
 
 
 def test_engines_report_usable_when_ready(deps, monkeypatch):
@@ -210,9 +211,11 @@ def test_ollama_status_reasons(monkeypatch):
     monkeypatch.setattr(engine_status, "ollama_models", down)
     assert "not running" in engine_status.ollama_status(settings).reason
     monkeypatch.setattr(engine_status, "ollama_models", lambda url: ["llama3.1:8b"])
-    assert "ollama pull qwen3" in engine_status.ollama_status(settings).reason
+    status = engine_status.ollama_status(settings)
+    assert status.reason == "The model qwen3 is not downloaded in Ollama yet."
+    assert status.hint == "ollama pull qwen3"
     remote = Settings(ollama_model="qwen3", ollama_url="http://10.0.0.2:11434")
-    assert "not this machine" in engine_status.ollama_status(remote).reason
+    assert "is not this PC" in engine_status.ollama_status(remote).reason
 
 
 def test_patch_settings_keeps_edits_made_to_the_file_while_running(deps):

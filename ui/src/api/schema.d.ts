@@ -525,7 +525,8 @@ export interface paths {
         head?: never;
         /**
          * Update Settings
-         * @description Change some settings. Unknown or non-editable keys are refused (422).
+         * @description Change some settings. Unknown or non-editable keys are refused (422). Choosing the default
+         *     engine also finishes the first-run setup.
          */
         patch: operations["updateSettings"];
         trace?: never;
@@ -651,6 +652,8 @@ export interface paths {
         /**
          * Get Setup
          * @description First-run state: whether setup was finished, the default engine, and which engines are ready.
+         *     An install that already has meetings, or a settings file from before the setup existed, counts
+         *     as set up.
          */
         get: operations["getSetup"];
         put?: never;
@@ -1476,6 +1479,16 @@ export interface components {
              */
             notes_changed: boolean;
             /**
+             * Engine Display Name
+             * @description The engine's name when it wrote this; null for versions written before it was kept
+             */
+            engine_display_name?: string | null;
+            /**
+             * Destination
+             * @description Where the engine sent the text when it wrote this, in words; null when not kept
+             */
+            destination?: string | null;
+            /**
              * Sources
              * @description Every note that went into the run
              */
@@ -1536,6 +1549,16 @@ export interface components {
              * @description My note or an added note was added, changed or deleted since this version was made
              */
             notes_changed: boolean;
+            /**
+             * Engine Display Name
+             * @description The engine's name when it wrote this; null for versions written before it was kept
+             */
+            engine_display_name?: string | null;
+            /**
+             * Destination
+             * @description Where the engine sent the text when it wrote this, in words; null when not kept
+             */
+            destination?: string | null;
         };
         /** Disagreement */
         Disagreement: {
@@ -1616,6 +1639,11 @@ export interface components {
             reason: string | null;
             /** Note */
             note: string | null;
+            /**
+             * Hint
+             * @description A command that fixes the reason, for those who want it; not part of the sentence
+             */
+            hint?: string | null;
             /**
              * Display Name
              * @description The engine's name for people
@@ -2504,6 +2532,16 @@ export interface components {
             created_at: string;
             /** Body Markdown */
             body_markdown: string;
+            /**
+             * Engine Display Name
+             * @description The engine's name when it wrote this; null for versions written before it was kept
+             */
+            engine_display_name?: string | null;
+            /**
+             * Destination
+             * @description Where the engine sent the text when it wrote this, in words; null when not kept
+             */
+            destination?: string | null;
         };
         /** SummaryVersion */
         SummaryVersion: {
@@ -2524,6 +2562,16 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Engine Display Name
+             * @description The engine's name when it wrote this; null for versions written before it was kept
+             */
+            engine_display_name?: string | null;
+            /**
+             * Destination
+             * @description Where the engine sent the text when it wrote this, in words; null when not kept
+             */
+            destination?: string | null;
         };
         /** Tag */
         Tag: {

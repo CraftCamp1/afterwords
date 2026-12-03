@@ -103,6 +103,8 @@ class Summary:
     body_markdown: str
     created_at: str
     job_id: int | None = None
+    engine_display_name: str | None = None
+    destination: str | None = None
 
 
 @dataclass(frozen=True)
@@ -177,6 +179,8 @@ class Comparison:
     created_at: str
     edited_at: str | None
     notes_hash: str | None = None
+    engine_display_name: str | None = None
+    destination: str | None = None
 
     @property
     def edited(self) -> bool:

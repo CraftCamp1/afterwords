@@ -54,6 +54,19 @@ def destination_now(settings: Settings, engine: str) -> str:
     return destination_key(settings, engine)
 
 
+def writer(settings: Settings, engine: str) -> dict[str, str | None]:
+    """The engine's name and where it sends the text, as they are now, to store with what it wrote."""
+    from meetingnotes.engines.status import destination, display_name
+    from meetingnotes.models import ENGINE_NAMES
+
+    if engine not in ENGINE_NAMES:
+        return {"engine_display_name": None, "destination": None}
+    return {
+        "engine_display_name": display_name(settings, engine),
+        "destination": destination(settings, engine)[0],
+    }
+
+
 def engine_for_job(ctx: PipelineContext, job: Job | None, meeting: Meeting) -> SummaryEngine:
     """The job's engine, refused (nothing sent) when it now points somewhere else than when queued."""
     name = (job.engine if job else None) or meeting.engine
@@ -219,6 +232,7 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         template_id=template_id,
         body_markdown=body,
         job_id=job.id if job else None,
+        **writer(ctx.settings, engine.name),
     )
     log.info("meeting %d summarized with %s (%d chars)", meeting_id, engine.name, len(body))
     on_progress(1.0)
@@ -268,6 +282,7 @@ def compare(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> Non
         draft_markdown=result.draft,
         job_id=job.id if job else None,
         notes_hash=compare_notes.notes_fingerprint(own, others),
+        **writer(ctx.settings, engine.name),
     )
     log.info(
         "meeting %d compared with %s: %d notes, transcript %s, %d shared, %d in one, %d disagreements,"

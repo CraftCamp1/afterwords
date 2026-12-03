@@ -13,6 +13,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic_core import PydanticCustomError
 
 from meetingnotes.config import is_local_folder
 from meetingnotes.core import compare
@@ -95,11 +96,29 @@ def _base_url(value: str) -> str:
     try:
         return check_base_url(value).url
     except EngineConfigError as exc:
-        raise ValueError(str(exc)) from None
+        raise _plain(str(exc)) from None
 
 
+def _context_tokens(value: int) -> int:
+    if value < MIN_NUM_CTX:
+        raise _plain(f"At least {MIN_NUM_CTX} tokens.")
+    if value > MAX_CONTEXT_TOKENS:
+        raise _plain(f"At most {MAX_CONTEXT_TOKENS} tokens.")
+    return value
+
+
+def _plain(sentence: str) -> PydanticCustomError:
+    # Shown as it is in a 422, without pydantic's "Value error, " in front.
+    return PydanticCustomError("invalid", "{sentence}", {"sentence": sentence})
+
+
+MAX_CONTEXT_TOKENS = 10_000_000
 BaseUrl = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300), AfterValidator(_base_url)]
-ContextTokens = Annotated[int, Field(ge=MIN_NUM_CTX, le=10_000_000)]
+ContextTokens = Annotated[
+    int,
+    AfterValidator(_context_tokens),
+    Field(json_schema_extra={"minimum": MIN_NUM_CTX, "maximum": MAX_CONTEXT_TOKENS}),
+]
 
 
 class Request(BaseModel):
@@ -199,6 +218,12 @@ class Summary(BaseModel):
     job_id: int | None
     created_at: datetime
     body_markdown: str
+    engine_display_name: str | None = Field(
+        None, description="The engine's name when it wrote this; null for versions written before it was kept"
+    )
+    destination: str | None = Field(
+        None, description="Where the engine sent the text when it wrote this, in words; null when not kept"
+    )
 
 
 class SummaryVersion(BaseModel):
@@ -209,6 +234,12 @@ class SummaryVersion(BaseModel):
     template_id: int | None
     job_id: int | None
     created_at: datetime
+    engine_display_name: str | None = Field(
+        None, description="The engine's name when it wrote this; null for versions written before it was kept"
+    )
+    destination: str | None = Field(
+        None, description="Where the engine sent the text when it wrote this, in words; null when not kept"
+    )
 
 
 class StepTiming(BaseModel):
@@ -389,6 +420,12 @@ class ComparisonVersion(BaseModel):
     )
     notes_changed: bool = Field(
         description="My note or an added note was added, changed or deleted since this version was made"
+    )
+    engine_display_name: str | None = Field(
+        None, description="The engine's name when it wrote this; null for versions written before it was kept"
+    )
+    destination: str | None = Field(
+        None, description="Where the engine sent the text when it wrote this, in words; null when not kept"
     )
 
 
@@ -652,6 +689,9 @@ class EngineStatus(BaseModel):
     usable: bool = Field(description="Ready to run: set up, signed in or key set, and a local server answers")
     reason: str | None = Field(description="Why the engine cannot be used now, in one sentence")
     note: str | None
+    hint: str | None = Field(
+        None, description="A command that fixes the reason, for those who want it; not part of the sentence"
+    )
     # The fields below are always set; they are optional only so older clients' types stay valid.
     display_name: str | None = Field(default=None, description="The engine's name for people")
     destination: str | None = Field(
@@ -677,7 +717,10 @@ class EngineKey(Request):
     @field_validator("key")
     @classmethod
     def _format(cls, value: str) -> str:
-        return check_key_format(value)
+        try:
+            return check_key_format(value)
+        except ValueError as exc:
+            raise _plain(str(exc)) from None
 
 
 class EnginePatch(Request):
