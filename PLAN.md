@@ -220,11 +220,11 @@ Someone else sends their notes from the same meeting. The app compares them with
 
 **Where in the code**
 
-- [ ] Link one or more repo folders in settings, each assigned to the work or personal space.
-- [ ] Index each repo locally: file paths, function and class names, comments, and text chunks. Respect `.gitignore` and skip secrets files such as `.env`.
-- [ ] Re-index changed files when a job runs.
-- [ ] From the summary, extract technical topics and action items, and search the index for each.
-- [ ] Show the best matches as a list of files and functions under each topic.
+- [x] Link one or more repo folders in settings, each assigned to the work or personal space.
+- [x] Index each repo locally: file paths, function and class names, comments, and text chunks. Respect `.gitignore` and skip secrets files such as `.env`.
+- [x] Re-index changed files when a job runs.
+- [x] From the summary, extract technical topics and action items, and search the index for each.
+- [x] Show the best matches as a list of files and functions under each topic.
 
 **Code insights (standard prompt)**
 

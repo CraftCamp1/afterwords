@@ -57,6 +57,7 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
   findings fixed, 1083 service and 166 interface tests, and a run against the real service on test
   data with scratch folders.
 - Phase 4, compare and combine notes: meetings without a recording (the + in the sidebar), notes from others added by paste or a Markdown or text file, a comparison (in both, only in one, disagreements with the transcript as evidence when there is one) and combined notes written from a "combine" template, editable, with versions (migration 006, job kind compare). Search, export and Copy for LLM include the new texts. Says before the first run when the notes are sent to the cloud engine. Reviewed, findings fixed, 1207 service and 194 interface tests, a real cloud comparison of invented notes through the interface on test data.
+- Phase 4, where in the code: repo folders linked per space in Settings, a local index of files, symbols and text (migration 007, git listing with the folder's own git settings unable to run anything, secrets and ignored files skipped, app folders refused), re-index when a job runs (at most 120 s inside a job) or on demand, topics taken from the summary without an engine, and the matches shown under the summary with Copy path. Reviewed, findings fixed, 1320 service and 212 interface tests, and a run through the interface against the real service on test data.
 
 ## Not verified
 - The Ollama engine against a real Ollama (not installed).
@@ -78,6 +79,7 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
 - Speaker labels with the real pyannote models: never run (no token yet). Speed, accuracy and
   memory on a long meeting are unknown.
 - Compare notes: the local engine (Ollama), a meeting with a transcript against the real engine (transcript evidence was only run with mocks and tests), dropping a file with a real drag, and migration 006 on a copy of the real database. An older build crashes on a version 6 database: close the running app before the first start of this build; the way back is the backup.
+- Where in the code: match quality on real technical meetings (the one real run was a non-technical sample meeting, where a topic about "phases" matched the plan's phase headings), a large repo, real symbolic links, a folder git refuses to list.
 
 ## Phase 1 "done when"
 Not met yet: it needs a real one-hour meeting from recording to stored summary. Phase 2 was started
@@ -133,6 +135,7 @@ before that check, as agreed.
   speaker label packages (large) on a first start; it should name the extras it needs.
 - No formatter is enforced (`ruff format` would change 18 files).
 - Compare notes: the add and edit form for notes from others has no autosave (it asks before discarding); the "notes changed" line can stay on until the next refresh after text is typed back; a compare job sets the meeting status to queued, so export waits for it; the queued line says "after the current job" also when nothing else runs.
+- Where in the code: Markdown headings match like code symbols, which gives noise for non-technical meetings (weigh them lower or ask for an identifier); repo ids can be reused after a remove; no indexing progress in numbers; focus after Remove relies on render timing.
 
 ## Workflow
 - `main` holds reviewed work only. Each feature is built on its own branch, gets a review, the full
