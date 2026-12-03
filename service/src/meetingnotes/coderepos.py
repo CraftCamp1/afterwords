@@ -18,6 +18,7 @@ from meetingnotes import exporter, store
 from meetingnotes.config import Settings, is_local_folder
 from meetingnotes.core import code_index, code_match
 from meetingnotes.models import SPACES, Repo, StoredCodeMatch
+from meetingnotes.paths import is_link, within
 
 log = logging.getLogger(__name__)
 
@@ -93,7 +94,7 @@ def add_repo(
     key = os.path.normcase(str(folder))
     for other in keep_out:
         other_key = os.path.normcase(os.path.realpath(other))
-        if other_key == key or _within(other_key, key) or _within(key, other_key):
+        if other_key == key or within(other_key, key) or within(key, other_key):
             raise RepoError("this folder is, holds or sits in the app's data or export folder")
     if any(os.path.normcase(r.path) == key for r in store.list_repos(conn)):
         raise RepoError("this folder is linked already")
@@ -180,23 +181,15 @@ def _walk_files(root: Path, stop: threading.Event) -> list[str]:
             return found[:MAX_LISTED]
         here = Path(folder)
         dirs[:] = sorted(
-            d for d in dirs if d.lower() not in code_index.SKIP_DIRS and not _is_link(here / d)
+            d for d in dirs if d.lower() not in code_index.SKIP_DIRS and not is_link(here / d)
         )
         for name in sorted(files):
             found.append((here / name).relative_to(root).as_posix())
     return found
 
 
-def _is_link(path: Path) -> bool:
-    return path.is_symlink() or (hasattr(os.path, "isjunction") and os.path.isjunction(path))
-
-
-def _within(path_key: str, folder_key: str) -> bool:
-    return path_key.startswith(folder_key.rstrip(os.sep) + os.sep)
-
-
 def _inside(root_real: str, path: Path) -> bool:
-    return _within(os.path.normcase(os.path.realpath(path)), os.path.normcase(root_real))
+    return within(os.path.normcase(os.path.realpath(path)), os.path.normcase(root_real))
 
 
 # Indexing
@@ -306,7 +299,7 @@ def _index(conn: sqlite3.Connection, repo: Repo, stop: threading.Event, on_progr
             written_at = time.monotonic()
         full = root / rel
         try:
-            if _is_link(full) or not _inside(root_real, full):
+            if is_link(full) or not _inside(root_real, full):
                 skipped += 1
                 continue
             info = full.stat()

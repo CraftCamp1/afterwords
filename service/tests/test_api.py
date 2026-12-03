@@ -39,6 +39,9 @@ ROUTES = [
     ("POST", "/meetings/1/questions"),
     ("POST", "/meetings/1/questions/1/retry"),
     ("DELETE", "/meetings/1/questions/1"),
+    ("GET", "/backup"),
+    ("PUT", "/backup/folder"),
+    ("POST", "/backup"),
 ]
 
 

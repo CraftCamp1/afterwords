@@ -4921,6 +4921,170 @@
         }
       }
     },
+    "/backup": {
+      "get": {
+        "tags": [
+          "backup"
+        ],
+        "summary": "Get Backup",
+        "description": "The chosen folder and whether a backup can go there, a running backup with its progress in\nbytes (poll about twice a second while one runs), the last result, and the automatic copies\nmade before an upgrade.",
+        "operationId": "getBackup",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "backup"
+        ],
+        "summary": "Start Backup",
+        "description": "Back up everything to a new folder inside the chosen one, in the background; poll getBackup.\n409 with a sentence when no folder is chosen, it cannot be used, there is not enough free\nspace, the database cannot be read, or a backup is running already (here or from the command\nline).",
+        "operationId": "startBackup",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/backup/folder": {
+      "put": {
+        "tags": [
+          "backup"
+        ],
+        "summary": "Set Backup Folder",
+        "description": "Choose where backups go. 409 when the folder is in the app's data folder, a Windows system\nfolder, or the export or Logseq folders. A folder that does not exist yet (an unplugged drive)\nis kept, and folder_problem says so.",
+        "operationId": "setBackupFolder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupFolderChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/recording/start": {
       "post": {
         "tags": [
@@ -5327,6 +5491,172 @@
           "system_device"
         ],
         "title": "AudioDevices"
+      },
+      "BackupFailure": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error",
+            "description": "A plain sentence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "error"
+        ],
+        "title": "BackupFailure"
+      },
+      "BackupFolderChoice": {
+        "properties": {
+          "folder": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Folder",
+            "description": "A full path; a folder on another drive or a network share is allowed. Empty forgets it"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "folder"
+        ],
+        "title": "BackupFolderChoice"
+      },
+      "BackupRunning": {
+        "properties": {
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "database",
+              "files",
+              "finishing"
+            ],
+            "title": "Phase",
+            "description": "database: copying it; files: settings and audio; finishing"
+          },
+          "bytes_done": {
+            "type": "integer",
+            "title": "Bytes Done"
+          },
+          "bytes_total": {
+            "type": "integer",
+            "title": "Bytes Total"
+          },
+          "files_done": {
+            "type": "integer",
+            "title": "Files Done"
+          },
+          "files_total": {
+            "type": "integer",
+            "title": "Files Total"
+          },
+          "progress": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Progress",
+            "description": "bytes_done over bytes_total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "started_at",
+          "phase",
+          "bytes_done",
+          "bytes_total",
+          "files_done",
+          "files_total",
+          "progress"
+        ],
+        "title": "BackupRunning"
+      },
+      "BackupStatus": {
+        "properties": {
+          "folder": {
+            "type": "string",
+            "title": "Folder",
+            "description": "The chosen folder; empty when none is chosen"
+          },
+          "folder_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Problem",
+            "description": "Why a backup cannot be written there now"
+          },
+          "running": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupRunning"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastBackup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last backup that finished; null when none did"
+          },
+          "last_failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupFailure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last run that failed, when it came after the last one that finished"
+          },
+          "automatic_folder": {
+            "type": "string",
+            "title": "Automatic Folder",
+            "description": "Where the copies made before an upgrade are kept"
+          },
+          "automatic_count": {
+            "type": "integer",
+            "title": "Automatic Count"
+          },
+          "automatic_keep": {
+            "type": "integer",
+            "title": "Automatic Keep",
+            "description": "How many of those copies are kept"
+          }
+        },
+        "type": "object",
+        "required": [
+          "folder",
+          "folder_problem",
+          "running",
+          "last",
+          "last_failure",
+          "automatic_folder",
+          "automatic_count",
+          "automatic_keep"
+        ],
+        "title": "BackupStatus"
       },
       "BatchExportRequest": {
         "properties": {
@@ -6859,6 +7189,42 @@
           "engine"
         ],
         "title": "Job"
+      },
+      "LastBackup": {
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "title": "Created At",
+            "description": "When the copy was taken (UTC)"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder",
+            "description": "The backup's own folder"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          },
+          "skipped_recording": {
+            "type": "integer",
+            "title": "Skipped Recording",
+            "description": "Meetings still recording, whose audio was left out"
+          }
+        },
+        "type": "object",
+        "required": [
+          "created_at",
+          "folder",
+          "bytes",
+          "files",
+          "skipped_recording"
+        ],
+        "title": "LastBackup"
       },
       "LogseqExport": {
         "properties": {

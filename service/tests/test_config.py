@@ -39,6 +39,8 @@ def test_load_normalises_case_and_whitespace(tmp_path):
         ("label_speakers_default", "yes"),
         ("ollama_url", 11434),
         ("whisper_models_by_language", ["no"]),
+        ("backup_dir", "Backups"),
+        ("backup_dir", 3),
     ],
 )
 def test_load_takes_the_default_for_an_invalid_value_and_logs_only_the_key(tmp_path, caplog, key, value):

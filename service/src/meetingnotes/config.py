@@ -86,6 +86,8 @@ class Settings:
     export_dir: str = ""
     # A Logseq graph folder; empty turns the Logseq export off.
     logseq_graph_dir: str = ""
+    # Where "Back up now" writes; a network share is allowed here, unlike the export folders.
+    backup_dir: str = ""
 
     @classmethod
     def load(cls, directory: Path | None = None) -> "Settings":
@@ -184,6 +186,13 @@ def _folder(value: Any) -> Any:
     return value if not value or is_local_folder(value) else _INVALID
 
 
+def _any_folder(value: Any) -> Any:
+    if not isinstance(value, str):
+        return _INVALID
+    value = value.strip()
+    return value if not value or Path(value).is_absolute() else _INVALID
+
+
 def _base_url(value: Any) -> Any:
     if not isinstance(value, str):
         return _INVALID
@@ -222,6 +231,7 @@ _CHECKS: dict[str, Callable[[Any], Any]] = {
     "whisper_models_by_language": _models_by_language,
     "export_dir": _folder,
     "logseq_graph_dir": _folder,
+    "backup_dir": _any_folder,
 }
 
 

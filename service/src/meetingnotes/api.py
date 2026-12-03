@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import IO, Annotated, Any, Protocol, cast
+from typing import IO, Annotated, Any, Protocol, TypeVar, cast
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Response
@@ -23,11 +23,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse
-from pydantic import AwareDatetime
+from pydantic import AwareDatetime, BaseModel, ValidationError
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from meetingnotes import api_models as m
-from meetingnotes import coderepos, exporter, jobqueue, models, speakers, store
+from meetingnotes import backup, coderepos, exporter, jobqueue, models, speakers, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.config import Settings
 from meetingnotes.core import code_match
@@ -35,6 +35,7 @@ from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
 from meetingnotes.core.merge import format_transcript
+from meetingnotes.db import safety
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
 from meetingnotes.pipeline import delete_audio, iso, track_paths
@@ -49,6 +50,8 @@ MIN_TOKEN_CHARS = 16
 API_VERSION = "0.2.0"
 # Between meetings of a batch export, so other requests are served while it runs.
 BATCH_PAUSE_S = 0.0
+
+RecordT = TypeVar("RecordT", bound=BaseModel)
 
 # The page origins of the Tauri webview in a built app (Windows uses http(s)://tauri.localhost).
 TAURI_ORIGINS = ("tauri://localhost", "http://tauri.localhost", "https://tauri.localhost")
@@ -73,6 +76,8 @@ LEVELS_INTERVAL_S = 0.1
 
 # How long shutdown waits for a background index run to stop between two files.
 INDEX_STOP_TIMEOUT_S = 10.0
+# A backup stops between two chunks of a file; its unfinished folder is then removed.
+BACKUP_STOP_TIMEOUT_S = 10.0
 
 # Editable through the API; the others stay in settings.json for people who know what they change.
 EDITABLE_SETTINGS = tuple(m.SettingsOut.model_fields)
@@ -118,6 +123,16 @@ class _State:
     worker: Worker | None = None
     index_threads: dict[int, threading.Thread] = dataclasses.field(default_factory=dict)
     stop_indexing: threading.Event = dataclasses.field(default_factory=threading.Event)
+    backup: "_Backup | None" = None
+    backup_starting: threading.Lock = dataclasses.field(default_factory=threading.Lock)
+    stop_backup: threading.Event = dataclasses.field(default_factory=threading.Event)
+
+
+@dataclass
+class _Backup:
+    run: backup.BackupRun
+    started_at: str
+    thread: threading.Thread | None = None
 
 
 def check_dev_origin(origin: str) -> str:
@@ -248,6 +263,16 @@ def _code_matches(conn: sqlite3.Connection, meeting_id: int) -> m.CodeMatches:
             "topics": [topics[i] for i in sorted(topics)],
         }
     )
+
+
+def _record(model: type[RecordT], value: dict[str, Any] | None) -> RecordT | None:
+    """A record the app stored in last-backup.json, or None when it is missing or out of shape."""
+    if not value:
+        return None
+    try:
+        return model.model_validate(value)
+    except ValidationError:
+        return None
 
 
 def _settings(settings: Settings) -> m.SettingsOut:
@@ -386,6 +411,10 @@ def create_app(
             state.stop_indexing.set()
             for thread in list(state.index_threads.values()):
                 thread.join(INDEX_STOP_TIMEOUT_S)
+            state.stop_backup.set()
+            running = state.backup
+            if running is not None and running.thread is not None:
+                running.thread.join(BACKUP_STOP_TIMEOUT_S)
             if state.worker is not None:
                 state.worker.stop()
             state.conn.close()
@@ -1187,18 +1216,22 @@ def create_app(
         save_settings(changes)
         return _settings(deps.settings)
 
+    settings_writing = threading.Lock()
+
     def save_settings(changes: dict[str, Any]) -> None:
-        try:
-            # From the file, not this process's copy: an edit made to it meanwhile is kept.
-            updated = dataclasses.replace(Settings.load(deps.data_dir), **changes)
-            updated.save(deps.data_dir)
-        except (OSError, ValueError) as exc:
-            log.error("settings not saved: %s", type(exc).__name__)
-            raise HTTPException(503, "the settings file could not be read or saved") from None
-        # In place: the recorder's source factory and engine_for hold this object. The worker
-        # process reads the saved file before its next job.
-        for f in dataclasses.fields(Settings):
-            setattr(deps.settings, f.name, getattr(updated, f.name))
+        # Locked: handlers on the loop and in the thread pool both save.
+        with settings_writing:
+            try:
+                # From the file, not this process's copy: an edit made to it meanwhile is kept.
+                updated = dataclasses.replace(Settings.load(deps.data_dir), **changes)
+                updated.save(deps.data_dir)
+            except (OSError, ValueError) as exc:
+                log.error("settings not saved: %s", type(exc).__name__)
+                raise HTTPException(503, "the settings file could not be read or saved") from None
+            # In place: the recorder's source factory and engine_for hold this object. The worker
+            # process reads the saved file before its next job.
+            for f in dataclasses.fields(Settings):
+                setattr(deps.settings, f.name, getattr(updated, f.name))
         log.info("settings updated: %s", ", ".join(sorted(changes)))
 
     @app.get("/settings/devices", operation_id="listAudioDevices", tags=["settings"])
@@ -1609,6 +1642,97 @@ def create_app(
             return _code_matches(db, meeting_id)
         finally:
             db.close()
+
+    # Backup
+
+    def backup_status() -> m.BackupStatus:
+        settings = deps.settings
+        current = state.backup
+        running = None
+        # While a run goes on the folder is not looked at: polled each second, a share that dropped
+        # away would hold up every answer. The run itself fails with a sentence then.
+        problem = None if current is not None else backup.folder_problem(
+            settings.backup_dir, deps.data_dir, settings
+        )
+        if current is not None:
+            p = current.run.progress
+            running = m.BackupRunning(
+                started_at=current.started_at,
+                phase=cast(m.BackupPhase, p.phase),
+                bytes_done=p.bytes_done,
+                bytes_total=p.bytes_total,
+                files_done=p.files_done,
+                files_total=p.files_total,
+                progress=min(1.0, p.bytes_done / p.bytes_total) if p.bytes_total else 0.0,
+            )
+        last_record, failure_record = backup.read_records(deps.data_dir)
+        last = _record(m.LastBackup, last_record)
+        failure = _record(m.BackupFailure, failure_record)
+        if failure is not None and last is not None and failure.at < last.created_at:
+            failure = None
+        return m.BackupStatus(
+            folder=settings.backup_dir,
+            folder_problem=problem,
+            running=running,
+            last=last,
+            last_failure=failure,
+            automatic_folder=str(safety.auto_folder(deps.data_dir)),
+            automatic_count=len(safety.list_auto_backups(deps.data_dir)),
+            automatic_keep=safety.AUTO_KEEP,
+        )
+
+    @app.get("/backup", operation_id="getBackup", tags=["backup"])
+    def get_backup() -> m.BackupStatus:
+        """The chosen folder and whether a backup can go there, a running backup with its progress in
+        bytes (poll about twice a second while one runs), the last result, and the automatic copies
+        made before an upgrade."""
+        return backup_status()
+
+    @app.put("/backup/folder", operation_id="setBackupFolder", tags=["backup"], responses={
+        409: _PROBLEM, 503: _PROBLEM,
+    })
+    def set_backup_folder(body: m.BackupFolderChoice) -> m.BackupStatus:
+        """Choose where backups go. 409 when the folder is in the app's data folder, a Windows system
+        folder, or the export or Logseq folders. A folder that does not exist yet (an unplugged drive)
+        is kept, and folder_problem says so."""
+        if body.folder:
+            problem = backup.rule_problem(body.folder, deps.data_dir, deps.settings)
+            if problem:
+                raise HTTPException(409, problem)
+        save_settings({"backup_dir": body.folder})
+        return backup_status()
+
+    @app.post("/backup", operation_id="startBackup", tags=["backup"], status_code=202, responses={
+        409: _PROBLEM,
+    })
+    def start_backup() -> m.BackupStatus:
+        """Back up everything to a new folder inside the chosen one, in the background; poll getBackup.
+        409 with a sentence when no folder is chosen, it cannot be used, there is not enough free
+        space, the database cannot be read, or a backup is running already (here or from the command
+        line)."""
+        with state.backup_starting:
+            if state.backup is not None:
+                raise HTTPException(409, "A backup is already running.")
+            try:
+                target = backup.check_folder(deps.settings.backup_dir, deps.data_dir, deps.settings)
+                plan = backup.make_plan(deps.data_dir)
+                run = backup.BackupRun(plan, deps.data_dir, target)
+            except backup.BackupRefused as exc:
+                raise HTTPException(409, str(exc)) from None
+            current = _Backup(run=run, started_at=backup.utc_now_text())
+            current.thread = threading.Thread(target=run_backup, args=(current,), name="backup", daemon=True)
+            state.backup = current
+            current.thread.start()
+        log.info("backup started: %d files, %d bytes", plan.file_count, plan.total_bytes)
+        return backup_status()
+
+    def run_backup(current: _Backup) -> None:
+        try:
+            current.run.run(stop=state.stop_backup)
+        except backup.BackupError:
+            pass  # the run remembers its failure in last-backup.json
+        finally:
+            state.backup = None
 
     # Recording
 

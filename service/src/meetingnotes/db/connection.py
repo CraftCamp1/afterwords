@@ -2,6 +2,13 @@ import sqlite3
 from importlib import resources
 from pathlib import Path
 
+from meetingnotes.db.safety import (
+    DatabaseTooNewError,
+    back_up_before_upgrade,
+    database_file,
+    too_new_message,
+)
+
 
 def connect(path: Path | str) -> sqlite3.Connection:
     conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
@@ -13,15 +20,23 @@ def connect(path: Path | str) -> sqlite3.Connection:
 
 
 def migrate(conn: sqlite3.Connection) -> int:
-    """Apply numbered .sql files newer than PRAGMA user_version. Returns the new version."""
+    """Apply numbered .sql files newer than PRAGMA user_version. Returns the new version.
+
+    An existing database is copied to the backups folder first, and is not touched when that fails.
+    A database newer than these files is refused: DatabaseTooNewError."""
     current = conn.execute("PRAGMA user_version").fetchone()[0]
     files = sorted(
         (f for f in resources.files("meetingnotes.db.migrations").iterdir() if f.name.endswith(".sql")),
         key=lambda f: f.name,
     )
+    known = max((int(f.name.split("_")[0]) for f in files), default=0)
+    if current > known:
+        raise DatabaseTooNewError(too_new_message(current, known))
     pending = [f for f in files if int(f.name.split("_")[0]) > current]
     if not pending:
         return current
+    if current > 0 and (path := database_file(conn)) is not None:
+        back_up_before_upgrade(path, current)
     # Off while migrating, so a table rebuild does not cascade; checked before each commit instead.
     # The pragma has no effect inside a transaction, hence outside the loop's BEGIN.
     foreign_keys = conn.execute("PRAGMA foreign_keys").fetchone()[0]

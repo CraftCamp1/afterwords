@@ -1,5 +1,6 @@
 """Request and response bodies of the local API. The app's TypeScript types are generated from these."""
 from datetime import datetime
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -1038,3 +1039,60 @@ class CodeMatches(BaseModel):
     topic_count: int = Field(description="Topics found in the summary, with or without a match")
     threshold: float = Field(description="The lowest score a match needs")
     topics: list[CodeTopic] = Field(description="Only topics with a match strong enough, in summary order")
+
+
+# Backup
+
+
+def _absolute_folder(value: str) -> str:
+    if value and not Path(value).is_absolute():
+        raise _plain("Write the folder's full path, such as D:\\Backups.")
+    return value
+
+
+BackupFolder = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=1000), AfterValidator(_absolute_folder)
+]
+BackupPhase = Literal["database", "files", "finishing"]
+
+
+class BackupFolderChoice(Request):
+    folder: BackupFolder = Field(
+        description="A full path; a folder on another drive or a network share is allowed. Empty forgets it"
+    )
+
+
+class BackupRunning(BaseModel):
+    started_at: str
+    phase: BackupPhase = Field(description="database: copying it; files: settings and audio; finishing")
+    bytes_done: int
+    bytes_total: int
+    files_done: int
+    files_total: int
+    progress: float = Field(ge=0, le=1, description="bytes_done over bytes_total")
+
+
+class LastBackup(BaseModel):
+    created_at: str = Field(description="When the copy was taken (UTC)")
+    folder: str = Field(description="The backup's own folder")
+    bytes: int
+    files: int
+    skipped_recording: int = Field(description="Meetings still recording, whose audio was left out")
+
+
+class BackupFailure(BaseModel):
+    at: str
+    error: str = Field(description="A plain sentence")
+
+
+class BackupStatus(BaseModel):
+    folder: str = Field(description="The chosen folder; empty when none is chosen")
+    folder_problem: str | None = Field(description="Why a backup cannot be written there now")
+    running: BackupRunning | None
+    last: LastBackup | None = Field(description="The last backup that finished; null when none did")
+    last_failure: BackupFailure | None = Field(
+        description="The last run that failed, when it came after the last one that finished"
+    )
+    automatic_folder: str = Field(description="Where the copies made before an upgrade are kept")
+    automatic_count: int
+    automatic_keep: int = Field(description="How many of those copies are kept")

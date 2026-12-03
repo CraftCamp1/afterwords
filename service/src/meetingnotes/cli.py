@@ -14,11 +14,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import IO
 
-from meetingnotes import app, coderepos, exporter, jobqueue, speakers, store
+from meetingnotes import app, backup, coderepos, exporter, jobqueue, speakers, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession, build_deps
 from meetingnotes.config import Settings
 from meetingnotes.core import compare, export
 from meetingnotes.core.merge import format_timestamp, format_transcript
+from meetingnotes.db import safety
 from meetingnotes.engines.keys import KEY_ENGINES
 from meetingnotes.models import ENGINE_NAMES, SPACES
 from meetingnotes.pipeline import TRACK_FILES, delete_audio, iso
@@ -85,6 +86,11 @@ def main(
     except KeyboardInterrupt:
         sys.stderr.write("Interrupted.\n")
         return EXIT_INTERRUPTED
+    except (safety.DatabaseTooNewError, safety.UpgradeBackupError) as exc:
+        # One line: the desktop app shows the service's last line when it cannot start.
+        sys.stderr.write(f"Error: {exc}\n")
+        sys.stderr.flush()
+        return 1
 
 
 def _maintain(deps: Deps, *, recover: bool) -> None:
@@ -305,6 +311,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="shut down cleanly when stdin closes (for the desktop app that starts the service)",
     )
     p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("backup", help="back up the database, settings and audio; list or check backups")
+    p.add_argument(
+        "folder", nargs="?", type=Path, help="where to write the backup (default: the one chosen in Settings)"
+    )
+    choice = p.add_mutually_exclusive_group()
+    choice.add_argument(
+        "--list", action="store_true", help="list the database copies made automatically before upgrades"
+    )
+    choice.add_argument(
+        "--verify", type=Path, metavar="BACKUP", help="check a backup folder against its backup.json"
+    )
+    p.set_defaults(func=cmd_backup)
 
     p = sub.add_parser("openapi", help="write the API's OpenAPI schema as JSON (no server is started)")
     p.add_argument("--out", type=Path, metavar="FILE", help="default: stdout")
@@ -1328,6 +1347,75 @@ def cmd_serve(args: argparse.Namespace, io: Io) -> int:
         io.fail(str(exc))
         return 1
     return 0
+
+
+def cmd_backup(args: argparse.Namespace, io: Io) -> int:
+    if args.list:
+        return _list_auto_backups(io)
+    if args.verify is not None:
+        return _verify_backup(io, args.verify)
+    deps = io.deps
+    text = str(args.folder) if args.folder is not None else deps.settings.backup_dir
+    try:
+        target = backup.check_folder(text, deps.data_dir, deps.settings)
+        plan = backup.make_plan(deps.data_dir)
+        run = backup.BackupRun(plan, deps.data_dir, target)
+    except backup.BackupRefused as exc:
+        io.fail(str(exc))
+        return 1
+    io.say(f"Backing up {plan.file_count} files ({backup.human_size(plan.total_bytes)}) to {target}")
+    shown = -1
+
+    def show(progress: backup.Progress) -> None:
+        nonlocal shown
+        tenth = progress.bytes_done * 10 // max(progress.bytes_total, 1)
+        if tenth != shown:
+            shown = tenth
+            io.say(f"  {min(tenth, 10) * 10}%")
+
+    try:
+        result = run.run(on_progress=show)
+    except backup.BackupError as exc:
+        io.fail(str(exc))
+        return 1
+    io.say(f"Backup written: {result.folder}")
+    io.say(f"{result.files} files, {backup.human_size(result.bytes)}.")
+    if result.skipped_recording:
+        io.say(f"The audio of {result.skipped_recording} meeting(s) still being recorded was left out.")
+    if result.gone:
+        io.say(f"{result.gone} audio file(s) were deleted by the retention setting while the backup ran.")
+    return 0
+
+
+def _list_auto_backups(io: Io) -> int:
+    folder = safety.auto_folder(io.deps.data_dir)
+    found = safety.list_auto_backups(io.deps.data_dir)
+    if not found:
+        io.say(f"No automatic database copies yet. They are made in {folder} before an upgrade.")
+        return 0
+    io.say(f"Database copies made before upgrades, newest first; the newest {safety.AUTO_KEEP} are kept.")
+    io.say(f"Folder: {folder}")
+    for item in found:
+        when = item.created_at.astimezone().strftime("%Y-%m-%d %H:%M")
+        io.say(f"  {when}  version {item.version:<3}  {backup.human_size(item.size):>9}  {item.path.name}")
+    return 0
+
+
+def _verify_backup(io: Io, folder: Path) -> int:
+    if not folder.is_dir():
+        io.fail("that backup folder does not exist")
+        return 1
+    report = backup.verify_backup(folder)
+    if report.ok:
+        io.say(
+            f"The backup is whole: {report.files_checked} files match backup.json"
+            f" (made {report.created_at}, database version {report.schema_version})."
+        )
+        return 0
+    for problem in report.problems:
+        io.say(f"  {problem}")
+    io.fail(f"the backup does not match backup.json ({len(report.problems)} problems)")
+    return 1
 
 
 def cmd_openapi(args: argparse.Namespace, out: IO[str]) -> int:
