@@ -30,6 +30,7 @@ import type {
   Summary,
   Tag,
 } from '../api/types'
+import { daysProblem } from '../lib/retention'
 import { matchSpans, parsePhrases, type Phrase, type TextPart } from '../lib/search'
 import { EDITED_SINCE_STARTED, EDITED_SINCE_UPDATE_STARTED } from '../lib/compare'
 import {
@@ -207,7 +208,13 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       .sort((a, b) => a.name.localeCompare(b.name))
       .map(tagOut),
     job: ownJob(m.id),
-  })
+    // An older service sends neither field.
+    ...(db.noRetention ? {} : { archived: m.archived_at != null, keep: m.keep ?? false }),
+  }) as Meeting
+
+  // As the service: hide (the default) leaves archived meetings out, only shows them alone.
+  const archivedFilter = (value: string | null | undefined) => (m: MockMeeting) =>
+    db.noRetention || value === 'include' ? true : value === 'only' ? m.archived_at != null : m.archived_at == null
 
   // The service's rule: until processing reaches the label step.
   const labelsEditable = (m: MockMeeting) => {
@@ -250,6 +257,29 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         }
 
   const find = (id: unknown) => db.meetings.find((m) => m.id === Number(id))
+
+  // As the service's plan: kept and busy meetings are left alone, the delete rule wins over archive.
+  const retentionPlan = (archiveDays: number | null, deleteDays: number | null) => {
+    const older = (m: MockMeeting, days: number) =>
+      Math.max(Date.parse(m.started_at), Date.parse(m.created_at ?? m.started_at)) < Date.now() - days * 86_400_000
+    const open = db.meetings.filter(
+      (m) => !m.keep && m.status === 'done' && !db.jobs.some((j) => j.meeting_id === m.id && (j.state === 'queued' || j.state === 'running')),
+    )
+    const deleted = deleteDays == null ? [] : open.filter((m) => older(m, deleteDays))
+    const archived =
+      archiveDays == null
+        ? []
+        : open.filter((m) => !deleted.includes(m) && m.archived_at == null && m.unarchived_at == null && older(m, archiveDays))
+    return { archived, deleted }
+  }
+
+  const settingsOut = (): Settings => {
+    if (!db.noRetention) return db.settings
+    const older: Partial<Settings> = { ...db.settings }
+    delete older.archive_after_days
+    delete older.delete_after_days
+    return older as Settings
+  }
 
   const summaryOut = (s: Summary): Summary => ({ ...s, action_item_lines: actionItemLines(s.body_markdown) })
 
@@ -886,6 +916,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       automatic_folder: `${MOCK_DATA_DIR}\\backups`,
       automatic_count: b.automaticCount,
       automatic_keep: 5,
+      retention_count: 0,
+      retention_keep: 3,
     }
   }
   const spaceTitle = (m: MockMeeting) => (m.space === 'personal' ? 'Personal' : 'Work')
@@ -1055,6 +1087,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         .filter((m) => !tagId || m.tagIds.includes(Number(tagId)))
         .filter((m) => !from || Date.parse(m.started_at) >= Date.parse(from))
         .filter((m) => !to || Date.parse(m.started_at) < Date.parse(to))
+        .filter(archivedFilter(params.get('archived')))
         .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))
       return json(found.map(meetingOut))
     }),
@@ -1072,6 +1105,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         .filter((m) => !body.status || m.status === body.status)
         .filter((m) => !body.from || Date.parse(m.started_at) >= Date.parse(body.from))
         .filter((m) => !body.to || Date.parse(m.started_at) < Date.parse(body.to))
+        .filter(archivedFilter(body.archived))
         .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))
       for (const m of ordered) {
         const hits: SearchHit[] = []
@@ -1293,6 +1327,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         .filter((i) => state === 'all' || i.done === (state === 'done'))
         .filter((i) => owner == null || (i.owner ?? '').trim().toLowerCase() === owner.trim().toLowerCase())
         .filter((i) => !meetingId || i.meeting_id === Number(meetingId))
+        .filter(
+          (i) => i.done || meetingId != null || params.get('include_archived') === 'true' || find(i.meeting_id)?.archived_at == null,
+        )
         .filter((i) => !from || (i.due_date != null && i.due_date >= from))
         .filter((i) => !to || (i.due_date != null && i.due_date < to))
         .sort(
@@ -1431,7 +1468,17 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.patch(url('/meetings/:id'), async ({ params, request }) => {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
-      const body = (await request.json()) as Partial<Pick<MockMeeting, 'title' | 'space' | 'engine' | 'started_at' | 'label_speakers'>>
+      const body = (await request.json()) as Partial<
+        Pick<MockMeeting, 'title' | 'space' | 'engine' | 'started_at' | 'label_speakers' | 'keep'> & { archived: boolean }
+      >
+      if (db.noRetention && (body.archived !== undefined || body.keep !== undefined)) {
+        return json({ detail: [{ loc: ['body', 'archived'], msg: 'Extra inputs are not permitted', type: 'extra_forbidden' }] }, 422)
+      }
+      if (body.archived !== undefined && body.archived !== (m.archived_at != null)) {
+        m.archived_at = body.archived ? iso(new Date()) : null
+        if (!body.archived) m.unarchived_at = iso(new Date())
+      }
+      if (body.keep !== undefined) m.keep = body.keep
       if (body.label_speakers !== undefined) {
         if (!labelsEditable(m)) return problem(409, `meeting ${m.id} is past the label step; add speaker labels instead`)
         m.label_speakers = body.label_speakers
@@ -1658,13 +1705,20 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return new HttpResponse(null, { status: 204 })
     }),
 
-    http.get(url('/settings'), () => json(db.settings)),
+    http.get(url('/settings'), () => json(settingsOut())),
 
     http.patch(url('/settings'), async ({ request }) => {
       const body = (await request.json()) as Partial<Settings>
+      if ('archive_after_days' in body || 'delete_after_days' in body) {
+        const days = daysProblem(
+          'archive_after_days' in body ? (body.archive_after_days ?? null) : (db.settings.archive_after_days ?? null),
+          'delete_after_days' in body ? (body.delete_after_days ?? null) : (db.settings.delete_after_days ?? null),
+        )
+        if (days) return problem(409, days)
+      }
       db.settings = { ...db.settings, ...body }
       if (body.default_engine !== undefined) db.engines.setupDone = true
-      return json(db.settings)
+      return json(settingsOut())
     }),
 
     http.get(url('/settings/devices'), () =>
@@ -2060,6 +2114,66 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     }),
 
     http.get(url('/backup'), () => json(backupStatus())),
+
+    http.get(url('/retention'), () =>
+      json({
+        archive_after_days: db.settings.archive_after_days ?? null,
+        delete_after_days: db.settings.delete_after_days ?? null,
+        last_run: db.retentionRuns.at(-1) ?? null,
+      }),
+    ),
+
+    http.post(url('/retention/run'), async ({ request }) => {
+      const { allow_deletes: allowed } = (await request.json()) as { allow_deletes: number }
+      const archiveDays = db.settings.archive_after_days ?? null
+      const deleteDays = db.settings.delete_after_days ?? null
+      if (archiveDays == null && deleteDays == null) return problem(409, 'Both rules for old meetings are off.')
+      const { archived, deleted } = retentionPlan(archiveDays, deleteDays)
+      const total = db.meetings.length
+      const held = deleted.length > 20 && deleted.length * 2 > total && deleted.length > allowed
+      const gone = held ? [] : deleted.map((m) => m.id)
+      db.meetings = db.meetings.filter((m) => !gone.includes(m.id))
+      db.actionItems = db.actionItems.filter((i) => !gone.includes(i.meeting_id))
+      for (const m of archived) m.archived_at = iso(new Date())
+      db.retentionRuns.push({
+        ran_at: iso(new Date()),
+        outcome: held ? 'skipped_too_many' : 'done',
+        archived: archived.length,
+        deleted: gone.length,
+        reason: null,
+        would_delete: held ? deleted.length : null,
+        meeting_count: held ? total : null,
+      })
+      bump()
+      return json(
+        {
+          archive_after_days: archiveDays,
+          delete_after_days: deleteDays,
+          last_run: db.retentionRuns.at(-1) ?? null,
+        },
+        202,
+      )
+    }),
+
+    http.get(url('/retention/preview'), ({ request }) => {
+      const params = new URL(request.url).searchParams
+      const number = (name: string) => (params.get(name) == null ? null : Number(params.get(name)))
+      const archiveDays = number('archive_days')
+      const deleteDays = number('delete_days')
+      for (const days of [archiveDays, deleteDays]) {
+        if (days != null && (days < 7 || days > 3650)) {
+          return json({ detail: [{ loc: ['query', 'days'], msg: 'Out of range', type: 'less_than_equal' }] }, 422)
+        }
+      }
+      const { archived, deleted } = retentionPlan(archiveDays, deleteDays)
+      return json({
+        archive_days: archiveDays,
+        delete_days: deleteDays,
+        archive_count: archiveDays == null ? null : archived.length,
+        delete_count: deleteDays == null ? null : deleted.length,
+        problem: daysProblem(archiveDays, deleteDays),
+      })
+    }),
 
     http.put(url('/backup/folder'), async ({ request }) => {
       const folder = ((await request.json()) as { folder: string }).folder.trim()

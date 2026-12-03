@@ -86,7 +86,8 @@ export interface paths {
         head?: never;
         /**
          * Update Meeting
-         * @description Change title, start, space, engine, or the speaker-label switch until processing labels.
+         * @description Change title, start, space, engine, or the speaker-label switch until processing labels;
+         *     archive or un-archive, keep or not.
          */
         patch: operations["updateMeeting"];
         trace?: never;
@@ -747,9 +748,73 @@ export interface paths {
         /**
          * Update Settings
          * @description Change some settings. Unknown or non-editable keys are refused (422). Choosing the default
-         *     engine also finishes the first-run setup.
+         *     engine also finishes the first-run setup. 409 with a sentence when delete_after_days would not be
+         *     more than archive_after_days.
          */
         patch: operations["updateSettings"];
+        trace?: never;
+    };
+    "/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Retention
+         * @description The saved retention rules and the latest run.
+         */
+        get: operations["getRetention"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/retention/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Retention
+         * @description Runs the saved rules once now, in the background, with the same safety as the daily run.
+         *     allow_deletes is the number of meetings the person confirmed: the run may then delete more than
+         *     half of all meetings, up to that many. Poll GET /retention for the result.
+         */
+        post: operations["runRetention"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/retention/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Retention
+         * @description How many meetings these rules would archive and delete right now; changes nothing. Pass the
+         *     days being chosen, before they are saved.
+         */
+        get: operations["previewRetention"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/settings/devices": {
@@ -1596,6 +1661,18 @@ export interface components {
              * @description How many of those copies are kept
              */
             automatic_keep: number;
+            /**
+             * Retention Count
+             * @description Copies made in the same folder before the rules for old meetings deleted meetings; not counted in automatic_count
+             * @default 0
+             */
+            retention_count: number;
+            /**
+             * Retention Keep
+             * @description How many of those copies are kept
+             * @default 0
+             */
+            retention_keep: number;
         };
         /** BatchExportRequest */
         BatchExportRequest: {
@@ -2501,6 +2578,18 @@ export interface components {
             audio_delete_after: string | null;
             /** Audio Deleted At */
             audio_deleted_at: string | null;
+            /**
+             * Archived
+             * @description Left out of listMeetings, searchMeetings and the open action items unless asked for; kept in full and opens as usual. Set by hand (updateMeeting) or by the archive rule. Always sent
+             * @default false
+             */
+            archived: boolean;
+            /**
+             * Keep
+             * @description The retention rules never archive or delete this meeting. Always sent
+             * @default false
+             */
+            keep: boolean;
             /** Tags */
             tags: components["schemas"]["Tag"][];
             /** @description The meeting's latest job, whatever its state */
@@ -2551,6 +2640,16 @@ export interface components {
              * @description Only until processing reaches the label step (label_speakers_editable)
              */
             label_speakers?: boolean;
+            /**
+             * Archived
+             * @description Archive or un-archive by hand. A meeting un-archived by hand is never archived by the archive rule again
+             */
+            archived?: boolean;
+            /**
+             * Keep
+             * @description Keep it from the retention rules
+             */
+            keep?: boolean;
         };
         /** NewMeeting */
         NewMeeting: {
@@ -2839,6 +2938,78 @@ export interface components {
              */
             engine?: ("ollama" | "claude" | "claude_api" | "openai") | null;
         };
+        /** RetentionPreview */
+        RetentionPreview: {
+            /** Archive Days */
+            archive_days: number | null;
+            /** Delete Days */
+            delete_days: number | null;
+            /**
+             * Archive Count
+             * @description Meetings the archive rule would archive now; null when it is off. Meetings the delete rule takes are not counted here
+             */
+            archive_count: number | null;
+            /**
+             * Delete Count
+             * @description Meetings the delete rule would delete now; null when off
+             */
+            delete_count: number | null;
+            /**
+             * Problem
+             * @description Why these days cannot be saved, as a sentence; null when they can
+             */
+            problem: string | null;
+        };
+        /** RetentionRun */
+        RetentionRun: {
+            /**
+             * Ran At
+             * Format: date-time
+             */
+            ran_at: string;
+            /**
+             * Outcome
+             * @description done; skipped_recording: a recording was running, so it waits for the next run; copy_failed: the safety copy of the database could not be made, so nothing was changed; skipped_clock: the PC's clock looked wrong, so nothing was changed; skipped_too_many: the delete rule would take more than half of all meetings, so nothing was deleted (archiving ran); error: the run failed
+             * @enum {string}
+             */
+            outcome: "done" | "skipped_recording" | "copy_failed" | "skipped_clock" | "skipped_too_many" | "error";
+            /** Archived */
+            archived: number;
+            /** Deleted */
+            deleted: number;
+            /**
+             * Reason
+             * @description copy_failed: why, as a short phrase to put after 'because'; error: the error type
+             */
+            reason: string | null;
+            /**
+             * Would Delete
+             * @description skipped_too_many: how many meetings the delete rule would take
+             */
+            would_delete?: number | null;
+            /**
+             * Meeting Count
+             * @description skipped_too_many: of how many meetings
+             */
+            meeting_count?: number | null;
+        };
+        /** RetentionRunRequest */
+        RetentionRunRequest: {
+            /**
+             * Allow Deletes
+             * @description The number of meetings the person confirmed may be deleted by this run
+             */
+            allow_deletes: number;
+        };
+        /** RetentionStatus */
+        RetentionStatus: {
+            /** Archive After Days */
+            archive_after_days: number | null;
+            /** Delete After Days */
+            delete_after_days: number | null;
+            /** @description The latest run; null before the first */
+            last_run: components["schemas"]["RetentionRun"] | null;
+        };
         /** SearchHit */
         SearchHit: {
             /**
@@ -2919,6 +3090,11 @@ export interface components {
              * @description Exclusive, with a UTC offset
              */
             to?: string | null;
+            /**
+             * Archived
+             * @description hide (also null, the default) leaves archived meetings out, only shows them alone, include adds them
+             */
+            archived?: ("hide" | "only" | "include") | null;
             /**
              * Limit
              * @description Meetings per page
@@ -3002,6 +3178,16 @@ export interface components {
             speaker_backend: "sherpa-onnx" | "pyannote";
             /** Audio Retention Hours */
             audio_retention_hours: number;
+            /**
+             * Archive After Days
+             * @description Archive meetings older than this many days; null is off. Always sent
+             */
+            archive_after_days?: number | null;
+            /**
+             * Delete After Days
+             * @description Delete meetings older than this many days; null is off. More than archive_after_days when both are set. Always sent
+             */
+            delete_after_days?: number | null;
             /** Default Language */
             default_language: string;
             /**
@@ -3071,6 +3257,16 @@ export interface components {
             speaker_backend?: "sherpa-onnx" | "pyannote";
             /** Audio Retention Hours */
             audio_retention_hours?: number;
+            /**
+             * Archive After Days
+             * @description null turns the archive rule off
+             */
+            archive_after_days?: number | null;
+            /**
+             * Delete After Days
+             * @description null turns the delete rule off. Refused (409) unless more than archive_after_days
+             */
+            delete_after_days?: number | null;
             /** Default Language */
             default_language?: string;
             /**
@@ -3590,6 +3786,8 @@ export interface operations {
                 from?: string | null;
                 /** @description Exclusive, with a UTC offset */
                 to?: string | null;
+                /** @description hide (the default) leaves archived meetings out, only lists them alone, include adds them */
+                archived?: "hide" | "only" | "include";
             };
             header?: never;
             path?: never;
@@ -5008,6 +5206,8 @@ export interface operations {
                 /** @description Exclusive; items without a due date are left out */
                 due_to?: string | null;
                 meeting_id?: number | null;
+                /** @description Also open items of archived meetings; they are left out unless meeting_id is given */
+                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -6099,6 +6299,15 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Unprocessable Content */
             422: {
                 headers: {
@@ -6115,6 +6324,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    runRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetentionRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    previewRetention: {
+        parameters: {
+            query?: {
+                /** @description Left out: off */
+                archive_days?: number | null;
+                /** @description Left out: off */
+                delete_days?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
                 };
             };
         };

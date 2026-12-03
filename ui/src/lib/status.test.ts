@@ -37,6 +37,8 @@ const meeting = (partial: Partial<Meeting> = {}): Meeting => ({
   label_speakers_editable: false,
   audio_delete_after: null,
   audio_deleted_at: null,
+  archived: false,
+  keep: false,
   tags: [],
   job: null,
   ...partial,

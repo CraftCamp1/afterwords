@@ -17,6 +17,7 @@ import type {
   OtherNote,
   Question,
   Segment,
+  RetentionRun,
   Settings,
   Space,
   Speaker,
@@ -36,6 +37,7 @@ export type Scenario =
   | 'backuprunning'
   | 'backupfailed'
   | 'newpc'
+  | 'retention'
 
 /** As the service: merge, summarize and compare are one call with nothing to measure. */
 export const measuredStep = (step: string) => step === 'transcribe' || step === 'label' || step === 'cleanup'
@@ -71,6 +73,12 @@ export interface MockMeeting {
   otherNotes: OtherNote[]
   speakers: Speaker[]
   segments: Segment[]
+  archived_at?: string | null
+  /** Set when un-archived by hand: the archive rule leaves it alone. */
+  unarchived_at?: string | null
+  // When the row was made; the rules for old meetings count from the later of this and started_at.
+  created_at?: string | null
+  keep?: boolean
 }
 
 export interface MockRepo extends CodeRepo {
@@ -137,6 +145,9 @@ export interface MockDb {
   choicesFailure: { status: number; detail: string; times?: number } | null
   /** For trying the view against a service from before choices. */
   beforeChoices: boolean
+  /** For trying the interface against a service from before archive and keep. */
+  noRetention: boolean
+  retentionRuns: RetentionRun[]
   /** Per comparison, the choices its combined notes were written with (as the service keeps them). */
   appliedChoices: Map<number, string>
   repos: MockRepo[]
@@ -907,6 +918,8 @@ export const DEFAULT_SETTINGS: Settings = {
   speaker_labels_max_minutes: 180,
   speaker_backend: 'sherpa-onnx',
   audio_retention_hours: 24,
+  archive_after_days: null,
+  delete_after_days: null,
   default_language: 'en',
   transcriber: 'openvino',
   openvino_model: 'OpenVINO/whisper-large-v3-turbo-int8-ov',
@@ -1161,6 +1174,29 @@ function createBackup(scenario: Scenario, now: Date): MockBackup {
   return backup
 }
 
+type NewMockMeeting = Omit<
+  MockMeeting,
+  | 'ended_at'
+  | 'has_audio'
+  | 'label_speakers'
+  | 'labels_state'
+  | 'labels_reason'
+  | 'note'
+  | 'speakers'
+  | 'segments'
+  | 'started_at'
+  | 'recorded'
+  | 'otherNotes'
+> & {
+  start: Date
+  recorded?: boolean
+  others?: [string, string][]
+  note?: string
+  speakers?: Speaker[]
+  segments?: Segment[]
+  has_audio?: boolean
+}
+
 export function createDb(scenario: Scenario, now = new Date()): MockDb {
   const db: MockDb = {
     revision: 1,
@@ -1194,6 +1230,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     compareFailure: null,
     choicesFailure: null,
     beforeChoices: false,
+    noRetention: false,
+    retentionRuns: [],
     appliedChoices: new Map(),
     repos: [],
     codeMatches: new Map(),
@@ -1207,30 +1245,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
   let summaryId = 1
   let segmentId = 1
   let noteId = 1
-  const add = (
-    m: Omit<
-      MockMeeting,
-      | 'ended_at'
-      | 'has_audio'
-      | 'label_speakers'
-      | 'labels_state'
-      | 'labels_reason'
-      | 'note'
-      | 'speakers'
-      | 'segments'
-      | 'started_at'
-      | 'recorded'
-      | 'otherNotes'
-    > & {
-      start: Date
-      recorded?: boolean
-      others?: [string, string][]
-      note?: string
-      speakers?: Speaker[]
-      segments?: Segment[]
-      has_audio?: boolean
-    },
-  ) => {
+  const add = (m: NewMockMeeting) => {
     const { start, others, ...rest } = m
     const labelled = (m.speakers ?? []).some((s) => s.label.startsWith('Speaker'))
     const meeting: MockMeeting = {
@@ -1541,6 +1556,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
   addQuestions(db, now, job)
   addActionItems(db, now)
 
+  if (scenario === 'retention') addOldMeetings(db, now, add)
+
   if (scenario === 'recording' || scenario === 'nosignal') {
     const live = add({
       id: 9,
@@ -1564,4 +1581,28 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     }
   }
   return db
+}
+
+/** Meetings from more than a year ago, some archived by the rule, one kept, with the archive rule on. */
+function addOldMeetings(db: MockDb, now: Date, add: (m: NewMockMeeting) => MockMeeting) {
+  const daysAgo = (days: number) => new Date(now.getTime() - days * 24 * HOUR)
+  const old = (id: number, title: string, days: number, extra: Partial<NewMockMeeting> = {}) =>
+    add({
+      id,
+      title,
+      start: daysAgo(days),
+      duration_ms: 40 * 60_000,
+      language: 'en',
+      space: 'work',
+      status: 'done',
+      engine: 'claude',
+      tagIds: [],
+      ...extra,
+    })
+  old(20, 'Budget review 2025', 400, { archived_at: iso(daysAgo(35)) })
+  old(21, 'Onboarding plan', 520, { archived_at: iso(daysAgo(155)) })
+  old(22, 'Contract with the hosting provider', 900, { keep: true })
+  old(23, 'Office move', 820)
+  db.settings = { ...db.settings, archive_after_days: 365 }
+  db.retentionRuns.push({ ran_at: iso(new Date(now.getTime() - 5 * HOUR)), outcome: 'done', archived: 1, deleted: 0, reason: null })
 }

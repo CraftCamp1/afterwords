@@ -210,9 +210,17 @@
 
 /* Space filter */
 .spaces {
+  container: spaces / inline-size;
   display: flex;
   gap: 4px;
   margin: 0 -4px;
+}
+
+/* The space choices and the Archived toggle share one row; Archived sits at its end. */
+.spaceGroup {
+  display: flex;
+  flex: 1;
+  gap: 4px;
 }
 
 .space {
@@ -233,4 +241,16 @@
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 600;
+}
+
+/* A narrow sidebar: all four still fit on one row. */
+@container spaces (max-width: 276px) {
+  .spaceGroup {
+    gap: 2px;
+  }
+
+  .space {
+    padding: 0 7px;
+    font-size: var(--fs-meta);
+  }
 }

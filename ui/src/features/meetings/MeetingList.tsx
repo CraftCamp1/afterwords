@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { Job, Meeting, RecordingStatus } from '../../api/types'
+import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
 import { cx } from '../../lib/cx'
 import { dayLabel, groupByDay } from '../../lib/dates'
@@ -12,6 +13,8 @@ import styles from './MeetingList.module.css'
 
 interface Props {
   meetings: UseQueryResult<Meeting[]>
+  archivedCount: number
+  onShowArchived: () => void
   filters: Filters
   liveJobs: Map<number, Job>
   recording: RecordingStatus | undefined
@@ -20,8 +23,9 @@ interface Props {
 }
 
 const SPACE_TITLE = { all: 'All meetings', work: 'Work', personal: 'Personal' } as const
+const ARCHIVED_TITLE = { all: 'Archived meetings', work: 'Archived work meetings', personal: 'Archived personal meetings' } as const
 
-export function MeetingList({ meetings, filters, liveJobs, recording, selectedId, onSelect }: Props) {
+export function MeetingList({ meetings, archivedCount, onShowArchived, filters, liveJobs, recording, selectedId, onSelect }: Props) {
   const listRef = useRef<HTMLDivElement>(null)
   const { pending } = usePendingDeletesState()
   const shown = useMemo(
@@ -31,7 +35,7 @@ export function MeetingList({ meetings, filters, liveJobs, recording, selectedId
   const groups = useMemo(() => groupByDay(shown, (m) => new Date(m.started_at)), [shown])
   const now = useToday()
   const updating = meetings.isPlaceholderData
-  const filtered = filters.space !== 'all' || filters.tagId != null
+  const filtered = filters.space !== 'all' || filters.tagId != null || filters.archived
   const [focusedId, setFocusedId] = useState<number | null>(null)
   const tabStop = [focusedId, selectedId].find((id) => id != null && shown.some((m) => m.id === id)) ?? groups[0]?.items[0]?.id
 
@@ -54,14 +58,29 @@ export function MeetingList({ meetings, filters, liveJobs, recording, selectedId
   return (
     <section className={styles.list} aria-labelledby="list-title">
       <h1 id="list-title" className="visually-hidden">
-        {SPACE_TITLE[filters.space]}
+        {(filters.archived ? ARCHIVED_TITLE : SPACE_TITLE)[filters.space]}
       </h1>
       <div className={cx(styles.scroll, updating && styles.updating)} ref={listRef} onKeyDown={onKeyDown} aria-busy={updating}>
         {meetings.isPending && <Loading label="Loading meetings" />}
         {meetings.isError && !meetings.data && (
           <ErrorState title="Meetings could not be loaded" error={meetings.error} onRetry={() => void meetings.refetch()} />
         )}
-        {meetings.data && shown.length === 0 && filtered && <p className={styles.empty}>No meetings match this filter.</p>}
+        {meetings.data && shown.length === 0 && filtered && (
+          <p className={styles.empty}>
+            {filters.archived && filters.space === 'all' && filters.tagId == null ? 'No archived meetings.' : 'No meetings match this filter.'}
+          </p>
+        )}
+        {meetings.data && shown.length === 0 && !filtered && archivedCount > 0 && (
+          <div className={styles.empty}>
+            <p className={styles.emptyText}>
+              {archivedCount === 1 ? '1 archived meeting.' : `${archivedCount} archived meetings.`} Archived meetings are
+              not in this list.
+            </p>
+            <Button size="sm" variant="ghost" onClick={onShowArchived}>
+              Show archived meetings
+            </Button>
+          </div>
+        )}
         {groups.map((group) => (
           <section key={group.key} data-day={group.key} className={styles.day} aria-labelledby={`day-${group.key}`}>
             <h2 id={`day-${group.key}`} className={styles.dayHeading}>

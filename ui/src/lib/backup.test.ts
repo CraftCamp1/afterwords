@@ -10,6 +10,8 @@ const status = (patch: Partial<BackupStatus> = {}): BackupStatus => ({
   automatic_folder: 'C:\\data\\backups',
   automatic_count: 0,
   automatic_keep: 5,
+  retention_count: 0,
+  retention_keep: 3,
   ...patch,
 })
 

@@ -382,3 +382,13 @@
 .hint .backupPath {
   display: inline;
 }
+
+.retentionRule {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.retentionConfirm {
+  margin: 0;
+  font-size: var(--fs-ui);
+}

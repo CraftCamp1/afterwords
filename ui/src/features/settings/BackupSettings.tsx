@@ -147,6 +147,14 @@ function Backup({ status, onRemoved }: { status: BackupStatus; onRemoved: () => 
         Before each upgrade the database is also copied to{' '}
         <span className={styles.backupPath}>{status.automatic_folder}</span>; the newest {status.automatic_keep} copies
         are kept.
+        {/* An older service has no such copies and sends no count. */}
+        {'retention_count' in status && status.retention_count > 0 && (
+          <>
+            {' '}
+            Before old meetings are deleted, the database is copied there too, kept apart: the newest{' '}
+            {status.retention_keep} of those are kept ({status.retention_count} now).
+          </>
+        )}
       </p>
       <p className="visually-hidden" role="status">
         {message}

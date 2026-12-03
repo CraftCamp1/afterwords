@@ -8,6 +8,10 @@ describe('filtersToQuery', () => {
   it('maps space and tag', () => {
     expect(filtersToQuery({ ...NO_FILTERS, space: 'work', tagId: 7 })).toEqual({ space: 'work', tag_id: 7 })
   })
+
+  it('asks for archived meetings only when that filter is on', () => {
+    expect(filtersToQuery({ ...NO_FILTERS, archived: true })).toEqual({ archived: 'only' })
+  })
 })
 
 describe('withoutMissingTag', () => {
@@ -17,5 +21,6 @@ describe('withoutMissingTag', () => {
     expect(withoutMissingTag(tagged, undefined)).toBe(tagged)
     expect(withoutMissingTag(tagged, [8])).toBe(NO_FILTERS)
     expect(withoutMissingTag({ ...tagged, space: 'work' }, [])).toEqual({ ...NO_FILTERS, space: 'work' })
+    expect(withoutMissingTag({ ...tagged, archived: true }, [])).toEqual({ ...NO_FILTERS, archived: true })
   })
 })

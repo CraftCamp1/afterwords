@@ -3,6 +3,7 @@ import type { Settings } from '../../api/types'
 import { ErrorState, Loading } from '../../components/States'
 import controls from '../../styles/controls.module.css'
 import { SPACES } from '../../lib/engines'
+import { hasRetention } from '../../lib/retention'
 import type { ThemePreference } from '../../lib/theme'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { BackupSettings } from './BackupSettings'
@@ -10,6 +11,7 @@ import { CodeSettings } from './CodeSettings'
 import { EnginesSettings } from './EnginesSettings'
 import { ExportSettings } from './ExportSettings'
 import { NumberField, SelectField, TextField, type Option } from './fields'
+import { RetentionSettings } from './RetentionSettings'
 import styles from './SettingsPage.module.css'
 import { SettingsSection } from './SettingsSection'
 import { SpeakersSettings } from './SpeakersSettings'
@@ -219,6 +221,8 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
           />
         )}
       </SettingsSection>
+
+      {hasRetention(settings) && <RetentionSettings settings={settings} />}
 
       <WordsSettings />
       <TemplatesSettings />

@@ -258,6 +258,7 @@ function MoreMenu({
   const combined = useCombinedDrafts()
   const redo = useRedoSummary(meeting.id)
   const retry = useRetryMeeting(meeting.id)
+  const update = useUpdateMeeting(meeting.id)
   const exportFile = useExportFile(meeting.id)
   const exportLogseq = useExportLogseq(meeting.id)
   const folders = useExportFolders()
@@ -397,6 +398,41 @@ function MoreMenu({
         redo.mutate(meeting.engine, { onError: (e) => onError(errorText(e)) })
       },
     })
+  }
+  // An older service has neither field: no archive or keep then.
+  if ('archived' in meeting && 'keep' in meeting) {
+    const change = (patch: { archived?: boolean; keep?: boolean }, done: string) => {
+      onError(null)
+      update.mutate(patch, { onSuccess: () => onFlash({ text: done }), onError: (e) => onError(errorText(e)) })
+    }
+    items.push(
+      meeting.archived
+        ? {
+            key: 'archive',
+            label: 'Unarchive',
+            hint: 'Back in the meeting list. The archive rule leaves it alone from now on.',
+            onSelect: () => change({ archived: false }, 'Unarchived'),
+          }
+        : {
+            key: 'archive',
+            label: 'Archive',
+            hint: 'Leaves the meeting list. Search and the Archived filter still find it.',
+            onSelect: () => change({ archived: true }, 'Archived'),
+          },
+      meeting.keep
+        ? {
+            key: 'keep',
+            label: 'Stop keeping',
+            hint: 'The rules for old meetings may archive or delete it again.',
+            onSelect: () => change({ keep: false }, 'No longer kept'),
+          }
+        : {
+            key: 'keep',
+            label: 'Keep',
+            hint: 'Never archived or deleted by the rules for old meetings.',
+            onSelect: () => change({ keep: true }, 'Kept'),
+          },
+    )
   }
   items.push({
     key: 'delete',

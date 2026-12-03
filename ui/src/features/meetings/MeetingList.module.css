@@ -44,3 +44,7 @@
   color: var(--muted);
   font-size: var(--fs-label);
 }
+
+.emptyText {
+  margin: 0 0 8px;
+}

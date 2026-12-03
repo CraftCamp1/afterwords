@@ -233,6 +233,8 @@ function MeetingView({
             {meeting.has_audio && state.kind === 'done' && (
               <span title="Deleted automatically after the retention time in Settings">Audio kept on this PC</span>
             )}
+            {meeting.archived && <span>Archived</span>}
+            {meeting.keep && <span title="Never archived or deleted by the rules for old meetings">Kept</span>}
           </div>
           {state.kind === 'processing' && (
             <div className={styles.progress}>

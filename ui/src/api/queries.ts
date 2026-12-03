@@ -25,6 +25,8 @@ import type {
   MeetingsQuery,
   NewMeeting,
   QuestionThread,
+  RetentionPreview,
+  RetentionStatus,
   SearchResults,
   Settings,
   SettingsPatch,
@@ -59,6 +61,9 @@ export const keys = {
   questions: (id: number) => ['questions', id] as const,
   backup: ['backup'] as const,
   actionItems: (query?: ActionItemsQuery) => (query ? (['actionItems', query] as const) : (['actionItems'] as const)),
+  retention: ['retention'] as const,
+  retentionPreview: (archiveDays: number | null, deleteDays: number | null) =>
+    ['retentionPreview', archiveDays, deleteDays] as const,
 }
 
 export const POLL_MS = 1000
@@ -66,7 +71,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'export', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'questions', 'actionItems']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'export', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'questions', 'actionItems', 'retention', 'retentionPreview']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -129,11 +134,12 @@ export function useLiveState(): Live {
   }
 }
 
-export function useMeetings(query: MeetingsQuery) {
+export function useMeetings(query: MeetingsQuery, enabled = true) {
   return useQuery({
     queryKey: keys.meetings(query),
     queryFn: () => api((c) => c.GET('/meetings', { params: { query } })),
     placeholderData: (previous) => previous,
+    enabled,
   })
 }
 
@@ -306,6 +312,46 @@ export function useBackup() {
   })
 }
 
+/** The saved retention rules and the last run. */
+/** The saved rules and the last run; poll while a run asked for from Settings is under way. */
+export function useRetention(enabled: boolean, poll = false) {
+  return useQuery({
+    queryKey: keys.retention,
+    queryFn: () => api((c) => c.GET('/retention')),
+    enabled,
+    refetchInterval: poll ? 1000 : false,
+  })
+}
+
+/** Runs the saved rules once now, allowing this many deletes; the result shows in useRetention. */
+export function useRunRetention() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (allowDeletes: number) => api((c) => c.POST('/retention/run', { body: { allow_deletes: allowDeletes } })),
+    onSuccess: (status: RetentionStatus) => queryClient.setQueryData(keys.retention, status),
+  })
+}
+
+/** How many meetings these days would archive and delete now; null days is that rule off. */
+export function useRetentionPreview(archiveDays: number | null, deleteDays: number | null, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.retentionPreview(archiveDays, deleteDays),
+    queryFn: (): Promise<RetentionPreview> =>
+      api((c) =>
+        c.GET('/retention/preview', {
+          params: {
+            query: {
+              ...(archiveDays != null && { archive_days: archiveDays }),
+              ...(deleteDays != null && { delete_days: deleteDays }),
+            },
+          },
+        }),
+      ),
+    placeholderData: (previous) => previous,
+    enabled,
+  })
+}
+
 export function useTemplates() {
   return useQuery({ queryKey: keys.templates, queryFn: () => api((c) => c.GET('/templates')) })
 }
@@ -317,9 +363,14 @@ export function useUpdateMeeting(id: number) {
   return useMutation({
     mutationFn: (patch: MeetingPatch) =>
       api((c) => c.PATCH('/meetings/{meeting_id}', { params: { path: { meeting_id: id } }, body: patch })),
-    onSuccess: (meeting) => {
+    onSuccess: (meeting, patch) => {
       queryClient.setQueryData<MeetingDetail>(keys.meeting(id), (old) => (old ? { ...old, meeting } : old))
       void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      if ('archived' in patch) {
+        void queryClient.invalidateQueries({ queryKey: ['search'] })
+        void queryClient.invalidateQueries({ queryKey: keys.actionItems() })
+      }
+      if ('archived' in patch || 'keep' in patch) void queryClient.invalidateQueries({ queryKey: ['retentionPreview'] })
     },
   })
 }
@@ -681,6 +732,9 @@ export function useUpdateSettings() {
       if (ENGINE_SETTINGS.some((key) => key in patch)) invalidateEngines(queryClient)
       if (EXPORT_SETTINGS.some((key) => key in patch)) void queryClient.invalidateQueries({ queryKey: keys.exportFolders })
       if ('speaker_backend' in patch) void queryClient.invalidateQueries({ queryKey: keys.speakers })
+      if ('archive_after_days' in patch || 'delete_after_days' in patch) {
+        void queryClient.invalidateQueries({ queryKey: keys.retention })
+      }
       // The device list itself does not change with a setting, only which device is chosen.
       queryClient.setQueryData<AudioDevices>(keys.devices, (old) =>
         old ? { ...old, mic_device: settings.mic_device, system_device: settings.system_device } : old,

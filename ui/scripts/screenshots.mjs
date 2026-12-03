@@ -47,6 +47,17 @@ const startCompare = async (page) => {
 // Never a real key: an obviously fake value, shown masked by the password field.
 const FAKE_KEY = 'not-a-real-key-0000'
 
+const retentionConfirm = async (page) => {
+  await scrollSettingsTo(page, '#old-meetings')
+  await page.getByRole('checkbox', { name: 'Delete old meetings' }).check()
+  await page.getByRole('button', { name: /^Delete \d+ meeting/ }).waitFor()
+}
+
+const retentionMenu = async (page) => {
+  await page.getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole('menuitem', { name: /^Unarchive/ }).waitFor()
+}
+
 const generalEngineErrors = async (page) => {
   const card = page.getByRole('region', { name: 'llm.example.test' })
   const address = card.getByRole('textbox', { name: 'Address' })
@@ -399,6 +410,22 @@ const SHOTS = [
     widths: PANES_MAX,
   },
   { name: 'narrow-1280-panes-max-action-items', path: '/#/action-items', size: { width: 1280, height: 800 }, widths: PANES_MAX },
+  { name: 'retention-settings', path: '/?scenario=retention#/settings', act: (page) => scrollSettingsTo(page, '#old-meetings') },
+  { name: 'retention-settings-confirm', path: '/?scenario=retention#/settings', act: retentionConfirm },
+  {
+    name: 'retention-list-archived',
+    path: '/?scenario=retention#/meetings/20',
+    act: (page) => page.getByRole('button', { name: 'Archived', exact: true }).click(),
+  },
+  { name: 'retention-meeting-menu', path: '/?scenario=retention#/meetings/20', act: retentionMenu },
+  { name: 'retention-meeting-kept', path: '/?scenario=retention#/meetings/22' },
+  {
+    name: 'narrow-720-retention-settings-confirm',
+    path: '/?scenario=retention#/settings',
+    size: { width: 720, height: 700 },
+    act: retentionConfirm,
+  },
+  { name: 'retention-panes-sidebar-min', path: '/?scenario=retention#/meetings/23', widths: { sidebar: 240 } },
   {
     name: 'panes-handle-focus',
     path: '/#/meetings/1',

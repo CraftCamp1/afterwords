@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLiveState, useMeeting, useMeetings, useSetup, useTags } from '../api/queries'
+import { useLiveState, useMeeting, useMeetings, useSettings, useSetup, useTags } from '../api/queries'
 import { ResizeHandle } from '../components/ResizeHandle'
 import { ActionItemsPage } from '../features/actionItems/ActionItemsPage'
 import { FirstRunSetup } from '../features/engines/FirstRunSetup'
@@ -15,6 +15,7 @@ import { Sidebar } from '../features/sidebar/Sidebar'
 import { SIDEBAR_OVERLAY_QUERY, SidebarToggleContext } from '../features/sidebar/sidebarToggle'
 import { filtersToQuery, NO_FILTERS, withoutMissingTag, type Filters } from '../lib/filters'
 import { PANE_LIMITS, usePaneWidths } from '../lib/paneWidths'
+import { hasRetention } from '../lib/retention'
 import { parsePhrases, type HitFocus } from '../lib/search'
 import { liveJobsByMeeting } from '../lib/status'
 import { useMediaQuery } from '../lib/useMediaQuery'
@@ -32,6 +33,8 @@ const MAIN_ID = 'main'
 const focusMain = () => document.getElementById(MAIN_ID)?.focus()
 // The views beside the notes whose line chips open the transcript drawer.
 const opensLine = (tab: HitFocus['tab'] | undefined): tab is 'comparison' | 'ask' => tab === 'comparison' || tab === 'ask'
+
+const ARCHIVED_ONLY = { archived: 'only' } as const
 
 export function App() {
   const [route, navigate] = useRoute()
@@ -84,7 +87,11 @@ export function App() {
   const selected = useMeeting(selectedId).data?.meeting ?? meetings.data?.find((m) => m.id === selectedId)
   // A meeting without a recording has no transcript to show.
   const drawerShown = route.view === 'meetings' && selectedId != null && drawerOpen && selected?.recorded !== false
-  const firstRun = meetings.data?.length === 0 && filters === NO_FILTERS && !searching
+  const listEmpty = meetings.data?.length === 0 && filters === NO_FILTERS && !searching
+  // An empty list may only mean that every meeting is archived; that is no first run.
+  const archiving = hasRetention(useSettings().data)
+  const archivedCount = useMeetings(ARCHIVED_ONLY, listEmpty && archiving).data?.length
+  const firstRun = listEmpty && (archivedCount ?? 0) === 0
   const setup = useSetup()
   // Not kept anywhere: "Set up later" lasts until the app starts again.
   const [setupLater, setSetupLater] = useState(false)
@@ -179,6 +186,7 @@ export function App() {
             query={q}
             onSearch={search}
             meetings={meetings}
+            archivedCount={listEmpty ? (archivedCount ?? 0) : 0}
             liveJobs={liveJobs}
             recording={recording}
             selectedId={selectedId}

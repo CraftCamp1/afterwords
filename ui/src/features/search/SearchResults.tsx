@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from 'react'
+import { useRef, useState, type KeyboardEvent } from 'react'
 import { useSearch } from '../../api/queries'
 import type { MeetingsQuery, SearchHit, SearchMeeting } from '../../api/types'
 import { Button } from '../../components/Button'
@@ -19,15 +19,19 @@ interface Props {
   query: MeetingsQuery
   /** A space or tag filter narrows the search. */
   filtered: boolean
+  /** Archived meetings are left out, and can be added. */
+  archiving?: boolean
   selectedId: number | null
   selectedFocus: HitFocus | null
   onOpen: (meetingId: number, focus: HitFocus | null) => void
   onClear: () => void
 }
 
-export function SearchResults({ q, query, filtered, selectedId, selectedFocus, onOpen, onClear }: Props) {
+export function SearchResults({ q, query, filtered, archiving = false, selectedId, selectedFocus, onOpen, onClear }: Props) {
   const ready = canSearch(q)
-  const results = useSearch(q.trim(), query, ready)
+  const [withArchived, setWithArchived] = useState(false)
+  const including = archiving && withArchived
+  const results = useSearch(q.trim(), including ? { ...query, archived: 'include' } : query, ready)
   const listRef = useRef<HTMLDivElement>(null)
   const now = useToday()
   const { pending } = usePendingDeletesState()
@@ -99,6 +103,13 @@ export function SearchResults({ q, query, filtered, selectedId, selectedFocus, o
             </Button>
           </div>
         )}
+        {ready && archiving && total != null && (
+          <div className={styles.more}>
+            <Button size="sm" variant="ghost" aria-pressed={withArchived} onClick={() => setWithArchived(!withArchived)}>
+              {withArchived ? 'Leave out archived meetings' : 'Also search archived meetings'}
+            </Button>
+          </div>
+        )}
         {ready && results.isFetchNextPageError && (
           <p className={styles.note} role="alert">
             More results could not be loaded.
@@ -139,6 +150,7 @@ function Result({ result, now, selected, selectedFocus, onOpen }: ResultProps) {
         <span className={cx(row.meta, 'num')}>
           <span>{dayLabel(dayKey(started), now)}</span>
           <span>{formatTime(started)}</span>
+          {meeting.archived && <span>Archived</span>}
           {tags && <span className={row.tags}>{tags}</span>}
         </span>
       </button>

@@ -49,7 +49,7 @@ progress), `?scenario=nosignal` (a recording whose microphone gives no sound), `
 setup), `?scenario=localgeneral` (the general engine pointed at a server on this PC), `?scenario=nomic`
 (no microphone found), and for Settings > Backup `?scenario=nobackup` (no folder chosen, never backed up),
 `?scenario=backuprunning` (a backup part way) and `?scenario=backupfailed` (the last run failed), and
-`?scenario=newpc` (the default data on a PC without the speech model: meeting 2 is downloading it), for example
+`?scenario=newpc` (the default data on a PC without the speech model: meeting 2 is downloading it), `?scenario=retention` (the archive rule on, two archived meetings, 20 and 21, a kept one, 22, and one old enough to delete, 23), for example
 `http://127.0.0.1:5173/?scenario=recording#/meetings/9`. The default data has questions on three
 meetings: a short answered thread (meeting 1), one being answered (meeting 6, it never finishes) and
 one that failed (meeting 5); a new question is answered after a few seconds. Action items sit on meetings 1, 4, 6, 8, 10
@@ -211,6 +211,27 @@ line says where the automatic copies made before each upgrade are kept. While a 
 status is polled once a second; the button stays focusable and says Backing up…. A hidden live region
 announces only the start and the end. There is no restore in the app: see Backup and restore in
 `../service/README.md`.
+
+## Old meetings
+
+Settings > Old meetings has two rules, both off until turned on: archive meetings older than a number
+of days, and delete them. Each field shows, before anything is saved, how many meetings the rule would
+affect now (`GET /retention/preview`). Turning delete on or choosing fewer days opens a confirm step that
+repeats the number; a later day count or off is saved at once. Delete days that are not more than archive
+days are refused with a sentence and nothing is saved. The confirm step is the interface's own: the
+service saves the days it is sent. A quiet line says what the last run did: when the clock looked
+wrong it says to check the date and time; when the run held back deleting more than half of all
+meetings it gives both numbers and a "Delete N meetings now…" button, which asks to confirm that
+number and runs the rules once (`POST /retention/run`).
+
+The meeting's More actions menu has Archive or Unarchive and Keep or Stop keeping; the details line shows
+Archived and Kept as words. Archived meetings leave the meeting list and the open action items. The
+Archived button after the space filters shows only archived meetings, and search has "Also search
+archived meetings". When the list is empty only because every meeting is archived, it says how many
+are archived and offers Show archived meetings, instead of the first-run text.
+
+Against an older service, whose settings have no `archive_after_days`, none of this is shown: no
+section, no menu items, no Archived button, and search sends no `archived` field.
 
 ## Search
 
