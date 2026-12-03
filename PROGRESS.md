@@ -60,6 +60,7 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
 - Phase 4, where in the code: repo folders linked per space in Settings, a local index of files, symbols and text (migration 007, git listing with the folder's own git settings unable to run anything, secrets and ignored files skipped, app folders refused), re-index when a job runs (at most 120 s inside a job) or on demand, topics taken from the summary without an engine, and the matches shown under the summary with Copy path. Reviewed, findings fixed, 1320 service and 212 interface tests, and a run through the interface against the real service on test data.
 - Comparison view: the comparison is its own view from the top bar (with the number of disagreements), disagreements first and side by side per person with a "Supported" mark and the transcript line, filters by kind and by person, "in both" folded away; the notes page keeps the combined notes and a one-line pointer. "Copy for LLM" is now "Copy". UI review passed, 223 interface tests. Checked on mock data only; the contract did not change.
 - Engines: a general engine for any OpenAI-compatible service and a cloud engine with the person's own key (official library, optional extra), next to the sign-in engine and Ollama. Keys are kept in Windows Credential Manager per service address and never returned; a job is tied to the address it was queued for; the interface names where text goes from live data, has an Engines section in Settings and a first-run setup screen (not shown to existing installs) (migration 008). Security review of both parts, findings fixed, 1436 service and 251 interface tests, and a run against a local stand-in service on test data (setup, key, test, address rules, a compare call).
+- Progress and voice bars: transcription with OpenVINO now reports progress inside long stretches of speech (before, a stretch without a 2 s pause reported nothing until it was done); each job says whether its progress can be measured, and steps that cannot (summary, compare, merge) show words and a pulsing bar instead of a percent; the shown percent is the overall one, the same as the bar. While recording, the pill shows live levels for the microphone and the PC sound (sent ten times a second on one open request, never stored or logged) and a quiet hint when the microphone gives no sound for 5 s. Reviewed, findings fixed, 1453 service and 264 interface tests; the progress was timed on the public 10-minute sample on the GPU (updates about every 0.5 s, same transcript, same speed).
 
 ## Not verified
 - The Ollama engine against a real Ollama (not installed).
@@ -83,6 +84,7 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
 - Compare notes: the local engine (Ollama), a meeting with a transcript against the real engine (transcript evidence was only run with mocks and tests), dropping a file with a real drag, and migration 006 on a copy of the real database. An older build crashes on a version 6 database: close the running app before the first start of this build; the way back is the backup.
 - Where in the code: match quality on real technical meetings (the one real run was a non-technical sample meeting, where a topic about "phases" matched the plan's phase headings), a large repo, real symbolic links, a folder git refuses to list.
 - Engines: no call to a real hosted service was made (the request shape for the own-key cloud engine and real OpenAI-compatible servers is unverified), WebView2 password-save behaviour, the first-run screen in the desktop window.
+- Progress and voice bars: the level meters with real devices and in the desktop window (built and tested with stand-ins), a real meeting with a very long stretch of speech, the progress on the NPU. Voice detection and language detection before the first stretch still show 0. An older service without the levels route is asked again every second while recording.
 
 ## Phase 1 "done when"
 Not met yet: it needs a real one-hour meeting from recording to stored summary. Phase 2 was started
@@ -114,7 +116,7 @@ before that check, as agreed.
   signing and an installed app id for notifications; the worker also needs another start command
   than `python -m`.
 - A second start of the app shows the window but may not bring it to the front.
-- Restyle, needs data the service does not give yet: a real input level for the pill's meter, owner
+- Restyle, needs data the service does not give yet: owner
   and due day on action items, tickable action items, "from your notes" highlights and timestamp
   chips in the summary, live transcript while recording.
 - Search hits are not marked inside the notes editor (a textarea cannot mark text).
