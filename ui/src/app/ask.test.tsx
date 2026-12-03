@@ -127,6 +127,18 @@ describe('ask about a meeting', () => {
     expect(field()).toHaveFocus()
   })
 
+  it('sends to the engine the notice named, even if the meeting changed engine meanwhile', async () => {
+    const { user, db } = renderApp('#/meetings/4?tab=ask')
+    await askView()
+    await waitFor(() => expect(field()).toHaveFocus())
+    await user.type(field(), 'Who owns the list?{Enter}')
+    const notice = screen.getByRole('dialog', { name: CLAUDE })
+    const meeting = db.meetings.find((m) => m.id === 4)
+    if (meeting) meeting.engine = 'ollama'
+    await user.click(within(notice).getByRole('button', { name: 'Continue' }))
+    await waitFor(() => expect(db.jobs.find((j) => j.meeting_id === 4 && j.kind === 'ask')).toMatchObject({ engine: 'claude' }))
+  })
+
   it('does not ask again for a host accepted when comparing', async () => {
     localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
     const { user, db } = renderApp('#/meetings/4?tab=ask')

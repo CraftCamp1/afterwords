@@ -52,7 +52,9 @@ setup), `?scenario=localgeneral` (the general engine pointed at a server on this
 `?scenario=newpc` (the default data on a PC without the speech model: meeting 2 is downloading it), `?scenario=retention` (the archive rule on, two archived meetings, 20 and 21, a kept one, 22, and one old enough to delete, 23), for example
 `http://127.0.0.1:5173/?scenario=recording#/meetings/9`. The default data has questions on three
 meetings: a short answered thread (meeting 1), one being answered (meeting 6, it never finishes) and
-one that failed (meeting 5); a new question is answered after a few seconds. Action items sit on meetings 1, 4, 6, 8, 10
+one that failed (meeting 5); a new question is answered after a few seconds. Meeting 1 has code
+insights written already and a strong match to write more from; meeting 4 has no match strong enough.
+Set `db.noCodeInsights` in a test for a service from before code insights. Action items sit on meetings 1, 4, 6, 8, 10
 and 11, with one overdue, two done (one no longer in the summary) and two added by hand; the mock
 reads only ISO dates from a typed deadline.
 
@@ -201,6 +203,20 @@ out when the meeting's space has no linked folder or nothing matched. When the m
 made, Look in the code makes them; when the summary or the code changed since, Look again makes them
 again. Both run on this PC only. See Where in the code
 in `../service/README.md`.
+
+Under the matches, Write code insights asks the engine which files and symbols are likely to change,
+and the risks and open questions. It never runs by itself. When no match is strong enough there is no
+button, only a quiet line; when one cannot be written now, the button is unavailable with the reason.
+With a cloud engine a line says what is sent and where, that obvious secrets are left out by pattern
+only, and the first run asks once per host. The request names the engine the notice was shown for, as
+Ask does, so a meeting switched to another engine meanwhile is not sent there. A host
+accepted for meeting text is asked again here: code has its own list, `meetingnotes.codeCloudHosts`.
+The newest version shows as Code insights, with the engine that wrote it, the number of files sent,
+Delete, and the earlier versions behind Show earlier versions; a muted line says what could not be
+sent, when something was left out. A file in the answer that was sent
+becomes a link that copies its path and first line, as Copy path does; other paths stay text. A
+failed version shows the reason with Retry and Delete. Against a service without code insights the
+matches show as before, with no button and no section. See Code insights in `../service/README.md`.
 
 ## Backup
 

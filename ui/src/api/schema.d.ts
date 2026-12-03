@@ -749,7 +749,8 @@ export interface paths {
          * Update Settings
          * @description Change some settings. Unknown or non-editable keys are refused (422). Choosing the default
          *     engine also finishes the first-run setup. 409 with a sentence when delete_after_days would not be
-         *     more than archive_after_days.
+         *     more than archive_after_days, and when the export or Logseq folder would be, hold or sit in a
+         *     linked repo folder.
          */
         patch: operations["updateSettings"];
         trace?: never;
@@ -1198,7 +1199,7 @@ export interface paths {
          * Add Code Repo
          * @description Link a repo folder to one space and, unless index is false, start indexing it in the
          *     background. 409 when the folder does not exist, is a drive root, sits on a network share, is
-         *     linked already, or is, holds or sits in the app's data or export folder.
+         *     linked already, or is, holds or sits in the app's data, export or Logseq folder.
          */
         post: operations["addCodeRepo"];
         delete?: never;
@@ -1270,6 +1271,75 @@ export interface paths {
          */
         post: operations["findCodeMatches"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/code-insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Code Insights
+         * @description The meeting's code insights, newest first, whether strong enough matches exist, whether a new
+         *     run can start now and where it would send the text. Contacts nothing and reads no file.
+         */
+        get: operations["getCodeInsights"];
+        put?: never;
+        /**
+         * Write Code Insights
+         * @description Queue a new version of the code insights: the latest summary, its topics and the snippets of
+         *     their strongest matches go to the engine; never the transcript or the notes. 409 while the
+         *     meeting records, is processed or runs another side job, before processing is done, without a
+         *     summary, without stored matches, and when no match is strong enough.
+         */
+        post: operations["writeCodeInsights"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/code-insights/{insight_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Code Insights
+         * @description Write a failed version again, with the engine it was asked with. 409 when it did not fail or
+         *     a new run cannot start now.
+         */
+        post: operations["retryCodeInsights"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/code-insights/{insight_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Code Insights
+         * @description Deletes one version; one still waiting leaves the queue. 409 while it is being written.
+         */
+        delete: operations["deleteCodeInsights"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1756,6 +1826,164 @@ export interface components {
              * @description Needed with kind claim: the claim's position
              */
             claim?: number | null;
+        };
+        /** CodeInsight */
+        CodeInsight: {
+            /** Id */
+            id: number;
+            /** Meeting Id */
+            meeting_id: number;
+            /**
+             * Job Id
+             * @description The job that writes it, or wrote it last; null once that job is gone
+             */
+            job_id: number | null;
+            /**
+             * State
+             * @description pending: queued or being written (see job_state); failed: see error
+             * @enum {string}
+             */
+            state: "pending" | "done" | "failed";
+            /**
+             * Job State
+             * @description While pending: queued, waiting for other work of the queue, or running
+             */
+            job_state?: ("queued" | "running") | null;
+            /**
+             * Body Markdown
+             * @description The answer; set when done, empty when nothing_found
+             */
+            body_markdown: string | null;
+            /**
+             * Nothing Found
+             * @description The engine found nothing in the snippets worth saying
+             */
+            nothing_found: boolean;
+            /**
+             * Partial
+             * @description Some snippets were left out to fit the engine's input limit
+             */
+            partial: boolean;
+            /**
+             * Files
+             * @description The snippets that were sent; empty until done
+             */
+            files: components["schemas"]["SentFile"][];
+            /**
+             * Referenced
+             * @description Paths of sent files that the answer names, in its order. Only these may be shown as links; any other path in the answer is the model's own and stays plain text
+             */
+            referenced: string[];
+            /**
+             * Summary Changed
+             * @description Written from an earlier summary than the latest
+             */
+            summary_changed: boolean;
+            /**
+             * Error
+             * @description Why it failed, as a sentence to show; never the engine's own text
+             */
+            error: string | null;
+            /**
+             * Note
+             * @description When done: our own sentence on matched code that was not sent, such as a folder whose ignored files git could not check; null when everything matched was sent
+             */
+            note?: string | null;
+            /**
+             * Engine
+             * @description The engine that wrote it; null until done
+             */
+            engine: string | null;
+            /**
+             * Asked Engine
+             * @description The engine its job uses, which a retry uses again; null once that job is gone
+             */
+            asked_engine?: ("ollama" | "claude" | "claude_api" | "openai") | null;
+            /** Model */
+            model: string | null;
+            /**
+             * Engine Display Name
+             * @description The engine's name when it wrote it
+             */
+            engine_display_name?: string | null;
+            /**
+             * Destination
+             * @description Where the engine sent the text when it wrote it, in words
+             */
+            destination?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+        };
+        /** CodeInsightQueued */
+        CodeInsightQueued: {
+            insight: components["schemas"]["CodeInsight"];
+            job: components["schemas"]["Job"];
+        };
+        /** CodeInsights */
+        CodeInsights: {
+            /** Meeting Id */
+            meeting_id: number;
+            /**
+             * Versions
+             * @description Newest first
+             */
+            versions: components["schemas"]["CodeInsight"][];
+            /**
+             * Has Strong Matches
+             * @description The stored matches hold at least one at or above threshold. False: there is nothing to send, so no engine is asked and the interface offers no button
+             */
+            has_strong_matches: boolean;
+            /**
+             * Threshold
+             * @description The lowest match score whose code is sent
+             */
+            threshold: number;
+            /** Can Write */
+            can_write: boolean;
+            /**
+             * Reason
+             * @description Why code insights cannot be written now
+             */
+            reason: string | null;
+            /**
+             * Engine
+             * @description The engine a new run would use: the meeting's
+             * @enum {string}
+             */
+            engine: "ollama" | "claude" | "claude_api" | "openai";
+            /**
+             * Label
+             * @enum {string}
+             */
+            label: "free" | "fast" | "custom";
+            /**
+             * Is Local
+             * @description False: the summary, the topics and code snippets from the linked folders are sent to the engine's service; true: nothing leaves this PC. The transcript and the notes are never sent
+             */
+            is_local: boolean;
+            /**
+             * Destination
+             * @description Who would get the text, in words: "this PC", or the service and its host
+             */
+            destination: string;
+            /**
+             * Host
+             * @description The host the text is sent to; null for Ollama and the Claude Code sign-in
+             */
+            host: string | null;
+        };
+        /** CodeInsightsRequest */
+        CodeInsightsRequest: {
+            /**
+             * Engine
+             * @description Engine for this run; null uses the meeting's
+             */
+            engine?: ("ollama" | "claude" | "claude_api" | "openai") | null;
         };
         /** CodeMatch */
         CodeMatch: {
@@ -2410,10 +2638,10 @@ export interface components {
             step_count: number;
             /**
              * Kind
-             * @description redo: a summary redo of a processed meeting; label: speaker labels added to one; compare: compare and combine the meeting's notes (one step, compare); ask: answer one question about the meeting (one step, ask; it does not change the meeting's status). Only process jobs fail the meeting; the others leave it done
+             * @description redo: a summary redo of a processed meeting; label: speaker labels added to one; compare: compare and combine the meeting's notes (one step, compare); ask: answer one question about the meeting (one step, ask; it does not change the meeting's status); code_insights: write code insights from its code matches (one step, code_insights; like ask). Only process jobs fail the meeting; the others leave it done
              * @enum {string}
              */
-            kind: "process" | "redo" | "label" | "compare" | "ask";
+            kind: "process" | "redo" | "label" | "compare" | "ask" | "code_insights";
             /**
              * With Summary
              * @description A label job that also writes the summary again
@@ -2431,7 +2659,7 @@ export interface components {
             progress: number;
             /**
              * Progress Known
-             * @description Whether the current step reports progress as it goes. False for steps that are one call with nothing to measure (merge, summarize, compare, ask): show the step without a percent then. Always sent
+             * @description Whether the current step reports progress as it goes. False for steps that are one call with nothing to measure (merge, summarize, compare, ask, code_insights): show the step without a percent then. Always sent
              * @default true
              */
             progress_known: boolean;
@@ -3154,6 +3382,33 @@ export interface components {
              */
             speaker: string | null;
         };
+        /** SentFile */
+        SentFile: {
+            /** Repo Id */
+            repo_id: number;
+            /** Repo Name */
+            repo_name: string;
+            /**
+             * Path
+             * @description Relative to the repo folder, with forward slashes
+             */
+            path: string;
+            /**
+             * Symbol
+             * @description The symbol the match named; null for a file
+             */
+            symbol: string | null;
+            /**
+             * Start Line
+             * @description 1-based first line sent
+             */
+            start_line: number;
+            /**
+             * End Line
+             * @description Last line sent
+             */
+            end_line: number;
+        };
         /** SettingsOut */
         SettingsOut: {
             /**
@@ -3607,7 +3862,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "summary" | "code" | "combine" | "ask" | "resolve";
+            kind: "summary" | "code_insights" | "combine" | "ask" | "resolve";
             /** Prompt */
             prompt: string;
             /**
@@ -7869,6 +8124,233 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getCodeInsights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeInsights"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    writeCodeInsights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CodeInsightsRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeInsightQueued"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    retryCodeInsights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                insight_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeInsightQueued"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    deleteCodeInsights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                insight_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

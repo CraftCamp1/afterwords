@@ -284,7 +284,12 @@ function MeetingView({
                   )}
                   <ActionItemsBlock meetingId={meeting.id} hasSummary={detail.summary != null} />
                   {meeting.recorded && detail.summary && (
-                    <CodeSection meetingId={meeting.id} onFlash={setFlash} onError={setActionError} />
+                    <CodeSection
+                      meetingId={meeting.id}
+                      queueBusy={queue?.some((j) => j.state === 'running') ?? false}
+                      onFlash={setFlash}
+                      onError={setActionError}
+                    />
                   )}
                 </>
               )}

@@ -11,6 +11,7 @@ import type {
   AudioDevices,
   BackupStatus,
   BatchExportRequest,
+  CodeInsights,
   CodeRepo,
   CodeRepoCreate,
   Comparison,
@@ -59,6 +60,7 @@ export const keys = {
   codeRepos: ['codeRepos'] as const,
   codeMatches: (id: number) => ['codeMatches', id] as const,
   questions: (id: number) => ['questions', id] as const,
+  codeInsights: (id: number) => ['codeInsights', id] as const,
   backup: ['backup'] as const,
   actionItems: (query?: ActionItemsQuery) => (query ? (['actionItems', query] as const) : (['actionItems'] as const)),
   retention: ['retention'] as const,
@@ -71,7 +73,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'export', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'questions', 'actionItems', 'retention', 'retentionPreview']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'export', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'retention', 'retentionPreview']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -292,6 +294,53 @@ export function useCodeMatches(id: number) {
     queryKey: keys.codeMatches(id),
     queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/code-matches', { params: { path: { meeting_id: id } } })),
   })
+}
+
+/** An older service has no such route: then the query fails at once and nothing is shown. */
+export function useCodeInsights(id: number) {
+  return useQuery({
+    queryKey: keys.codeInsights(id),
+    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/code-insights', { params: { path: { meeting_id: id } } })),
+    retry: false,
+  })
+}
+
+/** Write, retry or delete a version; the list shows the change before the next refetch. */
+export function useCodeInsightActions(id: number) {
+  const queryClient = useQueryClient()
+  const path = (insightId: number) => ({ params: { path: { meeting_id: id, insight_id: insightId } } })
+  const update = (change: (data: CodeInsights) => CodeInsights) =>
+    queryClient.setQueryData<CodeInsights>(keys.codeInsights(id), (data) => (data ? change(data) : data))
+  const settle = () => {
+    invalidateAfterJob(queryClient, id)
+    void queryClient.invalidateQueries({ queryKey: keys.codeInsights(id) })
+  }
+  const write = useMutation({
+    // The engine the cloud notice was shown for, so a meeting switched meanwhile is not sent elsewhere.
+    mutationFn: (engine: EngineName) =>
+      api((c) => c.POST('/meetings/{meeting_id}/code-insights', { params: { path: { meeting_id: id } }, body: { engine } })),
+    onSuccess: ({ insight }) => {
+      update((d) => ({ ...d, can_write: false, versions: [insight, ...d.versions] }))
+      settle()
+    },
+  })
+  const retry = useMutation({
+    mutationFn: (insightId: number) =>
+      api((c) => c.POST('/meetings/{meeting_id}/code-insights/{insight_id}/retry', path(insightId))),
+    onSuccess: ({ insight }) => {
+      update((d) => ({ ...d, can_write: false, versions: d.versions.map((v) => (v.id === insight.id ? insight : v)) }))
+      settle()
+    },
+  })
+  const remove = useMutation({
+    mutationFn: (insightId: number) =>
+      api((c) => c.DELETE('/meetings/{meeting_id}/code-insights/{insight_id}', path(insightId))),
+    onSuccess: (_, insightId) => {
+      update((d) => ({ ...d, versions: d.versions.filter((v) => v.id !== insightId) }))
+      settle()
+    },
+  })
+  return { write, retry, remove }
 }
 
 export function useActionItems(query: ActionItemsQuery, enabled = true) {
@@ -609,9 +658,9 @@ export function useQuestionActions(id: number) {
     void queryClient.invalidateQueries({ queryKey: keys.questions(id) })
   }
   const ask = useMutation({
-    mutationFn: (question: string) =>
+    mutationFn: ({ question, engine }: { question: string; engine: EngineName }) =>
       api((c) =>
-        c.POST('/meetings/{meeting_id}/questions', { params: { path: { meeting_id: id } }, body: { question } }),
+        c.POST('/meetings/{meeting_id}/questions', { params: { path: { meeting_id: id } }, body: { question, engine } }),
       ),
     onSuccess: ({ question }) => {
       update((t) => ({ ...t, can_ask: false, questions: [...t.questions, question] }))

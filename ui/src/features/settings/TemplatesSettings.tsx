@@ -12,7 +12,7 @@ import { useTypingSave } from './useTypingSave'
 const KIND_LABEL: Record<Template['kind'], string> = {
   summary: 'Summary',
   combine: 'Compare and combine notes',
-  code: 'Code insight',
+  code_insights: 'Code insights',
   ask: 'Questions about a meeting',
   resolve: 'Update combined notes with your choices',
 }
@@ -21,7 +21,8 @@ const KIND_TEXT: Record<Template['kind'], string> = {
   summary: 'Used for every summary. The transcript and your notes are added after it.',
   combine:
     'Used when notes are compared and combined. The notes, and the transcript when there is one, are added after it; the answer format is fixed.',
-  code: 'For the code insights of a later version.',
+  code_insights:
+    'Used when you write code insights. The summary and the code snippets of its strongest matches are added after it; the transcript and your notes are never sent. The answer format is fixed.',
   ask: 'Used when you ask about a meeting. The summary, your notes, the transcript, earlier answers and the question are added after it; the answer format is fixed.',
   resolve:
     'Used when the combined notes are updated with your choices. The combined notes and each disagreement with your choice are added after it; the answer format is fixed.',

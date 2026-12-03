@@ -57,7 +57,7 @@ export function AskView({ detail, queueBusy, pageRef, onOpenLine }: Props) {
   const blocked = !data?.can_ask || pending || question === '' || question.length > MAX_QUESTION_CHARS
   const target = data ? threadTarget(data, engines) : null
 
-  useKeptAtBottom(pageRef, questions, ask.isPending ? ask.variables : null)
+  useKeptAtBottom(pageRef, questions, ask.isPending ? ask.variables.question : null)
 
   const loaded = data != null
   useEffect(() => {
@@ -73,7 +73,7 @@ export function AskView({ detail, queueBusy, pageRef, onOpenLine }: Props) {
     setProblem(null)
     // Shown in the thread at once; given back to the field if it could not be sent.
     setText('')
-    ask.mutate(question, {
+    ask.mutate({ question, engine: data.engine }, {
       onError: (e) => {
         setText((now) => now || question)
         setProblem(`The question was not sent: ${errorText(e)}`)
@@ -159,7 +159,7 @@ export function AskView({ detail, queueBusy, pageRef, onOpenLine }: Props) {
           ))}
           {ask.isPending && (
             <li className={styles.exchange}>
-              <p className={styles.question}>{ask.variables}</p>
+              <p className={styles.question}>{ask.variables.question}</p>
               <p className={styles.working}>Answering…</p>
             </li>
           )}

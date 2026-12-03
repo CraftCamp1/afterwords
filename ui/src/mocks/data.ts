@@ -4,6 +4,7 @@ import type {
   ActionItem,
   AudioDevices,
   BackupFailure,
+  CodeInsight,
   CodeRepo,
   CodeTopic,
   Comparison,
@@ -97,6 +98,9 @@ export interface MockCodeMatches {
   topics: CodeTopic[]
 }
 
+/** Code insights as stored: with the summary they were written from, for summary_changed. */
+export type MockCodeInsight = CodeInsight & { summary_id: number | null }
+
 /** An action item as stored; the meeting's title, start and space are joined in when it is sent. */
 export type MockActionItem = Omit<ActionItem, 'meeting_title' | 'meeting_started_at' | 'meeting_space'>
 
@@ -152,6 +156,10 @@ export interface MockDb {
   appliedChoices: Map<number, string>
   repos: MockRepo[]
   codeMatches: Map<number, MockCodeMatches>
+  /** Every version of code insights, newest last. */
+  codeInsights: MockCodeInsight[]
+  /** For trying the interface against a service from before code insights. */
+  noCodeInsights: boolean
   /** How long a mock index run takes. */
   indexMs: number
   backup: MockBackup
@@ -909,6 +917,40 @@ function addCode(db: MockDb, now: Date, summaryOf: (meetingId: number) => number
     ],
   })
   db.codeMatches.set(6, { computed_at: ago(30 * HOUR), summary_id: summaryOf(6), stale: false, topic_count: 3, topics: [] })
+
+  const written = new Date(now.getTime() - 50 * MIN)
+  db.codeInsights.push({
+    id: 1,
+    meeting_id: 1,
+    job_id: null,
+    summary_id: summaryOf(1),
+    state: 'done',
+    job_state: null,
+    body_markdown: [
+      '**Likely changes**',
+      '',
+      '- `docs/migration/checklist.md`: the checklist the action item names. It has no step for the export dialog, which moved to the next release.',
+      '- `src/migrate/notes.py` may need a change too, but it was not among the snippets, so this is a guess.',
+      '',
+      '**Risks and open questions**',
+      '',
+      '- The snippets do not show who runs the checklist or when. That stays open.',
+    ].join('\n'),
+    nothing_found: false,
+    partial: false,
+    files: [{ repo_id: tools.id, repo_name: tools.name, path: 'docs/migration/checklist.md', symbol: null, start_line: 1, end_line: 24 }],
+    referenced: ['docs/migration/checklist.md'],
+    summary_changed: false,
+    note: null,
+    error: null,
+    engine: 'claude',
+    asked_engine: 'claude',
+    model: 'claude-sonnet',
+    engine_display_name: null,
+    destination: null,
+    created_at: iso(written),
+    finished_at: iso(new Date(written.getTime() + 25_000)),
+  })
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -948,8 +990,11 @@ Use only what was said.
 Sections: Summary, Decisions, Action items, Open questions.
 Leave out a section that has no content.`
 
-export const DEFAULT_CODE_PROMPT = `For each topic where the code snippets below clearly relate, say where a change would be made.
-Refer only to code shown. If nothing relates, answer NONE.`
+export const DEFAULT_CODE_PROMPT = `For the topics where the code snippets clearly relate, write two short parts:
+1. Likely changes: which files and symbols are most likely to change, and why.
+2. Risks and open questions: what could break or is unclear in the code.
+Use only the summary and the snippets. When the snippets do not support a conclusion, say so.
+If nothing is relevant, answer NONE.`
 
 export const DEFAULT_COMBINE_PROMPT = `Compare the notes below from the same meeting. Say what they share, what only one has,
 and where they disagree. Then write one combined version in the language of the notes.`
@@ -1215,7 +1260,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     words: ['Kubernetes', 'Grafana', 'OpenVINO', 'Logseq'],
     templates: [
       { id: 1, name: 'summary', kind: 'summary', prompt: DEFAULT_SUMMARY_PROMPT, is_default: true, has_default: true },
-      { id: 2, name: 'code-insight', kind: 'code', prompt: DEFAULT_CODE_PROMPT, is_default: true, has_default: true },
+      { id: 2, name: 'Default code insight', kind: 'code_insights', prompt: DEFAULT_CODE_PROMPT, is_default: true, has_default: true },
       { id: 3, name: 'combine', kind: 'combine', prompt: DEFAULT_COMBINE_PROMPT, is_default: true, has_default: true },
       { id: 5, name: 'resolve', kind: 'resolve', prompt: DEFAULT_RESOLVE_PROMPT, is_default: true, has_default: true },
     ],
@@ -1235,6 +1280,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     appliedChoices: new Map(),
     repos: [],
     codeMatches: new Map(),
+    codeInsights: [],
+    noCodeInsights: false,
     indexMs: 4000,
     backup: createBackup(scenario, now),
     actionItems: [],

@@ -4,17 +4,20 @@ import { useCodeMatches, useFindCodeMatches } from '../../api/queries'
 import type { CodeMatch } from '../../api/types'
 import { Button } from '../../components/Button'
 import { matchLocation } from '../../lib/code'
+import { CodeInsights } from './CodeInsights'
 import styles from './CodeSection.module.css'
 import type { Flash } from './MeetingTopBar'
 
 interface Props {
   meetingId: number
+  /** Some job is running now, so queued code insights wait for it. */
+  queueBusy: boolean
   onFlash: (flash: Flash) => void
   onError: (message: string) => void
 }
 
-/** Files and symbols for each topic of the summary. Nothing at all when nothing matched. */
-export function CodeSection({ meetingId, onFlash, onError }: Props) {
+/** Files and symbols for each topic of the summary, and code insights from them. Nothing at all when nothing matched. */
+export function CodeSection({ meetingId, queueBusy, onFlash, onError }: Props) {
   const matches = useCodeMatches(meetingId)
   const find = useFindCodeMatches(meetingId)
   const [lookedAgain, setLookedAgain] = useState(false)
@@ -104,6 +107,7 @@ export function CodeSection({ meetingId, onFlash, onError }: Props) {
           </div>
         ))
       )}
+      {!none && <CodeInsights meetingId={meetingId} queueBusy={queueBusy} onFlash={onFlash} onError={onError} />}
     </section>
   )
 }
