@@ -233,10 +233,10 @@ Someone else sends their notes from the same meeting. The app compares them with
 
 **Code insights (standard prompt)**
 
-- [ ] Send only the matched snippets, the summary, and the standard prompt to the summary engine.
-- [ ] Render the answer as its own section with links to the files it refers to.
-- [ ] Leave the section out when no match is strong enough, so there is no filler.
-- [ ] Make the prompt editable in settings, with a reset to default.
+- [x] Send only the matched snippets, the summary, and the standard prompt to the summary engine.
+- [x] Render the answer as its own section with links to the files it refers to.
+- [x] Leave the section out when no match is strong enough, so there is no filler.
+- [x] Make the prompt editable in settings, with a reset to default.
 
 **Smaller additions**
 
