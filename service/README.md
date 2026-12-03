@@ -244,7 +244,7 @@ The running service does not serve the schema.
 | Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=` (newest first, with tags and latest job), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `GET`, `PATCH` (title, started_at, space, engine; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
 | Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine`; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
 | Notes from others | `GET`, `POST /meetings/{id}/other-notes` (`author` 1 to 100 characters, `body_markdown` up to 100,000; at most 20 per meeting, 409 then); `GET`, `PATCH`, `DELETE /meetings/{id}/other-notes/{note_id}` |
-| Compare | `GET /meetings/{id}/compare-info?engine=` (engine, model, whether it runs on this PC, the notes and transcript it would get, whether it can run and why not; no network), `POST /meetings/{id}/comparisons` (optional `engine`, `after_edit`; 202 with the job, `kind: "compare"`; 409 with the reason), `GET /meetings/{id}/comparisons` (versions), `GET /meetings/{id}/comparison` (latest; 404 when none), `GET /meetings/{id}/comparisons/{cid}`, `PUT /meetings/{id}/comparisons/{cid}/draft` (save the edited combined draft). See Compare notes |
+| Compare | `GET /meetings/{id}/compare-info?engine=` (engine, model, whether it runs on this PC, the notes and transcript it would get, whether it can run and why not; no network), `POST /meetings/{id}/comparisons` (optional `engine`, `after_edit`; 202 with the job, `kind: "compare"`; 409 with the reason), `GET /meetings/{id}/comparisons` (versions), `GET /meetings/{id}/comparison` (latest; 404 when none), `GET /meetings/{id}/comparisons/{cid}`, `PUT /meetings/{id}/comparisons/{cid}/draft` (save the edited combined draft), `PUT /meetings/{id}/comparisons/{cid}/choices/{index}` (`kind: "claim"` with `claim`, the claim's position, or `kind: "both"`; latest version only, else 409), `POST /meetings/{id}/comparisons/{cid}/choices/accept-suggestions` (never replaces a choice), `DELETE /meetings/{id}/comparisons/{cid}/choices`, `POST /meetings/{id}/comparisons/{cid}/apply-choices` (optional `engine`; 202 with the job, `kind: "compare"`, `applies_choices: true`; 409 with the reason). See Compare notes |
 | Ask | `GET /meetings/{id}/questions` (the thread, oldest first, each waiting question with its `job_state`, `queued` or `running`, and the engine it was asked with, `asked_engine`; with whether a question can be asked now and why not, and the engine that would answer; no network), `POST /meetings/{id}/questions` (`question` up to 2,000 characters, optional `engine`; 202 with the question and its job, `kind: "ask"`; 409 with the reason), `POST /meetings/{id}/questions/{qid}/retry` (a failed one; 202, 409), `DELETE /meetings/{id}/questions/{qid}` (204; 409 while it is being answered). See Ask about a meeting |
 | Action items | `GET /action-items?space=&state=&owner=&due_from=&due_to=&meeting_id=` (`state` `open`, `done` or `all`, the default; `owner` matches whatever the case; `due_from` inclusive, `due_to` exclusive, both `YYYY-MM-DD`; open items first by due day, items without one last, then done ones latest ticked first; each item carries its meeting's title, start and space), `POST /meetings/{id}/action-items` (`task` 1 to 500 characters, optional `owner` and `due_text` up to 100; 201, made by hand), `PATCH /meetings/{id}/action-items/{item_id}` (any of `task`, `owner`, `due_text`, `done`; an empty owner or due clears it), `DELETE /meetings/{id}/action-items/{item_id}` (204). See Action items |
 | Search | `POST /search` (body: `q` and the same filters as `GET /meetings`, `limit`, `offset`; see Search below) |
@@ -371,6 +371,32 @@ it is on this PC (Ollama) or sends the notes and transcript to the cloud (Claude
 when the run is queued. With Ollama the run keeps room in `ollama_num_ctx` for a 4096-token answer,
 so less input fits than for a summary; `compare-info` says when the notes are too long. Added notes
 cannot be signed "Me", "You" or "Myself"; the owner's note is marked as such in the prompt.
+
+### Choices on disagreements
+
+On the latest version each disagreement can get a choice: one claim (by its position) or keep both.
+Choices are stored per version (`comparison_choices`, migration 11) and a new comparison starts
+without any. A comparison says, per disagreement, its `choice` and the claim the transcript
+`suggested` (only when the lines it cites still exist), and counts `open_choices` and
+`suggested_open`. Accept suggestions sets the suggested claim where nothing is chosen yet.
+
+`apply-choices` queues a compare job that rewrites the latest combined draft with the choices, using
+the `resolve` template, and stores the result as a new version with the same comparison and the
+choices carried over (`updated_from`). The engine gets the draft and, per disagreement, the topic,
+the claims and the choice; a choice that matches the recording is marked "(per the recording)" once,
+and an open one stays marked as open. The reply is read strictly: it must be one `<combined>` block,
+not empty, and it may change only what the choices that changed since the last update explain. It
+is compared with the draft by paragraph, heading and list item, with spaces collapsed, so
+re-wrapping is free: at most three of them per changed choice, no heading dropped, no more of them
+gone than changed choices, and at most twice the length of those choices' claims and marks in
+characters removed plus added. Besides that, per chosen claim (not "keep both") one open question
+that asks about that disagreement may go, without counting against those limits: a block ending in
+"?", or a block whose whole section goes, heading included. No other question may go. Otherwise the job fails ("The answer changed more than your
+choices; nothing was saved. Try again.") and stores nothing. The draft is sent exactly as written,
+except that block tags in it are neutralised; the reply gets them back, so the person's own text is
+stored unchanged. The draft must not change between queueing and storing (as for a comparison); the
+last check runs in the transaction that stores the new version. It answers 409 when the version is not
+the latest, nothing is chosen, the draft already uses these choices, or the meeting is busy.
 
 ## Ask about a meeting
 

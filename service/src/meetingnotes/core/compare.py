@@ -2,10 +2,12 @@
 
 Pure: the caller loads the notes and the transcript and stores the result. Everything the model
 returns is untrusted text. It is checked, capped and kept as text; nothing in it is followed."""
+import difflib
 import hashlib
 import json
 import re
-from collections.abc import Iterable, Sequence
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from meetingnotes.core.merge import format_timestamp
@@ -65,7 +67,7 @@ Rules for the combined notes:
   transcript does not settle it or when there is no transcript.
 - Use empty lists when there is nothing to put in them."""
 
-_TAGS = r"(?:transcript|notes?|comparison|combined)"
+_TAGS = r"(?:transcript|notes?|comparison|combined|choices?)"
 # Zero-width and direction marks: invisible, but they can hide a tag or turn text around.
 _INVISIBLE = re.compile("[؜᠎​-‏‪-‮⁠-⁤⁦-⁩﻿]")
 # Replacing "<" (also a fullwidth or small one) with a lookalike keeps material from closing or
@@ -458,3 +460,279 @@ def to_json(result: CompareResult, notes: Sequence[NoteInput], transcript_used: 
         },
         ensure_ascii=False,
     )
+
+
+# Choices: the owner settles disagreements, and the combined draft is updated with them
+
+
+EDITED_SINCE_UPDATE_QUEUED = "The combined notes changed after this update was started. Update them again."
+PER_RECORDING = "(per the recording)"
+# Blocks of the draft one settled disagreement may change; it can be named in a few places.
+LINES_PER_CHANGE = 3
+# Characters any update may change on top of what the choices explain: punctuation, a joining word.
+CHARS_SLACK = 40
+CHANGED_TOO_MUCH = "The answer changed more than your choices; nothing was saved. Try again."
+_TO_CONFIRM = "(to confirm: ... or ...)"
+
+# The parser depends on this, so it is added after the editable template and cannot be edited away.
+CHOICES_OUTPUT_FORMAT = """\
+Answer in exactly this format and nothing else:
+
+<combined>
+The whole updated notes in Markdown.
+</combined>"""
+
+_CHOICES_FORMAT_DRAFT = "The whole updated notes in Markdown."
+
+
+def suggested_claim(sources: Sequence[str], supports: str | None) -> int | None:
+    """The position of the one claim the recording supports; None when it supports none, or a note
+    that made more than one claim here."""
+    found = [i for i, source in enumerate(sources) if supports is not None and source == supports]
+    return found[0] if len(found) == 1 else None
+
+
+def applied_choices(choices: Mapping[int, int | None]) -> dict[int, int]:
+    """The choices that change the notes, by disagreement: "keep both" writes the same as no choice."""
+    return {d: c for d, c in sorted(choices.items()) if c is not None}
+
+
+def choices_to_json(choices: Mapping[int, int]) -> str:
+    return json.dumps(sorted(choices.items()))
+
+
+def choices_from_json(text: str | None) -> dict[int, int]:
+    return {int(d): int(c) for d, c in json.loads(text)} if text else {}
+
+
+@dataclass(frozen=True)
+class Resolution:
+    topic: str
+    claims: tuple[str, ...]
+    # Position in claims; None keeps the disagreement open.
+    chosen: int | None
+    # The chosen claim is the one the recording supports.
+    per_recording: bool
+
+
+def _one_line(text: str) -> str:
+    # A claim on one line cannot pose as a choice of its own.
+    return _neutralise(_SPACES.sub(" ", text).strip())
+
+
+# A tag split by invisible characters still reads as a tag to a model, so they may sit inside it.
+_GAP = rf"[\s{_INVISIBLE.pattern[1:-1]}]*"
+_TAG_NAME = re.compile(rf"{_GAP}[/／]?{_GAP}{_TAGS}\b", re.IGNORECASE)
+_DRAFT_TAG = re.compile(rf"[<＜﹤](?={_TAG_NAME.pattern})", re.IGNORECASE)
+
+
+def neutralise_draft(draft: str) -> str:
+    """The draft as sent for an update: block tags made harmless, and nothing else changed, so an
+    emoji joined with U+200D stays whole."""
+    return _DRAFT_TAG.sub(_SAFE_LT, draft)
+
+
+def restore_draft_tags(draft: str, original: str) -> str:
+    """Puts back the block tags the person wrote, which were neutralised for the model. Only tag
+    strings that were in the original come back, and only when that cannot be mistaken for text."""
+    found: dict[str, set[str]] = {}
+    for match in _DRAFT_TAG.finditer(original):
+        name = _TAG_NAME.match(original, match.end())
+        if name:
+            tag = original[match.start() : name.end()]
+            found.setdefault(_SAFE_LT + tag[1:], set()).add(tag)
+    for neutral, tags in found.items():
+        if len(tags) == 1 and neutral not in original:
+            draft = draft.replace(neutral, next(iter(tags)))
+    return draft
+
+
+def build_choices_message(draft: str, resolutions: Sequence[Resolution]) -> str:
+    items = []
+    for n, r in enumerate(resolutions, 1):
+        lines = [f"Disagreement {n}: {_one_line(r.topic) or '(no topic)'}", "Claims:"]
+        lines += [f"- {_one_line(c)}" for c in r.claims]
+        if r.chosen is None:
+            lines.append(f'Choice: none. Keep it open as "{_TO_CONFIRM}" with both values.')
+        else:
+            mark = f' Mark it "{PER_RECORDING}" once.' if r.per_recording else " Add no mark."
+            lines.append(f'Choice: "{_one_line(r.claims[r.chosen])}".{mark}')
+        items.append("\n".join(lines))
+    return (
+        f"<combined>\n{neutralise_draft(draft)}\n</combined>\n\n"
+        f"<choices>\n{chr(10).join(items) if items else 'None.'}\n</choices>"
+    )
+
+
+def build_choices_request(
+    template: str, draft: str, resolutions: Sequence[Resolution], max_input_chars: int
+) -> tuple[str, str]:
+    """(system, user) for updating the draft with the choices; CompareError when it does not fit."""
+    system = f"{template.rstrip()}\n\n{CHOICES_OUTPUT_FORMAT}"
+    user = build_choices_message(draft, resolutions)
+    size = len(system) + len(user)
+    if size > max_input_chars:
+        raise CompareError(
+            f"the combined notes are too long for this engine: {size} characters with the instructions,"
+            f" over this engine's limit of {max(max_input_chars, 0)}"
+        )
+    return system, user
+
+
+_BLOCK_START = re.compile(r"\s*(?:#{1,6}\s|[-*+]\s|\d{1,9}[.)]\s|>|```|\|)")
+_HEADING = re.compile(r"\s*#{1,6}\s")
+
+
+def draft_blocks(text: str) -> list[str]:
+    """Paragraphs, headings and list items with their spaces collapsed, so re-wrapping a sentence
+    changes nothing."""
+    blocks: list[list[str]] = []
+    open_block = False
+    for line in text.splitlines():
+        if not line.strip():
+            open_block = False
+        elif open_block and not _BLOCK_START.match(line):
+            blocks[-1].append(line)
+        else:
+            blocks.append([line])
+            open_block = not _HEADING.match(line)
+    return [_SPACES.sub(" ", " ".join(b)).strip() for b in blocks]
+
+
+def _opcodes(a: list[str], b: list[str]) -> list[tuple[str, int, int, int, int]]:
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
+
+
+def _changed_blocks(a: list[str], b: list[str]) -> int:
+    return sum(max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in _opcodes(a, b) if tag != "equal")
+
+
+def changed_blocks(before: str, after: str) -> int:
+    return _changed_blocks(draft_blocks(before), draft_blocks(after))
+
+
+# Shorter runs of the same characters are chance, not kept text.
+_KEPT_RUN = 4
+
+
+def _changed_chars(a: list[str], b: list[str]) -> int:
+    total = 0
+    for tag, i1, i2, j1, j2 in _opcodes(a, b):
+        if tag == "equal":
+            continue
+        old, new = "\n".join(a[i1:i2]), "\n".join(b[j1:j2])
+        chars = difflib.SequenceMatcher(None, old, new, autojunk=False)
+        kept = sum(m.size for m in chars.get_matching_blocks() if m.size >= _KEPT_RUN)
+        total += len(old) + len(new) - 2 * kept
+    return total
+
+
+def changed_chars(before: str, after: str) -> int:
+    """Characters removed plus characters added, over the blocks that differ."""
+    return _changed_chars(draft_blocks(before), draft_blocks(after))
+
+
+def change_budget(changed: Sequence[Resolution]) -> int:
+    """Characters the changed choices can explain: their claims, the open wording and the mark, once
+    taken out and once written."""
+    per = (sum(len(c) for c in r.claims) + len(_TO_CONFIRM) + len(PER_RECORDING) for r in changed)
+    return 2 * sum(per) + CHARS_SLACK
+
+
+_WORD = re.compile(r"[^\W_]{4,}")
+# Words a question shares with a disagreement's topic and claims before it counts as asking it.
+_QUESTION_WORDS = 2
+
+
+def _words(text: str) -> set[str]:
+    return set(_WORD.findall(text.casefold()))
+
+
+def _answered_questions(a: list[str], b: list[str], changed: Sequence[Resolution]) -> set[int]:
+    """Blocks of the draft the reply removed because a chosen claim answers them: one per chosen
+    claim, each a question or in a section that is then empty, and asking about that disagreement
+    more than about any other changed one."""
+    left = Counter(b)
+    gone = {i for i, block in enumerate(a) if not _HEADING.match(block) and left[block] == 0}
+    # Sections whose heading went too: their blocks went with them.
+    sections: list[tuple[bool, list[int]]] = [(False, [])]
+    for i, block in enumerate(a):
+        if _HEADING.match(block):
+            sections.append((left[block] == 0, []))
+        else:
+            sections[-1][1].append(i)
+    emptied = {i for dropped, s in sections if dropped and all(j in gone for j in s) for i in s}
+    topics = [_words(" ".join((r.topic, *r.claims))) for r in changed]
+    answered: set[int] = set()
+    used: set[int] = set()
+    for i in sorted(gone):
+        if not (a[i].endswith("?") or i in emptied):
+            continue
+        scores = [len(_words(a[i]) & t) for t in topics]
+        best = max(scores, default=0)
+        if best < _QUESTION_WORDS or scores.count(best) > 1:
+            continue
+        r = scores.index(best)
+        if changed[r].chosen is None or r in used:
+            continue
+        used.add(r)
+        answered.add(i)
+    return answered
+
+
+def _without_answered(a: list[str], b: list[str], changed: Sequence[Resolution]) -> list[str]:
+    """The draft's blocks less the answered questions, and less a heading left with nothing under it."""
+    answered = _answered_questions(a, b, changed)
+    left = Counter(b)
+    sections: list[tuple[int | None, list[int]]] = [(None, [])]
+    for i, block in enumerate(a):
+        if _HEADING.match(block):
+            sections.append((i, []))
+        else:
+            sections[-1][1].append(i)
+    kept: list[str] = []
+    for heading, under in sections:
+        emptied = bool(under) and all(j in answered for j in under)
+        if heading is not None and not (emptied and left[a[heading]] == 0):
+            kept.append(a[heading])
+        kept += [a[j] for j in under if j not in answered]
+    return kept
+
+
+def _drops_a_question(before: list[str], after: list[str]) -> bool:
+    """A question left out that the choices do not answer."""
+    deleted = (b for tag, i1, i2, _, _ in _opcodes(before, after) if tag == "delete" for b in before[i1:i2])
+    return any(b.endswith("?") for b in deleted)
+
+
+def parse_updated_draft(reply: str, current: str, changed: Sequence[Resolution]) -> str:
+    """The updated draft from the model's answer, or CompareError. The answer may change only what
+    the changed choices explain; the person's own text, block tags included, comes back as written."""
+    if len(reply) > MAX_REPLY_CHARS:
+        raise CompareError(f"the answer is longer than {MAX_REPLY_CHARS} characters")
+    # The last opening tag: a model may echo the format first. The last closing one: the draft may
+    # mention the tag.
+    opens = list(_DRAFT_OPEN.finditer(reply))
+    if not opens:
+        raise CompareError("the answer has no <combined> block; it may have been cut off")
+    closes = list(_DRAFT_CLOSE.finditer(reply, opens[-1].end()))
+    if not closes:
+        raise CompareError("the updated notes are not closed; the answer may have been cut off")
+    draft = _unfence(_CONTROL.sub("", reply[opens[-1].end() : closes[-1].start()]))
+    if not draft or draft == _CHOICES_FORMAT_DRAFT:
+        raise CompareError("the updated notes are empty")
+    if len(draft) > MAX_DRAFT_CHARS:
+        raise CompareError(f"the updated notes are longer than {MAX_DRAFT_CHARS} characters")
+    after = draft_blocks(draft)
+    # A question a chosen claim answers may go, with its heading when nothing is left under it.
+    before = _without_answered(draft_blocks(neutralise_draft(current)), after, changed)
+    changes = len(changed)
+    if (
+        _changed_blocks(before, after) > LINES_PER_CHANGE * max(changes, 1)
+        or _changed_chars(before, after) > change_budget(changed)
+        or len(before) - len(after) > changes
+        or any(h not in after for h in before if _HEADING.match(h))
+        or _drops_a_question(before, after)
+    ):
+        raise CompareError(CHANGED_TOO_MUCH)
+    return restore_draft_tags(draft, current)

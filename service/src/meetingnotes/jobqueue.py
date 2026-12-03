@@ -9,10 +9,17 @@ from collections.abc import Callable
 from meetingnotes import priority, store
 from meetingnotes.config import Settings
 from meetingnotes.core.ask import MAX_QUESTIONS, AskError, clean_question
-from meetingnotes.core.compare import CompareError, build_request, label_notes
+from meetingnotes.core.compare import (
+    CompareError,
+    applied_choices,
+    build_request,
+    choices_from_json,
+    choices_to_json,
+    label_notes,
+)
 from meetingnotes.core.summarize import SummarizeError
 from meetingnotes.engines import EngineError
-from meetingnotes.models import ASK_STEP, COMPARE_STEP, Job, Question
+from meetingnotes.models import ASK_STEP, COMPARE_STEP, Comparison, Job, Question
 from meetingnotes.pipeline import (
     STEP_FUNCTIONS,
     PipelineContext,
@@ -395,6 +402,51 @@ def compare_notes(
         kind="compare",
         compare_base=previous,
         destination=fixed_destination(conn, meeting_id, engine, settings),
+    )
+    store.update_meeting(conn, meeting_id, status="queued")
+    return job
+
+
+def check_can_apply_choices(conn: sqlite3.Connection, meeting_id: int, comparison: Comparison) -> None:
+    """ValueError saying why the combined notes cannot be updated with this comparison's choices now."""
+    latest = store.latest_comparison(conn, meeting_id)
+    if latest is None or latest.id != comparison.id:
+        raise ValueError("only the latest version of the combined notes can be updated with choices")
+    chosen = applied_choices(store.comparison_choices(conn, comparison.id))
+    if chosen == choices_from_json(comparison.choices_applied):
+        if not chosen:
+            raise ValueError("choose an answer for a disagreement first")
+        raise ValueError("the combined notes already use these choices")
+    meeting = store.get_meeting(conn, meeting_id)
+    if meeting.status == "recording":
+        raise ValueError(f"meeting {meeting_id} is recording; stop it first")
+    job = store.latest_job(conn, meeting_id)
+    if job is not None and job.state in ("queued", "running"):
+        raise ValueError(f"meeting {meeting_id} is being processed; try again when it is done")
+
+
+def apply_choices(
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    comparison: Comparison,
+    engine: str | None = None,
+    *,
+    settings: Settings | None = None,
+) -> Job:
+    """Queue a job that writes the latest combined draft again with the owner's choices, as a new
+    version. The choices and the draft are taken as they are now: a later edit stops the job."""
+    check_can_apply_choices(conn, meeting_id, comparison)
+    engine = engine or store.get_meeting(conn, meeting_id).engine
+    chosen = applied_choices(store.comparison_choices(conn, comparison.id))
+    job = store.enqueue_job(
+        conn,
+        meeting_id,
+        step=COMPARE_STEP,
+        engine=engine,
+        kind="compare",
+        compare_base=comparison,
+        destination=fixed_destination(conn, meeting_id, engine, settings),
+        compare_choices=choices_to_json(chosen),
     )
     store.update_meeting(conn, meeting_id, status="queued")
     return job

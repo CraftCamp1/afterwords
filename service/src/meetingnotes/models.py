@@ -15,7 +15,7 @@ JobState = Literal["queued", "running", "done", "failed"]
 JobKind = Literal["process", "redo", "label", "compare", "ask"]
 # How speaker labelling went for a meeting; None when it was not asked for.
 LabelsState = Literal["done", "skipped", "failed"]
-TemplateKind = Literal["summary", "code", "combine", "ask"]
+TemplateKind = Literal["summary", "code", "combine", "ask", "resolve"]
 SearchSource = Literal["transcript", "summary", "note", "other_note", "combined"]
 ExportTarget = Literal["file", "logseq"]
 
@@ -93,6 +93,12 @@ class Job:
     with_summary: bool = False
     # Where the engine sends the text, fixed when queued; None when not fixed.
     destination: str | None = None
+    # A compare job that applies the owner's choices to the latest draft: the choices as JSON.
+    compare_choices: str | None = None
+
+    @property
+    def applies_choices(self) -> bool:
+        return self.compare_choices is not None
 
     @property
     def steps(self) -> tuple[str, ...]:
@@ -187,6 +193,10 @@ class Comparison:
     notes_hash: str | None = None
     engine_display_name: str | None = None
     destination: str | None = None
+    # Written by applying choices to this earlier version's draft; the comparison itself is the same.
+    updated_from_id: int | None = None
+    # compare.choices_to_json of the choices the draft was written with; None when none were.
+    choices_applied: str | None = None
 
     @property
     def edited(self) -> bool:

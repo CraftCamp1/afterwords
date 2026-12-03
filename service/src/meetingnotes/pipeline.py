@@ -1,4 +1,5 @@
 """The processing steps of a meeting. Each step is idempotent: after a crash it runs again from its start."""
+import json
 import logging
 import sqlite3
 from collections.abc import Callable
@@ -240,8 +241,13 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
 
 
 def check_draft_not_edited(conn: sqlite3.Connection, job: Job) -> None:
-    """CompareError when the latest draft was edited and this job was not queued over that edit."""
+    """CompareError when the latest draft was edited and this job was not queued over that edit. A
+    job that applies choices rewrites the very draft it was queued with, so any change stops it."""
     latest = store.latest_comparison(conn, job.meeting_id)
+    if job.applies_choices:
+        if latest is None or store.compare_base(conn, job.id) != (latest.id, store.draft_hash(latest)):
+            raise compare_notes.CompareError(compare_notes.EDITED_SINCE_UPDATE_QUEUED)
+        return
     if latest is None or not latest.edited:
         return
     if store.compare_base(conn, job.id) != (latest.id, store.draft_hash(latest)):
@@ -249,7 +255,8 @@ def check_draft_not_edited(conn: sqlite3.Connection, job: Job) -> None:
 
 
 def compare(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
-    """Compare the meeting's notes and write a combined draft, as a new comparison version."""
+    """Compare the meeting's notes and write a combined draft, as a new comparison version; or, for a
+    job queued with choices, write the latest draft again with them."""
     job = store.latest_job(ctx.conn, meeting_id)
     if job is not None and store.job_has_comparison(ctx.conn, job.id):
         log.info("meeting %d already compared by job %d", meeting_id, job.id)
@@ -257,6 +264,9 @@ def compare(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> Non
         return
     if job is not None:
         check_draft_not_edited(ctx.conn, job)
+    if job is not None and job.applies_choices:
+        apply_choices(ctx, job, on_progress)
+        return
     meeting = store.get_meeting(ctx.conn, meeting_id)
     template_id, template = store.get_template(ctx.conn, "combine")
     own = store.get_note(ctx.conn, meeting_id)
@@ -298,6 +308,60 @@ def compare(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> Non
         result.repaired,
         result.dropped_refs,
         compare_notes.labels_in_draft(result.draft, [n.label for n in notes]),
+    )
+    on_progress(1.0)
+
+
+def apply_choices(ctx: PipelineContext, job: Job, on_progress: Progress) -> None:
+    """Write the latest combined draft again with the choices the job was queued with, as a new version.
+    Only the settled wording may change; the rest of the draft, edits included, stays as it is."""
+    meeting = store.get_meeting(ctx.conn, job.meeting_id)
+    base = store.latest_comparison(ctx.conn, job.meeting_id)
+    chosen = compare_notes.choices_from_json(job.compare_choices)
+    before = compare_notes.choices_from_json(base.choices_applied)
+    disagreements = json.loads(base.result_json)["disagreements"]
+    suggestions = store.comparison_suggestions(ctx.conn, base)
+    resolutions = [
+        compare_notes.Resolution(
+            topic=d["topic"],
+            claims=tuple(c["text"] for c in d["claims"]),
+            chosen=chosen.get(i),
+            per_recording=chosen.get(i) is not None and chosen.get(i) == suggestions[i],
+        )
+        for i, d in enumerate(disagreements)
+    ]
+    changed = [r for i, r in enumerate(resolutions) if chosen.get(i) != before.get(i)]
+    template_id, template = store.get_template(ctx.conn, "resolve")
+    engine = engine_for_job(ctx, job, meeting)
+    output_tokens = compare_notes.COMPARE_OUTPUT_TOKENS
+    system, user = compare_notes.build_choices_request(
+        template, base.body_markdown, resolutions, engine.input_limit(output_tokens)
+    )
+    on_progress(0.1)
+    reply = engine.complete(system=system, user=user, max_output_tokens=output_tokens)
+    draft = compare_notes.parse_updated_draft(reply, base.body_markdown, changed)
+    store.add_updated_comparison(
+        ctx.conn,
+        base,
+        # In the same transaction: the draft may have been edited while the model was answering.
+        check=lambda: check_draft_not_edited(ctx.conn, job),
+        draft_markdown=draft,
+        choices_applied=compare_notes.choices_to_json(chosen),
+        engine=engine.name,
+        model=engine.model,
+        template_id=template_id,
+        job_id=job.id,
+        **writer(ctx.settings, engine.name),
+    )
+    log.info(
+        "meeting %d combined notes updated with %s: %d disagreements, %d chosen, %d changed,"
+        " %d blocks changed",
+        job.meeting_id,
+        engine.name,
+        len(disagreements),
+        len(chosen),
+        len(changed),
+        compare_notes.changed_blocks(base.body_markdown, draft),
     )
     on_progress(1.0)
 

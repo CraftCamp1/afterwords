@@ -1496,6 +1496,388 @@
         }
       }
     },
+    "/meetings/{meeting_id}/comparisons/{comparison_id}/choices/{index}": {
+      "put": {
+        "tags": [
+          "compare"
+        ],
+        "summary": "Set Choice",
+        "description": "Chooses one claim of a disagreement, or keeping both. 404 when the comparison has no such\ndisagreement, 422 when the claim is not one of its claims, 409 for an earlier version.",
+        "operationId": "setComparisonChoice",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "comparison_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Comparison Id"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "title": "Index"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChoiceBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/comparisons/{comparison_id}/choices/accept-suggestions": {
+      "post": {
+        "tags": [
+          "compare"
+        ],
+        "summary": "Accept Suggestions",
+        "description": "Chooses the suggested claim of every disagreement that has one and no choice yet. A choice\nalready made, \"keep both\" included, is never changed.",
+        "operationId": "acceptComparisonSuggestions",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "comparison_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Comparison Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/comparisons/{comparison_id}/choices": {
+      "delete": {
+        "tags": [
+          "compare"
+        ],
+        "summary": "Clear Choices",
+        "description": "Removes every choice of this comparison. The combined notes stay as they are.",
+        "operationId": "clearComparisonChoices",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "comparison_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Comparison Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/comparisons/{comparison_id}/apply-choices": {
+      "post": {
+        "tags": [
+          "compare"
+        ],
+        "summary": "Apply Choices",
+        "description": "Queue a compare job that writes this (the latest) combined draft again with the choices, as\na new version: a chosen claim replaces its \"(to confirm: ...)\" wording, and nothing else\nchanges. The notes are sent to the engine again, as for a comparison. 409 with the reason\n(Comparison.apply_choices_reason) when it cannot start, or when the draft does not fit.",
+        "operationId": "applyComparisonChoices",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "comparison_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Comparison Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ApplyChoicesRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/meetings/{meeting_id}/questions": {
       "get": {
         "tags": [
@@ -6069,6 +6451,31 @@
         "type": "object",
         "title": "AddSpeakerLabels"
       },
+      "ApplyChoicesRequest": {
+        "properties": {
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ollama",
+                  "claude",
+                  "claude_api",
+                  "openai"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine",
+            "description": "Engine for this update only; null uses the meeting's"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ApplyChoicesRequest"
+      },
       "AudioDevices": {
         "properties": {
           "available": {
@@ -6440,6 +6847,37 @@
           "personal"
         ],
         "title": "BatchExportResult"
+      },
+      "ChoiceBody": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "claim",
+              "both"
+            ],
+            "title": "Kind"
+          },
+          "claim": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim",
+            "description": "Needed with kind claim: the claim's position"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "ChoiceBody"
       },
       "CodeMatch": {
         "properties": {
@@ -7055,6 +7493,18 @@
             "title": "Destination",
             "description": "Where the engine sent the text when it wrote this, in words; null when not kept"
           },
+          "updated_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated From",
+            "description": "This version's draft was written by updating that version's draft with the owner's choices; the comparison itself is the same. Null for a comparison run. Always sent"
+          },
           "sources": {
             "items": {
               "$ref": "#/components/schemas/NoteSource"
@@ -7093,6 +7543,28 @@
             "type": "string",
             "title": "Generated Markdown",
             "description": "The draft as the model wrote it, to go back to"
+          },
+          "open_choices": {
+            "type": "integer",
+            "title": "Open Choices",
+            "description": "Disagreements without a choice"
+          },
+          "suggested_open": {
+            "type": "integer",
+            "title": "Suggested Open",
+            "description": "Disagreements without a choice that have a suggested claim"
+          },
+          "apply_choices_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apply Choices Reason",
+            "description": "Why the combined notes cannot be updated with the choices now; null when they can"
           }
         },
         "type": "object",
@@ -7113,7 +7585,10 @@
           "only_in_one",
           "disagreements",
           "body_markdown",
-          "generated_markdown"
+          "generated_markdown",
+          "open_choices",
+          "suggested_open",
+          "apply_choices_reason"
         ],
         "title": "Comparison"
       },
@@ -7213,6 +7688,18 @@
             ],
             "title": "Destination",
             "description": "Where the engine sent the text when it wrote this, in words; null when not kept"
+          },
+          "updated_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated From",
+            "description": "This version's draft was written by updating that version's draft with the owner's choices; the comparison itself is the same. Null for a comparison run. Always sent"
           }
         },
         "type": "object",
@@ -7233,6 +7720,11 @@
       },
       "Disagreement": {
         "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index",
+            "description": "Position in disagreements, from 0, as the choice routes take it"
+          },
           "topic": {
             "type": "string",
             "title": "Topic"
@@ -7247,15 +7739,72 @@
           },
           "transcript": {
             "$ref": "#/components/schemas/TranscriptEvidence"
+          },
+          "choice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DisagreementChoice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owner's choice; null when not chosen yet"
+          },
+          "suggested": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested",
+            "description": "The position of the one claim the transcript supports; null when it supports none"
           }
         },
         "type": "object",
         "required": [
+          "index",
           "topic",
           "claims",
-          "transcript"
+          "transcript",
+          "choice",
+          "suggested"
         ],
         "title": "Disagreement"
+      },
+      "DisagreementChoice": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "claim",
+              "both"
+            ],
+            "title": "Kind",
+            "description": "claim: one claim is right; both: keep both open"
+          },
+          "claim": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim",
+            "description": "With claim: the claim's position in claims, from 0; else null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "claim"
+        ],
+        "title": "DisagreementChoice"
       },
       "DisagreementClaim": {
         "properties": {
@@ -7814,6 +8363,12 @@
             ],
             "title": "Destination",
             "description": "Where this job sends the text, fixed when it was queued (and again by a retry): scheme://host:port, or claude-code for the Claude sign-in. Null when not known"
+          },
+          "applies_choices": {
+            "type": "boolean",
+            "title": "Applies Choices",
+            "description": "A compare job that updates the latest combined notes with the owner's choices (applyComparisonChoices) instead of comparing the notes again. Always sent",
+            "default": false
           }
         },
         "type": "object",
@@ -10249,7 +10804,8 @@
               "summary",
               "code",
               "combine",
-              "ask"
+              "ask",
+              "resolve"
             ],
             "title": "Kind"
           },

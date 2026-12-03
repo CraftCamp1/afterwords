@@ -4,7 +4,7 @@ import json
 import logging
 import sqlite3
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 
@@ -52,7 +52,7 @@ def _meeting(row: sqlite3.Row) -> Meeting:
 
 _JOB_COLUMNS = (
     "id", "meeting_id", "step", "state", "progress", "error", "attempts", "engine", "kind", "with_summary",
-    "destination",
+    "destination", "compare_choices",
 )
 
 
@@ -629,17 +629,97 @@ def add_comparison(
     notes_hash: str | None = None,
     engine_display_name: str | None = None,
     destination: str | None = None,
+    updated_from_id: int | None = None,
+    choices_applied: str | None = None,
 ) -> Comparison:
     cur = conn.execute(
         "INSERT INTO comparisons (meeting_id, job_id, engine, model, template_id, result_json,"
-        " generated_markdown, body_markdown, created_at, notes_hash, engine_display_name, destination)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " generated_markdown, body_markdown, created_at, notes_hash, engine_display_name, destination,"
+        " updated_from_id, choices_applied) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             meeting_id, job_id, engine, model, template_id, result_json, draft_markdown, draft_markdown,
-            now_iso(), notes_hash, engine_display_name, destination,
+            now_iso(), notes_hash, engine_display_name, destination, updated_from_id, choices_applied,
         ),
     )
     return get_comparison(conn, meeting_id, cur.lastrowid)
+
+
+def add_updated_comparison(
+    conn: sqlite3.Connection,
+    base: Comparison,
+    *,
+    check: Callable[[], None],
+    draft_markdown: str,
+    choices_applied: str,
+    engine: str,
+    model: str,
+    template_id: int | None,
+    job_id: int | None,
+    engine_display_name: str | None = None,
+    destination: str | None = None,
+) -> Comparison:
+    """A new version with the base's comparison and a draft updated with choices. The base's choices
+    as they are now come along, so the owner keeps choosing where they left off. `check` runs inside
+    the write transaction and stops the write by raising."""
+    with _writing(conn):
+        check()
+        added = add_comparison(
+            conn,
+            base.meeting_id,
+            engine=engine,
+            model=model,
+            template_id=template_id,
+            result_json=base.result_json,
+            draft_markdown=draft_markdown,
+            job_id=job_id,
+            notes_hash=base.notes_hash,
+            engine_display_name=engine_display_name,
+            destination=destination,
+            updated_from_id=base.id,
+            choices_applied=choices_applied,
+        )
+        conn.execute(
+            "INSERT INTO comparison_choices (comparison_id, disagreement, claim, chosen_at)"
+            " SELECT ?, disagreement, claim, chosen_at FROM comparison_choices WHERE comparison_id = ?",
+            (added.id, base.id),
+        )
+    return added
+
+
+def comparison_choices(conn: sqlite3.Connection, comparison_id: int) -> dict[int, int | None]:
+    """The owner's choice per disagreement position: a claim position, or None for "keep both"."""
+    rows = conn.execute(
+        "SELECT disagreement, claim FROM comparison_choices WHERE comparison_id = ?", (comparison_id,)
+    )
+    return {r["disagreement"]: r["claim"] for r in rows}
+
+
+def set_choices(conn: sqlite3.Connection, comparison_id: int, choices: dict[int, int | None]) -> None:
+    """Sets these choices and leaves the others; the caller checks them against the comparison."""
+    conn.executemany(
+        "INSERT INTO comparison_choices (comparison_id, disagreement, claim, chosen_at) VALUES (?, ?, ?, ?)"
+        " ON CONFLICT (comparison_id, disagreement) DO UPDATE SET claim = excluded.claim,"
+        " chosen_at = excluded.chosen_at WHERE claim IS NOT excluded.claim",
+        [(comparison_id, d, c, now_iso()) for d, c in choices.items()],
+    )
+
+
+def clear_choices(conn: sqlite3.Connection, comparison_id: int) -> int:
+    return conn.execute("DELETE FROM comparison_choices WHERE comparison_id = ?", (comparison_id,)).rowcount
+
+
+def comparison_suggestions(conn: sqlite3.Connection, comparison: Comparison) -> list[int | None]:
+    """Per disagreement, the claim the transcript supports, as shown: only while a cited line is still
+    there (a transcript made again since has other line ids)."""
+    disagreements = json.loads(comparison.result_json)["disagreements"]
+    refs = [ref for d in disagreements for ref in d["transcript"]["lines"]]
+    found = segments_by_id(conn, comparison.meeting_id, refs)
+    return [
+        compare.suggested_claim([c["source"] for c in d["claims"]], d["transcript"]["supports"])
+        if any(ref in found for ref in d["transcript"]["lines"])
+        else None
+        for d in disagreements
+    ]
 
 
 def get_comparison(conn: sqlite3.Connection, meeting_id: int, comparison_id: int) -> Comparison:
@@ -837,13 +917,18 @@ def enqueue_job(
     with_summary: bool = False,
     compare_base: Comparison | None = None,
     destination: str | None = None,
+    compare_choices: str | None = None,
 ) -> Job:
     _check_engine(engine)
     base_id, base_draft = (compare_base.id, draft_hash(compare_base)) if compare_base else (None, None)
     cur = conn.execute(
         "INSERT INTO jobs (meeting_id, step, state, created_at, engine, kind, with_summary,"
-        " compare_base_id, compare_base_draft, destination) VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)",
-        (meeting_id, step, now_iso(), engine, kind, int(with_summary), base_id, base_draft, destination),
+        " compare_base_id, compare_base_draft, destination, compare_choices)"
+        " VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            meeting_id, step, now_iso(), engine, kind, int(with_summary), base_id, base_draft, destination,
+            compare_choices,
+        ),
     )
     return get_job(conn, cur.lastrowid)
 

@@ -169,6 +169,7 @@ def _job(job: models.Job, *, downloading: bool = False) -> m.Job:
             "step_count": len(steps),
             "progress_known": job.step in models.MEASURED_STEPS,
             "activity": "downloading_speaker_model" if downloading else None,
+            "applies_choices": job.applies_choices,
         }
     )
 
@@ -315,6 +316,7 @@ def _comparison_version(c: models.Comparison, notes_hash: str) -> dict[str, Any]
         "engine_display_name", "destination",
     )
     return {k: getattr(c, k) for k in fields} | {
+        "updated_from": c.updated_from_id,
         "edited": c.edited,
         "transcript_used": bool(json.loads(c.result_json).get("transcript_used")),
         "notes_changed": c.notes_hash is not None and c.notes_hash != notes_hash,
@@ -364,6 +366,14 @@ def _comparison(conn: sqlite3.Connection, c: models.Comparison) -> m.Comparison:
         status = "no_transcript" if not used else "supports" if supports else "not_settled"
         return m.TranscriptEvidence(status=status, supports=supports, lines=lines, comment=given["comment"])
 
+    choices = store.comparison_choices(conn, c.id)
+    suggestions = store.comparison_suggestions(conn, c)
+    try:
+        jobqueue.check_can_apply_choices(conn, c.meeting_id, c)
+        reason = None
+    except ValueError as exc:
+        reason = str(exc)
+
     return m.Comparison.model_validate(
         _comparison_version(c, store.notes_fingerprint(conn, c.meeting_id))
         | {
@@ -376,16 +386,26 @@ def _comparison(conn: sqlite3.Connection, c: models.Comparison) -> m.Comparison:
             ],
             "disagreements": [
                 {
+                    "index": i,
                     "topic": d["topic"],
                     "claims": [{"source": sources[x["source"]], "text": x["text"]} for x in d["claims"]],
                     "transcript": evidence(d["transcript"]),
+                    "choice": _choice(choices[i]) if i in choices else None,
+                    "suggested": suggestions[i],
                 }
-                for d in data["disagreements"]
+                for i, d in enumerate(data["disagreements"])
             ],
             "body_markdown": c.body_markdown,
             "generated_markdown": c.generated_markdown,
+            "open_choices": sum(1 for i in range(len(suggestions)) if i not in choices),
+            "suggested_open": sum(1 for i, s in enumerate(suggestions) if s is not None and i not in choices),
+            "apply_choices_reason": reason,
         }
     )
+
+
+def _choice(claim: int | None) -> m.DisagreementChoice:
+    return m.DisagreementChoice(kind="both" if claim is None else "claim", claim=claim)
 
 
 def create_app(
@@ -892,6 +912,107 @@ def create_app(
         comparison_or_404(meeting_id, comparison_id)
         saved = store.save_combined_draft(conn(), meeting_id, comparison_id, body.body_markdown)
         return m.CombinedDraftSaved(comparison_id=comparison_id, saved=True, edited=saved.edited)
+
+    # Choices per disagreement
+
+    def latest_for_choices(meeting_id: int, comparison_id: int) -> models.Comparison:
+        found = comparison_or_404(meeting_id, comparison_id)
+        latest = store.latest_comparison(conn(), meeting_id)
+        if latest is None or latest.id != found.id:
+            raise HTTPException(409, "only the latest comparison's choices can be changed")
+        return found
+
+    @app.put(
+        "/meetings/{meeting_id}/comparisons/{comparison_id}/choices/{index}",
+        operation_id="setComparisonChoice",
+        tags=["compare"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def set_choice(
+        meeting_id: m.DbId, comparison_id: m.DbId, index: m.Position, body: m.ChoiceBody
+    ) -> m.Comparison:
+        """Chooses one claim of a disagreement, or keeping both. 404 when the comparison has no such
+        disagreement, 422 when the claim is not one of its claims, 409 for an earlier version."""
+        found = latest_for_choices(meeting_id, comparison_id)
+        disagreements = json.loads(found.result_json)["disagreements"]
+        if index >= len(disagreements):
+            raise HTTPException(404, f"comparison {comparison_id} has no disagreement {index}")
+        claims = len(disagreements[index]["claims"])
+        if body.kind == "claim" and (body.claim is None or body.claim >= claims):
+            raise HTTPException(422, f"disagreement {index} has claims 0 to {claims - 1}")
+        if body.kind == "both" and body.claim is not None:
+            raise HTTPException(422, "keeping both takes no claim")
+        store.set_choices(conn(), comparison_id, {index: body.claim if body.kind == "claim" else None})
+        log.info("meeting %d comparison %d: choice %d set (%s)", meeting_id, comparison_id, index, body.kind)
+        return _comparison(conn(), found)
+
+    @app.post(
+        "/meetings/{meeting_id}/comparisons/{comparison_id}/choices/accept-suggestions",
+        operation_id="acceptComparisonSuggestions",
+        tags=["compare"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def accept_suggestions(meeting_id: m.DbId, comparison_id: m.DbId) -> m.Comparison:
+        """Chooses the suggested claim of every disagreement that has one and no choice yet. A choice
+        already made, "keep both" included, is never changed."""
+        found = latest_for_choices(meeting_id, comparison_id)
+        db = conn()
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            chosen = store.comparison_choices(db, comparison_id)
+            accepted = {
+                i: claim
+                for i, claim in enumerate(store.comparison_suggestions(db, found))
+                if claim is not None and i not in chosen
+            }
+            store.set_choices(db, comparison_id, accepted)
+            db.execute("COMMIT")
+        except BaseException:
+            db.execute("ROLLBACK")
+            raise
+        log.info("meeting %d comparison %d: %d accepted", meeting_id, comparison_id, len(accepted))
+        return _comparison(db, found)
+
+    @app.delete(
+        "/meetings/{meeting_id}/comparisons/{comparison_id}/choices",
+        operation_id="clearComparisonChoices",
+        tags=["compare"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def clear_choices(meeting_id: m.DbId, comparison_id: m.DbId) -> m.Comparison:
+        """Removes every choice of this comparison. The combined notes stay as they are."""
+        found = latest_for_choices(meeting_id, comparison_id)
+        cleared = store.clear_choices(conn(), comparison_id)
+        log.info("meeting %d comparison %d: %d choices cleared", meeting_id, comparison_id, cleared)
+        return _comparison(conn(), found)
+
+    @app.post(
+        "/meetings/{meeting_id}/comparisons/{comparison_id}/apply-choices",
+        operation_id="applyComparisonChoices",
+        tags=["compare"],
+        status_code=202,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def apply_choices(
+        meeting_id: m.DbId, comparison_id: m.DbId, body: m.ApplyChoicesRequest | None = None
+    ) -> m.Job:
+        """Queue a compare job that writes this (the latest) combined draft again with the choices, as
+        a new version: a chosen claim replaces its "(to confirm: ...)" wording, and nothing else
+        changes. The notes are sent to the engine again, as for a comparison. 409 with the reason
+        (Comparison.apply_choices_reason) when it cannot start, or when the draft does not fit."""
+        found = comparison_or_404(meeting_id, comparison_id)
+        body = body or m.ApplyChoicesRequest()
+        db = conn()
+        name = body.engine or store.get_meeting(db, meeting_id).engine
+        try:
+            limit = engine_status.input_limit(deps.settings, name, compare_text.COMPARE_OUTPUT_TOKENS)
+            _, template = store.get_template(db, "resolve")
+            compare_text.build_choices_request(template, found.body_markdown, [], limit)
+            job = jobqueue.apply_choices(db, meeting_id, found, body.engine, settings=deps.settings)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d comparison %d choices queued as job %d", meeting_id, comparison_id, job.id)
+        return _job(job)
 
     # Questions
 

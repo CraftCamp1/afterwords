@@ -53,6 +53,8 @@ ComputeType = Literal[
 MAX_NOTE_CHARS = 1_000_000
 # SQLite's integer range: a larger id in a request is refused (422) before it reaches the database.
 DbId = Annotated[int, Field(ge=-(2**63), le=2**63 - 1)]
+# A position in a list, such as a comparison's disagreements.
+Position = Annotated[int, Field(ge=0, le=10_000)]
 MAX_PROMPT_CHARS = 50_000
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
@@ -184,6 +186,11 @@ class Job(BaseModel):
         None,
         description="Where this job sends the text, fixed when it was queued (and again by a retry):"
         " scheme://host:port, or claude-code for the Claude sign-in. Null when not known",
+    )
+    applies_choices: bool = Field(
+        default=False,
+        description="A compare job that updates the latest combined notes with the owner's choices"
+        " (applyComparisonChoices) instead of comparing the notes again. Always sent",
     )
 
 
@@ -428,10 +435,20 @@ class TranscriptEvidence(BaseModel):
     comment: str = Field(description="The model's short comment on the evidence; may be empty")
 
 
+class DisagreementChoice(BaseModel):
+    kind: Literal["claim", "both"] = Field(description="claim: one claim is right; both: keep both open")
+    claim: int | None = Field(description="With claim: the claim's position in claims, from 0; else null")
+
+
 class Disagreement(BaseModel):
+    index: int = Field(description="Position in disagreements, from 0, as the choice routes take it")
     topic: str
     claims: list[DisagreementClaim] = Field(description="Two or more, from different notes")
     transcript: TranscriptEvidence
+    choice: DisagreementChoice | None = Field(description="The owner's choice; null when not chosen yet")
+    suggested: int | None = Field(
+        description="The position of the one claim the transcript supports; null when it supports none"
+    )
 
 
 class ComparisonVersion(BaseModel):
@@ -457,6 +474,11 @@ class ComparisonVersion(BaseModel):
     destination: str | None = Field(
         None, description="Where the engine sent the text when it wrote this, in words; null when not kept"
     )
+    updated_from: int | None = Field(
+        None,
+        description="This version's draft was written by updating that version's draft with the owner's"
+        " choices; the comparison itself is the same. Null for a comparison run. Always sent",
+    )
 
 
 class Comparison(ComparisonVersion):
@@ -466,6 +488,22 @@ class Comparison(ComparisonVersion):
     disagreements: list[Disagreement]
     body_markdown: str = Field(description="The combined draft as last saved; this is what is exported")
     generated_markdown: str = Field(description="The draft as the model wrote it, to go back to")
+    open_choices: int = Field(description="Disagreements without a choice")
+    suggested_open: int = Field(description="Disagreements without a choice that have a suggested claim")
+    apply_choices_reason: str | None = Field(
+        description="Why the combined notes cannot be updated with the choices now; null when they can"
+    )
+
+
+class ChoiceBody(Request):
+    kind: Literal["claim", "both"]
+    claim: int | None = Field(default=None, ge=0, description="Needed with kind claim: the claim's position")
+
+
+class ApplyChoicesRequest(Request):
+    engine: EngineName | None = Field(
+        default=None, description="Engine for this update only; null uses the meeting's"
+    )
 
 
 class CombinedDraftBody(Request):
