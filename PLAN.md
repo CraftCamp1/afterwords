@@ -207,6 +207,7 @@ Someone else sends their notes from the same meeting. The app compares them with
 - [x] The comparison is its own view, opened from the top bar, not a section under the notes.
 - [x] Disagreements first, side by side per person, with what the transcript supports.
 - [x] Filter on disagreements, only in one and in both; "in both" is folded away by default.
+- [x] Choose an answer per disagreement (one person's version or keep both), accept the suggestions the recording supports in one step, and update the combined notes with the choices as a new version.
 
 **Engines and connectors**
 
