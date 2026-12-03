@@ -239,7 +239,7 @@ Someone else sends their notes from the same meeting. The app compares them with
 
 **Smaller additions**
 
-- [ ] Action items view across all meetings, with tick-off and a link back to the meeting.
+- [x] Action items view across all meetings, with tick-off and a link back to the meeting.
 - [x] Ask tab: questions about one meeting, answered from its transcript.
 - [ ] Retention setting: delete or archive meetings older than a chosen number of days.
 
