@@ -240,7 +240,7 @@ Someone else sends their notes from the same meeting. The app compares them with
 **Smaller additions**
 
 - [ ] Action items view across all meetings, with tick-off and a link back to the meeting.
-- [ ] Ask tab: questions about one meeting, answered from its transcript.
+- [x] Ask tab: questions about one meeting, answered from its transcript.
 - [ ] Retention setting: delete or archive meetings older than a chosen number of days.
 
 **Done when:** after a technical meeting, the summary names the files most likely to change, and the result pastes cleanly into another LLM and into your notes app.
