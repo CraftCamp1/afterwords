@@ -41,6 +41,8 @@ import {
   measuredStep,
   MOCK_DATA_DIR,
   MOCK_EXPORT_DIR,
+  SPEECH_DOWNLOAD_MS,
+  SPEECH_MODEL_BYTES,
   type MockActionItem,
   type MockDb,
   type MockMeeting,
@@ -291,6 +293,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       default_engine: db.settings.default_engine,
       any_ready: engines.some((e) => e.usable),
       engines,
+      speech_model: db.speechModelPresent
+        ? { present: true, download_bytes: 0 }
+        : { present: false, download_bytes: SPEECH_MODEL_BYTES },
     }
   }
   const engineModel = (name: EngineName) => engineOf(name).model || (name === 'claude' ? 'claude-sonnet' : name)
@@ -341,6 +346,19 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         job.progress = Math.min(0.95, elapsed / DOWNLOAD_MS)
         if (elapsed >= DOWNLOAD_MS) {
           db.speakerModelsPresent = true
+          job.activity = null
+          job.progress = 0
+          db.jobStarted.set(job.id, Date.now())
+        }
+        continue
+      }
+      if (job.kind === 'process' && job.step === 'transcribe' && !db.speechModelPresent) {
+        // As the service: the speech model's download first, then transcription from 0.
+        job.activity = 'downloading_speech_model'
+        job.progress_known = true
+        job.progress = Math.min(0.99, elapsed / SPEECH_DOWNLOAD_MS)
+        if (elapsed >= SPEECH_DOWNLOAD_MS) {
+          db.speechModelPresent = true
           job.activity = null
           job.progress = 0
           db.jobStarted.set(job.id, Date.now())

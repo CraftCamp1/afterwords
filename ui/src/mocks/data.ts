@@ -35,9 +35,14 @@ export type Scenario =
   | 'nobackup'
   | 'backuprunning'
   | 'backupfailed'
+  | 'newpc'
 
 /** As the service: merge, summarize and compare are one call with nothing to measure. */
 export const measuredStep = (step: string) => step === 'transcribe' || step === 'label' || step === 'cleanup'
+
+/** The default speech model's size, as the service gives it, and how long the mock takes to fetch it. */
+export const SPEECH_MODEL_BYTES = 828_096_445
+export const SPEECH_DOWNLOAD_MS = 40_000
 
 export interface MockTag {
   id: number
@@ -105,6 +110,8 @@ export interface MockDb {
   speakersToken: boolean
   /** Whether the built-in speaker models were downloaded already. */
   speakerModelsPresent: boolean
+  /** Whether the speech model was downloaded already; a new install and a new PC have it not. */
+  speechModelPresent: boolean
   words: string[]
   templates: Template[]
   devices: AudioDevices
@@ -1168,6 +1175,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     engines: createEngines(scenario),
     speakersToken: false,
     speakerModelsPresent: false,
+    speechModelPresent: scenario !== 'firstrun' && scenario !== 'newpc',
     words: ['Kubernetes', 'Grafana', 'OpenVINO', 'Logseq'],
     templates: [
       { id: 1, name: 'summary', kind: 'summary', prompt: DEFAULT_SUMMARY_PROMPT, is_default: true, has_default: true },
@@ -1317,7 +1325,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     has_audio: true,
   })
   const running = job(processing.id, { step: 'transcribe', step_index: 0, state: 'running', progress: 0.4 })
-  db.jobStarted.set(running.id, Date.now())
+  // On a new PC the speech model download is part way, as if it started a while ago.
+  db.jobStarted.set(running.id, Date.now() - (scenario === 'newpc' ? 0.375 * SPEECH_DOWNLOAD_MS : 0))
 
   const failed = add({
     id: 3,

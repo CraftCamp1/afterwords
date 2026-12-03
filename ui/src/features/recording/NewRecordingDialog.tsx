@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent } from 'react'
-import { useRecordingControls, useSettings, useSpeakersStatus } from '../../api/queries'
+import { useRecordingControls, useSettings, useSetup, useSpeakersStatus } from '../../api/queries'
 import { errorText } from '../../api/errors'
 import type { EngineName, Space } from '../../api/types'
 import { Button } from '../../components/Button'
@@ -10,6 +10,7 @@ import { EngineSelect } from '../../components/EngineSelect'
 import { Field } from '../../components/Field'
 import { SPACES } from '../../lib/engines'
 import { speakerDownloadNote } from '../../lib/speakers'
+import { speechDownloadNote } from '../../lib/speechModel'
 import controls from '../../styles/controls.module.css'
 import styles from './NewRecordingDialog.module.css'
 
@@ -45,6 +46,7 @@ function StartForm({ onCancel, onStarted }: { onCancel: () => void; onStarted: P
   const chosenEngine = engine ?? settings.data?.default_engine ?? 'ollama'
   const chosenLabels = labelSpeakers ?? settings.data?.label_speakers_default ?? false
   const downloadNote = speakerDownloadNote(useSpeakersStatus().data)
+  const speechNote = speechDownloadNote(useSetup().data)
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault()
@@ -115,6 +117,7 @@ function StartForm({ onCancel, onStarted }: { onCancel: () => void; onStarted: P
         }
       />
       <p className={styles.consent}>Tell the other participants that the meeting is recorded.</p>
+      {speechNote && <p className={styles.consent}>{speechNote}</p>}
       {settings.isPending && <p className={styles.consent}>Loading your default space and engine…</p>}
       {settings.isError && (
         <p className={styles.error} role="alert">

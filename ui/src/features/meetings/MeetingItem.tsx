@@ -71,9 +71,9 @@ function Status({ state, paused }: { state: MeetingState; paused: boolean }) {
       return (
         <span className={styles.status}>
           <span className={cx(styles.dot, styles.dotAccent)} aria-hidden="true" />
-          <span>{workingText(state.redo ? 'Redoing summary' : state.step, '', state.measured)}</span>
+          <span>{workingText(state.redo ? 'Redoing summary' : state.listStep, '', state.measured)}</span>
           <span className={styles.progress}>
-            <ProgressBar value={state.progress} label={`${state.step} progress`} working={!state.measured} />
+            <ProgressBar value={state.progress} label={`${state.listStep} progress`} working={!state.measured} />
           </span>
           {state.percent && <span className="num">{state.percent}</span>}
         </span>

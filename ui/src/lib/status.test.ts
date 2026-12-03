@@ -1,5 +1,5 @@
 import type { Job, Meeting } from '../api/types'
-import { compareRun, liveJobsByMeeting, liveLink, meetingState, overallProgress, recordedTracks, STALE_AFTER_MS, workingText } from './status'
+import { compareRun, downloadedText, liveJobsByMeeting, liveLink, meetingState, overallProgress, recordedTracks, STALE_AFTER_MS, workingText } from './status'
 
 const job = (partial: Partial<Job> = {}): Job => ({
   id: 1,
@@ -163,6 +163,42 @@ describe('meetingState', () => {
     expect(meetingState(meeting({ status: 'processing' }), labelling)).toMatchObject({ step: 'Labelling speakers' })
   })
 
+  it('says when the transcribe step downloads the speech model, in megabytes when the size is known', () => {
+    const downloading = job({ progress: 0.377, activity: 'downloading_speech_model' })
+    expect(meetingState(meeting({ status: 'processing' }), downloading, 828_096_445)).toMatchObject({
+      kind: 'processing',
+      step: 'Downloading the speech model (one time)',
+      detail: 'Step 1 of 5, 312 of 828 MB',
+      measured: true,
+    })
+    // Without the size (an older service's setup, or a model other than the default): the percent.
+    expect(meetingState(meeting({ status: 'processing' }), downloading, null)).toMatchObject({
+      step: 'Downloading the speech model (one time)',
+      detail: 'Step 1 of 5, 8% done',
+    })
+    // No bytes counted yet, or a library that cannot count them: no megabytes that never move.
+    const uncounted = { ...downloading, progress: 0, progress_known: false }
+    expect(meetingState(meeting({ status: 'processing' }), uncounted, 828_096_445)).toMatchObject({
+      step: 'Downloading the speech model (one time)',
+      detail: 'Step 1 of 5',
+      measured: false,
+    })
+    const transcribing = { ...downloading, activity: null, progress: 0 }
+    expect(meetingState(meeting({ status: 'processing' }), transcribing, 828_096_445)).toMatchObject({
+      step: 'Transcribing',
+      detail: 'Step 1 of 5, 0% done',
+    })
+  })
+
+  it('shows the usual step for an older service that sends no activity', () => {
+    const older = job({ progress: 0.5 })
+    delete older.activity
+    expect(meetingState(meeting({ status: 'processing' }), older, 828_096_445)).toMatchObject({
+      step: 'Transcribing',
+      detail: 'Step 1 of 5, 10% done',
+    })
+  })
+
   it('shows recording before anything else', () => {
     expect(meetingState(meeting({ status: 'recording' }), job())).toEqual({ kind: 'recording' })
   })
@@ -241,5 +277,15 @@ describe('compare jobs', () => {
     })
     expect(compareRun(meeting(), compare({ state: 'done', progress: 1 }))).toEqual({ kind: 'idle' })
     expect(compareRun(meeting(), job({ state: 'failed' }))).toEqual({ kind: 'idle' })
+  })
+})
+
+describe('downloadedText', () => {
+  it('gives whole megabytes of the size, and nothing without a size', () => {
+    expect(downloadedText(0, 828_096_445)).toBe('0 of 828 MB')
+    expect(downloadedText(1, 828_096_445)).toBe('828 of 828 MB')
+    expect(downloadedText(1.2, 828_096_445)).toBe('828 of 828 MB')
+    expect(downloadedText(0.5, null)).toBe('')
+    expect(downloadedText(0.5, 0)).toBe('')
   })
 })

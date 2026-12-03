@@ -48,7 +48,8 @@ stops with an error, so the mocks can never ship. Other data sets: `?scenario=re
 progress), `?scenario=nosignal` (a recording whose microphone gives no sound), `?scenario=empty` (no meetings, setup done), `?scenario=firstrun` (a new install: the first-run
 setup), `?scenario=localgeneral` (the general engine pointed at a server on this PC), `?scenario=nomic`
 (no microphone found), and for Settings > Backup `?scenario=nobackup` (no folder chosen, never backed up),
-`?scenario=backuprunning` (a backup part way) and `?scenario=backupfailed` (the last run failed), for example
+`?scenario=backuprunning` (a backup part way) and `?scenario=backupfailed` (the last run failed), and
+`?scenario=newpc` (the default data on a PC without the speech model: meeting 2 is downloading it), for example
 `http://127.0.0.1:5173/?scenario=recording#/meetings/9`. The default data has questions on three
 meetings: a short answered thread (meeting 1), one being answered (meeting 6, it never finishes) and
 one that failed (meeting 5); a new question is answered after a few seconds. Action items sit on meetings 1, 4, 6, 8, 10
@@ -81,7 +82,7 @@ set `SCREENSHOT_PORT` when that port is taken. A name filter takes only some sho
 | Folder | What lives there |
 | --- | --- |
 | `src/api` | Connection seam (`connection.ts`), typed client (`client.ts`), generated `schema.d.ts`, type aliases, error text, and all TanStack Query hooks (`queries.ts`) |
-| `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, action item groups, due text and the summary without its action item lines, batch export request and result text, compare limits and reason text, the cloud hosts already accepted (shared by compare and ask), code folder states and match paths, backup sizes and progress text |
+| `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, action item groups, due text and the summary without its action item lines, batch export request and result text, compare limits and reason text, the cloud hosts already accepted (shared by compare and ask), code folder states and match paths, backup sizes and progress text, the speech model download note |
 | `src/components` | Small shared parts: button, dialog, tabs, Markdown view, engine picker, cloud notice, empty and error states |
 | `src/features` | The screens: `engines` (an engine's fields, key and Test, shared by Settings and the first-run setup), `recording` (top bar, new recording), `sidebar` (with the search box, the action items entry and the new meeting without a recording), `actionItems` (the page across meetings and the block on a meeting), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined notes, the comparison view, the Ask view, where in the code), `settings` |
 | `src/app` | App shell, providers, hash route, theme hook |
@@ -230,13 +231,23 @@ default, or "pyannote (needs a Hugging Face account)". The Hugging Face token fi
 page and the token page show only for pyannote. The status under the choice comes from `GET /speakers`
 for the chosen backend and is fetched again when the choice is saved.
 
-The built-in model is downloaded once at the first labelling, the one download in the app that no
-install step announces. While `GET /speakers` says `download_bytes` is above 0, the "Label speakers"
+The built-in model is downloaded once at the first labelling. While `GET /speakers` says `download_bytes` is above 0, the "Label speakers"
 checkbox (meeting header and new recording) and the "Add speaker labels" dialog say in one line how
 much is downloaded from GitHub and that the audio stays on this PC; after the download nothing is
 said. While the label step downloads, the live job carries `activity: "downloading_speaker_model"` and
 its progress is the download's: the status reads "Downloading the speaker model", then "Labelling
 speakers" from 0 (`src/lib/status.ts`). Mock mode downloads for a few seconds at the first label job.
+
+## Speech model
+
+The first transcription downloads the speech model once (828 MB for the default model). While
+`GET /setup` says `speech_model.present` is false, the first-run setup and the New recording dialog say
+so in one line, with the size when the service gives it; after the download nothing is said. While the
+transcribe step downloads, the live job carries `activity: "downloading_speech_model"`: the status line
+reads "Downloading the speech model (one time), step 1 of 5, 312 of 828 MB" (the percent when the size is
+not known, and neither while `progress_known` is false), the meeting list "Downloading the speech model" with the bar, then "Transcribing" from 0
+(`src/lib/status.ts`). An older service sends neither field, and the app shows "Transcribing" as before.
+In mock mode, `?scenario=newpc` shows the download and `?scenario=firstrun` the sentence in the setup.
 
 ## Desktop app
 

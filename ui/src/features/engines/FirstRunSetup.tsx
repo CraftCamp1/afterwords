@@ -5,6 +5,7 @@ import type { EngineName, SetupStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { cx } from '../../lib/cx'
 import { ENGINE_ORDER, engineName, findEngine } from '../../lib/engines'
+import { speechDownloadNote } from '../../lib/speechModel'
 import controls from '../../styles/controls.module.css'
 import page from '../settings/SettingsPage.module.css'
 import { SidebarButton } from '../sidebar/Sidebar'
@@ -36,6 +37,7 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
   const status = findEngine(engines, chosen)
   const name = engineName(chosen, status)
   const blocked = !status?.usable || complete.isPending
+  const speechNote = speechDownloadNote(setup)
 
   useEffect(() => heading.current?.focus(), [])
 
@@ -53,6 +55,7 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
             Meetings are transcribed on this PC. An engine then writes the summary from the transcript and your notes.
             Pick one and set it up; you can change it later in Settings.
           </p>
+          {speechNote && <p className={styles.intro}>{speechNote}</p>}
 
           <fieldset className={styles.choices}>
             <legend className="visually-hidden">Summary engine</legend>

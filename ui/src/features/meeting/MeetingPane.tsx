@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, errorText } from '../../api/errors'
-import { useEngines, useMeeting, useRedoSummary, useRetryMeeting, useUpdateMeeting } from '../../api/queries'
+import { useEngines, useMeeting, useRedoSummary, useRetryMeeting, useSetup, useUpdateMeeting } from '../../api/queries'
 import type { EngineName, Job, MeetingDetail, RecordingStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
@@ -9,6 +9,7 @@ import { cloudNotice, findEngine, movedDestination, retryLabel, WHERE_UNCHECKED,
 import { openChoices, otherNoteId } from '../../lib/compare'
 import { formatLength } from '../../lib/format'
 import type { HitFocus, Phrase } from '../../lib/search'
+import { speechModelBytes } from '../../lib/speechModel'
 import { meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
 import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
 import { SidebarButton } from '../sidebar/Sidebar'
@@ -146,7 +147,7 @@ function MeetingView({
   onShowView,
 }: Props & { detail: MeetingDetail }) {
   const { meeting } = detail
-  const state = meetingState(meeting, liveJob)
+  const state = meetingState(meeting, liveJob, speechModelBytes(useSetup().data))
   const liveRecording = recording?.active && recording.meeting_id === meeting.id ? recording : undefined
   const rename = useUpdateMeeting(meeting.id)
   const update = useUpdateMeeting(meeting.id)

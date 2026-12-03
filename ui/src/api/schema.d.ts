@@ -2360,9 +2360,9 @@ export interface components {
             progress_known: boolean;
             /**
              * Activity
-             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker models once (progress is then the download's, and starts again from 0 for the labelling). Always sent
+             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker models once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false). Always sent
              */
-            activity?: "downloading_speaker_model" | null;
+            activity?: ("downloading_speaker_model" | "downloading_speech_model") | null;
             /** Error */
             error: string | null;
             /** Attempts */
@@ -3142,6 +3142,8 @@ export interface components {
             any_ready: boolean;
             /** Engines */
             engines: components["schemas"]["EngineStatus"][];
+            /** @description Whether the first transcription downloads the speech model */
+            speech_model: components["schemas"]["SpeechModelStatus"];
         };
         /** SharedPoint */
         SharedPoint: {
@@ -3253,6 +3255,19 @@ export interface components {
              * @description Write-only: stored in the Windows Credential Manager and never returned
              */
             token: string;
+        };
+        /** SpeechModelStatus */
+        SpeechModelStatus: {
+            /**
+             * Present
+             * @description The speech model is on this PC, so transcription needs no network. Also true when it is not checked: the faster-whisper transcriber, a model folder, the openvino extra not installed
+             */
+            present: boolean;
+            /**
+             * Download Bytes
+             * @description Bytes the first transcription downloads once from Hugging Face (the whole model; files already there are skipped); 0 when present, null when the size is not known (a model other than the default)
+             */
+            download_bytes: number | null;
         };
         /** StartRecording */
         StartRecording: {

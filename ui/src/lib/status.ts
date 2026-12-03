@@ -15,6 +15,19 @@ export function stepLabel(step: string): string {
   return STEP_LABELS[step] ?? step
 }
 
+/** What a running step does instead of its usual work; an older service sends neither. */
+const ACTIVITY_LABELS: Record<string, string> = {
+  downloading_speaker_model: 'Downloading the speaker model',
+  downloading_speech_model: 'Downloading the speech model',
+}
+
+/** "312 of 828 MB": the download's progress over the model's size, when the service says the size. */
+export function downloadedText(progress: number, totalBytes: number | null | undefined): string {
+  if (!totalBytes || totalBytes <= 0) return ''
+  const total = Math.max(1, Math.round(totalBytes / 1_000_000))
+  return `${Math.min(total, Math.round((clamp(progress) * totalBytes) / 1_000_000))} of ${total} MB`
+}
+
 /** Whether the running step reports progress. An older service does not say; its steps all counted. */
 export function progressKnown(job: Job): boolean {
   return (job.progress_known as boolean | undefined) !== false
@@ -49,6 +62,8 @@ export type MeetingState =
       redo: boolean
       labels: boolean
       step: string
+      /** The step in fewer words, for the narrow meeting list. */
+      listStep: string
       /** Position and percent, for workingText. */
       detail: string
       /** The bar's value as text; empty when the step has no measurable progress. */
@@ -64,9 +79,10 @@ export type MeetingState =
 
 /**
  * What to show for a meeting. `live` is the job from the polled state snapshot, which carries
- * progress between list refetches.
+ * progress between list refetches. `speechModelBytes` is the speech model's size from the setup
+ * status, for the bytes of its first download.
  */
-export function meetingState(meeting: Meeting, live?: Job): MeetingState {
+export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: number | null): MeetingState {
   if (meeting.status === 'recording') return { kind: 'recording' }
   const job = live ?? meeting.job
   // The service marks the meeting queued and processing while it compares; that says nothing about
@@ -83,12 +99,16 @@ export function meetingState(meeting: Meeting, live?: Job): MeetingState {
     const progress = overallProgress(job)
     const percent = measured ? formatPercent(progress) : ''
     const position = redo || job.step_index == null ? '' : `Step ${job.step_index + 1} of ${job.step_count}`
-    const done = percent && `${percent} done`
+    const listStep = (job.activity ? ACTIVITY_LABELS[job.activity] : undefined) ?? stepLabel(job.step)
+    const bytes =
+      measured && job.activity === 'downloading_speech_model' ? downloadedText(job.progress, speechModelBytes) : ''
+    const done = bytes || (percent && `${percent} done`)
     return {
       kind: 'processing',
       redo,
       labels,
-      step: job.activity === 'downloading_speaker_model' ? 'Downloading the speaker model' : stepLabel(job.step),
+      step: job.activity === 'downloading_speech_model' ? `${listStep} (one time)` : listStep,
+      listStep,
       detail: [position, done].filter(Boolean).join(', '),
       percent,
       progress,
@@ -111,7 +131,17 @@ export function meetingState(meeting: Meeting, live?: Job): MeetingState {
   }
   if (meeting.status === 'queued') return { kind: 'queued', redo: false, labels: false }
   if (meeting.status === 'processing') {
-    return { kind: 'processing', redo: false, labels: false, step: 'Processing', detail: '', percent: '', progress: 0, measured: false }
+    return {
+      kind: 'processing',
+      redo: false,
+      labels: false,
+      step: 'Processing',
+      listStep: 'Processing',
+      detail: '',
+      percent: '',
+      progress: 0,
+      measured: false,
+    }
   }
   return { kind: 'done' }
 }

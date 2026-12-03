@@ -84,6 +84,12 @@ const SHOTS = [
   { name: 'recording', path: '/?scenario=recording#/meetings/9' },
   { name: 'recording-no-signal', path: '/?scenario=nosignal#/meetings/9' },
   { name: 'processing', path: '/#/meetings/2' },
+  { name: 'speech-download', path: '/?scenario=newpc#/meetings/2' },
+  {
+    name: 'speech-download-new-recording',
+    path: '/?scenario=newpc#/',
+    act: (page) => page.getByRole('button', { name: 'New recording' }).click(),
+  },
   { name: 'summary-failed', path: '/#/meetings/3' },
   { name: 'queued', path: '/#/meetings/7' },
   { name: 'empty-first-run', path: '/?scenario=empty#/' },
