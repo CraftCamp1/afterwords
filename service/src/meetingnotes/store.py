@@ -26,6 +26,7 @@ from meetingnotes.models import (
     Comparison,
     ExportRecord,
     Job,
+    LogseqPageRecord,
     Meeting,
     OtherNote,
     Question,
@@ -1093,6 +1094,32 @@ def save_export(
         " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (meeting_id, target, folder) DO UPDATE SET"
         " rel_path = excluded.rel_path, sha256 = excluded.sha256, exported_at = excluded.exported_at",
         (meeting_id, target, folder, rel_path, sha256, now_iso()),
+    )
+
+
+def get_logseq_page(conn: sqlite3.Connection, meeting_id: int, graph: str) -> LogseqPageRecord | None:
+    row = conn.execute(
+        "SELECT meeting_id, graph, page_uuid, page_name, root_uuid, exported_at FROM logseq_pages"
+        " WHERE meeting_id = ? AND graph = ?",
+        (meeting_id, graph),
+    ).fetchone()
+    return LogseqPageRecord(**dict(row)) if row else None
+
+
+def save_logseq_page(
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    graph: str,
+    page_uuid: str,
+    page_name: str,
+    root_uuid: str | None,
+) -> None:
+    conn.execute(
+        "INSERT INTO logseq_pages (meeting_id, graph, page_uuid, page_name, root_uuid, exported_at)"
+        " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (meeting_id, graph) DO UPDATE SET"
+        " page_uuid = excluded.page_uuid, page_name = excluded.page_name, root_uuid = excluded.root_uuid,"
+        " exported_at = excluded.exported_at",
+        (meeting_id, graph, page_uuid, page_name, root_uuid, now_iso()),
     )
 
 

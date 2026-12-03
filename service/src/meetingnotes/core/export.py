@@ -44,6 +44,7 @@ _TASK = re.compile(r"^\[([ xX])\]\s+")
 # Logseq reads these as properties, property drawers, macros, HTML or block references. A word joiner
 # (U+2060) between the two marks breaks the syntax and does not show on the page.
 _WJ = "⁠"
+WORD_JOINER = _WJ
 _PROPERTY = re.compile(r"^(\s*\S*?):(?=:)")
 _DRAWER = re.compile(r"^(\s*):(?=[\w-]+:\s*$)")
 _INLINE = re.compile(r"\{(?=\{)|\((?=\()|<(?=[A-Za-z/!?])")
@@ -307,13 +308,20 @@ def logseq_link(name: str) -> str | None:
 def render_logseq_page(meeting: MeetingExport, page: str, parts: Iterable[str] | None = None) -> str:
     """A page as outline bullets, with only the title property (it names the page, whatever the
     file is called)."""
-    lines = [f"title:: {page}", ""]
+    return "\n".join([f"title:: {page}", "", *logseq_outline(meeting, parts)]) + "\n"
+
+
+def logseq_outline(
+    meeting: MeetingExport, parts: Iterable[str] | None = None, *, tags: bool = True
+) -> list[str]:
+    """The page's bullets, one tab per level; a code block's further lines follow its bullet."""
+    lines: list[str] = []
     meta = [_when(meeting)]
     if length := format_length(meeting.duration_ms):
         meta.append(length)
     lines.append(f"- {', '.join(meta)}")
     lines.append(f"- Space: {space_title(meeting.space)}")
-    links = [link for t in meeting.tags if (link := logseq_link(t))]
+    links = [link for t in meeting.tags if (link := logseq_link(t))] if tags else []
     if links:
         lines.append(f"- Tags: {' '.join(links)}")
     for part in included_parts(meeting, parts):
@@ -330,7 +338,7 @@ def render_logseq_page(meeting: MeetingExport, page: str, parts: Iterable[str] |
                 lines.extend(_outline(text, 2))
         else:
             lines.extend(f"\t- {logseq_text(line)}" for line in transcript_lines(meeting.transcript))
-    return "\n".join(lines) + "\n"
+    return lines
 
 
 def journal_file_name(day: date) -> str:

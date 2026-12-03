@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import IO
 
-from meetingnotes import app, backup, coderepos, exporter, jobqueue, retention, speakers, store
+from meetingnotes import app, backup, coderepos, exporter, jobqueue, logseq_api, retention, speakers, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession, build_deps
 from meetingnotes.config import Settings
 from meetingnotes.core import compare, export
@@ -197,14 +197,43 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("id", type=int)
     p.add_argument("--parts", nargs="+", choices=export.PARTS, help="default: all of them")
     p.add_argument(
-        "--to", choices=("stdout", "file", "logseq"), default="stdout",
-        help="file: the export folder; logseq: the Logseq graph folder (both from the settings)",
+        "--to", choices=("stdout", "file", "logseq", "logseq-db"), default="stdout",
+        help="file: the export folder; logseq: the Logseq graph folder (both from the settings);"
+        " logseq-db: the chosen Logseq database graph, through Logseq's API server",
     )
     p.add_argument(
         "--format", choices=("markdown", "llm"), default="markdown",
         help="for stdout: llm adds a short header saying what the text is",
     )
+    p.add_argument(
+        "--dry-run", action="store_true", help="logseq-db: only say what the export would do; writes nothing"
+    )
+    p.add_argument("--show-title", action="store_true", help="logseq-db: also print the page title")
+    p.add_argument(
+        "--debug-shape", action="store_true",
+        help="with --dry-run: print the key names (not the values) of Logseq's answer about the open graph",
+    )
     p.set_defaults(func=cmd_export)
+
+    p = sub.add_parser("logseq", help="Logseq database graphs: API token, chosen graph, status")
+    logseq_sub = p.add_subparsers(dest="logseq_command", required=True)
+    q = logseq_sub.add_parser(
+        "set-token", help="store the token of Logseq's API server (asked for hidden, or read from stdin)"
+    )
+    q.set_defaults(func=cmd_logseq_set_token)
+    q = logseq_sub.add_parser("clear-token", help="remove the stored token")
+    q.set_defaults(func=cmd_logseq_clear_token)
+    q = logseq_sub.add_parser("set-graph", help="choose the database graph that exports may write to")
+    q.add_argument("name", help="the graph's name as Logseq shows it")
+    q.set_defaults(func=cmd_logseq_set_graph)
+    q = logseq_sub.add_parser(
+        "status", help="token stored, server answers, open versus chosen graph (read-only)"
+    )
+    q.add_argument(
+        "--debug-shape", action="store_true",
+        help="print the key names (not the values) of Logseq's answer about the open graph",
+    )
+    q.set_defaults(func=cmd_logseq_status)
 
     p = sub.add_parser("worker", help="process queued meetings until Ctrl+C")
     p.add_argument("--once", action="store_true", help="exit when the queue is empty")
@@ -674,6 +703,14 @@ def cmd_export(args: argparse.Namespace, io: Io) -> int:
         except KeyError:
             io.fail(f"no meeting {args.id}")
             return 1
+        if args.debug_shape and not (args.dry_run and args.to == "logseq-db"):
+            io.fail("--debug-shape works only with --to logseq-db --dry-run")
+            return 2
+        if args.to == "logseq-db":
+            return _export_logseq_db(args, io, conn)
+        if args.dry_run or args.show_title:
+            io.fail("--dry-run and --show-title work only with --to logseq-db")
+            return 2
         if args.to == "stdout":
             render = export.render_llm if args.format == "llm" else export.render_markdown
             io.out.write(render(meeting, args.parts))
@@ -698,6 +735,39 @@ def cmd_export(args: argparse.Namespace, io: Io) -> int:
         return 0
     finally:
         conn.close()
+
+
+def _export_logseq_db(args: argparse.Namespace, io: Io, conn) -> int:
+    settings = io.deps.settings
+    try:
+        graph = logseq_api.chosen_graph(settings)
+        with logseq_api.open_client(settings) as client:
+            if args.dry_run:
+                dry = logseq_api.plan_export(conn, args.id, client, graph, args.parts)
+                io.say(f'The graph "{graph}" is open in Logseq.')
+                io.say(f"Database graph: {_yes_no(dry.graph.is_db)}")
+                if args.debug_shape:
+                    _say_shape(io, dry.graph)
+                io.say(f"The export would {dry.plan.describe(args.show_title)}.")
+                io.say("Nothing was written (dry run).")
+                return 0
+            result = logseq_api.export_to_graph(conn, args.id, client, graph, args.parts)
+    except (exporter.ExportError, logseq_api.LogseqError) as exc:
+        io.fail(str(exc))
+        return 1
+    io.say(f'Exported to the graph "{graph}": {result.plan.describe(args.show_title)}.')
+    if warning := result.warning():
+        io.fail(warning)
+        return 1
+    return 0
+
+
+def _yes_no(value: bool | None) -> str:
+    return {True: "yes", False: "no", None: "cannot tell"}[value]
+
+
+def _say_shape(io: Io, graph: logseq_api.GraphInfo) -> None:
+    io.say(f"Answer keys:   {', '.join(graph.keys) if graph.keys else '(none)'}")
 
 
 # new, notes, compare
@@ -1137,6 +1207,69 @@ def cmd_engines_use(args: argparse.Namespace, io: Io) -> int:
     settings.default_engine, settings.setup_done = args.name, True
     io.say(f"New meetings now use {status.display_name}; the text goes to {status.destination}.")
     return 0
+
+
+def cmd_logseq_set_token(args: argparse.Namespace, io: Io) -> int:
+    # Never an argument: it would end up in the shell history and the process list.
+    if io.stdin.isatty():
+        token = getpass.getpass("Logseq API token (input hidden): ")
+    else:
+        token = io.stdin.readline()
+    try:
+        logseq_api.save_token(token)
+    except (ValueError, logseq_api.LogseqError) as exc:
+        io.fail(str(exc))
+        return 1
+    io.say("Token saved in the Windows Credential Manager.")
+    return 0
+
+
+def cmd_logseq_clear_token(args: argparse.Namespace, io: Io) -> int:
+    try:
+        logseq_api.clear_token()
+    except logseq_api.LogseqError as exc:
+        io.fail(str(exc))
+        return 1
+    io.say("Token removed.")
+    return 0
+
+
+def cmd_logseq_set_graph(args: argparse.Namespace, io: Io) -> int:
+    try:
+        name = logseq_api.check_graph_name(args.name)
+    except ValueError as exc:
+        io.fail(str(exc))
+        return 2
+    saved = dataclasses.replace(Settings.load(io.deps.data_dir), logseq_db_graph=name)
+    saved.save(io.deps.data_dir)
+    io.deps.settings.logseq_db_graph = name
+    io.say(f'Exports to Logseq now write only while the graph "{name}" is open.')
+    return 0
+
+
+def cmd_logseq_status(args: argparse.Namespace, io: Io) -> int:
+    status = logseq_api.status(io.deps.settings)
+    stored = _yes_no(status.token_stored).replace("cannot tell", "unknown")
+    io.say(f"Token stored:  {stored}" + (f" ({status.token_problem})" if status.token_problem else ""))
+    io.say(f"Address:       {status.address}")
+    if status.address_problem:
+        io.say(f"Server:        not asked: {status.address_problem}")
+    else:
+        answer = "answers" if status.answers else "does not answer"
+        io.say(f"Server:        {answer}" + (f": {status.answer_problem}" if status.answer_problem else ""))
+    if status.graph is not None:
+        name = status.graph.name
+        io.say(f"Open graph:    {logseq_api.shown(name) if name is not None else 'Logseq did not say'}")
+        io.say(f"Database graph: {_yes_no(status.graph.is_db)}")
+        if args.debug_shape:
+            _say_shape(io, status.graph)
+    if status.chosen_problem:
+        io.say(f"Chosen graph:  {status.chosen_problem}")
+    else:
+        io.say(f"Chosen graph:  {status.chosen_graph or 'none; ' + logseq_api.SET_GRAPH_HINT}")
+    if status.ready:
+        io.say("Ready: exports go to the open graph.")
+    return 0 if status.ready else 1
 
 
 def cmd_speakers_set_token(args: argparse.Namespace, io: Io) -> int:

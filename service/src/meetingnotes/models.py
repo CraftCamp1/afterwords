@@ -291,6 +291,18 @@ class ExportRecord:
     exported_at: str
 
 
+@dataclass(frozen=True)
+class LogseqPageRecord:
+    """The page a meeting was exported to in one Logseq database graph, and the app's root block."""
+
+    meeting_id: int
+    graph: str
+    page_uuid: str
+    page_name: str
+    root_uuid: str | None
+    exported_at: str
+
+
 RepoIndexState = Literal["new", "indexing", "ready", "missing", "failed"]
 
 

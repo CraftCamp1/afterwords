@@ -96,6 +96,10 @@ class Settings:
     export_dir: str = ""
     # A Logseq graph folder; empty turns the Logseq export off.
     logseq_graph_dir: str = ""
+    # Logseq's local API server, for database graphs. Only an address on this PC is used.
+    logseq_api_url: str = "http://127.0.0.1:12315"
+    # The database graph the person chose; an export writes only while this graph is open in Logseq.
+    logseq_db_graph: str = ""
     # Where "Back up now" writes; a network share is allowed here, unlike the export folders.
     backup_dir: str = ""
 

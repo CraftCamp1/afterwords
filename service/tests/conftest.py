@@ -1,10 +1,11 @@
 import sys
 import types
+from urllib.parse import urlsplit
 
 import pytest
 
 from fakes import make_deps
-from meetingnotes import exporter, modelfiles
+from meetingnotes import exporter, logseq_api, modelfiles
 from meetingnotes.db.connection import connect
 
 
@@ -40,6 +41,20 @@ def no_model_downloads(monkeypatch):
         return real(transport)
 
     monkeypatch.setattr(modelfiles, "_client", client)
+
+
+@pytest.fixture(autouse=True)
+def no_real_logseq(monkeypatch):
+    """Logseq is only ever a stand-in on a random port: a test that reaches for the real API server's
+    port (or none) fails instead of sending anything."""
+    real = logseq_api._http_client
+
+    def client(url, transport):
+        if transport is None and urlsplit(url).port in (None, 80, 12315):
+            raise AssertionError("a test tried to reach the real Logseq API server")
+        return real(url, transport)
+
+    monkeypatch.setattr(logseq_api, "_http_client", client)
 
 
 @pytest.fixture(autouse=True)

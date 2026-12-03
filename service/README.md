@@ -216,7 +216,8 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `reindex` | Checks the search index against the meetings and rebuilds it; `--check` only checks (exit 1 when it is out of step). For repair only: the index follows every change by itself. | `meetingnotes reindex --check` |
 | `settings` | Prints the settings file path and values; creates the file with defaults if missing. | `meetingnotes settings` |
 | `serve` | Starts the local API (below) and a worker process for the queue. | `meetingnotes serve --port 8765` |
-| `export` | Prints a meeting as Markdown (`--to stdout`, the default; `--format llm` adds the Copy for LLM header), saves it as a file in the export folder (`--to file`) or sends it to the Logseq graph (`--to logseq`). `--parts` picks from `summary combined notes other_notes transcript` (default all). See Export. | `meetingnotes export 12 --parts summary notes --to file` |
+| `export` | Prints a meeting as Markdown (`--to stdout`, the default; `--format llm` adds the Copy for LLM header), saves it as a file in the export folder (`--to file`), sends it to the Logseq graph folder (`--to logseq`) or to a Logseq database graph (`--to logseq-db`, with `--dry-run` and `--show-title`). `--parts` picks from `summary combined notes other_notes transcript` (default all). See Export. | `meetingnotes export 12 --parts summary notes --to file` |
+| `logseq` | Logseq database graphs through Logseq's API server: `set-token` (asked for hidden, or read from stdin; kept in the Windows Credential Manager), `clear-token`, `set-graph NAME` (the only graph exports may write to) and `status` (token stored yes/no, whether the server answers, open versus chosen graph; read-only). See Export. | `meetingnotes logseq set-graph "Work notes"` |
 | `backup` | Backs up the database, settings and audio into a new folder inside FOLDER (default: the folder chosen in Settings); `--list` shows the database copies made before upgrades; `--verify BACKUP` checks a backup folder against its `backup.json` (exit 1 when something is missing or changed). See Backup and restore. | `meetingnotes backup E:\MeetingNotes` |
 | `retention` | The rules for old meetings (see Old meetings): `--preview` prints how many meetings each saved rule would archive or delete now and changes nothing; `--run` applies the saved rules once, with the same safety as the daily run (exit 1 when it waited for a recording, the copy failed, the clock looked wrong or it held back many deletes); `--run --allow-many` deletes even when that is more than half of all meetings. When a run is going on already, it says so and does nothing. Counts only, never titles. | `meetingnotes retention --preview` |
 | `openapi` | Writes the API schema as JSON; starts nothing and needs no data folder. | `meetingnotes openapi --out openapi.json` |
@@ -408,6 +409,54 @@ only appended to. Batch export takes a space (`work`, `personal` or `all`), leav
 are still recording or being processed, counts the meetings written per space, and serves other
 requests between meetings. The logs hold meeting ids and counts, not file names, since names hold
 titles.
+
+### Logseq database graphs
+
+A database graph has no page files, so the export goes through Logseq's local HTTP API server, from
+the command line only (`--to logseq-db`). The folder export above is not changed by this.
+
+1. In Logseq desktop, turn on the API server (Settings > Features > HTTP APIs server), start it from
+   its icon in the top bar, and add a token in its settings.
+2. `meetingnotes logseq set-token` and paste the token (the input is hidden).
+3. `meetingnotes logseq set-graph NAME` with the graph's name as Logseq shows it (a `logseq_db_` in
+   front is dropped).
+4. `meetingnotes logseq status` checks all three, and says whether Logseq's answer marks the open
+   graph as a database graph (yes, no or cannot tell; nothing is refused on it yet). `--debug-shape`
+   also prints the key names (not the values) of that answer.
+5. `meetingnotes export ID --to logseq-db --dry-run` says what the export would do: create the page
+   or replace its blocks, and how many blocks. It makes read-only calls only and prints no meeting
+   text; the page title only with `--show-title` (else its length). It also says database graph
+   yes/no/cannot tell, and takes `--debug-shape` like `status`.
+6. `meetingnotes export ID --to logseq-db` writes.
+
+- **Graph guard**: before the first write, and again after the writes, the app asks Logseq which
+  graph is open and compares it with the chosen name (exact, case matters). When another graph is
+  open, or Logseq does not say, nothing is written and the message names both graphs. When the open
+  graph changed during the export, the command says so and exits with 1: check both graphs.
+- **One page per meeting**, named like the folder export's page (`YYYY-MM-DD Title`, `(2)` when a
+  page the app did not make has the name). No properties and no tags yet. The app's content sits
+  under one block that the app owns ("From Meeting notes (replaced on each export)"). A re-export
+  replaces only that block's children: blocks added elsewhere on the page stay, anything put inside
+  the app's block is replaced. The old blocks are removed only after Logseq confirms the new ones.
+  A page counts as the app's only when its uuid is the stored one (looked up by uuid, then by the
+  stored name). A deleted page is made again; a deleted app block is added again.
+- **Links and tags**: meeting text cannot make pages or tags in the graph. Logseq's API refuses a
+  block with a `#` followed by anything but a space or another `#` (HTTP 500), so such a `#` gets a
+  backslash (`issue \#95`, `\#tag`; `C#`, `# tag` and the app's `## Summary` stay), and `[[`, `]]`
+  get the invisible word joiner. Inline code (`` `...` ``) is left as written. When Logseq still
+  refuses a block, the whole batch fails and the old blocks are kept. The folder export is not
+  affected.
+- **One line per block**: Logseq keeps only a block's first line, so line breaks in the text become
+  spaces, and a fenced code block becomes a `Code (language)` block with one inline-code block per
+  line (blank lines left out).
+- **Stored**: the token only in the Windows Credential Manager (never in a file, a log, an error or
+  the output). The settings file holds the address (`logseq_api_url`) and the chosen graph
+  (`logseq_db_graph`). The database (`logseq_pages`) holds per meeting and graph name the page's
+  uuid and name and the app block's uuid (empty between creating the page and adding that block).
+- **Address**: only `http://` to `127.0.0.1`, `localhost` or `[::1]`, port 1 to 65535; anything else
+  is refused before a request is made. Redirects are not followed and no proxy is used. Error messages are the app's
+  own sentences; what Logseq answers is never shown, except the open graph's name, without control
+  characters and cut to 200 characters.
 
 ## Compare notes
 
@@ -747,6 +796,8 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `system_device` | empty | Output to capture; empty is the Windows default |
 | `export_dir` | empty | Folder for Markdown files; empty uses `Meeting notes` in the user's Documents folder. Must be a full path on this PC, not a network path |
 | `logseq_graph_dir` | empty | Logseq graph folder; empty turns Logseq export off. Same rules as `export_dir` |
+| `logseq_api_url` | `http://127.0.0.1:12315` | Logseq's API server, for `--to logseq-db`. Only `http://` on this PC (`127.0.0.1`, `localhost`, `[::1]`) is used |
+| `logseq_db_graph` | empty | The Logseq database graph exports may write to; set it with `meetingnotes logseq set-graph` |
 | `backup_dir` | empty | Folder that "Back up now" and `meetingnotes backup` write into; a full path, which may be on another drive or a network share |
 | `archive_after_days` | `null` (off) | Archive meetings older than this many days, 7 to 3650 (see Old meetings) |
 | `delete_after_days` | `null` (off) | Delete meetings older than this many days, 7 to 3650. Must be more than `archive_after_days` when both are set; otherwise it is read as off |
@@ -779,7 +830,7 @@ no service and download no model.
 - Code insights leave secrets out by pattern only, which cannot catch every secret: do not link a
   repo with secrets in its code when a cloud engine is used. A file reached through a hard link from
   outside the repo is not detected.
-- A database opened by this version is upgraded in place (schema version 13) after a copy is made in
+- A database opened by this version is upgraded in place (schema version 14) after a copy is made in
   `backups/` (see Backup and restore). Older versions of the app refuse to open it: going back means
   restoring that copy, and any change made since is then lost.
 - OpenVINO's usage statistics come from its model conversion tools, which the app does not use; the
