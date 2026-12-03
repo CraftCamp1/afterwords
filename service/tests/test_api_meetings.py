@@ -231,7 +231,7 @@ def test_delete_succeeds_when_the_audio_is_in_use_and_the_next_start_removes_it(
     def locked(audio_dir):
         raise PermissionError(f"{audio_dir} is in use")
 
-    monkeypatch.setattr("meetingnotes.api.delete_audio", locked)
+    monkeypatch.setattr("meetingnotes.app.delete_audio", locked)
     with client_for(deps) as client:
         assert client.delete(f"/meetings/{meeting_id}").status_code == 204
         assert client.get(f"/meetings/{meeting_id}").status_code == 404
@@ -239,6 +239,7 @@ def test_delete_succeeds_when_the_audio_is_in_use_and_the_next_start_removes_it(
     logged = "\n".join(r.getMessage() for r in caplog.records)
     assert f"meeting {meeting_id} audio left behind" in logged and str(folder) not in logged
 
+    monkeypatch.undo()
     conn = deps.connect()
     assert app.delete_orphan_audio(deps, conn) == 1
     conn.close()
@@ -248,7 +249,7 @@ def test_delete_succeeds_when_the_audio_is_in_use_and_the_next_start_removes_it(
 def test_delete_removes_the_row_before_the_audio(deps, monkeypatch):
     meeting_id = add_meeting(deps, processed=False)
 
-    def broken(conn, meeting_id):
+    def broken(conn, meeting_id, **kwargs):
         raise sqlite3.OperationalError("database is locked")
 
     monkeypatch.setattr(store, "delete_meeting", broken)

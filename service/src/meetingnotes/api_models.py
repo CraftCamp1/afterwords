@@ -16,7 +16,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from meetingnotes.config import is_local_folder
+from meetingnotes.config import RETENTION_MAX_DAYS, RETENTION_MIN_DAYS, is_local_folder
 from meetingnotes.core import action_items, ask, compare
 from meetingnotes.engines import EngineConfigError
 from meetingnotes.engines.keys import MAX_KEY_CHARS, check_key_format
@@ -24,11 +24,13 @@ from meetingnotes.engines.ollama import MIN_NUM_CTX, check_loopback_url
 from meetingnotes.engines.openai_compat import check_base_url
 from meetingnotes.models import (
     ActionItemSource,
+    ArchivedFilter,
     JobKind,
     JobState,
     LabelsState,
     MeetingStatus,
     QuestionState,
+    RetentionOutcome,
     SearchSource,
     TemplateKind,
     Track,
@@ -232,6 +234,15 @@ class Meeting(BaseModel):
     )
     audio_delete_after: datetime | None
     audio_deleted_at: datetime | None
+    archived: bool = Field(
+        default=False,
+        description="Left out of listMeetings, searchMeetings and the open action items unless asked for;"
+        " kept in full and opens as usual. Set by hand (updateMeeting) or by the archive rule. Always sent",
+    )
+    keep: bool = Field(
+        default=False,
+        description="The retention rules never archive or delete this meeting. Always sent",
+    )
     tags: list[Tag]
     job: Job | None = Field(description="The meeting's latest job, whatever its state")
 
@@ -341,6 +352,12 @@ class MeetingPatch(Request):
     label_speakers: bool | MISSING = Field(
         default=MISSING, description="Only until processing reaches the label step (label_speakers_editable)"
     )
+    archived: bool | MISSING = Field(
+        default=MISSING,
+        description="Archive or un-archive by hand. A meeting un-archived by hand is never archived by the"
+        " archive rule again",
+    )
+    keep: bool | MISSING = Field(default=MISSING, description="Keep it from the retention rules")
 
 
 class NoteBody(Request):
@@ -726,6 +743,11 @@ class SearchRequest(Request):
     started_before: AwareDatetime | None = Field(
         default=None, alias="to", description="Exclusive, with a UTC offset"
     )
+    archived: ArchivedFilter | None = Field(
+        default=None,
+        description="hide (also null, the default) leaves archived meetings out, only shows them alone,"
+        " include adds them",
+    )
     limit: int = Field(default=20, ge=1, le=50, description="Meetings per page")
     offset: int = Field(default=0, ge=0, le=2**31)
 
@@ -765,6 +787,9 @@ class SearchResults(BaseModel):
 # Settings
 
 
+RetentionDays = Annotated[int, Field(ge=RETENTION_MIN_DAYS, le=RETENTION_MAX_DAYS)]
+
+
 class SettingsOut(BaseModel):
     default_space: SpaceName
     default_engine: EngineName
@@ -775,6 +800,14 @@ class SettingsOut(BaseModel):
         " and a Hugging Face token"
     )
     audio_retention_hours: int
+    archive_after_days: int | None = Field(
+        default=None, description="Archive meetings older than this many days; null is off. Always sent"
+    )
+    delete_after_days: int | None = Field(
+        default=None,
+        description="Delete meetings older than this many days; null is off. More than archive_after_days"
+        " when both are set. Always sent",
+    )
     default_language: str
     transcriber: TranscriberName
     openvino_model: str
@@ -801,6 +834,13 @@ class SettingsPatch(Request):
     speaker_labels_max_minutes: Annotated[int, Field(ge=1, le=600)] | MISSING = MISSING
     speaker_backend: SpeakerBackend | MISSING = MISSING
     audio_retention_hours: Annotated[int, Field(ge=0, le=24)] | MISSING = MISSING
+    archive_after_days: RetentionDays | None | MISSING = Field(
+        default=MISSING, description="null turns the archive rule off"
+    )
+    delete_after_days: RetentionDays | None | MISSING = Field(
+        default=MISSING,
+        description="null turns the delete rule off. Refused (409) unless more than archive_after_days",
+    )
     default_language: LanguageCode | MISSING = MISSING
     transcriber: TranscriberName | MISSING = MISSING
     openvino_model: ModelRef | MISSING = MISSING
@@ -827,6 +867,54 @@ class SettingsPatch(Request):
         except EngineConfigError as exc:
             raise ValueError(str(exc)) from None
         return value
+
+
+# Retention
+
+
+class RetentionRun(BaseModel):
+    ran_at: datetime
+    outcome: RetentionOutcome = Field(
+        description="done; skipped_recording: a recording was running, so it waits for the next run;"
+        " copy_failed: the safety copy of the database could not be made, so nothing was changed;"
+        " skipped_clock: the PC's clock looked wrong, so nothing was changed; skipped_too_many: the"
+        " delete rule would take more than half of all meetings, so nothing was deleted (archiving ran);"
+        " error: the run failed"
+    )
+    archived: int
+    deleted: int
+    reason: str | None = Field(
+        description="copy_failed: why, as a short phrase to put after 'because'; error: the error type"
+    )
+    would_delete: int | None = Field(
+        default=None, description="skipped_too_many: how many meetings the delete rule would take"
+    )
+    meeting_count: int | None = Field(default=None, description="skipped_too_many: of how many meetings")
+
+
+class RetentionRunRequest(Request):
+    allow_deletes: int = Field(
+        ge=0, description="The number of meetings the person confirmed may be deleted by this run"
+    )
+
+
+class RetentionStatus(BaseModel):
+    archive_after_days: int | None
+    delete_after_days: int | None
+    last_run: RetentionRun | None = Field(description="The latest run; null before the first")
+
+
+class RetentionPreview(BaseModel):
+    archive_days: int | None
+    delete_days: int | None
+    archive_count: int | None = Field(
+        description="Meetings the archive rule would archive now; null when it is off. Meetings the"
+        " delete rule takes are not counted here"
+    )
+    delete_count: int | None = Field(description="Meetings the delete rule would delete now; null when off")
+    problem: str | None = Field(
+        description="Why these days cannot be saved, as a sentence; null when they can"
+    )
 
 
 class AudioDevices(BaseModel):
@@ -1183,6 +1271,12 @@ class BackupStatus(BaseModel):
     automatic_folder: str = Field(description="Where the copies made before an upgrade are kept")
     automatic_count: int
     automatic_keep: int = Field(description="How many of those copies are kept")
+    retention_count: int = Field(
+        default=0,
+        description="Copies made in the same folder before the rules for old meetings deleted meetings;"
+        " not counted in automatic_count",
+    )
+    retention_keep: int = Field(default=0, description="How many of those copies are kept")
 
 
 # Action items

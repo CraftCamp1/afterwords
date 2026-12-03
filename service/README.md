@@ -218,6 +218,7 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `serve` | Starts the local API (below) and a worker process for the queue. | `meetingnotes serve --port 8765` |
 | `export` | Prints a meeting as Markdown (`--to stdout`, the default; `--format llm` adds the Copy for LLM header), saves it as a file in the export folder (`--to file`) or sends it to the Logseq graph (`--to logseq`). `--parts` picks from `summary combined notes other_notes transcript` (default all). See Export. | `meetingnotes export 12 --parts summary notes --to file` |
 | `backup` | Backs up the database, settings and audio into a new folder inside FOLDER (default: the folder chosen in Settings); `--list` shows the database copies made before upgrades; `--verify BACKUP` checks a backup folder against its `backup.json` (exit 1 when something is missing or changed). See Backup and restore. | `meetingnotes backup E:\MeetingNotes` |
+| `retention` | The rules for old meetings (see Old meetings): `--preview` prints how many meetings each saved rule would archive or delete now and changes nothing; `--run` applies the saved rules once, with the same safety as the daily run (exit 1 when it waited for a recording, the copy failed, the clock looked wrong or it held back many deletes); `--run --allow-many` deletes even when that is more than half of all meetings. When a run is going on already, it says so and does nothing. Counts only, never titles. | `meetingnotes retention --preview` |
 | `openapi` | Writes the API schema as JSON; starts nothing and needs no data folder. | `meetingnotes openapi --out openapi.json` |
 
 `record` and `import` take `--label-speakers` or `--no-label-speakers` to override
@@ -262,17 +263,17 @@ The running service does not serve the schema.
 | Area | Routes |
 | --- | --- |
 | Service | `GET /health`; `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries, tags or action items change). A job's `progress_known` is false while its step has nothing to measure (merge, summarize, compare, ask: one call); show such a step without a percent |
-| Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=` (newest first, with tags and latest job), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `GET`, `PATCH` (title, started_at, space, engine; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
+| Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=&archived=` (newest first, with tags and latest job; `archived` is `hide`, the default, `only` or `include`), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `GET`, `PATCH` (title, started_at, space, engine, `archived`, `keep`; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
 | Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine`; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
 | Notes from others | `GET`, `POST /meetings/{id}/other-notes` (`author` 1 to 100 characters, `body_markdown` up to 100,000; at most 20 per meeting, 409 then); `GET`, `PATCH`, `DELETE /meetings/{id}/other-notes/{note_id}` |
 | Compare | `GET /meetings/{id}/compare-info?engine=` (engine, model, whether it runs on this PC, the notes and transcript it would get, whether it can run and why not; no network), `POST /meetings/{id}/comparisons` (optional `engine`, `after_edit`; 202 with the job, `kind: "compare"`; 409 with the reason), `GET /meetings/{id}/comparisons` (versions), `GET /meetings/{id}/comparison` (latest; 404 when none), `GET /meetings/{id}/comparisons/{cid}`, `PUT /meetings/{id}/comparisons/{cid}/draft` (save the edited combined draft), `PUT /meetings/{id}/comparisons/{cid}/choices/{index}` (`kind: "claim"` with `claim`, the claim's position, or `kind: "both"`; latest version only, else 409), `POST /meetings/{id}/comparisons/{cid}/choices/accept-suggestions` (never replaces a choice), `DELETE /meetings/{id}/comparisons/{cid}/choices`, `POST /meetings/{id}/comparisons/{cid}/apply-choices` (optional `engine`; 202 with the job, `kind: "compare"`, `applies_choices: true`; 409 with the reason). See Compare notes |
 | Ask | `GET /meetings/{id}/questions` (the thread, oldest first, each waiting question with its `job_state`, `queued` or `running`, and the engine it was asked with, `asked_engine`; with whether a question can be asked now and why not, and the engine that would answer; no network), `POST /meetings/{id}/questions` (`question` up to 2,000 characters, optional `engine`; 202 with the question and its job, `kind: "ask"`; 409 with the reason), `POST /meetings/{id}/questions/{qid}/retry` (a failed one; 202, 409), `DELETE /meetings/{id}/questions/{qid}` (204; 409 while it is being answered). See Ask about a meeting |
-| Action items | `GET /action-items?space=&state=&owner=&due_from=&due_to=&meeting_id=` (`state` `open`, `done` or `all`, the default; `owner` matches whatever the case; `due_from` inclusive, `due_to` exclusive, both `YYYY-MM-DD`; open items first by due day, items without one last, then done ones latest ticked first; each item carries its meeting's title, start and space), `POST /meetings/{id}/action-items` (`task` 1 to 500 characters, optional `owner` and `due_text` up to 100; 201, made by hand), `PATCH /meetings/{id}/action-items/{item_id}` (any of `task`, `owner`, `due_text`, `done`; an empty owner or due clears it), `DELETE /meetings/{id}/action-items/{item_id}` (204). See Action items |
-| Search | `POST /search` (body: `q` and the same filters as `GET /meetings`, `limit`, `offset`; see Search below) |
+| Action items | `GET /action-items?space=&state=&owner=&due_from=&due_to=&meeting_id=` (`state` `open`, `done` or `all`, the default; `owner` matches whatever the case; `due_from` inclusive, `due_to` exclusive, both `YYYY-MM-DD`; open items of archived meetings are left out unless `include_archived=true` or `meeting_id` is given; open items first by due day, items without one last, then done ones latest ticked first; each item carries its meeting's title, start and space), `POST /meetings/{id}/action-items` (`task` 1 to 500 characters, optional `owner` and `due_text` up to 100; 201, made by hand), `PATCH /meetings/{id}/action-items/{item_id}` (any of `task`, `owner`, `due_text`, `done`; an empty owner or due clears it), `DELETE /meetings/{id}/action-items/{item_id}` (204). See Action items |
+| Search | `POST /search` (body: `q` and the same filters as `GET /meetings`, `archived` null or `hide` by default, `limit`, `offset`; see Search below) |
 | Transcript | `GET /meetings/{id}/transcript`, `GET /meetings/{id}/speakers`, `PUT /meetings/{id}/speakers/{label}` (display name), `POST /meetings/{id}/speaker-labels` (add labels afterwards, optional `with_summary`; 409 once the audio is deleted), `DELETE /meetings/{id}/speaker-labels` |
 | Speakers | `GET /speakers` (whether labelling can run with the chosen backend and why not, and `download_bytes` still to fetch for the built-in one; this PC only, no network), `PUT /speakers/token` (write-only), `DELETE /speakers/token` |
 | Tags | `GET`, `POST /tags`; `PATCH`, `DELETE /tags/{id}`; `PUT`, `DELETE /meetings/{id}/tags/{tag_id}` |
-| Settings | `GET`, `PATCH /settings`; `GET /settings/devices`; `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `GET`, `PATCH /templates/{id}`, `POST /templates/{id}/reset` |
+| Settings | `GET`, `PATCH /settings` (409 with a sentence when delete days are not more than archive days); `GET /settings/devices`; `GET /retention` (the saved rules and the last run), `GET /retention/preview?archive_days=&delete_days=` (how many meetings those rules would archive and delete now; a rule left out is off; changes nothing), `POST /retention/run` (`allow_deletes`, the number of meetings the person confirmed; runs the saved rules once in the background, 202; 409 when both rules are off or a run is going on; see Old meetings); `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `GET`, `PATCH /templates/{id}`, `POST /templates/{id}/reset` |
 | Export | `GET /meetings/{id}/export?format=markdown\|llm&parts=summary&parts=notes` (text and character count), `POST /meetings/{id}/export/file`, `POST /meetings/{id}/export/logseq` (body: `parts`), `POST /export/batch` (`target` `file` or `logseq`, `space` `work`, `personal` or `all`, `tag_id`, `from`, `to`, `parts`; a tag or a date is needed; the result counts meetings per space), `GET /export/folders` (the folders in use and whether the Logseq folder looks like a graph). 409 when a folder is not usable or the meeting is still recording or being processed, 503 when a write fails. See Export |
 | Where in the code | `GET /code/repos?space=`, `POST /code/repos` (`path`, `space`, optional `name`, `index`; 201, indexing starts in the background; 409 when the folder is missing, a drive root, on a network share or linked already; 422 for a relative or network path), `GET`, `DELETE /code/repos/{id}`, `POST /code/repos/{id}/index` (202; poll `GET /code/repos/{id}` until `index_state` leaves `indexing`), `GET /meetings/{id}/code-matches` (stored matches, with `stale`), `POST /meetings/{id}/code-matches` (make them again now). See Where in the code |
 | Backup | `GET /backup` (the chosen folder and `folder_problem`, a running backup with `bytes_done`, `bytes_total` and `progress`, the last finished one, the last failure when it came after that, and the copies made before upgrades), `PUT /backup/folder` (`folder`, a full path; a network share is allowed; empty forgets it; 422 for a relative path, 409 for the data folder, a Windows system folder or the export and Logseq folders), `POST /backup` (202; runs in the background, poll `GET /backup`; 409 with a sentence when no usable folder is chosen, there is not enough space, the database cannot be read, or a backup runs already). While a backup runs, `GET /backup` does not look at the folder and `folder_problem` is null. See Backup and restore |
@@ -327,9 +328,54 @@ combined draft, summary, then transcript lines in time order) and the number of 
 `match: true` or false, a transcript hit has the segment id, start time and speaker, a hit in someone else's notes the
 note id and author, and a combined draft hit the comparison id. A note or
 summary snippet is its first matching line without Markdown marks; a link keeps its address there,
-since the index holds it too. The query goes in the request body, so requests to the service never
+since the index holds it too. Archived meetings are left out unless the request asks for them (`archived`: `include` or
+`only`). The query goes in the request body, so requests to the service never
 carry it in a URL and it is not in the access log. The interface does keep it in its own address
 (`#/?q=…`), which stays in the app window.
+
+## Old meetings
+
+Two rules in Settings, both off unless the person turns them on, each a number of days from 7 to
+3650. Age counts from the later of the meeting's start and when it was added to the app, so an import
+of an old recording, or a meeting entered with an old date, is as new as the day it was added
+(meetings from before this version count from their start):
+
+- **Archive** meetings older than N days. An archived meeting leaves the meeting list and the open
+  action items, stays in the database, is found by search when archived meetings are included, opens
+  as usual and can be unarchived. A meeting unarchived by hand is not archived again by the rule.
+- **Delete** meetings older than N days, through the same path as deleting a meeting by hand (its
+  audio and every related row go too). When both are set, delete must be more days than archive.
+
+Neither rule touches a meeting marked Keep, one that is recording or being processed, or one with a
+queued or running job; that check is part of the delete and archive statements themselves, so a job
+queued during a run still saves its meeting. Archive and Keep can also be set by hand
+(`PATCH /meetings/{id}`).
+
+The interface asks the person to confirm turning delete on, or choosing fewer days, and repeats the
+number of meetings. That step is in the interface only: `PATCH /settings` saves the days directly.
+
+The rules run in the API process, in the background: about 2 minutes after `serve` starts, then once a
+day (checked every hour, so a PC that slept catches up). A run never starts during a recording; it
+tries again at the next hourly check, and a recording that starts during a run stops its deletes.
+Two checks guard against deleting by mistake:
+
+- **The clock.** When the clock is earlier than the last run that went ahead, or more than 400 days
+  after both the newest meeting was added and that run, the run changes nothing (`skipped_clock`).
+  A wrong date could otherwise make every meeting look old.
+- **How many.** When the delete rule would take more than half of all meetings and more than 20, the
+  run archives but deletes nothing (`skipped_too_many`) and stores both numbers. Settings then offers
+  to delete that number once, after a confirm step (`POST /retention/run` with `allow_deletes`), and
+  `meetingnotes retention --run --allow-many` does the same.
+
+Before a run deletes anything it makes a checked copy of the database in `backups/`, named
+`meetingnotes.retention.v<version>.<UTC time>.db`; if the copy fails, the run changes nothing. The
+newest 3 of these are kept, apart from the copies made before upgrades, so they never push those out.
+Each is a full copy of the database, so they take about three times its size on disk. One run goes at
+a time (`retention.lock`): the daily run and the CLI never overlap. Each run stores when it ran, what
+happened (`done`, `skipped_recording`, `copy_failed`, `skipped_clock`, `skipped_too_many` or `error`
+with the error type) and how many meetings it archived and deleted, never titles; the last 30 are kept.
+`GET /retention/preview` and `meetingnotes retention --preview` show the counts before anything is
+saved.
 
 ## Export
 
@@ -527,8 +573,8 @@ ids and counts, never code, file names or summary text.
 
 Everything is in one folder: the database `meetingnotes.db`, `settings.json`, audio under
 `audio/<meeting id>/` until it is deleted after transcription, `backups/` with the database copies
-made before upgrades, `last-backup.json` with the result of the last backup, and the lock files `worker.lock`, `recorder.lock` and `backup.lock` that keep
-two processes from running jobs, recording or backing up at once. By default the
+made before upgrades and before old meetings are deleted, `last-backup.json` with the result of the last backup, and the lock files `worker.lock`, `recorder.lock`, `backup.lock` and `retention.lock` that keep
+two processes from running jobs, recording, backing up or running the rules for old meetings at once. By default the
 folder is the user's app data folder (`%LOCALAPPDATA%\MeetingNotes` on Windows; `meetingnotes
 settings` prints it). The folder also holds `openvino-cache`, compiled speech models that can be
 deleted at any time, `models/speakers`, the built-in speaker-label models (deleting it means
@@ -550,6 +596,9 @@ of this name are deleted. A new database and one that is up to date get no copy,
 does no extra work. A database written by a newer version than this one is refused with a sentence
 ("This database was written by a newer version of the app ..."), never opened or downgraded; the
 desktop app shows that sentence on its error screen. `meetingnotes backup --list` lists the copies.
+A run of the rules for old meetings that will delete meetings makes the same kind of copy first, in
+the same folder but with its own name and limit of 3 (see Old meetings); `backup --list` lists those
+apart, and `GET /backup` counts them apart (`retention_count`).
 
 **Back up everything** (Settings > Backup, `POST /backup` or `meetingnotes backup`) writes a new
 folder `MeetingNotes backup <local date> <time>` inside the chosen folder:
@@ -643,6 +692,8 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `export_dir` | empty | Folder for Markdown files; empty uses `Meeting notes` in the user's Documents folder. Must be a full path on this PC, not a network path |
 | `logseq_graph_dir` | empty | Logseq graph folder; empty turns Logseq export off. Same rules as `export_dir` |
 | `backup_dir` | empty | Folder that "Back up now" and `meetingnotes backup` write into; a full path, which may be on another drive or a network share |
+| `archive_after_days` | `null` (off) | Archive meetings older than this many days, 7 to 3650 (see Old meetings) |
+| `delete_after_days` | `null` (off) | Delete meetings older than this many days, 7 to 3650. Must be more than `archive_after_days` when both are set; otherwise it is read as off |
 
 ## Tests
 
@@ -669,7 +720,7 @@ no service and download no model.
 - Nothing about transcripts, notes, summaries, comparisons, questions, answers or authors is written to the logs; they hold ids, counts and
   durations only.
 - Speaker labels run on the CPU and can take a long time on long meetings; see Speaker labels.
-- A database opened by this version is upgraded in place (schema version 9) after a copy is made in
+- A database opened by this version is upgraded in place (schema version 12) after a copy is made in
   `backups/` (see Backup and restore). Older versions of the app refuse to open it: going back means
   restoring that copy, and any change made since is then lost.
 - OpenVINO's usage statistics come from its model conversion tools, which the app does not use; the

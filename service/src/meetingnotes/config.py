@@ -19,6 +19,9 @@ APP_NAME = "MeetingNotes"
 ENV_DATA_DIR = "MEETINGNOTES_DATA_DIR"
 TRANSCRIBERS = ("openvino", "faster-whisper")
 SPEAKER_BACKENDS = ("sherpa-onnx", "pyannote")
+# Bounds of the retention settings, in days.
+RETENTION_MIN_DAYS = 7
+RETENTION_MAX_DAYS = 3650
 REPLACE_TRIES = 5
 REPLACE_WAIT_S = 0.05
 
@@ -43,6 +46,10 @@ class Settings:
     # Commit of the Hugging Face pipeline; empty takes the latest. Change it together with speaker_model.
     speaker_model_revision: str = "3533c8cf8e369892e6b79ff1bf80f7b0286a54ee"
     audio_retention_hours: int = 24
+    # Archive or delete meetings older than this many days; None is off (the default). Delete must
+    # be more days than archive when both are set.
+    archive_after_days: int | None = None
+    delete_after_days: int | None = None
     # Meeting language when no speech is found to detect it from.
     default_language: str = "en"
 
@@ -112,6 +119,11 @@ class Settings:
                 log.warning("settings.json: invalid %s, using the default", f.name)
                 continue
             values[f.name] = value
+        archive, delete = values.get("archive_after_days"), values.get("delete_after_days")
+        if delete is not None and archive is not None and delete <= archive:
+            # Off rather than a guess: deleting is the one that cannot be undone.
+            log.warning("settings.json: delete_after_days is not more than archive_after_days, delete is off")
+            values["delete_after_days"] = None
         if "setup_done" not in raw:
             # A file saved before the first-run setup existed: this install was set up already.
             values["setup_done"] = True
@@ -171,6 +183,14 @@ def _int_at_least(minimum: int) -> Callable[[Any], Any]:
     return check
 
 
+def _days_or_off(value: Any) -> Any:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        return _INVALID
+    return value if RETENTION_MIN_DAYS <= value <= RETENTION_MAX_DAYS else _INVALID
+
+
 def _positive_number(value: Any) -> Any:
     if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
         return _INVALID
@@ -224,6 +244,8 @@ _CHECKS: dict[str, Callable[[Any], Any]] = {
     "speaker_backend": _choice(SPEAKER_BACKENDS),
     "default_language": _language,
     "audio_retention_hours": _int_at_least(0),
+    "archive_after_days": _days_or_off,
+    "delete_after_days": _days_or_off,
     "speaker_labels_max_minutes": _int_at_least(1),
     "whisper_batch_size": _int_at_least(1),
     "ollama_num_ctx": _int_at_least(1),

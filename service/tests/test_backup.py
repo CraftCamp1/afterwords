@@ -15,7 +15,7 @@ from meetingnotes.config import Settings
 from meetingnotes.db import safety
 from meetingnotes.db.connection import connect, migrate
 
-LATEST = 11
+LATEST = 12
 
 
 def old_database(path, monkeypatch, version=3):
@@ -138,9 +138,9 @@ def test_two_copies_in_the_same_second_get_their_own_names(tmp_path):
     from datetime import UTC, datetime
 
     moment = datetime(2026, 3, 2, 9, 0, tzinfo=UTC)
-    first = safety._free_name(folder, 3, moment)
+    first = safety._free_name(folder, safety.AUTO_PREFIX, 3, moment)
     first.write_bytes(b"x")
-    second = safety._free_name(folder, 3, moment)
+    second = safety._free_name(folder, safety.AUTO_PREFIX, 3, moment)
     assert first != second and safety.AUTO_NAME.match(second.name)
 
 

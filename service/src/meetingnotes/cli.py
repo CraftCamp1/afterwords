@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import IO
 
-from meetingnotes import app, backup, coderepos, exporter, jobqueue, speakers, store
+from meetingnotes import app, backup, coderepos, exporter, jobqueue, retention, speakers, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession, build_deps
 from meetingnotes.config import Settings
 from meetingnotes.core import compare, export
@@ -36,6 +36,7 @@ MAX_TITLE_CHARS = 300
 RECOVER_COMMANDS = ("record", "import", "worker", "serve")
 DB_COMMANDS = (
     *RECOVER_COMMANDS, "list", "show", "retry", "words", "export", "new", "notes", "compare", "code",
+    "retention",
 )
 
 
@@ -326,6 +327,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--verify", type=Path, metavar="BACKUP", help="check a backup folder against its backup.json"
     )
     p.set_defaults(func=cmd_backup)
+
+    p = sub.add_parser("retention", help="archive or delete old meetings by the rules saved in Settings")
+    choice = p.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--preview", action="store_true", help="only count what the rules would do now")
+    choice.add_argument(
+        "--run", action="store_true", help="apply the rules once (a database copy is made before deleting)"
+    )
+    p.add_argument(
+        "--allow-many", action="store_true",
+        help="with --run: delete even when the rule takes more than half of all meetings",
+    )
+    p.set_defaults(func=cmd_retention)
 
     p = sub.add_parser("openapi", help="write the API's OpenAPI schema as JSON (no server is started)")
     p.add_argument("--out", type=Path, metavar="FILE", help="default: stdout")
@@ -1416,15 +1429,29 @@ def cmd_backup(args: argparse.Namespace, io: Io) -> int:
 def _list_auto_backups(io: Io) -> int:
     folder = safety.auto_folder(io.deps.data_dir)
     found = safety.list_auto_backups(io.deps.data_dir)
-    if not found:
+    before_deletes = safety.list_auto_backups(io.deps.data_dir, safety.RETENTION_PREFIX)
+    if not found and not before_deletes:
         io.say(f"No automatic database copies yet. They are made in {folder} before an upgrade.")
         return 0
-    io.say(f"Database copies made before upgrades, newest first; the newest {safety.AUTO_KEEP} are kept.")
     io.say(f"Folder: {folder}")
-    for item in found:
+    if found:
+        io.say(f"Database copies made before upgrades, newest first; the newest {safety.AUTO_KEEP} are kept.")
+        _say_copies(io, found)
+    else:
+        io.say("No database copies made before an upgrade yet.")
+    if before_deletes:
+        io.say(
+            "Database copies made before the rules for old meetings deleted meetings, newest first;"
+            f" the newest {safety.RETENTION_KEEP} are kept."
+        )
+        _say_copies(io, before_deletes)
+    return 0
+
+
+def _say_copies(io: Io, copies: list[safety.AutoBackup]) -> None:
+    for item in copies:
         when = item.created_at.astimezone().strftime("%Y-%m-%d %H:%M")
         io.say(f"  {when}  version {item.version:<3}  {backup.human_size(item.size):>9}  {item.path.name}")
-    return 0
 
 
 def _verify_backup(io: Io, folder: Path) -> int:
@@ -1442,6 +1469,69 @@ def _verify_backup(io: Io, folder: Path) -> int:
         io.say(f"  {problem}")
     io.fail(f"the backup does not match backup.json ({len(report.problems)} problems)")
     return 1
+
+
+def cmd_retention(args: argparse.Namespace, io: Io) -> int:
+    settings = io.deps.settings
+    archive_days, delete_days = settings.archive_after_days, settings.delete_after_days
+    if archive_days is None and delete_days is None:
+        io.say("Both rules are off: no meetings are archived or deleted. Turn them on in Settings.")
+        return 0
+    if args.allow_many and not args.run:
+        io.fail("--allow-many goes with --run")
+        return 2
+    conn = io.deps.connect()
+    try:
+        if args.preview:
+            todo = retention.plan(conn, archive_days, delete_days, datetime.now(UTC))
+            if archive_days is None:
+                io.say("Archive: off.")
+            else:
+                count = len(todo.archive_ids)
+                io.say(f"Archive after {archive_days} days: {count} meeting(s) would be archived.")
+            if delete_days is None:
+                io.say("Delete: off.")
+            else:
+                count = len(todo.delete_ids)
+                io.say(f"Delete after {delete_days} days: {count} meeting(s) would be deleted.")
+            io.say("Kept meetings, and meetings recording or being processed, are left alone.")
+            return 0
+        try:
+            allow = sys.maxsize if args.allow_many else None
+            result = retention.run(io.deps, conn, settings, allow_deletes=allow)
+        except retention.AlreadyRunning:
+            io.say("The rules for old meetings are running already. Nothing was done.")
+            return 0
+    finally:
+        conn.close()
+    assert result is not None
+    if result.outcome == "skipped_recording":
+        io.fail(
+            f"a recording is running, so nothing more was done ({result.archived} archived,"
+            f" {result.deleted} deleted). Run it again when the recording has stopped."
+        )
+        return 1
+    if result.outcome == "copy_failed":
+        io.fail(
+            f"nothing was changed: before deleting, a copy of the database is made, and it could not be"
+            f" made because {result.reason}."
+        )
+        return 1
+    if result.outcome == "skipped_clock":
+        io.fail(
+            "nothing was changed: the PC's clock looks wrong (earlier than the last run, or more than"
+            f" {retention.CLOCK_JUMP_LIMIT.days} days after the newest meeting). Check the date and time."
+        )
+        return 1
+    if result.outcome == "skipped_too_many":
+        io.fail(
+            f"nothing was deleted ({result.archived} archived): the delete rule would delete"
+            f" {result.would_delete} of {result.meeting_count} meetings. If that is right, run"
+            " `meetingnotes retention --run --allow-many`."
+        )
+        return 1
+    io.say(f"{result.archived} meeting(s) archived, {result.deleted} deleted.")
+    return 0
 
 
 def cmd_openapi(args: argparse.Namespace, out: IO[str]) -> int:

@@ -26,6 +26,7 @@ log = logging.getLogger(__name__)
 DB_NAME = "meetingnotes.db"
 WORKER_LOCK_NAME = "worker.lock"
 RECORDER_LOCK_NAME = "recorder.lock"
+RETENTION_LOCK_NAME = "retention.lock"
 OPENVINO_CACHE_NAME = "openvino-cache"
 # Recovery holds the recorder lock for a moment; a recording that starts meanwhile waits this long.
 RECORDER_LOCK_WAIT_S = 2.0
@@ -115,6 +116,10 @@ class Deps:
     def recorder_lock(self) -> FileLock:
         """Held while a recording runs, so one records at a time and recovery leaves it alone."""
         return FileLock(self.data_dir / RECORDER_LOCK_NAME)
+
+    def retention_lock(self) -> FileLock:
+        """Held during a run of the rules for old meetings, so the daily run and the CLI never overlap."""
+        return FileLock(self.data_dir / RETENTION_LOCK_NAME)
 
 
 def build_deps(
@@ -336,6 +341,23 @@ def recover(deps: Deps, conn: sqlite3.Connection) -> list[int]:
 
 def delete_due_audio(deps: Deps, conn: sqlite3.Connection) -> None:
     cleanup(deps.pipeline_context(conn), 0, lambda p: None)
+
+
+def delete_meeting(
+    deps: Deps, conn: sqlite3.Connection, meeting: Meeting, *, only_if_open: bool = False
+) -> bool:
+    """The one delete path: the row with everything that cascades from it, then the audio. False when
+    the row did not go (see store.delete_meeting); the audio is then left as it is."""
+    # Row first: a failed database write must not leave a meeting without its audio. Files that
+    # cannot go now are removed at the next start (delete_orphan_audio).
+    if not store.delete_meeting(conn, meeting.id, only_if_open=only_if_open):
+        return False
+    try:
+        delete_audio(meeting.audio_dir or str(deps.audio_dir_for(meeting.id)))
+    except OSError as exc:
+        log.warning("meeting %d audio left behind: %s", meeting.id, type(exc).__name__)
+    log.info("meeting %d deleted", meeting.id)
+    return True
 
 
 def delete_orphan_audio(deps: Deps, conn: sqlite3.Connection) -> int:

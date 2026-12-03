@@ -17,6 +17,7 @@ from meetingnotes.models import (
     OTHERS_LABEL,
     STEPS,
     ActionItem,
+    ArchivedFilter,
     CodeMatchRun,
     CodeSnippet,
     Comparison,
@@ -26,6 +27,7 @@ from meetingnotes.models import (
     OtherNote,
     Question,
     Repo,
+    RetentionRun,
     SearchHit,
     SearchPage,
     Segment,
@@ -47,6 +49,7 @@ def _meeting(row: sqlite3.Row) -> Meeting:
     data = dict(row)
     data["label_speakers"] = bool(data["label_speakers"])
     data["recorded"] = bool(data["recorded"])
+    data["keep"] = bool(data["keep"])
     return Meeting(**data)
 
 
@@ -82,9 +85,10 @@ def create_meeting(
 ) -> Meeting:
     _check_engine(engine)
     cur = conn.execute(
-        "INSERT INTO meetings (title, started_at, space, status, engine, label_speakers, audio_dir)"
-        " VALUES (?, ?, ?, 'recording', ?, ?, ?)",
-        (title, started_at or now_iso(), space, engine, int(label_speakers), audio_dir),
+        "INSERT INTO meetings"
+        " (title, started_at, space, status, engine, label_speakers, audio_dir, created_at)"
+        " VALUES (?, ?, ?, 'recording', ?, ?, ?, ?)",
+        (title, started_at or now_iso(), space, engine, int(label_speakers), audio_dir, now_iso()),
     )
     return get_meeting(conn, cur.lastrowid)
 
@@ -95,9 +99,9 @@ def create_notes_meeting(
     """A meeting without a recording: done from the start, with no audio and no job."""
     _check_engine(engine)
     cur = conn.execute(
-        "INSERT INTO meetings (title, started_at, space, status, engine, recorded)"
-        " VALUES (?, ?, ?, 'done', ?, 0)",
-        (title, started_at or now_iso(), space, engine),
+        "INSERT INTO meetings (title, started_at, space, status, engine, recorded, created_at)"
+        " VALUES (?, ?, ?, 'done', ?, 0, ?)",
+        (title, started_at or now_iso(), space, engine, now_iso()),
     )
     return get_meeting(conn, cur.lastrowid)
 
@@ -117,9 +121,10 @@ def list_meetings(
     status: str | None = None,
     started_from: str | None = None,
     started_before: str | None = None,
+    archived: ArchivedFilter = "include",
 ) -> list[Meeting]:
     """Newest first. started_from is inclusive, started_before exclusive; both in now_iso's format."""
-    where, args = _meeting_filters(space, tag_id, status, started_from, started_before)
+    where, args = _meeting_filters(space, tag_id, status, started_from, started_before, archived)
     sql = "SELECT * FROM meetings" + (" WHERE " + " AND ".join(where) if where else "")
     return [_meeting(r) for r in conn.execute(sql + " ORDER BY started_at DESC, id DESC", args)]
 
@@ -130,10 +135,15 @@ def _meeting_filters(
     status: str | None,
     started_from: str | None,
     started_before: str | None,
+    archived: ArchivedFilter = "include",
     table: str = "meetings",
 ) -> tuple[list[str], list]:
     where: list[str] = []
     args: list = []
+    if archived == "hide":
+        where.append(f"{table}.archived_at IS NULL")
+    elif archived == "only":
+        where.append(f"{table}.archived_at IS NOT NULL")
     if space:
         where.append(f"{table}.space = ?")
         args.append(space)
@@ -167,6 +177,9 @@ _MEETING_FIELDS = {
     "duration_ms",
     "labels_state",
     "labels_reason",
+    "archived_at",
+    "unarchived_at",
+    "keep",
 }
 
 
@@ -208,9 +221,14 @@ def update_meeting(conn: sqlite3.Connection, meeting_id: int, **fields) -> Meeti
     return meeting
 
 
-def delete_meeting(conn: sqlite3.Connection, meeting_id: int) -> None:
+def delete_meeting(conn: sqlite3.Connection, meeting_id: int, *, only_if_open: bool = False) -> bool:
+    """False when no row went: the meeting was gone, or (only_if_open) a rule may no longer touch it."""
     # The cascade removes segments, summaries and the note, and their triggers the search rows.
-    conn.execute("DELETE FROM meetings WHERE id = ?", (meeting_id,))
+    # The retention check sits in the same statement, so a job queued meanwhile keeps the meeting.
+    sql = "DELETE FROM meetings AS m WHERE m.id = ?"
+    if only_if_open:
+        sql += f" AND {_RETENTION_OPEN}"
+    return conn.execute(sql, (meeting_id,)).rowcount == 1
 
 
 def revision(conn: sqlite3.Connection) -> int:
@@ -237,6 +255,78 @@ def meetings_with_audio_due(conn: sqlite3.Connection, now: str | None = None) ->
         (now or now_iso(),),
     )
     return [_meeting(r) for r in rows]
+
+
+# Retention
+
+# Meetings no retention rule may touch: kept, recording or being processed, or with a job to run.
+_RETENTION_OPEN = """
+    m.keep = 0 AND m.status NOT IN ('recording', 'queued', 'processing')
+    AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.meeting_id = m.id AND j.state IN ('queued', 'running'))
+"""
+
+
+def retention_candidates(conn: sqlite3.Connection) -> list[Meeting]:
+    rows = conn.execute(f"SELECT m.* FROM meetings m WHERE {_RETENTION_OPEN} ORDER BY m.id")
+    return [_meeting(r) for r in rows]
+
+
+def meeting_count(conn: sqlite3.Connection) -> int:
+    return conn.execute("SELECT COUNT(*) FROM meetings").fetchone()[0]
+
+
+def meeting_created_times(conn: sqlite3.Connection) -> list[str]:
+    return [r[0] for r in conn.execute("SELECT created_at FROM meetings WHERE created_at IS NOT NULL")]
+
+
+def archive_by_rule(conn: sqlite3.Connection, meeting_id: int, at: str) -> bool:
+    """In one statement with the checks, so a job queued meanwhile keeps the meeting as it is."""
+    cursor = conn.execute(
+        f"UPDATE meetings AS m SET archived_at = ? WHERE m.id = ? AND m.archived_at IS NULL"
+        f" AND m.unarchived_at IS NULL AND {_RETENTION_OPEN}",
+        (at, meeting_id),
+    )
+    return cursor.rowcount == 1
+
+
+RETENTION_RUNS_KEPT = 30
+
+
+def add_retention_run(
+    conn: sqlite3.Connection,
+    *,
+    ran_at: str,
+    outcome: str,
+    archived: int,
+    deleted: int,
+    reason: str | None,
+    would_delete: int | None = None,
+    meeting_count: int | None = None,
+) -> None:
+    conn.execute(
+        "INSERT INTO retention_runs (ran_at, outcome, archived, deleted, reason, would_delete, meeting_count)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (ran_at, outcome, archived, deleted, reason, would_delete, meeting_count),
+    )
+    conn.execute(
+        "DELETE FROM retention_runs WHERE id NOT IN (SELECT id FROM retention_runs ORDER BY id DESC LIMIT ?)",
+        (RETENTION_RUNS_KEPT,),
+    )
+
+
+def last_trusted_retention_run_at(conn: sqlite3.Connection) -> str | None:
+    """When the last run that got past the clock check ran: a skipped or failed run may have had the
+    wrong time, and must not make a wrong clock look right."""
+    row = conn.execute(
+        "SELECT ran_at FROM retention_runs WHERE outcome IN ('done', 'skipped_too_many', 'copy_failed')"
+        " ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    return row[0] if row else None
+
+
+def last_retention_run(conn: sqlite3.Connection) -> RetentionRun | None:
+    row = conn.execute("SELECT * FROM retention_runs ORDER BY id DESC LIMIT 1").fetchone()
+    return RetentionRun(**dict(row)) if row else None
 
 
 # Transcript
@@ -1064,6 +1154,7 @@ def search(
     status: str | None = None,
     started_from: str | None = None,
     started_before: str | None = None,
+    archived: ArchivedFilter = "include",
     limit: int = 20,
     offset: int = 0,
     hits_per_meeting: int = 5,
@@ -1071,7 +1162,7 @@ def search(
     """Meetings with a hit, newest first, and their first hits: own note, added notes, combined draft,
     summary, then transcript in time order. match is an FTS5 expression; build it with core.search,
     never from user text directly."""
-    where, args = _meeting_filters(space, tag_id, status, started_from, started_before, table="m")
+    where, args = _meeting_filters(space, tag_id, status, started_from, started_before, archived, table="m")
     rows = conn.execute(
         _SEARCH_HITS
         + "SELECT m.*, COUNT(*) AS hit_count FROM hits h JOIN meetings m ON m.id = h.meeting_id"
@@ -1615,11 +1706,15 @@ def list_action_items(
     due_from: str | None = None,
     due_before: str | None = None,
     meeting_id: int | None = None,
+    include_archived: bool = True,
 ) -> list[ActionItem]:
     """Open items first, by due date (none last), then done ones, latest ticked first. due_from is
-    inclusive, due_before exclusive, both YYYY-MM-DD; owner matches the whole name, any case."""
+    inclusive, due_before exclusive, both YYYY-MM-DD; owner matches the whole name, any case.
+    Without include_archived, open items of archived meetings are left out (done ones stay)."""
     where: list[str] = []
     args: list = []
+    if not include_archived:
+        where.append("(a.done = 1 OR g.archived_at IS NULL)")
     if space:
         where.append("g.space = ?")
         args.append(space)

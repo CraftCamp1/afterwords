@@ -62,6 +62,12 @@ class Meeting:
     labels_reason: str | None = None
     # False for a meeting made without a recording: it never has audio, a transcript or a process job.
     recorded: bool = True
+    archived_at: str | None = None
+    unarchived_at: str | None = None
+    # Never archived or deleted by the retention rules.
+    keep: bool = False
+    # When the row was made (null only before schema 12 filled it in).
+    created_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -295,6 +301,8 @@ class CodeSnippet:
 
 ActionItemSource = Literal["summary", "manual"]
 ActionItemState = Literal["open", "done", "all"]
+# Archived meetings: left out (hide), the only ones (only), or with the others (include).
+ArchivedFilter = Literal["hide", "only", "include"]
 
 
 @dataclass(frozen=True)
@@ -320,3 +328,23 @@ class ActionItem:
     meeting_title: str
     meeting_started_at: str
     meeting_space: Space
+
+
+RetentionOutcome = Literal[
+    "done", "skipped_recording", "copy_failed", "skipped_clock", "skipped_too_many", "error"
+]
+
+
+@dataclass(frozen=True)
+class RetentionRun:
+    """One run of the retention rules: counts only. reason is a short safe phrase for copy_failed, or
+    the error type for error."""
+
+    id: int
+    ran_at: str
+    outcome: RetentionOutcome
+    archived: int
+    deleted: int
+    reason: str | None
+    would_delete: int | None = None
+    meeting_count: int | None = None

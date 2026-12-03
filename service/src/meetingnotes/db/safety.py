@@ -1,4 +1,5 @@
-"""The copy of the database written before an upgrade, and the refusal to open a newer database.
+"""The copy of the database written before an upgrade or a retention run that deletes, and the
+refusal to open a newer database.
 
 Copies go through SQLite's online backup API, so they are consistent while other processes write."""
 import errno
@@ -15,9 +16,23 @@ log = logging.getLogger(__name__)
 
 AUTO_FOLDER = "backups"
 AUTO_KEEP = 5
-AUTO_NAME = re.compile(r"^meetingnotes\.v(\d+)\.(\d{8}T\d{6}Z)(?:-(\d+))?\.db$")
+AUTO_PREFIX = "meetingnotes"
+# Copies made before a retention run deletes: their own name and limit, so they never push out the
+# copies made before an upgrade.
+RETENTION_PREFIX = "meetingnotes.retention"
+RETENTION_KEEP = 3
+
+
+def _copy_name(prefix: str) -> re.Pattern[str]:
+    return re.compile(rf"^{re.escape(prefix)}\.v(\d+)\.(\d{{8}}T\d{{6}}Z)(?:-(\d+))?\.db$")
+
+
+AUTO_NAME = _copy_name(AUTO_PREFIX)
+RETENTION_NAME = _copy_name(RETENTION_PREFIX)
 # A scratch copy left by a process that died while writing; younger ones may still be written.
-_SCRATCH_NAME = re.compile(r"^meetingnotes\.v\d+\.\d{8}T\d{6}Z(?:-\d+)?\.db\.[0-9a-f]{8}\.tmp$")
+_SCRATCH_NAME = re.compile(
+    r"^meetingnotes(?:\.retention)?\.v\d+\.\d{8}T\d{6}Z(?:-\d+)?\.db\.[0-9a-f]{8}\.tmp$"
+)
 STALE_SCRATCH_S = 3600.0
 # Windows: ERROR_HANDLE_DISK_FULL and ERROR_DISK_FULL.
 _DISK_FULL_WINERRORS = (39, 112)
@@ -114,43 +129,60 @@ def auto_folder(data_dir: Path) -> Path:
 def back_up_before_upgrade(db_path: Path, version: int) -> Path:
     """Writes and checks backups/meetingnotes.v<version>.<UTC time>.db next to the database, then keeps
     the newest AUTO_KEEP. UpgradeBackupError when the copy cannot be written or does not check out."""
+    try:
+        return safety_copy(db_path, version, purpose="the upgrade")
+    except SafetyCopyError as exc:
+        raise UpgradeBackupError(
+            f"The app was not started: before upgrading the database it makes a safety copy, and that"
+            f" copy could not be made because {exc}. The database was not changed."
+        ) from None
+
+
+class SafetyCopyError(RuntimeError):
+    """The message is the short reason from reason()."""
+
+
+def safety_copy(
+    db_path: Path, version: int, *, purpose: str, prefix: str = AUTO_PREFIX, keep: int = AUTO_KEEP
+) -> Path:
+    """The checked copy in the backups folder; the newest `keep` copies with this prefix are kept, and
+    the new copy is never pruned. SafetyCopyError when it cannot be written or does not check out."""
     folder = auto_folder(db_path.parent)
     scratch: Path | None = None
     try:
         folder.mkdir(exist_ok=True)
         _drop_stale_scratch(folder)
-        target = _free_name(folder, version, datetime.now(UTC))
+        target = _free_name(folder, prefix, version, datetime.now(UTC))
         scratch = target.with_name(f"{target.name}.{os.urandom(4).hex()}.tmp")
         copy_database(db_path, scratch)
         check_copy(scratch, version)
         os.replace(scratch, target)
         scratch = None
     except (OSError, sqlite3.Error, CopyCheckError) as exc:
-        log.error("database copy before the upgrade failed: %s", type(exc).__name__)
-        raise UpgradeBackupError(
-            f"The app was not started: before upgrading the database it makes a safety copy, and that"
-            f" copy could not be made because {reason(exc)}. The database was not changed."
-        ) from None
+        log.error("database copy before %s failed: %s", purpose, type(exc).__name__)
+        raise SafetyCopyError(reason(exc)) from None
     finally:
         if scratch is not None:
             _unlink_quietly(scratch)
-    log.info("database version %d copied to %s before the upgrade", version, target.name)
-    prune(folder, spare=target)
+    log.info("database version %d copied to %s before %s", version, target.name, purpose)
+    prune(folder, keep, spare=target, prefix=prefix)
     return target
 
 
-def _free_name(folder: Path, version: int, moment: datetime) -> Path:
+def _free_name(folder: Path, prefix: str, version: int, moment: datetime) -> Path:
     stamp = moment.strftime("%Y%m%dT%H%M%SZ")
-    target = folder / f"meetingnotes.v{version}.{stamp}.db"
+    target = folder / f"{prefix}.v{version}.{stamp}.db"
     n = 1
     while target.exists():
         n += 1
-        target = folder / f"meetingnotes.v{version}.{stamp}-{n}.db"
+        target = folder / f"{prefix}.v{version}.{stamp}-{n}.db"
     return target
 
 
-def list_auto_backups(data_dir: Path) -> list[AutoBackup]:
-    """Our own copies in the backups folder, newest first."""
+def list_auto_backups(data_dir: Path, prefix: str = AUTO_PREFIX) -> list[AutoBackup]:
+    """Our own copies with this prefix in the backups folder, newest first: by default those made
+    before an upgrade."""
+    pattern = _copy_name(prefix)
     folder = auto_folder(data_dir)
     found: list[tuple[tuple[str, int], AutoBackup]] = []
     try:
@@ -158,7 +190,7 @@ def list_auto_backups(data_dir: Path) -> list[AutoBackup]:
     except OSError:
         return []
     for entry in entries:
-        match = AUTO_NAME.match(entry.name)
+        match = pattern.match(entry.name)
         if not match or not entry.is_file(follow_symlinks=False):
             continue
         try:
@@ -176,10 +208,11 @@ def list_auto_backups(data_dir: Path) -> list[AutoBackup]:
     return [backup for _, backup in found]
 
 
-def prune(folder: Path, keep: int = AUTO_KEEP, spare: Path | None = None) -> int:
-    """Delete our own copies beyond the newest `keep`, never `spare`. Returns the number deleted."""
+def prune(folder: Path, keep: int = AUTO_KEEP, spare: Path | None = None, prefix: str = AUTO_PREFIX) -> int:
+    """Delete our own copies with this prefix beyond the newest `keep`, never `spare`. Returns the
+    number deleted."""
     deleted = 0
-    for backup in list_auto_backups(folder.parent)[keep:]:
+    for backup in list_auto_backups(folder.parent, prefix)[keep:]:
         # A clock that was once ahead leaves copies "newer" than the one just made.
         if backup.path != spare and _unlink_quietly(backup.path):
             deleted += 1

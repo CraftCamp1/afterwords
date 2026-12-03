@@ -13,7 +13,7 @@ import threading
 from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import IO, Annotated, Any, Protocol, TypeVar, cast
 from urllib.parse import urlsplit
@@ -27,8 +27,9 @@ from pydantic import AwareDatetime, BaseModel, ValidationError
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from meetingnotes import api_models as m
-from meetingnotes import backup, coderepos, exporter, jobqueue, models, speakers, store
+from meetingnotes import backup, coderepos, config, exporter, jobqueue, models, retention, speakers, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
+from meetingnotes.app import delete_meeting as app_delete_meeting
 from meetingnotes.config import Settings
 from meetingnotes.core import action_items, code_match
 from meetingnotes.core import compare as compare_text
@@ -38,7 +39,7 @@ from meetingnotes.core.merge import format_transcript
 from meetingnotes.db import safety
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
-from meetingnotes.pipeline import delete_audio, iso, track_paths
+from meetingnotes.pipeline import iso, track_paths
 from meetingnotes.recorder import RecorderStateError
 from meetingnotes.worker_process import WorkerProcess
 
@@ -80,6 +81,8 @@ INDEX_STOP_TIMEOUT_S = 10.0
 BACKUP_STOP_TIMEOUT_S = 10.0
 # Taking older summaries' action items stops between two meetings.
 BACKFILL_STOP_TIMEOUT_S = 10.0
+# A retention run in progress is not interrupted; the thread is a daemon, so exit does not wait longer.
+RETENTION_STOP_TIMEOUT_S = 10.0
 
 # Editable through the API; the others stay in settings.json for people who know what they change.
 EDITABLE_SETTINGS = tuple(m.SettingsOut.model_fields)
@@ -130,6 +133,8 @@ class _State:
     stop_backup: threading.Event = dataclasses.field(default_factory=threading.Event)
     backfill: threading.Thread | None = None
     stop_backfill: threading.Event = dataclasses.field(default_factory=threading.Event)
+    retention: threading.Thread | None = None
+    stop_retention: threading.Event = dataclasses.field(default_factory=threading.Event)
 
 
 @dataclass
@@ -208,6 +213,7 @@ def _meetings(conn: sqlite3.Connection, found: list[models.Meeting]) -> list[m.M
             asdict(x)
             | {
                 "has_audio": _has_audio(x),
+                "archived": x.archived_at is not None,
                 "label_speakers_editable": labels_editable(x, jobs.get(x.id)),
                 "tags": [asdict(t) for t in tags[x.id]],
                 "job": _job(jobs[x.id]) if x.id in jobs else None,
@@ -421,8 +427,12 @@ def create_app(
     allowed_origins: Iterable[str] = (),
     run_jobs: bool = True,
     worker: Worker | None = None,
+    retention_schedule: bool | None = None,
 ) -> FastAPI:
-    """run_jobs starts the job worker as a child process; tests pass their own worker or run_jobs=False."""
+    """run_jobs starts the job worker as a child process; tests pass their own worker or run_jobs=False.
+    The daily retention run follows run_jobs unless retention_schedule says otherwise."""
+    if retention_schedule is None:
+        retention_schedule = run_jobs
     if len(token) < MIN_TOKEN_CHARS:
         raise ValueError(f"token must be at least {MIN_TOKEN_CHARS} characters")
     origins = list(allowed_origins)
@@ -450,6 +460,24 @@ def create_app(
         finally:
             db.close()
 
+    def _retention_run(allow_deletes: int | None = None) -> models.RetentionRun | None:
+        db = deps.connect()
+        try:
+            return retention.run(
+                deps, db, deps.settings, recording=lambda: state.session is not None,
+                allow_deletes=allow_deletes,
+            )
+        finally:
+            db.close()
+
+    def _retention_run_once(allow_deletes: int) -> None:
+        try:
+            _retention_run(allow_deletes)
+        except retention.AlreadyRunning:
+            log.info("retention run asked for while one runs; left to that one")
+        except Exception as exc:
+            log.warning("retention run failed: %s", type(exc).__name__)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # Handlers that use the connection are async and never await, so they run one at a time on
@@ -461,6 +489,10 @@ def create_app(
         state.backfill.start()
         if store.repos_being_deleted(state.conn):
             threading.Thread(target=_finish_removals, name="code-removals", daemon=True).start()
+        if retention_schedule:
+            scheduler = retention.Scheduler(_retention_run, state.stop_retention)
+            state.retention = threading.Thread(target=scheduler.loop, name="retention", daemon=True)
+            state.retention.start()
         if worker is not None or run_jobs:
             state.worker = worker or WorkerProcess(deps.data_dir, drop_env=(TOKEN_ENV,))
             state.worker.start()
@@ -476,8 +508,11 @@ def create_app(
                 state.session = None
             state.stop_indexing.set()
             state.stop_backfill.set()
+            state.stop_retention.set()
             if state.backfill is not None:
                 state.backfill.join(BACKFILL_STOP_TIMEOUT_S)
+            if state.retention is not None:
+                state.retention.join(RETENTION_STOP_TIMEOUT_S)
             for thread in list(state.index_threads.values()):
                 thread.join(INDEX_STOP_TIMEOUT_S)
             state.stop_backup.set()
@@ -605,6 +640,11 @@ def create_app(
         started_before: Annotated[
             AwareDatetime | None, Query(alias="to", description="Exclusive, with a UTC offset")
         ] = None,
+        archived: Annotated[
+            models.ArchivedFilter,
+            Query(description="hide (the default) leaves archived meetings out, only lists them alone,"
+                  " include adds them"),
+        ] = "hide",
     ) -> list[m.Meeting]:
         """Meetings, newest first."""
         found = store.list_meetings(
@@ -614,6 +654,7 @@ def create_app(
             status=status,
             started_from=iso(started_from) if started_from else None,
             started_before=iso(started_before) if started_before else None,
+            archived=archived,
         )
         return _meetings(conn(), found)
 
@@ -655,10 +696,19 @@ def create_app(
         responses=NOT_FOUND_OR_CONFLICT,
     )
     async def update_meeting(meeting_id: m.DbId, body: m.MeetingPatch) -> m.Meeting:
-        """Change title, start, space, engine, or the speaker-label switch until processing labels."""
+        """Change title, start, space, engine, or the speaker-label switch until processing labels;
+        archive or un-archive, keep or not."""
         found = meeting_or_404(meeting_id)
         changes: dict[str, Any] = body.model_dump()
         label_speakers = changes.pop("label_speakers", None)
+        if "archived" in changes:
+            archive = changes.pop("archived")
+            if archive != (found.archived_at is not None):
+                changes["archived_at"] = store.now_iso() if archive else None
+                if not archive:
+                    changes["unarchived_at"] = store.now_iso()
+        if "keep" in changes:
+            changes["keep"] = int(changes["keep"])
         if "started_at" in changes:
             started: datetime = changes["started_at"]
             changes["started_at"] = iso(started)
@@ -702,14 +752,7 @@ def create_app(
         job = store.latest_job(conn(), meeting_id)
         if job is not None and job.state == "running":
             raise HTTPException(409, f"meeting {meeting_id} is being processed; try again when it is done")
-        # Row first: a failed database write must not leave a meeting without its audio. Files that
-        # cannot go now are removed at the next start (app.delete_orphan_audio).
-        store.delete_meeting(conn(), meeting_id)
-        try:
-            delete_audio(found.audio_dir or str(deps.audio_dir_for(meeting_id)))
-        except OSError as exc:
-            log.warning("meeting %d audio left behind: %s", meeting_id, type(exc).__name__)
-        log.info("meeting %d deleted", meeting_id)
+        app_delete_meeting(deps, conn(), found)
         return Response(status_code=204)
 
     @app.post(
@@ -1160,6 +1203,11 @@ def create_app(
             date | None, Query(description="Exclusive; items without a due date are left out")
         ] = None,
         meeting_id: m.DbId | None = None,
+        include_archived: Annotated[
+            bool,
+            Query(description="Also open items of archived meetings; they are left out unless meeting_id"
+                  " is given"),
+        ] = False,
     ) -> list[m.ActionItem]:
         """Action items across meetings with their meeting's title, start and space: open ones first by
         due date (none last), then done ones, latest ticked first."""
@@ -1171,6 +1219,7 @@ def create_app(
             due_from=due_from.isoformat() if due_from else None,
             due_before=due_to.isoformat() if due_to else None,
             meeting_id=meeting_id,
+            include_archived=include_archived or meeting_id is not None,
         )
         return [_action_item(i) for i in found]
 
@@ -1240,6 +1289,7 @@ def create_app(
                 status=body.status,
                 started_from=iso(body.started_from) if body.started_from else None,
                 started_before=iso(body.started_before) if body.started_before else None,
+                archived=body.archived or "hide",
                 limit=body.limit,
                 offset=body.offset,
                 hits_per_meeting=HITS_PER_MEETING,
@@ -1476,11 +1526,21 @@ def create_app(
     async def get_settings() -> m.SettingsOut:
         return _settings(deps.settings)
 
-    @app.patch("/settings", operation_id="updateSettings", tags=["settings"], responses={503: _PROBLEM})
+    @app.patch("/settings", operation_id="updateSettings", tags=["settings"], responses={
+        409: _PROBLEM, 503: _PROBLEM,
+    })
     async def update_settings(body: m.SettingsPatch) -> m.SettingsOut:
         """Change some settings. Unknown or non-editable keys are refused (422). Choosing the default
-        engine also finishes the first-run setup."""
+        engine also finishes the first-run setup. 409 with a sentence when delete_after_days would not be
+        more than archive_after_days."""
         changes = body.model_dump()
+        if "archive_after_days" in changes or "delete_after_days" in changes:
+            problem = retention.days_problem(
+                changes.get("archive_after_days", deps.settings.archive_after_days),
+                changes.get("delete_after_days", deps.settings.delete_after_days),
+            )
+            if problem:
+                raise HTTPException(409, problem)
         if "default_engine" in changes:
             changes["setup_done"] = True
         save_settings(changes)
@@ -1503,6 +1563,57 @@ def create_app(
             for f in dataclasses.fields(Settings):
                 setattr(deps.settings, f.name, getattr(updated, f.name))
         log.info("settings updated: %s", ", ".join(sorted(changes)))
+
+    @app.get("/retention", operation_id="getRetention", tags=["settings"])
+    async def get_retention() -> m.RetentionStatus:
+        """The saved retention rules and the latest run."""
+        last = store.last_retention_run(conn())
+        return m.RetentionStatus(
+            archive_after_days=deps.settings.archive_after_days,
+            delete_after_days=deps.settings.delete_after_days,
+            last_run=m.RetentionRun.model_validate(asdict(last)) if last else None,
+        )
+
+    @app.post(
+        "/retention/run", operation_id="runRetention", tags=["settings"], status_code=202,
+        responses={409: _PROBLEM},
+    )
+    async def run_retention(body: m.RetentionRunRequest) -> m.RetentionStatus:
+        """Runs the saved rules once now, in the background, with the same safety as the daily run.
+        allow_deletes is the number of meetings the person confirmed: the run may then delete more than
+        half of all meetings, up to that many. Poll GET /retention for the result."""
+        if deps.settings.archive_after_days is None and deps.settings.delete_after_days is None:
+            raise HTTPException(409, "Both rules for old meetings are off.")
+        probe = deps.retention_lock()
+        if not probe.acquire():
+            raise HTTPException(409, "The rules for old meetings are running already.")
+        probe.release()
+        threading.Thread(
+            target=_retention_run_once, args=(body.allow_deletes,), name="retention-once", daemon=True
+        ).start()
+        return await get_retention()
+
+    @app.get("/retention/preview", operation_id="previewRetention", tags=["settings"])
+    async def preview_retention(
+        archive_days: Annotated[
+            int | None,
+            Query(ge=config.RETENTION_MIN_DAYS, le=config.RETENTION_MAX_DAYS, description="Left out: off"),
+        ] = None,
+        delete_days: Annotated[
+            int | None,
+            Query(ge=config.RETENTION_MIN_DAYS, le=config.RETENTION_MAX_DAYS, description="Left out: off"),
+        ] = None,
+    ) -> m.RetentionPreview:
+        """How many meetings these rules would archive and delete right now; changes nothing. Pass the
+        days being chosen, before they are saved."""
+        todo = retention.plan(conn(), archive_days, delete_days, datetime.now(UTC))
+        return m.RetentionPreview(
+            archive_days=archive_days,
+            delete_days=delete_days,
+            archive_count=len(todo.archive_ids) if archive_days is not None else None,
+            delete_count=len(todo.delete_ids) if delete_days is not None else None,
+            problem=retention.days_problem(archive_days, delete_days),
+        )
 
     @app.get("/settings/devices", operation_id="listAudioDevices", tags=["settings"])
     def list_devices() -> m.AudioDevices:
@@ -1950,6 +2061,8 @@ def create_app(
             automatic_folder=str(safety.auto_folder(deps.data_dir)),
             automatic_count=len(safety.list_auto_backups(deps.data_dir)),
             automatic_keep=safety.AUTO_KEEP,
+            retention_count=len(safety.list_auto_backups(deps.data_dir, safety.RETENTION_PREFIX)),
+            retention_keep=safety.RETENTION_KEEP,
         )
 
     @app.get("/backup", operation_id="getBackup", tags=["backup"])

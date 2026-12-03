@@ -195,6 +195,23 @@
               "title": "To"
             },
             "description": "Exclusive, with a UTC offset"
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "hide",
+                "only",
+                "include"
+              ],
+              "type": "string",
+              "description": "hide (the default) leaves archived meetings out, only lists them alone, include adds them",
+              "default": "hide",
+              "title": "Archived"
+            },
+            "description": "hide (the default) leaves archived meetings out, only lists them alone, include adds them"
           }
         ],
         "responses": {
@@ -353,7 +370,7 @@
           "meetings"
         ],
         "summary": "Update Meeting",
-        "description": "Change title, start, space, engine, or the speaker-label switch until processing labels.",
+        "description": "Change title, start, space, engine, or the speaker-label switch until processing labels;\narchive or un-archive, keep or not.",
         "operationId": "updateMeeting",
         "parameters": [
           {
@@ -2309,6 +2326,18 @@
               ],
               "title": "Meeting Id"
             }
+          },
+          {
+            "name": "include_archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Also open items of archived meetings; they are left out unless meeting_id is given",
+              "default": false,
+              "title": "Include Archived"
+            },
+            "description": "Also open items of archived meetings; they are left out unless meeting_id is given"
           }
         ],
         "responses": {
@@ -3767,7 +3796,7 @@
           "settings"
         ],
         "summary": "Update Settings",
-        "description": "Change some settings. Unknown or non-editable keys are refused (422). Choosing the default\nengine also finishes the first-run setup.",
+        "description": "Change some settings. Unknown or non-editable keys are refused (422). Choosing the default\nengine also finishes the first-run setup. 409 with a sentence when delete_after_days would not be\nmore than archive_after_days.",
         "operationId": "updateSettings",
         "requestBody": {
           "content": {
@@ -3810,6 +3839,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Service Unavailable",
             "content": {
@@ -3819,6 +3858,194 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/retention": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get Retention",
+        "description": "The saved retention rules and the latest run.",
+        "operationId": "getRetention",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/retention/run": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Run Retention",
+        "description": "Runs the saved rules once now, in the background, with the same safety as the daily run.\nallow_deletes is the number of meetings the person confirmed: the run may then delete more than\nhalf of all meetings, up to that many. Poll GET /retention for the result.",
+        "operationId": "runRetention",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetentionRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/retention/preview": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Preview Retention",
+        "description": "How many meetings these rules would archive and delete right now; changes nothing. Pass the\ndays being chosen, before they are saved.",
+        "operationId": "previewRetention",
+        "parameters": [
+          {
+            "name": "archive_days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 3650,
+                  "minimum": 7
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Left out: off",
+              "title": "Archive Days"
+            },
+            "description": "Left out: off"
+          },
+          {
+            "name": "delete_days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 3650,
+                  "minimum": 7
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Left out: off",
+              "title": "Delete Days"
+            },
+            "description": "Left out: off"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -6680,6 +6907,18 @@
             "type": "integer",
             "title": "Automatic Keep",
             "description": "How many of those copies are kept"
+          },
+          "retention_count": {
+            "type": "integer",
+            "title": "Retention Count",
+            "description": "Copies made in the same folder before the rules for old meetings deleted meetings; not counted in automatic_count",
+            "default": 0
+          },
+          "retention_keep": {
+            "type": "integer",
+            "title": "Retention Keep",
+            "description": "How many of those copies are kept",
+            "default": 0
           }
         },
         "type": "object",
@@ -8637,6 +8876,18 @@
             ],
             "title": "Audio Deleted At"
           },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived",
+            "description": "Left out of listMeetings, searchMeetings and the open action items unless asked for; kept in full and opens as usual. Set by hand (updateMeeting) or by the archive rule. Always sent",
+            "default": false
+          },
+          "keep": {
+            "type": "boolean",
+            "title": "Keep",
+            "description": "The retention rules never archive or delete this meeting. Always sent",
+            "default": false
+          },
           "tags": {
             "items": {
               "$ref": "#/components/schemas/Tag"
@@ -8783,6 +9034,16 @@
             "type": "boolean",
             "title": "Label Speakers",
             "description": "Only until processing reaches the label step (label_speakers_editable)"
+          },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived",
+            "description": "Archive or un-archive by hand. A meeting un-archived by hand is never archived by the archive rule again"
+          },
+          "keep": {
+            "type": "boolean",
+            "title": "Keep",
+            "description": "Keep it from the retention rules"
           }
         },
         "additionalProperties": false,
@@ -9488,6 +9749,212 @@
         "type": "object",
         "title": "RedoSummary"
       },
+      "RetentionPreview": {
+        "properties": {
+          "archive_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive Days"
+          },
+          "delete_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delete Days"
+          },
+          "archive_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive Count",
+            "description": "Meetings the archive rule would archive now; null when it is off. Meetings the delete rule takes are not counted here"
+          },
+          "delete_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delete Count",
+            "description": "Meetings the delete rule would delete now; null when off"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem",
+            "description": "Why these days cannot be saved, as a sentence; null when they can"
+          }
+        },
+        "type": "object",
+        "required": [
+          "archive_days",
+          "delete_days",
+          "archive_count",
+          "delete_count",
+          "problem"
+        ],
+        "title": "RetentionPreview"
+      },
+      "RetentionRun": {
+        "properties": {
+          "ran_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ran At"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "done",
+              "skipped_recording",
+              "copy_failed",
+              "skipped_clock",
+              "skipped_too_many",
+              "error"
+            ],
+            "title": "Outcome",
+            "description": "done; skipped_recording: a recording was running, so it waits for the next run; copy_failed: the safety copy of the database could not be made, so nothing was changed; skipped_clock: the PC's clock looked wrong, so nothing was changed; skipped_too_many: the delete rule would take more than half of all meetings, so nothing was deleted (archiving ran); error: the run failed"
+          },
+          "archived": {
+            "type": "integer",
+            "title": "Archived"
+          },
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "copy_failed: why, as a short phrase to put after 'because'; error: the error type"
+          },
+          "would_delete": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Would Delete",
+            "description": "skipped_too_many: how many meetings the delete rule would take"
+          },
+          "meeting_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meeting Count",
+            "description": "skipped_too_many: of how many meetings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ran_at",
+          "outcome",
+          "archived",
+          "deleted",
+          "reason"
+        ],
+        "title": "RetentionRun"
+      },
+      "RetentionRunRequest": {
+        "properties": {
+          "allow_deletes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Allow Deletes",
+            "description": "The number of meetings the person confirmed may be deleted by this run"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allow_deletes"
+        ],
+        "title": "RetentionRunRequest"
+      },
+      "RetentionStatus": {
+        "properties": {
+          "archive_after_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive After Days"
+          },
+          "delete_after_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delete After Days"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetentionRun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest run; null before the first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "archive_after_days",
+          "delete_after_days",
+          "last_run"
+        ],
+        "title": "RetentionStatus"
+      },
       "SearchHit": {
         "properties": {
           "source": {
@@ -9699,6 +10166,23 @@
             "title": "To",
             "description": "Exclusive, with a UTC offset"
           },
+          "archived": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "hide",
+                  "only",
+                  "include"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived",
+            "description": "hide (also null, the default) leaves archived meetings out, only shows them alone, include adds them"
+          },
           "limit": {
             "type": "integer",
             "maximum": 50.0,
@@ -9859,6 +10343,30 @@
             "type": "integer",
             "title": "Audio Retention Hours"
           },
+          "archive_after_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive After Days",
+            "description": "Archive meetings older than this many days; null is off. Always sent"
+          },
+          "delete_after_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delete After Days",
+            "description": "Delete meetings older than this many days; null is off. More than archive_after_days when both are set. Always sent"
+          },
           "default_language": {
             "type": "string",
             "title": "Default Language"
@@ -10008,6 +10516,34 @@
             "maximum": 24.0,
             "minimum": 0.0,
             "title": "Audio Retention Hours"
+          },
+          "archive_after_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 7.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive After Days",
+            "description": "null turns the archive rule off"
+          },
+          "delete_after_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 7.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delete After Days",
+            "description": "null turns the delete rule off. Refused (409) unless more than archive_after_days"
           },
           "default_language": {
             "type": "string",

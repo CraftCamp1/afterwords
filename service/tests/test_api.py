@@ -46,6 +46,9 @@ ROUTES = [
     ("POST", "/meetings/1/action-items"),
     ("PATCH", "/meetings/1/action-items/1"),
     ("DELETE", "/meetings/1/action-items/1"),
+    ("GET", "/retention"),
+    ("GET", "/retention/preview"),
+    ("POST", "/retention/run"),
 ]
 
 
