@@ -2187,8 +2187,8 @@ claude-api = [
     { name = "anthropic" },
 ]
 openvino = [
-    { name = "faster-whisper" },
     { name = "huggingface-hub" },
+    { name = "openvino" },
     { name = "openvino-genai" },
 ]
 secrets = [
@@ -2218,13 +2218,13 @@ requires-dist = [
     { name = "anthropic", marker = "extra == 'claude-api'", specifier = "==2.16.0" },
     { name = "claude-agent-sdk", marker = "extra == 'claude'", specifier = "==0.2.189" },
     { name = "fastapi", specifier = "==0.165.0" },
-    { name = "faster-whisper", marker = "extra == 'openvino'", specifier = "==1.2.1" },
     { name = "faster-whisper", marker = "extra == 'transcribe'", specifier = "==1.2.1" },
     { name = "httpx", specifier = "==0.29.0" },
     { name = "huggingface-hub", marker = "extra == 'openvino'", specifier = "==2.5.0" },
     { name = "huggingface-hub", marker = "extra == 'speakers'", specifier = "==2.5.0" },
     { name = "keyring", marker = "extra == 'secrets'", specifier = "==25.7.0" },
     { name = "numpy", specifier = ">=2.0" },
+    { name = "openvino", marker = "extra == 'openvino'", specifier = "==2026.5.0" },
     { name = "openvino-genai", marker = "extra == 'openvino'", specifier = "==2026.5.0.0" },
     { name = "platformdirs", specifier = "==4.14.9" },
     { name = "pyannote-audio", marker = "extra == 'speakers'", specifier = "==4.1.1" },

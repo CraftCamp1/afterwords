@@ -11,3 +11,4 @@
 *.ico binary
 *.db binary
 *.sqlite binary
+*.onnx binary

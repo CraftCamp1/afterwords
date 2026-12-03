@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from meetingnotes import app
+from meetingnotes import app, silero, transcribe_openvino
 from meetingnotes.config import Settings
 from meetingnotes.models import Segment
 from meetingnotes.transcribe import AudioFormatError, TranscriberUnavailableError, WhisperTranscriber
@@ -380,25 +380,26 @@ def test_missing_openvino_extra_is_a_clear_error_and_no_fallback(wav, monkeypatc
     assert '"transcriber": "faster-whisper"' in message
 
 
-def test_silero_sample_positions_become_seconds(monkeypatch):
-    seen = {}
+def test_silero_frames_become_seconds_with_the_transcriber_options(monkeypatch):
+    # Speech in frames 50-79 and 200-209 of 512 samples, a pause of 3.8 s between.
+    probs = np.zeros(400, dtype=np.float32)
+    probs[50:80] = probs[200:210] = 0.9
+    monkeypatch.setattr(transcribe_openvino, "speech_probabilities", lambda audio: probs)
 
-    def get_speech_timestamps(audio, options):
-        seen["options"] = options
-        return [{"start": 8_000, "end": 40_000}, {"start": 160_000, "end": 176_000}]
+    regions = silero_regions(np.zeros(400 * 512, dtype=np.float32))
 
-    vad = SimpleNamespace(VadOptions=lambda **kw: kw, get_speech_timestamps=get_speech_timestamps)
-    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(vad=vad))
-    monkeypatch.setitem(sys.modules, "faster_whisper.vad", vad)
-
-    assert silero_regions(np.zeros(RATE * 12, dtype=np.float32)) == [(0.5, 2.5), (10.0, 11.0)]
-    assert seen["options"] == {"min_silence_duration_ms": 2000, "speech_pad_ms": 400}
+    # 400 ms of padding on each side.
+    assert regions == [(1.2, 2.96), (6.0, 7.12)]
 
 
 def test_missing_voice_detection_is_a_clear_error(monkeypatch):
-    monkeypatch.setitem(sys.modules, "faster_whisper", None)
-    with pytest.raises(TranscriberUnavailableError, match="uv sync --extra openvino"):
-        silero_regions(np.zeros(RATE, dtype=np.float32))
+    monkeypatch.setitem(sys.modules, "openvino", None)
+    silero._compiled_model.cache_clear()
+    try:
+        with pytest.raises(TranscriberUnavailableError, match="uv sync --extra openvino"):
+            silero_regions(np.zeros(RATE, dtype=np.float32))
+    finally:
+        silero._compiled_model.cache_clear()
 
 
 class NotCached(Exception):

@@ -12,9 +12,11 @@ import numpy as np
 
 from meetingnotes.config import Settings
 from meetingnotes.core.language import normalize_language
+from meetingnotes.core.speech_timestamps import SpeechOptions, speech_timestamps
 from meetingnotes.core.speech_windows import MAX_WINDOW_S, Region, map_chunks, plan_windows
 from meetingnotes.models import Track
 from meetingnotes.ports import Progress, TrackTranscript
+from meetingnotes.silero import speech_probabilities
 from meetingnotes.transcribe import (
     SAMPLE_RATE,
     TranscriberUnavailableError,
@@ -387,12 +389,9 @@ def is_repetitive(text: str) -> bool:
 
 
 def silero_regions(audio: np.ndarray) -> list[Region]:
-    try:
-        from faster_whisper.vad import VadOptions, get_speech_timestamps
-    except ImportError as exc:
-        raise TranscriberUnavailableError(missing_extra("openvino", "openvino")) from exc
-    options = VadOptions(min_silence_duration_ms=MIN_SILENCE_MS, speech_pad_ms=SPEECH_PAD_MS)
-    return [(s["start"] / SAMPLE_RATE, s["end"] / SAMPLE_RATE) for s in get_speech_timestamps(audio, options)]
+    options = SpeechOptions(min_silence_ms=MIN_SILENCE_MS, speech_pad_ms=SPEECH_PAD_MS)
+    stretches = speech_timestamps(speech_probabilities(audio), len(audio), options, SAMPLE_RATE)
+    return [(start / SAMPLE_RATE, end / SAMPLE_RATE) for start, end in stretches]
 
 
 def is_repo_id(value: str) -> bool:

@@ -1,5 +1,6 @@
-"""Checks that the built-in speaker labels (sherpa-onnx) and the voice detection of the default
-transcriber (Silero through onnxruntime) work in one process in either load order.
+"""Checks that the built-in speaker labels (sherpa-onnx) and the voice detection of the faster-whisper
+transcriber (Silero through onnxruntime) work in one process in either load order. The default
+OpenVINO transcriber runs its voice detection with OpenVINO and loads no onnxruntime.
 
 Both bring a file named onnxruntime.dll, and Windows serves a second load of the same base name with
 the first one. Each order runs in its own fresh process, and a third process runs voice detection
@@ -9,7 +10,7 @@ sizes and hashes, which DLL each process loaded, and counts only.
     MEETINGNOTES_DATA_DIR=<scratch folder> uv run python scripts/onnxruntime_order_check.py speech.wav
 
 MEETINGNOTES_DATA_DIR must be set; the speaker models are downloaded there once if missing. The WAV
-must be 16 kHz mono.
+must be 16 kHz mono. Needs the `transcribe` extra.
 """
 
 import argparse
@@ -127,9 +128,10 @@ def loaded_onnxruntime() -> list[str]:
 
 
 def run_order(order: str, wav: Path) -> dict:
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+
     from meetingnotes.config import data_dir
-    from meetingnotes.transcribe import load_audio
-    from meetingnotes.transcribe_openvino import silero_regions
+    from meetingnotes.transcribe import SAMPLE_RATE, load_audio
 
     audio = load_audio(wav)
     speakers = None
@@ -141,7 +143,8 @@ def run_order(order: str, wav: Path) -> dict:
         return len({t.label for t in SherpaDiarizer(data_dir()).diarize(wav)})
 
     def detect() -> list:
-        return [[round(a, 3), round(b, 3)] for a, b in silero_regions(audio)]
+        stretches = get_speech_timestamps(audio, VadOptions())
+        return [[round(s["start"] / SAMPLE_RATE, 3), round(s["end"] / SAMPLE_RATE, 3)] for s in stretches]
 
     if order == "sherpa-then-vad":
         speakers = label()

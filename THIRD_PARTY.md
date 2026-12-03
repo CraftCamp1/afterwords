@@ -1,7 +1,21 @@
 # Third-party notices
 
-Parts made by others that the app uses for speaker labels. Python packages are installed from PyPI
-by `uv sync`; the model files are downloaded at first use and are not distributed with the app.
+Parts made by others that the app uses for voice detection and speaker labels. Python packages are
+installed from PyPI by `uv sync`. The voice detection model ships with the app; the speaker label
+model files are downloaded at first use and are not distributed with the app.
+
+## Voice detection (OpenVINO transcriber)
+
+| Name | Source | Licence | How it reaches the PC |
+| --- | --- | --- | --- |
+| Silero VAD v6, ONNX conversion by faster-whisper (`service/src/meetingnotes/assets/silero_vad_v6.onnx`, 1,245,151 bytes, SHA-256 `4cbf549b8326f60f80f2536d9eefeb450a9abe83365a098031c89719f1be17d2`) | Copied from the `faster_whisper/assets` folder of faster-whisper 1.2.1 (https://github.com/SYSTRAN/faster-whisper); the model is Silero VAD (https://github.com/snakers4/silero-vad) | MIT (Silero VAD: Copyright (c) 2020-present Silero Team; faster-whisper: Copyright (c) 2023 SYSTRAN) | Shipped inside the package |
+| The speech stretch logic in `service/src/meetingnotes/core/speech_timestamps.py`, ported from faster-whisper 1.2.1 `faster_whisper/vad.py`, which adapts silero-vad's `get_speech_timestamps` | https://github.com/SYSTRAN/faster-whisper, https://github.com/snakers4/silero-vad | MIT (as above) | Part of the app's code |
+
+The MIT licence asks that its copyright and permission notice go with copies and substantial
+portions: an installer or other distribution must include the MIT licence text with both copyright
+lines above.
+
+## Speaker labels
 
 | Name | Source | Licence | How it reaches the PC |
 | --- | --- | --- | --- |

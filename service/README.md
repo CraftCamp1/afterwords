@@ -31,13 +31,16 @@ Two transcribers, chosen with the `transcriber` setting:
   graphics built into Intel Core Ultra and similar processors. If the model cannot be loaded on
   that device, the CPU is used instead and the log says so. If the device fails during a run (a
   driver reset, out of memory), that part is done again on the CPU and the next track tries the
-  device again. Voice
-  detection (Silero, from faster-whisper, no torch) finds the speech first and only speech goes to
-  the model, so silent stretches give no invented text. The first load compiles the model for the
-  device; the compiled model is cached in `openvino-cache` in the data folder, which makes later
-  starts faster. Progress moves per stretch of speech, and inside one longer than 30 seconds per
-  pass of the model (counted as about 25 seconds of audio each), so a long talk without pauses
-  still counts up.
+  device again. Voice detection (the Silero VAD model, shipped with the package and run by OpenVINO
+  on the CPU) finds the speech first and only speech goes to the model, so silent stretches give no
+  invented text; it needs no faster-whisper, so the `openvino` extra brings neither PyAV nor
+  ctranslate2. The first load compiles the model for the device; the compiled model is cached in
+  `openvino-cache` in the data folder, which makes later starts faster. Progress moves per stretch
+  of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25
+  seconds of audio each), so a long talk without pauses still counts up.
+  `scripts/vad_compare.py` prints the speech stretches it finds in 16 kHz mono WAVs next to
+  faster-whisper's (when that is installed) and the largest difference; the four public sherpa-onnx
+  diarization samples give the same stretches to the sample.
 - `faster-whisper`: Whisper on the CPU. Slower, and the `whisper_*` settings apply to it only.
 
 If the chosen transcriber's extra is not installed, or `transcriber` has an unknown value, the
@@ -151,14 +154,16 @@ MEETINGNOTES_DATA_DIR=<scratch folder> uv run python scripts/speakers_open_check
 The public samples of the sherpa-onnx speaker-diarization docs (one four-speaker, three two-speaker
 WAVs) give the expected counts.
 
-The built-in labels and the OpenVINO transcriber's voice detection run in the same worker, and both
-bring ONNX Runtime: sherpa-onnx ships `sherpa_onnx/lib/onnxruntime.dll` (version 1.28.2), the
-`onnxruntime` package 1.32.0 has `onnxruntime/capi/onnxruntime.dll`. They do not clash: the
-package's Python module (`onnxruntime_pybind11_state.pyd`) has the runtime built in and never loads
-its `onnxruntime.dll`, so a process holds sherpa-onnx's DLL and the package's module side by side, in
-either order, and voice detection gives the same regions as in a process without sherpa-onnx.
+With the faster-whisper transcriber, the built-in labels and its voice detection run in the same
+worker, and both bring ONNX Runtime (the OpenVINO transcriber's voice detection runs on OpenVINO and
+loads none): sherpa-onnx ships `sherpa_onnx/lib/onnxruntime.dll` (version 1.28.2), the `onnxruntime`
+package 1.32.0 has `onnxruntime/capi/onnxruntime.dll`. They do not clash: the package's Python module
+(`onnxruntime_pybind11_state.pyd`) has the runtime built in and never loads its `onnxruntime.dll`, so
+a process holds sherpa-onnx's DLL and the package's module side by side, in either order, and voice
+detection gives the same regions as in a process without sherpa-onnx.
 `scripts/onnxruntime_order_check.py` checks this again after an upgrade of either package (it needs
-`MEETINGNOTES_DATA_DIR` and a 16 kHz mono WAV, and prints versions, loaded runtimes and counts only).
+the `transcribe` extra, `MEETINGNOTES_DATA_DIR` and a 16 kHz mono WAV, and prints versions, loaded
+runtimes and counts only).
 
 `scripts/speakers_check.py` is the real check of pyannote, to run once the token and terms are in place. It
 downloads the models into the data folder's `speaker-models`, runs them on one WAV and prints the
