@@ -1059,6 +1059,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Backup
+         * @description The chosen folder and whether a backup can go there, a running backup with its progress in
+         *     bytes (poll about twice a second while one runs), the last result, and the automatic copies
+         *     made before an upgrade.
+         */
+        get: operations["getBackup"];
+        put?: never;
+        /**
+         * Start Backup
+         * @description Back up everything to a new folder inside the chosen one, in the background; poll getBackup.
+         *     409 with a sentence when no folder is chosen, it cannot be used, there is not enough free
+         *     space, the database cannot be read, or a backup is running already (here or from the command
+         *     line).
+         */
+        post: operations["startBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backup/folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Backup Folder
+         * @description Choose where backups go. 409 when the folder is in the app's data folder, a Windows system
+         *     folder, or the export or Logseq folders. A folder that does not exist yet (an unplugged drive)
+         *     is kept, and folder_problem says so.
+         */
+        put: operations["setBackupFolder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recording/start": {
         parameters: {
             query?: never;
@@ -1204,6 +1255,78 @@ export interface components {
             mic_device: string;
             /** System Device */
             system_device: string;
+        };
+        /** BackupFailure */
+        BackupFailure: {
+            /** At */
+            at: string;
+            /**
+             * Error
+             * @description A plain sentence
+             */
+            error: string;
+        };
+        /** BackupFolderChoice */
+        BackupFolderChoice: {
+            /**
+             * Folder
+             * @description A full path; a folder on another drive or a network share is allowed. Empty forgets it
+             */
+            folder: string;
+        };
+        /** BackupRunning */
+        BackupRunning: {
+            /** Started At */
+            started_at: string;
+            /**
+             * Phase
+             * @description database: copying it; files: settings and audio; finishing
+             * @enum {string}
+             */
+            phase: "database" | "files" | "finishing";
+            /** Bytes Done */
+            bytes_done: number;
+            /** Bytes Total */
+            bytes_total: number;
+            /** Files Done */
+            files_done: number;
+            /** Files Total */
+            files_total: number;
+            /**
+             * Progress
+             * @description bytes_done over bytes_total
+             */
+            progress: number;
+        };
+        /** BackupStatus */
+        BackupStatus: {
+            /**
+             * Folder
+             * @description The chosen folder; empty when none is chosen
+             */
+            folder: string;
+            /**
+             * Folder Problem
+             * @description Why a backup cannot be written there now
+             */
+            folder_problem: string | null;
+            running: components["schemas"]["BackupRunning"] | null;
+            /** @description The last backup that finished; null when none did */
+            last: components["schemas"]["LastBackup"] | null;
+            /** @description The last run that failed, when it came after the last one that finished */
+            last_failure: components["schemas"]["BackupFailure"] | null;
+            /**
+             * Automatic Folder
+             * @description Where the copies made before an upgrade are kept
+             */
+            automatic_folder: string;
+            /** Automatic Count */
+            automatic_count: number;
+            /**
+             * Automatic Keep
+             * @description How many of those copies are kept
+             */
+            automatic_keep: number;
         };
         /** BatchExportRequest */
         BatchExportRequest: {
@@ -1916,6 +2039,28 @@ export interface components {
              * @description Where this job sends the text, fixed when it was queued (and again by a retry): scheme://host:port, or claude-code for the Claude sign-in. Null when not known
              */
             destination?: string | null;
+        };
+        /** LastBackup */
+        LastBackup: {
+            /**
+             * Created At
+             * @description When the copy was taken (UTC)
+             */
+            created_at: string;
+            /**
+             * Folder
+             * @description The backup's own folder
+             */
+            folder: string;
+            /** Bytes */
+            bytes: number;
+            /** Files */
+            files: number;
+            /**
+             * Skipped Recording
+             * @description Meetings still recording, whose audio was left out
+             */
+            skipped_recording: number;
         };
         /** LogseqExport */
         LogseqExport: {
@@ -6556,6 +6701,151 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    startBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    setBackupFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupFolderChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

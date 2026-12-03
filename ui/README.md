@@ -46,8 +46,9 @@ Runs the app on invented sample data through a mock service worker (MSW), with n
 Changes are kept until the page reloads. Mock mode is for the dev server only: `vite build --mode mock`
 stops with an error, so the mocks can never ship. Other data sets: `?scenario=recording` (a recording in
 progress), `?scenario=nosignal` (a recording whose microphone gives no sound), `?scenario=empty` (no meetings, setup done), `?scenario=firstrun` (a new install: the first-run
-setup), `?scenario=localgeneral` (the general engine pointed at a server on this PC) and `?scenario=nomic`
-(no microphone found), for example
+setup), `?scenario=localgeneral` (the general engine pointed at a server on this PC), `?scenario=nomic`
+(no microphone found), and for Settings > Backup `?scenario=nobackup` (no folder chosen, never backed up),
+`?scenario=backuprunning` (a backup part way) and `?scenario=backupfailed` (the last run failed), for example
 `http://127.0.0.1:5173/?scenario=recording#/meetings/9`. The default data has questions on three
 meetings: a short answered thread (meeting 1), one being answered (meeting 6, it never finishes) and
 one that failed (meeting 5); a new question is answered after a few seconds.
@@ -69,14 +70,16 @@ After the API changes: run `uv run meetingnotes openapi --out openapi.json` in `
 
 `npm run screenshots` needs Playwright, which is not a dependency of the app: point `NODE_PATH` at a
 folder that has it (`npm root -g` after `npm i -g playwright`). It uses the installed Microsoft Edge;
-set `PW_CHANNEL=chromium` to use a browser downloaded by Playwright instead.
+set `PW_CHANNEL=chromium` to use a browser downloaded by Playwright instead. It serves on port 5179;
+set `SCREENSHOT_PORT` when that port is taken. A name filter takes only some shots, such as
+`npm run screenshots -- backup`.
 
 ## Layout
 
 | Folder | What lives there |
 | --- | --- |
 | `src/api` | Connection seam (`connection.ts`), typed client (`client.ts`), generated `schema.d.ts`, type aliases, error text, and all TanStack Query hooks (`queries.ts`) |
-| `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, batch export request and result text, compare limits and reason text, the cloud hosts already accepted (shared by compare and ask), code folder states and match paths |
+| `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, batch export request and result text, compare limits and reason text, the cloud hosts already accepted (shared by compare and ask), code folder states and match paths, backup sizes and progress text |
 | `src/components` | Small shared parts: button, dialog, tabs, Markdown view, engine picker, cloud notice, empty and error states |
 | `src/features` | The screens: `engines` (an engine's fields, key and Test, shared by Settings and the first-run setup), `recording` (top bar, new recording), `sidebar` (with the search box and the new meeting without a recording), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined notes, the comparison view, the Ask view, where in the code), `settings` |
 | `src/app` | App shell, providers, hash route, theme hook |
@@ -159,6 +162,16 @@ out when the meeting's space has no linked folder or nothing matched. When the m
 made, Look in the code makes them; when the summary or the code changed since, Look again makes them
 again. Both run on this PC only. See Where in the code
 in `../service/README.md`.
+
+## Backup
+
+Settings > Backup keeps the folder backups go into (a full path, saved on blur and checked by the
+service), Back up now with a progress bar counted in bytes, and the last backup: when, its own folder
+and size, or "Never backed up.". A failed run shows its sentence under the last good backup. A quiet
+line says where the automatic copies made before each upgrade are kept. While a backup runs, the
+status is polled once a second; the button stays focusable and says Backing up…. A hidden live region
+announces only the start and the end. There is no restore in the app: see Backup and restore in
+`../service/README.md`.
 
 ## Search
 

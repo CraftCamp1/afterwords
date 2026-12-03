@@ -350,3 +350,35 @@
     grid-template-columns: 1fr;
   }
 }
+
+.backupProgress {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.backupFacts {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.backupFacts dt {
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+
+.backupFacts dd {
+  margin: 0;
+  font-size: var(--fs-ui);
+}
+
+.backupPath {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-label);
+  overflow-wrap: anywhere;
+}
+
+.hint .backupPath {
+  display: inline;
+}

@@ -4,6 +4,7 @@ import { liveLink, type LiveLink } from '../lib/status'
 import { api, timedFetch } from './client'
 import type {
   AudioDevices,
+  BackupStatus,
   BatchExportRequest,
   CodeRepo,
   CodeRepoCreate,
@@ -49,6 +50,7 @@ export const keys = {
   codeRepos: ['codeRepos'] as const,
   codeMatches: (id: number) => ['codeMatches', id] as const,
   questions: (id: number) => ['questions', id] as const,
+  backup: ['backup'] as const,
 }
 
 export const POLL_MS = 1000
@@ -275,6 +277,15 @@ export function useCodeMatches(id: number) {
   return useQuery({
     queryKey: keys.codeMatches(id),
     queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/code-matches', { params: { path: { meeting_id: id } } })),
+  })
+}
+
+/** The backup folder, a running backup and the last result; polled while a backup runs. */
+export function useBackup() {
+  return useQuery({
+    queryKey: keys.backup,
+    queryFn: () => api((c) => c.GET('/backup')),
+    refetchInterval: (query) => (query.state.data?.running ? POLL_MS : false),
   })
 }
 
@@ -702,6 +713,23 @@ export function useFindCodeMatches(id: number) {
     mutationFn: () =>
       api((c) => c.POST('/meetings/{meeting_id}/code-matches', { params: { path: { meeting_id: id } } })),
     onSuccess: (matches) => queryClient.setQueryData(keys.codeMatches(id), matches),
+  })
+}
+
+export function useSetBackupFolder() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (folder: string) => api((c) => c.PUT('/backup/folder', { body: { folder } })),
+    onSuccess: (status) => queryClient.setQueryData<BackupStatus>(keys.backup, status),
+  })
+}
+
+/** The answer already says the backup runs, which starts the polling. */
+export function useStartBackup() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api((c) => c.POST('/backup')),
+    onSuccess: (status) => queryClient.setQueryData<BackupStatus>(keys.backup, status),
   })
 }
 

@@ -1,5 +1,6 @@
 import { http, HttpResponse, type JsonBodyType } from 'msw'
 import type {
+  BackupStatus,
   BatchExportRequest,
   CodeMatches,
   CodeRepo,
@@ -27,7 +28,18 @@ import type {
 } from '../api/types'
 import { matchSpans, parsePhrases, type Phrase, type TextPart } from '../lib/search'
 import { EDITED_SINCE_STARTED } from '../lib/compare'
-import { destinationKey, engineStatuses, isLoopback, measuredStep, MOCK_EXPORT_DIR, type MockDb, type MockMeeting, type MockRepo } from './data'
+import {
+  backupRecord,
+  destinationKey,
+  engineStatuses,
+  isLoopback,
+  measuredStep,
+  MOCK_DATA_DIR,
+  MOCK_EXPORT_DIR,
+  type MockDb,
+  type MockMeeting,
+  type MockRepo,
+} from './data'
 
 const STEPS = ['transcribe', 'label', 'merge', 'summarize', 'cleanup']
 /** How long a mock step takes, so progress visibly moves. */
@@ -600,6 +612,57 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   }
 
   const exportFolder = () => db.settings.export_dir || MOCK_EXPORT_DIR
+
+  /** As the service: a refusal that holds whether or not the folder is there now. */
+  const backupRule = (folder: string) => {
+    if (!folder) return 'Choose a folder for backups first.'
+    if (folder.toLowerCase().startsWith(MOCK_DATA_DIR.toLowerCase())) {
+      return "The backup folder is inside the app's own data folder. Choose a folder outside it, ideally on another drive."
+    }
+    return null
+  }
+  const backupProblem = (folder: string) =>
+    backupRule(folder) ??
+    (folder.includes('unplugged') ? 'The backup folder does not exist. Connect its drive or choose another folder.' : null)
+
+  /** Moves a running mock backup on by the clock, and ends it when its time is up. */
+  const backupStatus = (): BackupStatus => {
+    const b = db.backup
+    let running: BackupStatus['running'] = null
+    if (b.running) {
+      const share = (Date.now() - b.running.startedAt) / b.runMs
+      if (share < 1) {
+        running = {
+          started_at: iso(new Date(b.running.startedAt)),
+          phase: share < 0.1 ? 'database' : share > 0.95 ? 'finishing' : 'files',
+          bytes_done: Math.floor(b.running.bytesTotal * share),
+          bytes_total: b.running.bytesTotal,
+          files_done: Math.floor(b.running.filesTotal * share),
+          files_total: b.running.filesTotal,
+          progress: share,
+        }
+      } else if (b.failNext) {
+        b.lastFailure = { at: iso(new Date()), error: b.failNext }
+        b.failNext = null
+        b.running = null
+      } else {
+        b.last = backupRecord(b.folder, new Date(), b.running.bytesTotal)
+        b.lastFailure = null
+        b.running = null
+      }
+    }
+    return {
+      folder: b.folder,
+      // As the service: the folder is not looked at while a run uses it.
+      folder_problem: running ? null : backupProblem(b.folder),
+      running,
+      last: b.last,
+      last_failure: b.lastFailure,
+      automatic_folder: `${MOCK_DATA_DIR}\\backups`,
+      automatic_count: b.automaticCount,
+      automatic_keep: 5,
+    }
+  }
   const spaceTitle = (m: MockMeeting) => (m.space === 'personal' ? 'Personal' : 'Work')
   const unfinished = (m: MockMeeting) => m.status === 'recording' || m.status === 'queued' || m.status === 'processing'
   const BUSY = 'The meeting is still being recorded or processed.'
@@ -1681,6 +1744,28 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         logseq_ready: reason == null,
         logseq_problem: reason,
       })
+    }),
+
+    http.get(url('/backup'), () => json(backupStatus())),
+
+    http.put(url('/backup/folder'), async ({ request }) => {
+      const folder = ((await request.json()) as { folder: string }).folder.trim()
+      if (folder && !/^([a-zA-Z]:\\|\\\\)/.test(folder)) {
+        return problem(422, "Write the folder's full path, such as D:\\Backups.")
+      }
+      const refused = folder ? backupRule(folder) : null
+      if (refused) return problem(409, refused)
+      db.backup.folder = folder
+      return json(backupStatus())
+    }),
+
+    http.post(url('/backup'), () => {
+      const now = backupStatus()
+      if (now.running) return problem(409, 'A backup is already running.')
+      if (now.folder_problem) return problem(409, now.folder_problem)
+      const bytesTotal = db.backup.last?.bytes ?? 1_874_329_600
+      db.backup.running = { startedAt: Date.now(), bytesTotal, filesTotal: 214 }
+      return json(backupStatus(), 202)
     }),
   ]
 }

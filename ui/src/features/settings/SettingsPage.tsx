@@ -5,6 +5,7 @@ import controls from '../../styles/controls.module.css'
 import { SPACES } from '../../lib/engines'
 import type { ThemePreference } from '../../lib/theme'
 import { SidebarButton } from '../sidebar/Sidebar'
+import { BackupSettings } from './BackupSettings'
 import { CodeSettings } from './CodeSettings'
 import { EnginesSettings } from './EnginesSettings'
 import { ExportSettings } from './ExportSettings'
@@ -223,6 +224,7 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
       <TemplatesSettings />
       <TagsSettings />
       <ExportSettings settings={settings} />
+      <BackupSettings />
       <CodeSettings defaultSpace={settings.default_space} />
 
       <section id="appearance" className={styles.section} aria-labelledby="appearance-title">

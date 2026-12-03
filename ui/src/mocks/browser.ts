@@ -3,7 +3,18 @@ import { MOCK_CONNECTION } from '../api/connection'
 import { createDb, type Scenario } from './data'
 import { createHandlers } from './handlers'
 
-const SCENARIOS: readonly Scenario[] = ['default', 'recording', 'nosignal', 'empty', 'nomic', 'firstrun', 'localgeneral']
+const SCENARIOS: readonly Scenario[] = [
+  'default',
+  'recording',
+  'nosignal',
+  'empty',
+  'nomic',
+  'firstrun',
+  'localgeneral',
+  'nobackup',
+  'backuprunning',
+  'backupfailed',
+]
 
 /** Starts the in-browser mock service. `?scenario=recording` or `?scenario=empty` picks another data set. */
 export async function startMockService() {

@@ -1,0 +1,156 @@
+import { useRef, useState } from 'react'
+import { errorText } from '../../api/errors'
+import { useBackup, useSetBackupFolder, useStartBackup } from '../../api/queries'
+import type { BackupStatus } from '../../api/types'
+import { Button } from '../../components/Button'
+import { ProgressBar } from '../../components/ProgressBar'
+import { ErrorState, Loading } from '../../components/States'
+import { endText, lastBackupText, progressText, skippedText } from '../../lib/backup'
+import { cleanFolder } from '../../lib/code'
+import { TextField } from './fields'
+import styles from './SettingsPage.module.css'
+
+export function BackupSettings() {
+  const status = useBackup()
+  const heading = useRef<HTMLHeadingElement>(null)
+  return (
+    <section id="backup" className={styles.section} aria-labelledby="backup-title">
+      <h2 ref={heading} id="backup-title" className={styles.sectionTitle} tabIndex={-1}>
+        Backup
+      </h2>
+      <p className={styles.sectionText}>
+        Copies the database, settings and audio to a new folder inside the one you choose. Nothing is removed from
+        there.
+      </p>
+      {status.isPending && <Loading label="Loading the backup status" />}
+      {status.isError && <ErrorState error={status.error} onRetry={() => void status.refetch()} />}
+      {status.data && <Backup status={status.data} onRemoved={() => heading.current?.focus()} />}
+    </section>
+  )
+}
+
+function Backup({ status, onRemoved }: { status: BackupStatus; onRemoved: () => void }) {
+  const setFolder = useSetBackupFolder()
+  const start = useStartBackup()
+  // null while the field is not being edited: it then follows the saved folder.
+  const [draft, setDraft] = useState<string | null>(null)
+  const [message, setMessage] = useState('')
+
+  // Announces the end once, when a poll first finds the run gone.
+  const [seen, setSeen] = useState(status)
+  if (status !== seen) {
+    if (seen.running && !status.running) setMessage(endText(status))
+    setSeen(status)
+  }
+
+  const running = status.running
+  const blocked = running != null || status.folder_problem != null || setFolder.isPending
+  const failure = running ? null : status.last_failure
+  const skipped = status.last && !running ? skippedText(status.last) : null
+
+  const saveFolder = () => {
+    if (draft == null) return
+    const folder = cleanFolder(draft)
+    // An emptied field is not taken as "forget the folder": Remove folder says that.
+    if (folder === status.folder || folder === '') {
+      setDraft(null)
+      setFolder.reset()
+      return
+    }
+    setFolder.mutate(folder, { onSuccess: () => setDraft(null) })
+  }
+
+  const removeFolder = () => {
+    setFolder.mutate('', {
+      onSuccess: () => {
+        setDraft(null)
+        setMessage('Backup folder removed. Backups already made were not touched.')
+        onRemoved()
+      },
+    })
+  }
+
+  const backUp = () => {
+    if (blocked || start.isPending) return
+    start.mutate(undefined, {
+      onSuccess: (s) => setMessage(s.running ? 'Backup started.' : endText(s)),
+    })
+  }
+
+  return (
+    <>
+      <div className={styles.form}>
+        <TextField
+          label="Backup folder"
+          hint="A full path, such as a folder on another drive or a network share."
+          placeholder="D:\Backups"
+          maxLength={1000}
+          value={draft ?? status.folder}
+          onChange={(v) => {
+            setDraft(v)
+            setFolder.reset()
+          }}
+          onBlur={saveFolder}
+        />
+        {setFolder.isError && (
+          <p className={styles.error} role="alert">
+            {errorText(setFolder.error)}
+          </p>
+        )}
+        {!setFolder.isError && status.folder !== '' && status.folder_problem && (
+          <p className={styles.warning}>{status.folder_problem}</p>
+        )}
+      </div>
+
+      <div className={styles.formActions}>
+        <Button variant="secondary" aria-disabled={blocked || start.isPending} onClick={backUp}>
+          {running ? 'Backing up…' : 'Back up now'}
+        </Button>
+        {status.folder !== '' && !running && (
+          <Button variant="ghost" disabled={setFolder.isPending} onClick={removeFolder}>
+            Remove folder
+          </Button>
+        )}
+        {start.isError ? (
+          <span className={styles.error} role="alert">
+            {errorText(start.error)}
+          </span>
+        ) : (
+          status.folder === '' && <span className={styles.hint}>{status.folder_problem}</span>
+        )}
+      </div>
+
+      {running && (
+        <div className={styles.backupProgress}>
+          <ProgressBar value={running.progress} label="Backup progress" />
+          <p className={styles.hint}>{progressText(running)}</p>
+        </div>
+      )}
+
+      <dl className={styles.backupFacts}>
+        <dt>Last backup</dt>
+        <dd>
+          {status.last ? (
+            <>
+              {lastBackupText(status.last)}
+              <span className={styles.backupPath}>{status.last.folder}</span>
+            </>
+          ) : (
+            'Never backed up.'
+          )}
+        </dd>
+      </dl>
+      {skipped && <p className={styles.hint}>{skipped}</p>}
+      {failure && <p className={styles.error}>The last backup failed. {failure.error}</p>}
+
+      <p className={styles.hint}>
+        Before each upgrade the database is also copied to{' '}
+        <span className={styles.backupPath}>{status.automatic_folder}</span>; the newest {status.automatic_keep} copies
+        are kept.
+      </p>
+      <p className="visually-hidden" role="status">
+        {message}
+      </p>
+    </>
+  )
+}

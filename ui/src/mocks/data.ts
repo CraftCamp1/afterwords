@@ -2,12 +2,14 @@
 // always has a Today and a Yesterday.
 import type {
   AudioDevices,
+  BackupFailure,
   CodeRepo,
   CodeTopic,
   Comparison,
   EngineName,
   EngineStatus,
   Job,
+  LastBackup,
   NoteSource,
   OtherNote,
   Question,
@@ -19,7 +21,17 @@ import type {
   Template,
 } from '../api/types'
 
-export type Scenario = 'default' | 'recording' | 'nosignal' | 'empty' | 'nomic' | 'firstrun' | 'localgeneral'
+export type Scenario =
+  | 'default'
+  | 'recording'
+  | 'nosignal'
+  | 'empty'
+  | 'nomic'
+  | 'firstrun'
+  | 'localgeneral'
+  | 'nobackup'
+  | 'backuprunning'
+  | 'backupfailed'
 
 /** As the service: merge, summarize and compare are one call with nothing to measure. */
 export const measuredStep = (step: string) => step === 'transcribe' || step === 'label' || step === 'cleanup'
@@ -110,6 +122,19 @@ export interface MockDb {
   codeMatches: Map<number, MockCodeMatches>
   /** How long a mock index run takes. */
   indexMs: number
+  backup: MockBackup
+}
+
+export interface MockBackup {
+  folder: string
+  last: LastBackup | null
+  lastFailure: BackupFailure | null
+  running: { startedAt: number; bytesTotal: number; filesTotal: number } | null
+  /** How long a mock backup takes. */
+  runMs: number
+  automaticCount: number
+  /** For trying a failed backup: the sentence the next run fails with. */
+  failNext: string | null
 }
 
 const MIN = 60_000
@@ -943,6 +968,50 @@ export function destinationKey(settings: Settings, engines: MockEngines, name: E
   }
 }
 
+export const MOCK_DATA_DIR = 'C:\\Users\\you\\AppData\\Local\\MeetingNotes'
+export const MOCK_BACKUP_DIR = 'D:\\Backups'
+const BACKUP_BYTES = 1_874_329_600
+
+const backupFolderName = (d: Date) => {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `MeetingNotes backup ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`
+}
+
+export function backupRecord(folder: string, created: Date, bytes = BACKUP_BYTES): LastBackup {
+  return {
+    created_at: iso(created),
+    folder: `${folder}\\${backupFolderName(created)}`,
+    bytes,
+    files: 214,
+    skipped_recording: 0,
+  }
+}
+
+function createBackup(scenario: Scenario, now: Date): MockBackup {
+  const never = scenario === 'nobackup' || scenario === 'empty' || scenario === 'firstrun'
+  const backup: MockBackup = {
+    folder: never ? '' : MOCK_BACKUP_DIR,
+    last: never ? null : backupRecord(MOCK_BACKUP_DIR, new Date(now.getTime() - 26 * HOUR)),
+    lastFailure: null,
+    running: null,
+    runMs: 3000,
+    automaticCount: never ? 0 : 2,
+    failNext: null,
+  }
+  if (scenario === 'backuprunning') {
+    // Long enough to look at; started a while ago so the bar is part way.
+    backup.runMs = 10 * 60_000
+    backup.running = { startedAt: Date.now() - 4 * 60_000, bytesTotal: BACKUP_BYTES, filesTotal: 214 }
+  }
+  if (scenario === 'backupfailed') {
+    backup.lastFailure = {
+      at: iso(new Date(now.getTime() - 2 * HOUR)),
+      error: 'The backup stopped: the disk is full. Nothing was kept from this run.',
+    }
+  }
+  return backup
+}
+
 export function createDb(scenario: Scenario, now = new Date()): MockDb {
   const db: MockDb = {
     revision: 1,
@@ -974,6 +1043,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     repos: [],
     codeMatches: new Map(),
     indexMs: 4000,
+    backup: createBackup(scenario, now),
   }
   if (scenario === 'empty' || scenario === 'firstrun') return db
 

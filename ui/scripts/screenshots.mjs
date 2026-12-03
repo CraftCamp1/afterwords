@@ -11,7 +11,7 @@ const { chromium } = require('playwright')
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const outDir = fileURLToPath(new URL('../screenshots/', import.meta.url))
-const port = 5179
+const port = Number(process.env.SCREENSHOT_PORT ?? 5179)
 const filter = process.argv[2] ?? ''
 
 const WIDE = { width: 1440, height: 900 }
@@ -154,6 +154,18 @@ const SHOTS = [
     },
   },
   { name: 'settings-code', path: '/#/settings', act: (page) => scrollSettingsTo(page, '#code') },
+  { name: 'settings-backup', path: '/#/settings', act: (page) => scrollSettingsTo(page, '#backup') },
+  { name: 'settings-backup-never', path: '/?scenario=nobackup#/settings', act: (page) => scrollSettingsTo(page, '#backup') },
+  {
+    name: 'settings-backup-running',
+    path: '/?scenario=backuprunning#/settings',
+    act: (page) => scrollSettingsTo(page, '#backup'),
+  },
+  {
+    name: 'settings-backup-failed',
+    path: '/?scenario=backupfailed#/settings',
+    act: (page) => scrollSettingsTo(page, '#backup'),
+  },
   {
     name: 'settings-code-refused',
     path: '/#/settings',
@@ -265,6 +277,12 @@ const SHOTS = [
     path: '/#/settings',
     size: { width: 720, height: 700 },
     act: (page) => scrollSettingsTo(page, '#code'),
+  },
+  {
+    name: 'narrow-720-settings-backup-running',
+    path: '/?scenario=backuprunning#/settings',
+    size: { width: 720, height: 700 },
+    act: (page) => scrollSettingsTo(page, '#backup'),
   },
   {
     name: 'narrow-720-meeting-code',
