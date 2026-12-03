@@ -4,23 +4,28 @@ import sqlite3
 import sys
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import soundfile as sf
 
-from meetingnotes import app, silero, transcribe_openvino
+from fakes import make_ctx
+from meetingnotes import app, silero, store, transcribe_openvino
 from meetingnotes.config import Settings
 from meetingnotes.models import Segment
+from meetingnotes.ports import ModelPresence
 from meetingnotes.transcribe import AudioFormatError, TranscriberUnavailableError, WhisperTranscriber
 from meetingnotes.transcribe_openvino import (
+    DEFAULT_MODEL_BYTES,
     MODEL_FILES,
     OpenVinoTranscriber,
     _default_pipeline_factory,
     is_repetitive,
     is_repo_id,
     language_code,
+    missing_model_files,
     resolve_model_path,
     silero_regions,
 )
@@ -82,7 +87,7 @@ def make(factory, regions=((0.0, 2.0),), cache_dir=None, **settings):
         cache_dir=cache_dir,
         pipeline_factory=factory,
         speech_regions=lambda audio: list(regions),
-        resolve_model=lambda name, revision: f"resolved/{name}",
+        resolve_model=lambda name, revision, on_progress=None: f"resolved/{name}",
     )
 
 
@@ -192,7 +197,7 @@ def test_silent_track_returns_no_segments_without_running_detection_or_the_model
         Settings(default_language="no"),
         pipeline_factory=factory,
         speech_regions=no_vad,
-        resolve_model=lambda name, revision: name,
+        resolve_model=lambda name, revision, on_progress=None: name,
     )
     progress = []
     result = transcriber.transcribe(wav(silent=True), "system", on_progress=progress.append)
@@ -370,7 +375,9 @@ def test_cpu_device_that_fails_is_not_retried(wav):
 def test_missing_openvino_extra_is_a_clear_error_and_no_fallback(wav, monkeypatch):
     monkeypatch.setitem(sys.modules, "openvino_genai", None)
     transcriber = OpenVinoTranscriber(
-        Settings(), speech_regions=lambda audio: [(0.0, 1.0)], resolve_model=lambda name, revision: name
+        Settings(),
+        speech_regions=lambda audio: [(0.0, 1.0)],
+        resolve_model=lambda name, revision, on_progress=None: name,
     )
     with pytest.raises(TranscriberUnavailableError) as error:
         transcriber.transcribe(wav(), "mic", language="en")
@@ -527,7 +534,7 @@ def test_the_model_revision_comes_from_settings(wav):
         Settings(openvino_model="org/model", openvino_model_revision="abc"),
         pipeline_factory=Factory(),
         speech_regions=lambda audio: [(0.0, 1.0)],
-        resolve_model=lambda name, revision: seen.append((name, revision)) or "path",
+        resolve_model=lambda name, revision, on_progress=None: seen.append((name, revision)) or "path",
     )
     transcriber.transcribe(wav(), "mic", language="en")
     assert seen == [("org/model", "abc")]
@@ -859,3 +866,385 @@ def test_a_failure_to_store_progress_is_raised_when_the_pipeline_then_fails_too(
         make(factory, [(0.0, 60.0)]).transcribe(wav(70), "mic", language="en", on_progress=failing)
     # The window is not decoded again once progress could not be stored.
     assert gpu.streamed == []
+
+
+# The first download of the speech model
+
+REVISION = "0123456789abcdef0123456789abcdef01234567"
+REPO = "org/model"
+CHUNK = 4096
+
+
+@pytest.fixture
+def hub_cache(tmp_path_factory, monkeypatch):
+    monkeypatch.setattr(transcribe_openvino, "_present", set())
+    monkeypatch.setattr(transcribe_openvino, "_check_failed", False)
+    # Short: the cache's own folder names would take a path in tmp_path past 260 characters.
+    return tmp_path_factory.mktemp("h")
+
+
+class Hub:
+    """The real snapshot_download of the pinned library over a cache in tmp_path, with only its network
+    parts faked: the file listing, and each file's download, which reports its bytes as http_get does
+    (through snapshot_download's tqdm_class, from its download threads)."""
+
+    def __init__(self, monkeypatch, cache, *, cut=None):
+        snapshot = pytest.importorskip("huggingface_hub._snapshot_download")
+        import httpx2
+        from huggingface_hub import constants
+        from huggingface_hub.utils.tqdm import _get_progress_bar_context
+
+        self.cache = cache
+        monkeypatch.setattr(constants, "HF_HUB_CACHE", str(cache))
+        monkeypatch.setattr(snapshot, "HfApi", lambda **kwargs: self)
+        monkeypatch.setattr(snapshot, "hf_hub_download", self.download)
+
+        def no_network(*args, **kwargs):
+            raise AssertionError("a test tried to reach the network")
+
+        monkeypatch.setattr(httpx2.Client, "send", no_network)
+        self.sizes = {name: 1000 for name in MODEL_FILES} | {
+            "openvino_encoder_model.bin": 60_000,
+            "openvino_decoder_model.bin": 25_000,
+            "README.md": 500,
+        }
+        self.cut = cut
+        self.bar_context = _get_progress_bar_context
+        self.listed = 0
+        self.fetched: list[str] = []
+
+    @property
+    def total(self):
+        return sum(self.sizes.values())
+
+    @property
+    def folder(self):
+        return self.cache / "models--org--model" / "snapshots" / REVISION
+
+    def list_repo_tree(self, repo_id, *, recursive, revision, repo_type):
+        from huggingface_hub.hf_api import RepoFile
+
+        self.listed += 1
+        return [RepoFile(path=p, size=s, oid=f"{i:040x}") for i, (p, s) in enumerate(self.sizes.items())]
+
+    def download(self, repo_id, *, filename, revision, cache_dir, tqdm_class=None, dry_run=False, **_):
+        import httpx2
+        from huggingface_hub.file_download import DryRunFileInfo
+        target = Path(cache_dir) / "models--org--model" / "snapshots" / REVISION / filename
+        size = self.sizes[filename]
+        if dry_run:
+            cached = target.exists()
+            return DryRunFileInfo(revision, size, filename, str(target), cached, not cached)
+        if target.exists():
+            return str(target)
+        self.fetched.append(filename)
+        with self.bar_context(
+            desc=filename, log_level=logging.INFO, total=size, initial=0, name="huggingface_hub.http_get",
+            tqdm_class=tqdm_class,
+        ) as bar:
+            for start in range(0, size, CHUNK):
+                if filename == self.cut and start >= size // 2:
+                    raise httpx2.ConnectError("connection reset")
+                count = min(CHUNK, size - start)
+                bar.update(count)
+                bar.update_transfer(count)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"x" * size)
+        return str(target)
+
+
+def test_the_first_download_reports_its_bytes_then_starts_again_from_zero(monkeypatch, hub_cache):
+    hub = Hub(monkeypatch, hub_cache)
+    reports = []
+    path = resolve_model_path(REPO, REVISION, reports.append)
+    assert Path(path) == hub.folder and not missing_model_files(Path(path))
+    assert sorted(hub.fetched) == sorted(hub.sizes)
+    download, reset = reports[:-1], reports[-1]
+    assert reset == 0.0
+    assert download == sorted(download) and download[-1] == 1.0
+    assert len(set(download)) > 10
+    # Bytes, not files: the encoder alone moves it over half way.
+    assert any(0.1 < p < 0.6 for p in download)
+
+
+def test_a_cached_model_is_used_without_the_network_or_any_progress(monkeypatch, hub_cache):
+    hub = Hub(monkeypatch, hub_cache)
+    resolve_model_path(REPO, REVISION)
+    hub.fetched.clear()
+    reports = []
+    assert resolve_model_path(REPO, REVISION, reports.append)
+    assert reports == [] and hub.fetched == [] and hub.listed == 1
+
+
+def test_a_dropped_connection_says_what_to_do_and_a_retry_keeps_the_finished_files(monkeypatch, hub_cache):
+    hub = Hub(monkeypatch, hub_cache, cut="openvino_encoder_model.bin")
+    with pytest.raises(TranscriberUnavailableError) as error:
+        resolve_model_path(REPO, REVISION, lambda p: None)
+    message = str(error.value)
+    assert "Check the internet connection, then retry." in message
+    assert "an unfinished file starts again from the beginning" in message
+    assert "ConnectError" in message and str(hub.cache) not in message
+    folder = hub.folder
+    finished = {p.name for p in folder.iterdir()} if folder.exists() else set()
+    assert finished and "openvino_encoder_model.bin" not in finished
+
+    hub.cut, hub.fetched = None, []
+    reports = []
+    path = resolve_model_path(REPO, REVISION, reports.append)
+    assert not missing_model_files(Path(path))
+    assert "openvino_encoder_model.bin" in hub.fetched and not finished & set(hub.fetched)
+    assert reports[0] == pytest.approx(sum(hub.sizes[n] for n in finished) / hub.total)
+    assert reports[-2:] == [1.0, 0.0]
+
+
+def test_a_hub_that_cannot_be_reached_says_what_to_do(monkeypatch, hub_cache):
+    import httpx2
+
+    def unreachable(*args, **kwargs):
+        raise httpx2.ConnectError("no route")
+
+    hub = Hub(monkeypatch, hub_cache)
+    monkeypatch.setattr(hub, "list_repo_tree", unreachable)
+    with pytest.raises(TranscriberUnavailableError, match="Check the internet connection, then retry"):
+        resolve_model_path(REPO, REVISION, lambda p: None)
+
+
+def test_a_failure_to_store_download_progress_is_raised_after_the_download(monkeypatch, hub_cache):
+    Hub(monkeypatch, hub_cache)
+
+    def failing(_p):
+        raise sqlite3.OperationalError("database is locked")
+
+    with pytest.raises(sqlite3.OperationalError):
+        resolve_model_path(REPO, REVISION, failing)
+    # The download itself finished, so the next try finds the model.
+    assert resolve_model_path(REPO, REVISION)
+
+
+def older_hub(real, *, refuse_at_call):
+    if refuse_at_call:
+
+        def download(repo_id, **kwargs):
+            if "dry_run" in kwargs or "tqdm_class" in kwargs:
+                raise TypeError("unexpected keyword argument 'dry_run'")
+            return real(repo_id, **kwargs)
+
+    else:
+
+        def download(repo_id, *, revision=None, local_files_only=False):
+            return real(repo_id, revision=revision, local_files_only=local_files_only)
+
+    return download
+
+
+@pytest.mark.parametrize("refuse_at_call", [False, True])
+def test_a_library_without_byte_progress_still_downloads_with_unknown_progress(
+    monkeypatch, hub_cache, refuse_at_call
+):
+    import huggingface_hub
+
+    hub = Hub(monkeypatch, hub_cache)
+    real = huggingface_hub.snapshot_download
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", older_hub(real, refuse_at_call=refuse_at_call))
+    reports = []
+    path = resolve_model_path(REPO, REVISION, reports.append)
+    assert not missing_model_files(Path(path)) and sorted(hub.fetched) == sorted(hub.sizes)
+    assert reports == []
+
+
+def test_a_bar_helper_that_cannot_be_imported_still_downloads(monkeypatch, hub_cache):
+    hub = Hub(monkeypatch, hub_cache)
+    import huggingface_hub.utils
+
+    lazy = huggingface_hub.utils.__getattr__
+
+    def without_tqdm(name):
+        if name == "tqdm":
+            raise AttributeError(name)
+        return lazy(name)
+
+    monkeypatch.delattr(huggingface_hub.utils, "tqdm")
+    monkeypatch.setattr(huggingface_hub.utils, "__getattr__", without_tqdm)
+    monkeypatch.setitem(sys.modules, "huggingface_hub.utils.tqdm", None)
+    with pytest.raises(ImportError):
+        from huggingface_hub.utils import tqdm  # noqa: F401
+    reports = []
+    assert resolve_model_path(REPO, REVISION, reports.append)
+    assert reports == [] and sorted(hub.fetched) == sorted(hub.sizes)
+
+
+def test_offline_mode_says_downloads_are_turned_off_on_this_pc(monkeypatch, hub_cache):
+    from huggingface_hub import constants
+
+    hub = Hub(monkeypatch, hub_cache)
+    monkeypatch.setattr(constants, "HF_HUB_OFFLINE", True)
+    with pytest.raises(TranscriberUnavailableError) as error:
+        resolve_model_path(REPO, REVISION, lambda p: None)
+    assert str(error.value) == transcribe_openvino.OFFLINE
+    assert hub.fetched == [] and hub.listed == 0
+
+
+def test_an_offline_error_from_the_library_gets_the_offline_sentence():
+    from huggingface_hub.errors import OfflineModeIsEnabled
+
+    try:
+        try:
+            raise OfflineModeIsEnabled("offline")
+        except OfflineModeIsEnabled as cause:
+            raise RuntimeError("wrapped") from cause
+    except RuntimeError as exc:
+        assert transcribe_openvino.download_failed(REPO, exc) == transcribe_openvino.OFFLINE
+
+
+@pytest.mark.parametrize("offline", [False, True])
+def test_a_meeting_without_speech_finishes_without_the_speech_model(
+    conn, tmp_path, monkeypatch, hub_cache, offline
+):
+    from huggingface_hub import constants
+
+    from test_speaker_labels import meeting_with_audio, runner
+
+    hub = Hub(monkeypatch, hub_cache)
+    monkeypatch.setattr(constants, "HF_HUB_OFFLINE", offline)
+
+    def no_listing(*args, **kwargs):
+        raise AssertionError("a silent meeting asked the hub for the model")
+
+    monkeypatch.setattr(hub, "list_repo_tree", no_listing)
+    meeting = meeting_with_audio(conn, tmp_path / "a", label_speakers=False)
+    folder = Path(meeting.audio_dir)
+    # The mic is all zeros; the computer audio has sound but no speech.
+    sf.write(str(folder / "mic.wav"), np.zeros(RATE, dtype=np.float32), RATE)
+
+    def resolve(name, revision, on_progress):
+        raise AssertionError("a silent meeting resolved the speech model")
+
+    settings = Settings(openvino_model=REPO, openvino_model_revision=REVISION)
+    assert not transcribe_openvino.model_presence(settings).present
+    transcriber = OpenVinoTranscriber(
+        settings, pipeline_factory=Factory(), speech_regions=lambda audio: [], resolve_model=resolve
+    )
+    assert runner(make_ctx(conn, transcriber=transcriber)).run_next()
+    assert store.get_segments(conn, meeting.id) == []
+    assert store.latest_job(conn, meeting.id).state == "done"
+    assert hub.fetched == []
+
+
+def test_presence_is_remembered_once_seen(monkeypatch, hub_cache):
+    Hub(monkeypatch, hub_cache)
+    resolve_model_path(REPO, REVISION)
+    custom = Settings(openvino_model=REPO, openvino_model_revision=REVISION)
+    assert transcribe_openvino.model_presence(custom).present
+
+    def unexpected(*args):
+        raise AssertionError("checked the cache again")
+
+    monkeypatch.setattr(transcribe_openvino, "_cached_model", unexpected)
+    assert transcribe_openvino.model_presence(custom).present
+
+
+def test_a_presence_check_that_fails_is_logged_once(monkeypatch, hub_cache, caplog):
+    def broken(*args):
+        raise OSError("cache unreadable")
+
+    monkeypatch.setattr(transcribe_openvino, "_cached_model", broken)
+    custom = Settings(openvino_model=REPO, openvino_model_revision=REVISION)
+    with caplog.at_level(logging.WARNING, logger=transcribe_openvino.log.name):
+        for _ in range(3):
+            assert transcribe_openvino.model_presence(custom).present
+    assert [r.getMessage() for r in caplog.records] == ["speech model cache could not be checked (OSError)"]
+
+
+def test_presence_reads_the_cache_and_names_the_size_of_the_default_model(tmp_path, monkeypatch, hub_cache):
+    Hub(monkeypatch, hub_cache)
+    assert transcribe_openvino.model_presence(Settings()) == ModelPresence(False, DEFAULT_MODEL_BYTES)
+    custom = Settings(openvino_model=REPO, openvino_model_revision=REVISION)
+    assert transcribe_openvino.model_presence(custom) == ModelPresence(False, None)
+    resolve_model_path(REPO, REVISION)
+    assert transcribe_openvino.model_presence(custom) == ModelPresence(True, 0)
+    folder = model_folder(tmp_path / "my-model")
+    assert transcribe_openvino.model_presence(Settings(openvino_model=str(folder))).present
+
+
+def test_presence_counts_a_half_downloaded_model_as_missing(monkeypatch, hub_cache):
+    Hub(monkeypatch, hub_cache, cut="openvino_encoder_model.bin")
+    with pytest.raises(TranscriberUnavailableError):
+        resolve_model_path(REPO, REVISION, lambda p: None)
+    custom = Settings(openvino_model=REPO, openvino_model_revision=REVISION)
+    assert not transcribe_openvino.model_presence(custom).present
+
+
+def test_presence_without_the_openvino_extra_counts_as_present(monkeypatch):
+    monkeypatch.setitem(sys.modules, "huggingface_hub", None)
+    assert transcribe_openvino.model_presence(Settings()).present
+
+
+def test_the_default_size_belongs_to_the_pinned_revision():
+    # Measured for this commit; a new revision needs its size measured again.
+    assert Settings().openvino_model_revision == "b568445dd5dc8c695bde596f8acbb4694fd6ba64"
+    assert Settings().openvino_model == "OpenVINO/whisper-large-v3-turbo-int8-ov"
+
+
+def test_the_transcribe_step_downloads_first_and_the_job_row_starts_again_from_zero(
+    conn, tmp_path, monkeypatch, hub_cache
+):
+    from test_speaker_labels import meeting_with_audio, runner
+
+    Hub(monkeypatch, hub_cache)
+    meeting = meeting_with_audio(conn, tmp_path / "a", label_speakers=False, language="en")
+    job = store.latest_job(conn, meeting.id)
+    rows = []
+
+    def resolve(name, revision, on_progress):
+        def spy(p):
+            on_progress(p)
+            rows.append(round(store.get_job(conn, job.id).progress, 3))
+
+        return resolve_model_path(name, revision, spy)
+
+    transcriber = OpenVinoTranscriber(
+        Settings(openvino_model=REPO, openvino_model_revision=REVISION),
+        pipeline_factory=Factory(),
+        speech_regions=lambda audio: [(0.0, 1.0)],
+        resolve_model=resolve,
+    )
+    assert runner(make_ctx(conn, transcriber=transcriber)).run_next()
+    assert rows[-2:] == [1.0, 0.0] and rows[:-1] == sorted(rows[:-1]) and len(set(rows)) > 5
+    assert store.get_meeting(conn, meeting.id).status == "done"
+
+
+def test_live_jobs_say_when_the_transcribe_step_downloads_the_speech_model(deps):
+    from test_api import client_for
+
+    conn = deps.connect()
+    try:
+        meeting = store.create_meeting(conn, title="Sync", space="work", engine="ollama")
+        job = store.enqueue_job(conn, meeting.id)
+        store.update_job(conn, job.id, state="running", step="transcribe", progress=0.4)
+    finally:
+        conn.close()
+    deps.transcriber.model_present = False
+    with client_for(deps) as client:
+        (live,) = client.get("/events/state").json()["jobs"]
+        assert live["activity"] == "downloading_speech_model"
+        assert live["progress"] == 0.4 and live["progress_known"] is True
+        conn = deps.connect()
+        try:
+            store.update_job(conn, job.id, progress=0.0)
+        finally:
+            conn.close()
+        # No bytes counted yet, or a library that cannot count them.
+        (live,) = client.get("/events/state").json()["jobs"]
+        assert live["activity"] == "downloading_speech_model" and live["progress_known"] is False
+        deps.transcriber.model_present = True
+        (live,) = client.get("/events/state").json()["jobs"]
+        assert live["activity"] is None
+
+
+def test_setup_says_whether_the_first_transcription_downloads_the_speech_model(deps):
+    from test_api import client_for
+
+    with client_for(deps) as client:
+        assert client.get("/setup").json()["speech_model"] == {"present": True, "download_bytes": 0}
+        deps.transcriber.model_present = False
+        assert client.get("/setup").json()["speech_model"] == {"present": False, "download_bytes": 1000}

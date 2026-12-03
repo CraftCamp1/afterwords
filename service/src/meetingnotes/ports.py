@@ -16,7 +16,24 @@ class TrackTranscript:
     segments: list[Segment]
 
 
+@dataclass(frozen=True)
+class ModelPresence:
+    present: bool
+    # Bytes the first use downloads when the model is not here; None when the size is not known.
+    download_bytes: int | None = 0
+
+
 class Transcriber(Protocol):
+    def model_presence(self) -> ModelPresence:
+        """Whether the speech model is on this PC. Reads only this PC; what it cannot check counts as
+        present."""
+        ...
+
+    def prepare(self, on_progress: Progress | None = None) -> None:
+        """Gets ready for the step's tracks. The speech model is fetched when speech first needs it; that
+        download reports its own progress, then progress starts again from 0."""
+        ...
+
     def detect_meeting_language(self, paths: list[Path]) -> str: ...
 
     def transcribe(

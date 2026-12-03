@@ -55,6 +55,22 @@ product names or acronyms, 25 Norwegian compound words or ids. With OpenVINO, a 
 listed word in a loop; such a part is transcribed again without the list, and a list the model
 refuses is left out for the rest of that track. Both are logged.
 
+The OpenVINO speech model (828 MB at the pinned revision) is downloaded once, the first time a
+transcribe step meets speech (a meeting with no speech finishes without it, also offline), into the
+Hugging Face cache (`~/.cache/huggingface/hub`, or `HF_HUB_CACHE`). The cache on this PC is always looked at first, without the network; a model with a file missing
+there counts as not downloaded, so a partial one is never loaded. While it downloads, the live job in
+`GET /events/state` has `activity: "downloading_speech_model"` and its progress is the bytes of the
+model on this PC over its whole size, from the library's own byte counter (`snapshot_download` with a
+`tqdm_class`, after a `dry_run` that lists the files with their sizes); transcription then counts from
+0. Until the first bytes are counted, or with a `huggingface_hub` that cannot count them (the download
+then runs without them), `progress_known` is false. With `HF_HUB_OFFLINE=1` the job fails with a
+sentence saying downloads are turned off on this PC by that setting. `GET /setup` says in `speech_model` whether the model is here and, for the default model, how many
+bytes the first transcription downloads. If the connection drops, the job fails with "the connection
+to Hugging Face failed ... Check the internet connection, then retry", and `retry` goes on: files that
+finished downloading stay in the cache, a file that was cut off is fetched again from its start
+(huggingface_hub 2.5 writes each try of a file to a new temporary file and deletes it when the try
+fails). Most of the size is one file, the 645 MB encoder.
+
 ## Speaker labels
 
 Optional. With labelling on, the computer-audio track is split by voice on the CPU, and each of its
@@ -645,7 +661,8 @@ no service and download no model.
 - Recording needs Windows (WASAPI).
 - The Ollama engine needs Ollama installed and the model pulled. The Claude engine needs Claude Code
   installed and signed in on this PC.
-- The first transcription downloads the speech model (1 to 3 GB) from Hugging Face.
+- The first transcription downloads the speech model from Hugging Face: 828 MB for the default
+  OpenVINO model, 1 to 3 GB for faster-whisper (see Transcription).
 - If the service is killed while recording, that meeting stays in status `recording` until the
   next `record`, `import`, `worker` or `serve` finishes it (see Commands). Audio not yet written to
   disk when the process died is lost.

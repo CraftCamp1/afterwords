@@ -11,7 +11,7 @@ from meetingnotes.config import Settings
 from meetingnotes.core.language import normalize_language
 from meetingnotes.models import Segment, Track
 from meetingnotes.pipeline import PipelineError
-from meetingnotes.ports import Progress, TrackTranscript
+from meetingnotes.ports import ModelPresence, Progress, TrackTranscript
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +54,13 @@ class WhisperTranscriber:
     def model_for(self, language: str) -> str:
         by_language = {normalize_language(k): v for k, v in self._settings.whisper_models_by_language.items()}
         return by_language.get(normalize_language(language), self._settings.whisper_model)
+
+    def model_presence(self) -> ModelPresence:
+        # faster-whisper fetches its models itself on first use; not checked.
+        return ModelPresence(present=True)
+
+    def prepare(self, on_progress: Progress | None = None) -> None:
+        pass
 
     @property
     def detect_model(self) -> str:

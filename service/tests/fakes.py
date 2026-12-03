@@ -13,7 +13,7 @@ from meetingnotes.app import build_deps
 from meetingnotes.config import ENV_DATA_DIR, Settings
 from meetingnotes.models import Segment
 from meetingnotes.pipeline import PipelineContext
-from meetingnotes.ports import SpeakerTurn, TrackTranscript
+from meetingnotes.ports import ModelPresence, SpeakerTurn, TrackTranscript
 from meetingnotes.recorder import DeviceLost
 from meetingnotes.recorder.core import TARGET_RATE
 
@@ -37,6 +37,14 @@ class FakeTranscriber:
         self.hook = hook
         self.detect_calls: list[list[str]] = []
         self.calls: list[dict] = []
+
+    model_present = True
+
+    def model_presence(self):
+        return ModelPresence(present=self.model_present, download_bytes=0 if self.model_present else 1000)
+
+    def prepare(self, on_progress=None):
+        pass
 
     def detect_meeting_language(self, paths):
         self.detect_calls.append([p.name for p in paths])

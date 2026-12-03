@@ -173,11 +173,13 @@ class Job(BaseModel):
         " then."
         " Always sent",
     )
-    activity: Literal["downloading_speaker_model"] | None = Field(
+    activity: Literal["downloading_speaker_model", "downloading_speech_model"] | None = Field(
         default=None,
         description="What the running step does now, when it is not its usual work: downloading_speaker_model"
-        " while the label step fetches the speaker models once (progress is then the download's, and starts"
-        " again from 0 for the labelling). Always sent",
+        " while the label step fetches the speaker models once, downloading_speech_model while the transcribe"
+        " step fetches the speech model once (progress is then the download's, and starts again from 0 for"
+        " the step's own work; while no bytes of the speech model are counted yet, progress_known is false)."
+        " Always sent",
     )
     error: str | None
     attempts: int
@@ -915,11 +917,27 @@ class EngineTest(BaseModel):
     elapsed_ms: int
 
 
+class SpeechModelStatus(BaseModel):
+    present: bool = Field(
+        description="The speech model is on this PC, so transcription needs no network. Also true when it"
+        " is not checked: the faster-whisper transcriber, a model folder, the openvino extra not installed"
+    )
+    download_bytes: int | None = Field(
+        ge=0,
+        description="Bytes the first transcription downloads once from Hugging Face (the whole model; files"
+        " already there are skipped); 0 when present, null when the size is not known (a model other than"
+        " the default)",
+    )
+
+
 class SetupStatus(BaseModel):
     setup_done: bool = Field(description="The first-run setup was finished")
     default_engine: EngineName
     any_ready: bool = Field(description="At least one engine is ready")
     engines: list[EngineStatus]
+    speech_model: SpeechModelStatus = Field(
+        description="Whether the first transcription downloads the speech model"
+    )
 
 
 class SetupDone(Request):

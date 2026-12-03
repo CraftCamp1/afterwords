@@ -99,6 +99,7 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
     existing = {t: p for t, p in track_paths(meeting.audio_dir).items() if p.is_file()}
     if not existing:
         raise NoAudioError(f"meeting {meeting_id} has no audio tracks")
+    ctx.transcriber.prepare(on_progress)
 
     language = meeting.language
     if not language:

@@ -1,4 +1,5 @@
 """Local transcription with an OpenVINO Whisper model. Only speech found by voice detection reaches it."""
+import inspect
 import logging
 import os
 import re
@@ -15,7 +16,7 @@ from meetingnotes.core.language import normalize_language
 from meetingnotes.core.speech_timestamps import SpeechOptions, speech_timestamps
 from meetingnotes.core.speech_windows import MAX_WINDOW_S, Region, map_chunks, plan_windows
 from meetingnotes.models import Track
-from meetingnotes.ports import Progress, TrackTranscript
+from meetingnotes.ports import ModelPresence, Progress, TrackTranscript
 from meetingnotes.silero import speech_probabilities
 from meetingnotes.transcribe import (
     SAMPLE_RATE,
@@ -59,9 +60,22 @@ MODEL_FILES = (
 )
 _REPO_ID = re.compile(r"[\w-][\w.-]*/[\w.-]+")
 
+# Size of the default model at its pinned revision (openvino_model_revision), all files: said before
+# the first download, which only then lists the files with their sizes.
+DEFAULT_MODEL_BYTES = 828_096_445
+# snapshot_download's bar of the bytes written to disk; its other bars count files and network bytes.
+WRITTEN_BAR = "huggingface_hub.snapshot_download"
+OFFLINE = (
+    "The speech model is not on this PC yet, and downloads from Hugging Face are turned off on this PC "
+    "by the HF_HUB_OFFLINE setting. Remove that setting (or set it to 0), then retry."
+)
+# Models seen complete in the cache, by repo id and revision: live-state polls check only until then.
+_present: set[tuple[str, str | None]] = set()
+_check_failed = False
+
 PipelineFactory = Callable[[str, str, dict[str, str]], Any]
 SpeechDetector = Callable[[np.ndarray], list[Region]]
-ModelResolver = Callable[[str, str], str]
+ModelResolver = Callable[[str, str, Progress | None], str]
 
 
 class RawSegment(NamedTuple):
@@ -91,7 +105,16 @@ class OpenVinoTranscriber:
         self._fell_back = False
         self._warned: set[str] = set()
         self._streaming = True
+        self._download_progress: Progress | None = None
         self.device: str | None = None
+
+    def model_presence(self) -> ModelPresence:
+        return model_presence(self._settings)
+
+    def prepare(self, on_progress: Progress | None = None) -> None:
+        # The model is fetched only once speech needs it, so a silent meeting needs no download.
+        with self._lock:
+            self._download_progress = on_progress
 
     def detect_meeting_language(self, paths: list[Path]) -> str:
         """The language with the most detected speech across the tracks."""
@@ -294,8 +317,11 @@ class OpenVinoTranscriber:
             if self._pipe is None:
                 if self._model_path is None:
                     self._model_path = self._resolve_model(
-                        self._settings.openvino_model, self._settings.openvino_model_revision
+                        self._settings.openvino_model,
+                        self._settings.openvino_model_revision,
+                        self._download_progress,
                     )
+                    self._download_progress = None
                 self._pipe, self.device = self._compile(self._model_path)
             return self._pipe
 
@@ -407,10 +433,36 @@ def missing_model_files(folder: Path) -> list[str]:
     return [name for name in MODEL_FILES if not (folder / name).is_file()]
 
 
-def resolve_model_path(name: str, revision: str = "") -> str:
+def model_presence(settings: Settings) -> ModelPresence:
+    global _check_failed
+    name = settings.openvino_model.strip()
+    if not is_repo_id(name):
+        # A model folder is checked when it is used.
+        return ModelPresence(present=True)
+    revision = settings.openvino_model_revision.strip() or None
+    if (name, revision) in _present:
+        return ModelPresence(present=True)
+    try:
+        if _cached_model(name, revision) is not None:
+            _present.add((name, revision))
+            return ModelPresence(present=True)
+    except ImportError:
+        # The transcribe step says what to install.
+        return ModelPresence(present=True)
+    except Exception as exc:
+        if not _check_failed:
+            _check_failed = True
+            log.warning("speech model cache could not be checked (%s)", type(exc).__name__)
+        return ModelPresence(present=True)
+    default = Settings()
+    known = (name, revision) == (default.openvino_model, default.openvino_model_revision)
+    return ModelPresence(present=False, download_bytes=DEFAULT_MODEL_BYTES if known else None)
+
+
+def resolve_model_path(name: str, revision: str = "", on_progress: Progress | None = None) -> str:
     name = name.strip()
     if is_repo_id(name):
-        return _hub_model(name, revision.strip() or None)
+        return _hub_model(name, revision.strip() or None, on_progress)
     folder = Path(name).expanduser()
     if not name or not folder.is_dir():
         raise TranscriberUnavailableError(
@@ -423,34 +475,190 @@ def resolve_model_path(name: str, revision: str = "") -> str:
     return str(folder)
 
 
-def _hub_model(repo_id: str, revision: str | None) -> str:
+def _cached_model(repo_id: str, revision: str | None) -> str | None:
+    from huggingface_hub import snapshot_download
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    try:
+        path = snapshot_download(repo_id, revision=revision, local_files_only=True)
+    except LocalEntryNotFoundError:
+        return None
+    # The hub only checks a cached snapshot when it also cached the file list.
+    return None if missing_model_files(Path(path)) else path
+
+
+def _hub_model(repo_id: str, revision: str | None, on_progress: Progress | None = None) -> str:
     try:
         from huggingface_hub import snapshot_download
-        from huggingface_hub.errors import LocalEntryNotFoundError
     except ImportError as exc:
         raise TranscriberUnavailableError(missing_extra("openvino", "openvino")) from exc
     label = f"{repo_id} at {revision}" if revision else repo_id
+    path = _cached_model(repo_id, revision)
+    if path is not None:
+        return path
+    if _offline():
+        raise TranscriberUnavailableError(OFFLINE)
+    log.info("downloading speech model %s", label)
+    bar_base = _bar_base(snapshot_download) if on_progress else None
+    progress = DownloadProgress(on_progress) if on_progress and bar_base else None
     try:
-        path = snapshot_download(repo_id, revision=revision, local_files_only=True)
-        # The hub only checks a cached snapshot when it also cached the file list.
-        if not missing_model_files(Path(path)):
-            return path
-        log.info("speech model %s incomplete in the cache, downloading", label)
-    except LocalEntryNotFoundError:
-        log.info("downloading speech model %s", label)
-    try:
-        path = snapshot_download(repo_id, revision=revision)
+        if progress is not None and bar_base is not None:
+            bar = progress.bar_class(bar_base)
+            try:
+                files = snapshot_download(repo_id, revision=revision, dry_run=True, tqdm_class=bar)
+            except TypeError:
+                log.info("speech model download without byte progress: the dry run was refused")
+                progress = None
+            else:
+                progress.plan(files)
+                path = snapshot_download(repo_id, revision=revision, tqdm_class=bar)
+        if progress is None:
+            path = snapshot_download(repo_id, revision=revision)
     except Exception as exc:
-        raise TranscriberUnavailableError(
-            f"Could not download the speech model {label} ({type(exc).__name__}). Check the internet "
-            "connection and the openvino_model and openvino_model_revision settings."
-        ) from exc
+        if progress is not None:
+            progress.raise_error()
+        raise TranscriberUnavailableError(download_failed(label, exc)) from exc
+    if progress is not None:
+        progress.raise_error()
     missing = missing_model_files(Path(path))
     if missing:
         raise TranscriberUnavailableError(
             f"The speech model {label} lacks {', '.join(missing[:3])}: not an OpenVINO Whisper model?"
         )
+    if progress is not None:
+        # Transcription progress starts again from 0 after the download's.
+        progress.report_reset()
     return path
+
+
+def _bar_base(snapshot_download: Callable[..., Any]) -> type | None:
+    """The hub's tqdm class, when this version of snapshot_download can report bytes through it."""
+    try:
+        from huggingface_hub.utils import tqdm
+
+        parameters = inspect.signature(snapshot_download).parameters
+    except (ImportError, TypeError, ValueError):
+        tqdm, parameters = None, {}
+    if tqdm is None or not {"dry_run", "tqdm_class"} <= parameters.keys():
+        log.info("speech model download without byte progress: this huggingface_hub cannot report it")
+        return None
+    return tqdm
+
+
+def _offline() -> bool:
+    try:
+        from huggingface_hub import constants
+
+        return bool(constants.is_offline_mode())
+    except (ImportError, AttributeError):
+        return False
+
+
+def download_failed(label: str, error: Exception) -> str:
+    if _caused_by(error, "OfflineModeIsEnabled"):
+        return OFFLINE
+    if _lost_connection(error):
+        # The hub keeps each finished file in its cache; a file cut off is fetched again whole.
+        return (
+            f"The speech model could not be downloaded: the connection to Hugging Face failed "
+            f"({type(error).__name__}). Check the internet connection, then retry. Files that finished "
+            "downloading are kept; an unfinished file starts again from the beginning."
+        )
+    return (
+        f"Could not download the speech model {label} ({type(error).__name__}). Check the internet "
+        "connection and retry; if it fails again, check the openvino_model and openvino_model_revision "
+        "settings."
+    )
+
+
+def _caused_by(error: BaseException, name: str) -> bool:
+    cause: BaseException | None = error
+    while cause is not None:
+        if type(cause).__name__ == name:
+            return True
+        cause = cause.__cause__ or cause.__context__
+    return False
+
+
+def _lost_connection(error: BaseException) -> bool:
+    kinds: list[type[BaseException]] = [ConnectionError, TimeoutError]
+    try:
+        # Outside local_files_only, LocalEntryNotFoundError means the hub could not be reached.
+        from huggingface_hub.errors import LocalEntryNotFoundError
+
+        kinds.append(LocalEntryNotFoundError)
+        from httpx2 import TransportError
+
+        kinds.append(TransportError)
+    except ImportError:
+        pass
+    cause: BaseException | None = error
+    while cause is not None:
+        if isinstance(cause, tuple(kinds)):
+            return True
+        cause = cause.__cause__ or cause.__context__
+    return False
+
+
+class DownloadProgress:
+    """Bytes of the model on this PC over its whole size, from snapshot_download's own bar of bytes
+    written. The library updates it from its download threads, so a reporting error is kept for after
+    the call, as PassCounter does."""
+
+    def __init__(self, report: Progress) -> None:
+        self._report = report
+        self._lock = threading.Lock()
+        self._total = 0
+        self._done = 0
+        self._error: Exception | None = None
+
+    def plan(self, files: Any) -> None:
+        """From a dry run: the files already in the cache count as done."""
+        sizes = [(f.file_size or 0, f.will_download) for f in files]
+        with self._lock:
+            self._total = sum(size for size, _ in sizes)
+            self._done = sum(size for size, download in sizes if not download)
+            self._send()
+
+    def add(self, count: float) -> None:
+        with self._lock:
+            # Negative when the library rolls back a part it fetches again.
+            self._done += int(count)
+            self._send()
+
+    def _send(self) -> None:
+        if self._error is not None or self._total <= 0:
+            return
+        try:
+            self._report(min(max(self._done / self._total, 0.0), 1.0))
+        except Exception as exc:
+            self._error = exc
+
+    def report_reset(self) -> None:
+        if self._error is None:
+            self._report(0.0)
+
+    def raise_error(self) -> None:
+        if self._error is not None:
+            error, self._error = self._error, None
+            raise error
+
+    def bar_class(self, base: type) -> type:
+        """A subclass of the hub's own tqdm, as snapshot_download's tqdm_class asks; it shows nothing."""
+        add = self.add
+
+        class Bar(base):  # type: ignore[misc, valid-type]
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                self._counts = kwargs.get("name") == WRITTEN_BAR
+                kwargs["disable"] = True
+                super().__init__(*args, **kwargs)
+
+            def update(self, n: float | None = 1) -> bool | None:
+                if self._counts and n:
+                    add(n)
+                return super().update(n)
+
+        return Bar
 
 
 def _default_pipeline_factory(path: str, device: str, properties: dict[str, str]) -> Any:

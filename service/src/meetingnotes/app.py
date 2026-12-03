@@ -16,7 +16,7 @@ from meetingnotes.jobqueue import JobRunner, fixed_destination
 from meetingnotes.locks import FileLock
 from meetingnotes.models import Job, Meeting
 from meetingnotes.pipeline import PipelineContext, cleanup, delete_audio
-from meetingnotes.ports import Diarizer, Progress, SpeakerTurn, SummaryEngine, Transcriber
+from meetingnotes.ports import Diarizer, ModelPresence, Progress, SpeakerTurn, SummaryEngine, Transcriber
 from meetingnotes.recorder import AudioSource, Recorder, RecorderLevels, RecorderStatus, RecordingResult
 from meetingnotes.recovery import recover_recordings
 from meetingnotes.transcribe import TranscriberUnavailableError
@@ -206,6 +206,12 @@ class UnknownTranscriber:
         self.message = (
             f'Unknown transcriber "{name[:40]}" in settings.json: use "openvino" or "faster-whisper".'
         )
+
+    def model_presence(self) -> ModelPresence:
+        return ModelPresence(present=True)
+
+    def prepare(self, on_progress: Progress | None = None) -> None:
+        pass
 
     def detect_meeting_language(self, paths: list[Path]) -> str:
         raise TranscriberUnavailableError(self.message)

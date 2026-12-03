@@ -158,7 +158,7 @@ def check_dev_origin(origin: str) -> str:
     return f"http://{parts.hostname}:{port}"
 
 
-def _job(job: models.Job, *, downloading: bool = False) -> m.Job:
+def _job(job: models.Job, *, activity: str | None = None) -> m.Job:
     # The runner stores whatever step a job names and fails it at an unknown one, so show it as it is.
     steps = job.steps
     index = steps.index(job.step) if job.step in steps else None
@@ -167,8 +167,10 @@ def _job(job: models.Job, *, downloading: bool = False) -> m.Job:
         | {
             "step_index": index,
             "step_count": len(steps),
-            "progress_known": job.step in models.MEASURED_STEPS,
-            "activity": "downloading_speaker_model" if downloading else None,
+            # A speech model download without bytes counted yet (or a library that cannot count them).
+            "progress_known": job.step in models.MEASURED_STEPS
+            and not (activity == "downloading_speech_model" and job.progress == 0),
+            "activity": activity,
             "applies_choices": job.applies_choices,
         }
     )
@@ -176,6 +178,10 @@ def _job(job: models.Job, *, downloading: bool = False) -> m.Job:
 
 def _labelling(job: models.Job) -> bool:
     return job.state == "running" and job.step == "label"
+
+
+def _transcribing(job: models.Job) -> bool:
+    return job.state == "running" and job.step == "transcribe"
 
 
 def labels_editable(meeting: models.Meeting, job: models.Job | None) -> bool:
@@ -560,17 +566,29 @@ def create_app(
         return m.Health(status="ok", recording=state.session is not None, worker=worker_alive())
 
     @app.get("/events/state", operation_id="getState", tags=["service"])
-    async def live_state() -> m.StateSnapshot:
+    def live_state() -> m.StateSnapshot:
         """Cheap snapshot to poll about once a second: recording, active jobs and the change counter."""
         active = store.active_jobs(conn())
-        # The worker cannot say it is downloading; the models still missing while it labels tell it.
-        downloading = any(_labelling(j) for j in active) and speakers.download_pending(
+        # The worker cannot say it is downloading; the models still missing while it labels or
+        # transcribes tell it.
+        speaker_download = any(_labelling(j) for j in active) and speakers.download_pending(
             deps.settings, deps.data_dir
         )
+        speech_download = (
+            any(_transcribing(j) for j in active) and not deps.transcriber.model_presence().present
+        )
+
+        def activity(job: models.Job) -> str | None:
+            if speaker_download and _labelling(job):
+                return "downloading_speaker_model"
+            if speech_download and _transcribing(job):
+                return "downloading_speech_model"
+            return None
+
         return m.StateSnapshot(
             revision=store.revision(conn()),
             recording=recording_status(),
-            jobs=[_job(j, downloading=downloading and _labelling(j)) for j in active],
+            jobs=[_job(j, activity=activity(j)) for j in active],
             worker=worker_alive(),
         )
 
@@ -1584,6 +1602,7 @@ def create_app(
             default_engine=cast(m.EngineName, deps.settings.default_engine),
             any_ready=any(e.usable for e in engines),
             engines=engines,
+            speech_model=m.SpeechModelStatus.model_validate(asdict(deps.transcriber.model_presence())),
         )
 
     @app.post(
