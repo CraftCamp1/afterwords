@@ -39,6 +39,9 @@ SPEECH_PAD_MS = 400
 HOTWORD_TOKENS = 150
 # Whisper's own threshold for text that is one phrase repeated in a loop.
 MAX_COMPRESSION_RATIO = 2.4
+# A window longer than the model's 30 s is decoded in passes; each moves on at its last full segment,
+# about 25 s of meeting speech. The streamer is called once per pass, without timestamps.
+PASS_ADVANCE_S = 25.0
 MODEL_FILES = (
     "openvino_encoder_model.xml",
     "openvino_encoder_model.bin",
@@ -85,6 +88,7 @@ class OpenVinoTranscriber:
         self._pipe: Any = None
         self._fell_back = False
         self._warned: set[str] = set()
+        self._streaming = True
         self.device: str | None = None
 
     def detect_meeting_language(self, paths: list[Path]) -> str:
@@ -123,8 +127,11 @@ class OpenVinoTranscriber:
         if not windows:
             return empty_transcript(track, language, on_progress)
 
-        raw = self._run(audio, windows, language, hotwords or [])
-        segments = collect_segments(raw, track, len(audio) / SAMPLE_RATE, on_progress)
+        duration = len(audio) / SAMPLE_RATE
+        report = rising(on_progress) if on_progress else None
+        at_position = (lambda seconds: report(seconds / duration)) if report else None
+        raw = self._run(audio, windows, language, hotwords or [], at_position)
+        segments = collect_segments(raw, track, duration, report)
         log.info(
             "transcribed track %s: %d segments in %d windows, language %s",
             track,
@@ -137,6 +144,7 @@ class OpenVinoTranscriber:
     def _start_call(self) -> None:
         with self._lock:
             self._warned.clear()
+            self._streaming = True
             if self._fell_back:
                 # A device that failed during the last call gets another chance.
                 self._pipe, self.device, self._fell_back = None, None, False
@@ -160,7 +168,12 @@ class OpenVinoTranscriber:
         return votes
 
     def _run(
-        self, audio: np.ndarray, windows: list[Region], language: str, words: list[str]
+        self,
+        audio: np.ndarray,
+        windows: list[Region],
+        language: str,
+        words: list[str],
+        at_position: Callable[[float], None] | None = None,
     ) -> Iterator[RawSegment]:
         kwargs: dict[str, Any] = {
             "language": f"<|{language}|>",
@@ -172,20 +185,25 @@ class OpenVinoTranscriber:
             # The pipeline refuses hotwords=None.
             kwargs["hotwords"] = hotwords
         for window in windows:
-            chunks = self._window_chunks(window_audio(audio, window), kwargs)
+            # A window of one pass is reported by its chunks; only longer ones need the streamer.
+            long = window[1] - window[0] > MAX_WINDOW_S
+            passes = PassCounter(window, at_position) if at_position and long else None
+            chunks = self._window_chunks(window_audio(audio, window), kwargs, passes)
             spans = map_chunks([(c.start_ts, c.end_ts) for c in chunks], window)
             for chunk, (start, end) in zip(chunks, spans, strict=True):
                 yield RawSegment(start, end, chunk.text)
 
-    def _window_chunks(self, audio: np.ndarray, kwargs: dict[str, Any]) -> list[Any]:
-        chunks = self._generate(audio, kwargs).chunks or []
+    def _window_chunks(
+        self, audio: np.ndarray, kwargs: dict[str, Any], passes: "PassCounter | None" = None
+    ) -> list[Any]:
+        chunks = self._generate(audio, kwargs, passes).chunks or []
         if "hotwords" in kwargs and any(is_repetitive(c.text) for c in chunks):
             # The model can get stuck repeating a listed word until the token limit.
             self._warn_once(
                 "loop", "openvino text repeated in a loop with the word list, window redone without it"
             )
             without = {k: v for k, v in kwargs.items() if k != "hotwords"}
-            chunks = self._generate(audio, without).chunks or []
+            chunks = self._generate(audio, without, passes).chunks or []
         return chunks
 
     def _hotwords(self, words: list[str]) -> str | None:
@@ -203,9 +221,28 @@ class OpenVinoTranscriber:
             log.info("hotwords: kept %d of %d (token limit)", len(kept), len(words))
         return ", ".join(kept) or None
 
-    def _generate(self, audio: np.ndarray, kwargs: dict[str, Any]) -> Any:
+    def _generate(
+        self, audio: np.ndarray, kwargs: dict[str, Any], passes: "PassCounter | None" = None
+    ) -> Any:
         with self._lock:
             pipe = self._pipeline()
+            if passes is not None and self._streaming:
+                passes.restart()
+                try:
+                    result = pipe.generate(audio, streamer=passes, **kwargs)
+                except Exception as exc:
+                    passes.raise_error()
+                    # The pipeline documents its streamer for short audio only; a version that refuses
+                    # it must not cost the transcript, so the same call goes on below without one.
+                    self._streaming = False
+                    self._warn_once(
+                        "streamer",
+                        "openvino failed with progress reporting (%s), going on without it",
+                        type(exc).__name__,
+                    )
+                else:
+                    passes.raise_error()
+                    return result
             try:
                 return pipe.generate(audio, **kwargs)
             except Exception as exc:
@@ -285,6 +322,49 @@ class OpenVinoTranscriber:
                 FALLBACK_DEVICE,
             )
         return self._pipeline_factory(path, FALLBACK_DEVICE, properties), FALLBACK_DEVICE
+
+
+class PassCounter:
+    """The pipeline's streamer for one long window: each call means one more pass decoded, so the
+    track position moves on. Errors from reporting are kept for after the call, since raising inside
+    the pipeline would look like a device failure."""
+
+    def __init__(self, window: Region, at_position: Callable[[float], None]) -> None:
+        self._window = window
+        self._at_position = at_position
+        self._passes = 0
+        self._error: Exception | None = None
+
+    def restart(self) -> None:
+        self._passes = 0
+
+    def __call__(self, _text: str) -> None:
+        if self._error is not None:
+            return
+        self._passes += 1
+        start, end = self._window
+        try:
+            self._at_position(min(start + self._passes * PASS_ADVANCE_S, end))
+        except Exception as exc:
+            self._error = exc
+
+    def raise_error(self) -> None:
+        if self._error is not None:
+            error, self._error = self._error, None
+            raise error
+
+
+def rising(on_progress: Progress) -> Progress:
+    """Passes on only values above the last one, so two sources of progress never step back."""
+    done = 0.0
+
+    def report(fraction: float) -> None:
+        nonlocal done
+        if fraction > done:
+            done = fraction
+            on_progress(fraction)
+
+    return report
 
 
 def window_audio(audio: np.ndarray, window: Region) -> np.ndarray:

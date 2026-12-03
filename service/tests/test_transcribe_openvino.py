@@ -1,5 +1,6 @@
 import logging
 import re
+import sqlite3
 import sys
 import threading
 import time
@@ -752,3 +753,108 @@ def test_openvino_telemetry_is_opted_out_before_the_pipeline_is_made(monkeypatch
     monkeypatch.setitem(sys.modules, "openvino_genai", SimpleNamespace(WhisperPipeline=pipeline))
     assert _default_pipeline_factory("model", "GPU", {}) == "pipe"
     assert seen["optout"] == "1"
+
+
+class StreamingPipeline(FakePipeline):
+    """Calls the streamer once per 30-second pass of the audio, as the real pipeline does, and notes
+    the progress seen before each pass."""
+
+    def __init__(self, progress, **kwargs):
+        super().__init__(**kwargs)
+        self.progress = progress
+        self.seen_during = []
+        self.streamed = []
+
+    def generate(self, audio, *, streamer=None, **kwargs):
+        self.streamed.append(streamer is not None)
+        if streamer is not None:
+            for _ in range(-(-len(audio) // (30 * RATE))):
+                streamer("text of one pass")
+                self.seen_during.append(self.progress[-1] if self.progress else 0.0)
+        return super().generate(audio, **kwargs)
+
+
+def test_progress_moves_inside_a_long_window_and_across_tracks(wav):
+    progress = []
+    long_chunks = [chunk(0, 25, "a"), chunk(25, 50, "b"), chunk(50, 75, "c"), chunk(75, 100, "d")]
+    pipeline = StreamingPipeline(progress, chunks=[[chunk(0, 1, "x")], long_chunks] * 2)
+    regions = [(1.0, 3.0), (10.0, 110.0)]
+    transcriber = make(Factory(pipeline), regions)
+    path = wav(120)
+    for i, track in enumerate(("mic", "system")):
+        transcriber.transcribe(
+            path, track, language="en", on_progress=lambda p, i=i: progress.append((i + p) / 2)
+        )
+
+    assert progress == sorted(progress)
+    assert all(0.0 <= p <= 1.0 for p in progress)
+    assert progress[-1] == 1.0
+    # The short window goes without a streamer; the long one reports each pass before its chunks come.
+    assert pipeline.streamed == [False, True, False, True]
+    first_track = pipeline.seen_during[:4]
+    assert first_track == sorted(set(first_track))
+    assert 0.0 < first_track[0] < first_track[-1] < 0.5
+    second_track = pipeline.seen_during[4:]
+    assert 0.5 < second_track[0] < second_track[-1] < 1.0
+
+
+def test_progress_does_not_change_the_transcript(wav):
+    regions = [(10.0, 110.0)]
+    answer = [[chunk(0, 40, "a"), chunk(40, 100, "b")]]
+    plain = make(Factory(FakePipeline(chunks=answer)), regions).transcribe(wav(120), "mic", language="en")
+    progress = []
+    streamed = make(Factory(StreamingPipeline(progress, chunks=answer)), regions).transcribe(
+        wav(120), "mic", language="en", on_progress=progress.append
+    )
+    assert streamed == plain
+
+
+def test_a_pipeline_that_refuses_the_streamer_goes_on_without_it_on_the_same_device(wav, caplog):
+    class Refusing(FakePipeline):
+        def generate(self, audio, **kwargs):
+            if "streamer" in kwargs:
+                raise RuntimeError("streamer is supported for short-form audio only")
+            return super().generate(audio, **kwargs)
+
+    factory = DeviceFactory(GPU=Refusing(chunks=[[chunk(0, 50, "a")], [chunk(0, 50, "b")]]))
+    transcriber = make(factory, [(0.0, 60.0), (70.0, 130.0)])
+    progress = []
+    with caplog.at_level(logging.WARNING):
+        result = transcriber.transcribe(wav(140), "mic", language="en", on_progress=progress.append)
+
+    assert [s.text for s in result.segments] == ["a", "b"]
+    assert factory.calls == ["GPU"]
+    assert progress[-1] == 1.0
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1 and "progress" in warnings[0]
+
+
+def test_a_failure_to_store_progress_is_raised_and_is_not_taken_for_a_device_failure(wav):
+    factory = DeviceFactory(GPU=StreamingPipeline([], chunks=[[chunk(0, 50, "a")]]), CPU=FakePipeline())
+
+    def failing(_p):
+        raise sqlite3.OperationalError("database is locked")
+
+    with pytest.raises(sqlite3.OperationalError):
+        make(factory, [(0.0, 60.0)]).transcribe(wav(70), "mic", language="en", on_progress=failing)
+    assert factory.calls == ["GPU"]
+
+
+def test_a_failure_to_store_progress_is_raised_when_the_pipeline_then_fails_too(wav):
+    class FailsAfterAPass(StreamingPipeline):
+        def generate(self, audio, *, streamer=None, **kwargs):
+            if streamer is not None:
+                streamer("text of one pass")
+                raise RuntimeError("device lost")
+            return super().generate(audio, **kwargs)
+
+    gpu = FailsAfterAPass([], chunks=[[chunk(0, 50, "a")]])
+    factory = DeviceFactory(GPU=gpu, CPU=FakePipeline())
+
+    def failing(_p):
+        raise sqlite3.OperationalError("database is locked")
+
+    with pytest.raises(sqlite3.OperationalError):
+        make(factory, [(0.0, 60.0)]).transcribe(wav(70), "mic", language="en", on_progress=failing)
+    # The window is not decoded again once progress could not be stored.
+    assert gpu.streamed == []
