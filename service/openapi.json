@@ -3763,6 +3763,447 @@
         }
       }
     },
+    "/code/repos": {
+      "get": {
+        "tags": [
+          "code"
+        ],
+        "summary": "List Code Repos",
+        "description": "Linked repo folders with their index state and counts.",
+        "operationId": "listCodeRepos",
+        "parameters": [
+          {
+            "name": "space",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "work",
+                    "personal"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Space"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CodeRepo"
+                  },
+                  "title": "Response Listcoderepos"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "code"
+        ],
+        "summary": "Add Code Repo",
+        "description": "Link a repo folder to one space and, unless index is false, start indexing it in the\nbackground. 409 when the folder does not exist, is a drive root, sits on a network share, is\nlinked already, or is, holds or sits in the app's data or export folder.",
+        "operationId": "addCodeRepo",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeRepoCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeRepo"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/code/repos/{repo_id}": {
+      "get": {
+        "tags": [
+          "code"
+        ],
+        "summary": "Get Code Repo",
+        "operationId": "getCodeRepo",
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Repo Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeRepo"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "code"
+        ],
+        "summary": "Remove Code Repo",
+        "description": "Unlink the folder and delete its index and its matches. The folder itself is not touched.",
+        "operationId": "removeCodeRepo",
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Repo Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/code/repos/{repo_id}/index": {
+      "post": {
+        "tags": [
+          "code"
+        ],
+        "summary": "Index Code Repo",
+        "description": "Re-index the repo's changed files in the background; poll getCodeRepo (or the revision)\nuntil index_state leaves indexing. A run that is going already is left to finish.",
+        "operationId": "indexCodeRepo",
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Repo Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeRepo"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/code-matches": {
+      "get": {
+        "tags": [
+          "code"
+        ],
+        "summary": "Get Code Matches",
+        "description": "Where in the code, as stored by the meeting's last job or by findCodeMatches: files and\nsymbols for each topic of the summary, only from repos of the meeting's space.",
+        "operationId": "getCodeMatches",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeMatches"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "code"
+        ],
+        "summary": "Find Code Matches",
+        "description": "Make the matches again now, from the latest summary and the index as it is (indexCodeRepo\nupdates the index). Local only: no engine is asked.",
+        "operationId": "findCodeMatches",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeMatches"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/recording/start": {
       "post": {
         "tags": [
@@ -4258,6 +4699,347 @@
           "personal"
         ],
         "title": "BatchExportResult"
+      },
+      "CodeMatch": {
+        "properties": {
+          "repo_id": {
+            "type": "integer",
+            "title": "Repo Id"
+          },
+          "repo_name": {
+            "type": "string",
+            "title": "Repo Name"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "Relative to the repo folder, with forward slashes"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol",
+            "description": "The function, class or other name that matched; null for a file"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind",
+            "description": "The symbol's kind, such as function, class, method, table"
+          },
+          "line": {
+            "type": "integer",
+            "title": "Line",
+            "description": "1-based line of the symbol, or of the first matching line"
+          },
+          "score": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "description": "How much of the topic the match covers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "repo_id",
+          "repo_name",
+          "path",
+          "symbol",
+          "kind",
+          "line",
+          "score"
+        ],
+        "title": "CodeMatch"
+      },
+      "CodeMatches": {
+        "properties": {
+          "meeting_id": {
+            "type": "integer",
+            "title": "Meeting Id"
+          },
+          "space": {
+            "type": "string",
+            "enum": [
+              "work",
+              "personal"
+            ],
+            "title": "Space"
+          },
+          "repo_count": {
+            "type": "integer",
+            "title": "Repo Count",
+            "description": "Repos linked to the meeting's space; 0 means none to search"
+          },
+          "computed": {
+            "type": "boolean",
+            "title": "Computed",
+            "description": "False until the matches were made once"
+          },
+          "computed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computed At"
+          },
+          "summary_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Id",
+            "description": "The summary version the topics came from"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "description": "The summary, the meeting's space or a repo of that space changed since; ask for new matches with findCodeMatches"
+          },
+          "topic_count": {
+            "type": "integer",
+            "title": "Topic Count",
+            "description": "Topics found in the summary, with or without a match"
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold",
+            "description": "The lowest score a match needs"
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/CodeTopic"
+            },
+            "type": "array",
+            "title": "Topics",
+            "description": "Only topics with a match strong enough, in summary order"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meeting_id",
+          "space",
+          "repo_count",
+          "computed",
+          "computed_at",
+          "summary_id",
+          "stale",
+          "topic_count",
+          "threshold",
+          "topics"
+        ],
+        "title": "CodeMatches"
+      },
+      "CodeRepo": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "Absolute folder path on this PC"
+          },
+          "space": {
+            "type": "string",
+            "enum": [
+              "work",
+              "personal"
+            ],
+            "title": "Space",
+            "description": "Only meetings of this space are matched against this repo"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "index_state": {
+            "type": "string",
+            "enum": [
+              "new",
+              "indexing",
+              "ready",
+              "missing",
+              "failed"
+            ],
+            "title": "Index State",
+            "description": "new: never indexed; indexing: a run is going; ready: indexed; missing: the folder is not there (the last index is kept); failed: see index_error"
+          },
+          "index_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Error",
+            "description": "Why the last run did not finish; no file names"
+          },
+          "last_indexed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Indexed At"
+          },
+          "file_count": {
+            "type": "integer",
+            "title": "File Count"
+          },
+          "symbol_count": {
+            "type": "integer",
+            "title": "Symbol Count"
+          },
+          "chunk_count": {
+            "type": "integer",
+            "title": "Chunk Count"
+          },
+          "skipped_count": {
+            "type": "integer",
+            "title": "Skipped Count",
+            "description": "Files left out by the last run: ignored, secrets, binaries, lock files, large files"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "description": "The repo has more files than are indexed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "path",
+          "space",
+          "created_at",
+          "index_state",
+          "index_error",
+          "last_indexed_at",
+          "file_count",
+          "symbol_count",
+          "chunk_count",
+          "skipped_count",
+          "truncated"
+        ],
+        "title": "CodeRepo"
+      },
+      "CodeRepoCreate": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Path"
+          },
+          "space": {
+            "type": "string",
+            "enum": [
+              "work",
+              "personal"
+            ],
+            "title": "Space"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Shown name; the folder name when missing"
+          },
+          "index": {
+            "type": "boolean",
+            "title": "Index",
+            "description": "Start indexing at once, in the background",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "space"
+        ],
+        "title": "CodeRepoCreate"
+      },
+      "CodeTopic": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index",
+            "description": "Position among the topics found in the summary"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "action",
+              "decision",
+              "question",
+              "topic",
+              "identifier",
+              "file",
+              "term"
+            ],
+            "title": "Kind"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/CodeMatch"
+            },
+            "type": "array",
+            "title": "Matches",
+            "description": "Best first; never empty"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "text",
+          "kind",
+          "matches"
+        ],
+        "title": "CodeTopic"
       },
       "CombinedDraftBody": {
         "properties": {

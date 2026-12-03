@@ -26,9 +26,10 @@ from pydantic import AwareDatetime
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from meetingnotes import api_models as m
-from meetingnotes import exporter, jobqueue, models, speakers, store
+from meetingnotes import coderepos, exporter, jobqueue, models, speakers, store
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.config import Settings
+from meetingnotes.core import code_match
 from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
@@ -64,6 +65,9 @@ NOT_FOUND = {404: _PROBLEM}
 CONFLICT = {409: _PROBLEM}
 NOT_FOUND_OR_CONFLICT = {404: _PROBLEM, 409: _PROBLEM}
 EXPORT_PROBLEMS = {404: _PROBLEM, 409: _PROBLEM, 503: _PROBLEM}
+
+# How long shutdown waits for a background index run to stop between two files.
+INDEX_STOP_TIMEOUT_S = 10.0
 
 # Editable through the API; the others stay in settings.json for people who know what they change.
 EDITABLE_SETTINGS = tuple(m.SettingsOut.model_fields)
@@ -107,6 +111,8 @@ class _State:
     conn: sqlite3.Connection | None = None
     session: RecordingSession | None = None
     worker: Worker | None = None
+    index_threads: dict[int, threading.Thread] = dataclasses.field(default_factory=dict)
+    stop_indexing: threading.Event = dataclasses.field(default_factory=threading.Event)
 
 
 def check_dev_origin(origin: str) -> str:
@@ -202,6 +208,40 @@ def _speakers_status(deps: Deps) -> m.SpeakersStatus:
     return m.SpeakersStatus.model_validate(asdict(status))
 
 
+def _code_repo(repo: models.Repo) -> m.CodeRepo:
+    return m.CodeRepo.model_validate(asdict(repo))
+
+
+def _code_matches(conn: sqlite3.Connection, meeting_id: int) -> m.CodeMatches:
+    meeting = store.get_meeting(conn, meeting_id)
+    run = store.get_code_match_run(conn, meeting_id)
+    topics: dict[int, dict[str, Any]] = {}
+    for x in store.get_code_matches(conn, meeting_id) if run else []:
+        topic = topics.setdefault(
+            x.topic_index, {"index": x.topic_index, "text": x.topic, "kind": x.topic_kind, "matches": []}
+        )
+        topic["matches"].append(
+            {
+                "repo_id": x.repo_id, "repo_name": x.repo_name, "path": x.path, "symbol": x.symbol,
+                "kind": x.symbol_kind, "line": x.line, "score": x.score,
+            }
+        )
+    return m.CodeMatches.model_validate(
+        {
+            "meeting_id": meeting_id,
+            "space": meeting.space,
+            "repo_count": store.count_repos(conn, meeting.space),
+            "computed": run is not None,
+            "computed_at": run.computed_at if run else None,
+            "summary_id": run.summary_id if run else None,
+            "stale": store.code_matches_stale(conn, meeting_id, run) if run else False,
+            "topic_count": run.topic_count if run else 0,
+            "threshold": code_match.MATCH_THRESHOLD,
+            "topics": [topics[i] for i in sorted(topics)],
+        }
+    )
+
+
 def _settings(settings: Settings) -> m.SettingsOut:
     return m.SettingsOut.model_validate({k: getattr(settings, k) for k in EDITABLE_SETTINGS})
 
@@ -277,12 +317,23 @@ def create_app(
         raise ValueError("a wildcard origin is not allowed")
     state = _State()
 
+    def _finish_removals() -> None:
+        db = deps.connect()
+        try:
+            coderepos.finish_removals(db)
+        except sqlite3.Error as exc:
+            log.warning("unlinked repos not deleted yet: %s", type(exc).__name__)
+        finally:
+            db.close()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # Handlers that use the connection are async and never await, so they run one at a time on
         # the loop thread and can share it. Sync handlers (run in a thread) must not touch it.
         state.conn = deps.connect()
         store.seed_templates(state.conn)
+        if store.repos_being_deleted(state.conn):
+            threading.Thread(target=_finish_removals, name="code-removals", daemon=True).start()
         if worker is not None or run_jobs:
             state.worker = worker or WorkerProcess(deps.data_dir, drop_env=(TOKEN_ENV,))
             state.worker.start()
@@ -296,6 +347,9 @@ def create_app(
                 except Exception as exc:
                     log.error("recording not stopped at shutdown: %s", type(exc).__name__)
                 state.session = None
+            state.stop_indexing.set()
+            for thread in list(state.index_threads.values()):
+                thread.join(INDEX_STOP_TIMEOUT_S)
             if state.worker is not None:
                 state.worker.stop()
             state.conn.close()
@@ -1196,6 +1250,122 @@ def create_app(
             logseq_ready=problem is None,
             logseq_problem=problem,
         )
+
+    # Where in the code
+
+    def repo_or_404(repo_id: int) -> models.Repo:
+        try:
+            return store.get_repo(conn(), repo_id)
+        except KeyError:
+            raise HTTPException(404, f"repo {repo_id} not found") from None
+
+    def start_indexing(repo_id: int) -> None:
+        """Index a claimed repo on its own thread and connection, so the loop keeps serving."""
+
+        def run() -> None:
+            db = deps.connect()
+            try:
+                coderepos.index_repo(db, repo_id, claimed=True, stop=state.stop_indexing)
+            except BaseException:
+                pass  # index_repo recorded the reason on the repo and logged it
+            finally:
+                db.close()
+                state.index_threads.pop(repo_id, None)
+
+        thread = threading.Thread(target=run, name=f"index-repo-{repo_id}", daemon=True)
+        state.index_threads[repo_id] = thread
+        thread.start()
+
+    @app.get("/code/repos", operation_id="listCodeRepos", tags=["code"])
+    async def list_code_repos(space: m.SpaceName | None = None) -> list[m.CodeRepo]:
+        """Linked repo folders with their index state and counts."""
+        return [_code_repo(r) for r in store.list_repos(conn(), space=space)]
+
+    @app.post("/code/repos", operation_id="addCodeRepo", tags=["code"], status_code=201, responses=CONFLICT)
+    async def add_code_repo(body: m.CodeRepoCreate) -> m.CodeRepo:
+        """Link a repo folder to one space and, unless index is false, start indexing it in the
+        background. 409 when the folder does not exist, is a drive root, sits on a network share, is
+        linked already, or is, holds or sits in the app's data or export folder."""
+        try:
+            repo = coderepos.add_repo(
+                conn(), body.path, body.space, body.name,
+                keep_out=coderepos.app_folders(deps.data_dir, deps.settings),
+            )
+        except coderepos.RepoError as exc:
+            raise HTTPException(409, str(exc)) from None
+        if body.index and coderepos.claim(conn(), repo.id):
+            start_indexing(repo.id)
+        return _code_repo(store.get_repo(conn(), repo.id))
+
+    @app.get("/code/repos/{repo_id}", operation_id="getCodeRepo", tags=["code"], responses=NOT_FOUND)
+    async def get_code_repo(repo_id: m.DbId) -> m.CodeRepo:
+        return _code_repo(repo_or_404(repo_id))
+
+    @app.delete(
+        "/code/repos/{repo_id}",
+        operation_id="removeCodeRepo",
+        tags=["code"],
+        status_code=204,
+        response_class=Response,
+        responses=NOT_FOUND,
+    )
+    def remove_code_repo(repo_id: m.DbId) -> Response:
+        """Unlink the folder and delete its index and its matches. The folder itself is not touched."""
+        # Its own connection, off the loop: deleting a large index takes a moment.
+        db = deps.connect()
+        try:
+            if not coderepos.remove_repo(db, repo_id):
+                raise HTTPException(404, f"repo {repo_id} not found")
+        finally:
+            db.close()
+        return Response(status_code=204)
+
+    @app.post(
+        "/code/repos/{repo_id}/index",
+        operation_id="indexCodeRepo",
+        tags=["code"],
+        status_code=202,
+        responses=NOT_FOUND,
+    )
+    async def index_code_repo(repo_id: m.DbId) -> m.CodeRepo:
+        """Re-index the repo's changed files in the background; poll getCodeRepo (or the revision)
+        until index_state leaves indexing. A run that is going already is left to finish."""
+        repo_or_404(repo_id)
+        if coderepos.claim(conn(), repo_id):
+            start_indexing(repo_id)
+        return _code_repo(store.get_repo(conn(), repo_id))
+
+    @app.get(
+        "/meetings/{meeting_id}/code-matches",
+        operation_id="getCodeMatches",
+        tags=["code"],
+        responses=NOT_FOUND,
+    )
+    async def get_code_matches(meeting_id: m.DbId) -> m.CodeMatches:
+        """Where in the code, as stored by the meeting's last job or by findCodeMatches: files and
+        symbols for each topic of the summary, only from repos of the meeting's space."""
+        meeting_or_404(meeting_id)
+        return _code_matches(conn(), meeting_id)
+
+    @app.post(
+        "/meetings/{meeting_id}/code-matches",
+        operation_id="findCodeMatches",
+        tags=["code"],
+        responses=NOT_FOUND,
+    )
+    def find_code_matches(meeting_id: m.DbId) -> m.CodeMatches:
+        """Make the matches again now, from the latest summary and the index as it is (indexCodeRepo
+        updates the index). Local only: no engine is asked."""
+        db = deps.connect()
+        try:
+            try:
+                store.get_meeting(db, meeting_id)
+            except KeyError:
+                raise HTTPException(404, f"meeting {meeting_id} not found") from None
+            coderepos.refresh_matches(db, meeting_id)
+            return _code_matches(db, meeting_id)
+        finally:
+            db.close()
 
     # Recording
 

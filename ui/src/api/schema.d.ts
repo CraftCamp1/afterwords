@@ -797,6 +797,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/code/repos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Code Repos
+         * @description Linked repo folders with their index state and counts.
+         */
+        get: operations["listCodeRepos"];
+        put?: never;
+        /**
+         * Add Code Repo
+         * @description Link a repo folder to one space and, unless index is false, start indexing it in the
+         *     background. 409 when the folder does not exist, is a drive root, sits on a network share, is
+         *     linked already, or is, holds or sits in the app's data or export folder.
+         */
+        post: operations["addCodeRepo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/code/repos/{repo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Code Repo */
+        get: operations["getCodeRepo"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove Code Repo
+         * @description Unlink the folder and delete its index and its matches. The folder itself is not touched.
+         */
+        delete: operations["removeCodeRepo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/code/repos/{repo_id}/index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Index Code Repo
+         * @description Re-index the repo's changed files in the background; poll getCodeRepo (or the revision)
+         *     until index_state leaves indexing. A run that is going already is left to finish.
+         */
+        post: operations["indexCodeRepo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/code-matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Code Matches
+         * @description Where in the code, as stored by the meeting's last job or by findCodeMatches: files and
+         *     symbols for each topic of the summary, only from repos of the meeting's space.
+         */
+        get: operations["getCodeMatches"];
+        put?: never;
+        /**
+         * Find Code Matches
+         * @description Make the matches again now, from the latest summary and the index as it is (indexCodeRepo
+         *     updates the index). Local only: no engine is asked.
+         */
+        post: operations["findCodeMatches"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recording/start": {
         parameters: {
             query?: never;
@@ -991,6 +1085,175 @@ export interface components {
              * @description Meetings written from the personal space
              */
             personal: number;
+        };
+        /** CodeMatch */
+        CodeMatch: {
+            /** Repo Id */
+            repo_id: number;
+            /** Repo Name */
+            repo_name: string;
+            /**
+             * Path
+             * @description Relative to the repo folder, with forward slashes
+             */
+            path: string;
+            /**
+             * Symbol
+             * @description The function, class or other name that matched; null for a file
+             */
+            symbol: string | null;
+            /**
+             * Kind
+             * @description The symbol's kind, such as function, class, method, table
+             */
+            kind: string | null;
+            /**
+             * Line
+             * @description 1-based line of the symbol, or of the first matching line
+             */
+            line: number;
+            /**
+             * Score
+             * @description How much of the topic the match covers
+             */
+            score: number;
+        };
+        /** CodeMatches */
+        CodeMatches: {
+            /** Meeting Id */
+            meeting_id: number;
+            /**
+             * Space
+             * @enum {string}
+             */
+            space: "work" | "personal";
+            /**
+             * Repo Count
+             * @description Repos linked to the meeting's space; 0 means none to search
+             */
+            repo_count: number;
+            /**
+             * Computed
+             * @description False until the matches were made once
+             */
+            computed: boolean;
+            /** Computed At */
+            computed_at: string | null;
+            /**
+             * Summary Id
+             * @description The summary version the topics came from
+             */
+            summary_id: number | null;
+            /**
+             * Stale
+             * @description The summary, the meeting's space or a repo of that space changed since; ask for new matches with findCodeMatches
+             */
+            stale: boolean;
+            /**
+             * Topic Count
+             * @description Topics found in the summary, with or without a match
+             */
+            topic_count: number;
+            /**
+             * Threshold
+             * @description The lowest score a match needs
+             */
+            threshold: number;
+            /**
+             * Topics
+             * @description Only topics with a match strong enough, in summary order
+             */
+            topics: components["schemas"]["CodeTopic"][];
+        };
+        /** CodeRepo */
+        CodeRepo: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Path
+             * @description Absolute folder path on this PC
+             */
+            path: string;
+            /**
+             * Space
+             * @description Only meetings of this space are matched against this repo
+             * @enum {string}
+             */
+            space: "work" | "personal";
+            /** Created At */
+            created_at: string;
+            /**
+             * Index State
+             * @description new: never indexed; indexing: a run is going; ready: indexed; missing: the folder is not there (the last index is kept); failed: see index_error
+             * @enum {string}
+             */
+            index_state: "new" | "indexing" | "ready" | "missing" | "failed";
+            /**
+             * Index Error
+             * @description Why the last run did not finish; no file names
+             */
+            index_error: string | null;
+            /** Last Indexed At */
+            last_indexed_at: string | null;
+            /** File Count */
+            file_count: number;
+            /** Symbol Count */
+            symbol_count: number;
+            /** Chunk Count */
+            chunk_count: number;
+            /**
+             * Skipped Count
+             * @description Files left out by the last run: ignored, secrets, binaries, lock files, large files
+             */
+            skipped_count: number;
+            /**
+             * Truncated
+             * @description The repo has more files than are indexed
+             */
+            truncated: boolean;
+        };
+        /** CodeRepoCreate */
+        CodeRepoCreate: {
+            /** Path */
+            path: string;
+            /**
+             * Space
+             * @enum {string}
+             */
+            space: "work" | "personal";
+            /**
+             * Name
+             * @description Shown name; the folder name when missing
+             */
+            name?: string | null;
+            /**
+             * Index
+             * @description Start indexing at once, in the background
+             * @default true
+             */
+            index: boolean;
+        };
+        /** CodeTopic */
+        CodeTopic: {
+            /**
+             * Index
+             * @description Position among the topics found in the summary
+             */
+            index: number;
+            /** Text */
+            text: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "action" | "decision" | "question" | "topic" | "identifier" | "file" | "term";
+            /**
+             * Matches
+             * @description Best first; never empty
+             */
+            matches: components["schemas"]["CodeMatch"][];
         };
         /** CombinedDraftBody */
         CombinedDraftBody: {
@@ -4883,6 +5146,340 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    listCodeRepos: {
+        parameters: {
+            query?: {
+                space?: ("work" | "personal") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeRepo"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    addCodeRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeRepoCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeRepo"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getCodeRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeRepo"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    removeCodeRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    indexCodeRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeRepo"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getCodeMatches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeMatches"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    findCodeMatches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeMatches"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

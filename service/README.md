@@ -130,6 +130,7 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `devices` | Names of the microphones and outputs, for the settings file. | `meetingnotes devices` |
 | `words` | Shows or replaces the custom word list that helps transcription with names and terms. | `meetingnotes words --set "Kubernetes,Grafana"` |
 | `speakers` | Speaker labels: `status [--online]`, `set-token`, `remove-token`, `download`, and `label ID [--summary]` to label a processed meeting while its audio is kept (see Speaker labels). | `meetingnotes speakers label 12 --summary` |
+| `code` | Where in the code: `add PATH --space work\|personal [--name N] [--no-index]` links a repo folder and indexes it, `list`, `remove ID` (deletes the index, not the folder), `index [ID]` re-indexes changed files, `matches ID [--refresh] [--topics]` shows the files and symbols per topic of a meeting's summary (topic text only with `--topics`). See Where in the code. | `meetingnotes code add C:\src\shop --space work` |
 | `reindex` | Checks the search index against the meetings and rebuilds it; `--check` only checks (exit 1 when it is out of step). For repair only: the index follows every change by itself. | `meetingnotes reindex --check` |
 | `settings` | Prints the settings file path and values; creates the file with defaults if missing. | `meetingnotes settings` |
 | `serve` | Starts the local API (below) and a worker process for the queue. | `meetingnotes serve --port 8765` |
@@ -188,6 +189,7 @@ The running service does not serve the schema.
 | Tags | `GET`, `POST /tags`; `PATCH`, `DELETE /tags/{id}`; `PUT`, `DELETE /meetings/{id}/tags/{tag_id}` |
 | Settings | `GET`, `PATCH /settings`; `GET /settings/devices`; `GET /engines`; `GET`, `PUT /words`; `GET /templates`, `GET`, `PATCH /templates/{id}`, `POST /templates/{id}/reset` |
 | Export | `GET /meetings/{id}/export?format=markdown\|llm&parts=summary&parts=notes` (text and character count), `POST /meetings/{id}/export/file`, `POST /meetings/{id}/export/logseq` (body: `parts`), `POST /export/batch` (`target` `file` or `logseq`, `space` `work`, `personal` or `all`, `tag_id`, `from`, `to`, `parts`; a tag or a date is needed; the result counts meetings per space), `GET /export/folders` (the folders in use and whether the Logseq folder looks like a graph). 409 when a folder is not usable or the meeting is still recording or being processed, 503 when a write fails. See Export |
+| Where in the code | `GET /code/repos?space=`, `POST /code/repos` (`path`, `space`, optional `name`, `index`; 201, indexing starts in the background; 409 when the folder is missing, a drive root, on a network share or linked already; 422 for a relative or network path), `GET`, `DELETE /code/repos/{id}`, `POST /code/repos/{id}/index` (202; poll `GET /code/repos/{id}` until `index_state` leaves `indexing`), `GET /meetings/{id}/code-matches` (stored matches, with `stale`), `POST /meetings/{id}/code-matches` (make them again now). See Where in the code |
 | Recording | `POST /recording/start` (title, space, engine, label_speakers, all optional), `/pause`, `/resume`, `/stop`; `GET /recording/status` |
 
 Times are ISO 8601 in UTC (`2026-03-02T09:00:00Z`). The `from` and `to` filters and a new
@@ -297,6 +299,45 @@ it is on this PC (Ollama) or sends the notes and transcript to the cloud (Claude
 when the run is queued. With Ollama the run keeps room in `ollama_num_ctx` for a 4096-token answer,
 so less input fits than for a summary; `compare-info` says when the notes are too long. Added notes
 cannot be signed "Me", "You" or "Myself"; the owner's note is marked as such in the prompt.
+
+## Where in the code
+
+Link repo folders on this PC (full local paths; relative and network paths are refused, and so is a
+folder that is, holds or sits in the data folder or an export folder), each to the work or the
+personal space. A meeting is only ever matched against repos of its own space, also when
+it is moved to the other space later: stored matches from the other space are hidden at once.
+
+**The index** lives in the same database (SQLite FTS5) and never leaves the PC. For each file it
+holds the path, the symbols (Python through its syntax tree; TypeScript/JavaScript, Rust, Go,
+Java/Kotlin/C#, SQL, Turtle, Markdown headings and shell functions through patterns) and the text in
+chunks of about 40 lines, which includes comments. In a git work tree the files come from
+`git ls-files -co --exclude-standard`, so `.gitignore` holds; otherwise the folder is walked without
+`node_modules`, `.venv`, `build`, `dist`, `target`, `vendor` and the like. Always left out: `.env*`,
+key and certificate files, files named like credentials (`secrets`, `token`, `password` …), config
+files that often hold secrets (`.ini`, `.cfg`, `.properties`, `.tfvars` …), files holding a private
+key, binaries, lock files, minified files, empty files and files over 512 KB; at most 20,000 files per
+repo, and a folder without git stops being listed at 200,000 files. Links are never followed out of
+the repo, and git runs without the folder's fsmonitor hook. A re-index compares size and time, then a content
+hash, parses only changed files and drops files that are gone. It runs when a repo is linked, on
+`index`, and for up to 2 minutes in the cleanup step of every job of a meeting in that space (a longer
+first index goes on at the next job); it never fails the meeting:
+a missing folder is `missing` (the last index is kept), other trouble `failed` with a reason. A run
+from another process is left alone; one that stopped without finishing is taken over after 5 minutes.
+
+**Matching** needs no engine. Topics come from the latest summary: the bullets under action items,
+decisions, open questions and topics (English and Norwegian headings; owner and deadline cut off),
+plus identifiers, file names and quoted terms anywhere. Each topic's words (without filler words in
+both languages) are looked up in the index, and a hit is scored by how much of the topic's weight it
+covers, rarer words weighing more: a word in a symbol name counts 1.0, in the path 0.8, in the text
+0.35. A match needs 0.6, so text hits alone never make one, and one of its name hits must be a word
+found in at most 15% of the chunks. An identifier or file name written in the summary matches its
+symbol or file directly and ranks first; tests rank after the code they test. Topics without a match
+that strong are left out, so there is no filler. Up to 5 matches per topic, best first.
+
+Matches are stored when the job runs (and with `POST /meetings/{id}/code-matches` or `code matches
+--refresh`), so the interface shows them without waiting; they say `stale` when the summary, the
+meeting's space or the index of a repo in that space changed since. The logs hold repo and meeting
+ids and counts, never code, file names or summary text.
 
 ## Where data lives
 

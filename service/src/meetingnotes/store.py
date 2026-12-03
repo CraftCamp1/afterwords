@@ -5,21 +5,26 @@ import sqlite3
 from datetime import UTC, datetime
 
 from meetingnotes.core import compare
+from meetingnotes.core.code_index import Symbol
 from meetingnotes.core.prompts import DEFAULT_TEMPLATES
 from meetingnotes.models import (
     ENGINE_NAMES,
     ME_LABEL,
     OTHERS_LABEL,
     STEPS,
+    CodeMatchRun,
+    CodeSnippet,
     Comparison,
     ExportRecord,
     Job,
     Meeting,
     OtherNote,
+    Repo,
     SearchHit,
     SearchPage,
     Segment,
     Speaker,
+    StoredCodeMatch,
     Summary,
     Tag,
     Template,
@@ -923,3 +928,320 @@ def rebuild_search_index(conn: sqlite3.Connection) -> dict[str, int]:
         raise
     count = "SELECT COUNT(*) FROM {}"
     return {table: conn.execute(count.format(table)).fetchone()[0] for table in SEARCH_INDEXES.values()}
+
+
+# Code index
+
+
+_REPO_SELECT = """
+SELECT r.id, r.path, r.name, r.space, r.created_at, r.index_state, r.index_error, r.last_indexed_at,
+       r.skipped_count, r.truncated,
+       (SELECT COUNT(*) FROM code_files f WHERE f.repo_id = r.id) AS file_count,
+       (SELECT COUNT(*) FROM code_symbols s JOIN code_files f ON f.id = s.file_id WHERE f.repo_id = r.id)
+         AS symbol_count,
+       (SELECT COUNT(*) FROM code_chunks c JOIN code_files f ON f.id = c.file_id WHERE f.repo_id = r.id)
+         AS chunk_count
+  FROM repos r
+ WHERE r.deleting = 0
+"""
+
+
+def _repo(row: sqlite3.Row) -> Repo:
+    data = dict(row)
+    data["truncated"] = bool(data["truncated"])
+    return Repo(**data)
+
+
+def add_repo(conn: sqlite3.Connection, *, path: str, name: str, space: str) -> Repo:
+    """Raises sqlite3.IntegrityError when the path is linked already."""
+    cur = conn.execute(
+        "INSERT INTO repos (path, name, space, created_at) VALUES (?, ?, ?, ?)",
+        (path, name, space, now_iso()),
+    )
+    return get_repo(conn, cur.lastrowid)
+
+
+def get_repo(conn: sqlite3.Connection, repo_id: int) -> Repo:
+    row = conn.execute(_REPO_SELECT + " AND r.id = ?", (repo_id,)).fetchone()
+    if row is None:
+        raise KeyError(f"repo {repo_id}")
+    return _repo(row)
+
+
+def list_repos(conn: sqlite3.Connection, *, space: str | None = None) -> list[Repo]:
+    if space:
+        rows = conn.execute(
+            _REPO_SELECT + " AND r.space = ? ORDER BY r.name COLLATE NOCASE, r.id", (space,)
+        )
+    else:
+        rows = conn.execute(_REPO_SELECT + " ORDER BY r.space DESC, r.name COLLATE NOCASE, r.id")
+    return [_repo(r) for r in rows]
+
+
+def count_repos(conn: sqlite3.Connection, space: str) -> int:
+    return conn.execute(
+        "SELECT COUNT(*) FROM repos WHERE space = ? AND deleting = 0", (space,)
+    ).fetchone()[0]
+
+
+def mark_repo_deleting(conn: sqlite3.Connection, repo_id: int) -> bool:
+    """Hide the repo, its index and its matches at once. False when there is no such repo."""
+    cur = conn.execute("UPDATE repos SET deleting = 1 WHERE id = ? AND deleting = 0", (repo_id,))
+    return cur.rowcount == 1
+
+
+def repos_being_deleted(conn: sqlite3.Connection) -> list[int]:
+    return [r[0] for r in conn.execute("SELECT id FROM repos WHERE deleting = 1 ORDER BY id")]
+
+
+def delete_repo_files(conn: sqlite3.Connection, repo_id: int, limit: int) -> int:
+    """Delete up to limit of a repo's files (their symbols, chunks and search rows cascade) in one
+    short transaction. Returns how many went."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        cur = conn.execute(
+            "DELETE FROM code_files WHERE id IN (SELECT id FROM code_files WHERE repo_id = ? LIMIT ?)",
+            (repo_id, limit),
+        )
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    return cur.rowcount
+
+
+def drop_repo(conn: sqlite3.Connection, repo_id: int) -> None:
+    # Last, once its files are gone: the cascade still takes its matches and any file a run added since.
+    conn.execute("DELETE FROM repos WHERE id = ? AND deleting = 1", (repo_id,))
+
+
+def claim_repo_index(conn: sqlite3.Connection, repo_id: int, *, stale_before: str) -> bool:
+    """Mark the repo as being indexed, unless a run with a recent heartbeat holds it. One statement,
+    so two processes cannot both claim it."""
+    cur = conn.execute(
+        "UPDATE repos SET index_state = 'indexing', index_error = NULL, index_heartbeat_at = ?"
+        " WHERE id = ? AND deleting = 0 AND (index_state != 'indexing' OR index_heartbeat_at IS NULL"
+        " OR index_heartbeat_at < ?)",
+        (now_iso(), repo_id, stale_before),
+    )
+    return cur.rowcount == 1
+
+
+def repo_heartbeat(conn: sqlite3.Connection, repo_id: int) -> None:
+    conn.execute("UPDATE repos SET index_heartbeat_at = ? WHERE id = ?", (now_iso(), repo_id))
+
+
+def finish_repo_index(
+    conn: sqlite3.Connection,
+    repo_id: int,
+    *,
+    state: str,
+    error: str | None = None,
+    skipped: int | None = None,
+    truncated: bool | None = None,
+    changed: bool = False,
+) -> None:
+    fields: dict[str, object] = {"index_state": state, "index_error": error, "index_heartbeat_at": None}
+    if state == "ready":
+        fields["last_indexed_at"] = now_iso()
+    if changed:
+        fields["changed_at"] = now_iso()
+    if skipped is not None:
+        fields["skipped_count"] = skipped
+    if truncated is not None:
+        fields["truncated"] = int(truncated)
+    sets = ", ".join(f"{k} = ?" for k in fields)
+    conn.execute(f"UPDATE repos SET {sets} WHERE id = ?", (*fields.values(), repo_id))
+
+
+def code_file_states(conn: sqlite3.Connection, repo_id: int) -> dict[str, tuple[int, int, int, str]]:
+    """Each indexed file's (id, size, mtime_ns, sha256), by relative path."""
+    rows = conn.execute(
+        "SELECT id, path, size, mtime_ns, sha256 FROM code_files WHERE repo_id = ?", (repo_id,)
+    )
+    return {r["path"]: (r["id"], r["size"], r["mtime_ns"], r["sha256"]) for r in rows}
+
+
+def touch_code_file(conn: sqlite3.Connection, file_id: int, size: int, mtime_ns: int) -> None:
+    conn.execute("UPDATE code_files SET size = ?, mtime_ns = ? WHERE id = ?", (size, mtime_ns, file_id))
+
+
+def replace_code_file(
+    conn: sqlite3.Connection,
+    repo_id: int,
+    path: str,
+    *,
+    size: int,
+    mtime_ns: int,
+    sha256: str,
+    language: str | None,
+    symbols: list[tuple[str, str, int]],
+    chunks: list[tuple[int, int, str, str]],
+) -> None:
+    """Store one file's symbols (name, kind, line) and chunks (start, end, terms, text) in place of
+    what was indexed for it. Run inside the caller's transaction."""
+    conn.execute("DELETE FROM code_files WHERE repo_id = ? AND path = ?", (repo_id, path))
+    cur = conn.execute(
+        "INSERT INTO code_files (repo_id, path, size, mtime_ns, sha256, language) VALUES (?, ?, ?, ?, ?, ?)",
+        (repo_id, path, size, mtime_ns, sha256, language),
+    )
+    file_id = cur.lastrowid
+    conn.executemany(
+        "INSERT INTO code_symbols (file_id, name, kind, line) VALUES (?, ?, ?, ?)",
+        [(file_id, *s) for s in symbols],
+    )
+    conn.executemany(
+        "INSERT INTO code_chunks (file_id, start_line, end_line, terms, text) VALUES (?, ?, ?, ?, ?)",
+        [(file_id, *c) for c in chunks],
+    )
+
+
+def delete_code_files(conn: sqlite3.Connection, file_ids: list[int]) -> None:
+    conn.execute(
+        "DELETE FROM code_files WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(file_ids),)
+    )
+
+
+_IN_REPOS = "f.repo_id IN (SELECT value FROM json_each(?))"
+
+
+def code_chunk_count(conn: sqlite3.Connection, repo_ids: list[int]) -> int:
+    return conn.execute(
+        f"SELECT COUNT(*) FROM code_chunks c JOIN code_files f ON f.id = c.file_id WHERE {_IN_REPOS}",
+        (json.dumps(repo_ids),),
+    ).fetchone()[0]
+
+
+def code_term_counts(conn: sqlite3.Connection, repo_ids: list[int], terms: dict[str, str]) -> dict[str, int]:
+    """Chunks in these repos that hold each term. terms maps a term to its FTS5 MATCH string, which
+    must come from core.code_match, never from user text directly."""
+    counts: dict[str, int] = {}
+    for term, match in terms.items():
+        counts[term] = conn.execute(
+            "SELECT COUNT(*) FROM code_chunks_fts JOIN code_chunks c ON c.id = code_chunks_fts.rowid"
+            f" JOIN code_files f ON f.id = c.file_id WHERE code_chunks_fts MATCH ? AND {_IN_REPOS}",
+            (match, json.dumps(repo_ids)),
+        ).fetchone()[0]
+    return counts
+
+
+def code_candidates(
+    conn: sqlite3.Connection, repo_ids: list[int], match: str, limit: int
+) -> list[tuple[sqlite3.Row, list[Symbol]]]:
+    """The chunks in these repos that best fit an FTS5 MATCH string (names weigh more than text), each
+    with the symbols of its file in line order."""
+    rows = conn.execute(
+        "SELECT c.file_id, c.start_line, c.end_line, c.text, f.path, r.id AS repo_id, r.name AS repo_name"
+        " FROM code_chunks_fts JOIN code_chunks c ON c.id = code_chunks_fts.rowid"
+        " JOIN code_files f ON f.id = c.file_id JOIN repos r ON r.id = f.repo_id"
+        f" WHERE code_chunks_fts MATCH ? AND {_IN_REPOS} AND r.deleting = 0"
+        " ORDER BY bm25(code_chunks_fts, 4.0, 1.0) LIMIT ?",
+        (match, json.dumps(repo_ids), limit),
+    ).fetchall()
+    file_ids = sorted({r["file_id"] for r in rows})
+    symbols: dict[int, list[Symbol]] = {i: [] for i in file_ids}
+    if file_ids:
+        for s in conn.execute(
+            "SELECT file_id, name, kind, line FROM code_symbols"
+            " WHERE file_id IN (SELECT value FROM json_each(?)) ORDER BY file_id, line, id",
+            (json.dumps(file_ids),),
+        ):
+            symbols[s["file_id"]].append(Symbol(s["name"], s["kind"], s["line"]))
+    return [(r, symbols[r["file_id"]]) for r in rows]
+
+
+def code_snippet(
+    conn: sqlite3.Connection, repo_id: int, path: str, line: int, *, context: int = 8, max_chars: int = 2000
+) -> CodeSnippet | None:
+    """Up to context lines either side of a line of an indexed file, read from the index (not from the
+    file), cut to max_chars. None when the file is not in the index."""
+    first, last = max(1, line - context), line + context
+    rows = conn.execute(
+        "SELECT c.start_line, c.text FROM code_chunks c JOIN code_files f ON f.id = c.file_id"
+        " WHERE f.repo_id = ? AND f.path = ? AND c.end_line >= ? AND c.start_line <= ? ORDER BY c.start_line",
+        (repo_id, path, first, last),
+    ).fetchall()
+    lines: dict[int, str] = {}
+    for r in rows:
+        for offset, text in enumerate(r["text"].split("\n")):
+            if first <= r["start_line"] + offset <= last:
+                lines[r["start_line"] + offset] = text
+    if not lines:
+        return None
+    start = min(lines)
+    kept: list[str] = []
+    size = 0
+    for number in range(start, max(lines) + 1):
+        text = lines.get(number, "")
+        size += len(text) + 1
+        if size > max_chars and kept:
+            break
+        kept.append(text[:max_chars])
+    return CodeSnippet(repo_id, path, start, start + len(kept) - 1, "\n".join(kept))
+
+
+def save_code_matches(
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    *,
+    summary_id: int | None,
+    space: str,
+    topic_count: int,
+    matches: list[StoredCodeMatch],
+) -> None:
+    """Replace the meeting's matches in one transaction."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        conn.execute("DELETE FROM code_match_runs WHERE meeting_id = ?", (meeting_id,))
+        conn.execute(
+            "INSERT INTO code_match_runs (meeting_id, summary_id, space, computed_at, topic_count)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (meeting_id, summary_id, space, now_iso(), topic_count),
+        )
+        conn.executemany(
+            "INSERT INTO code_matches (meeting_id, topic_index, topic, topic_kind, repo_id, path, symbol,"
+            " symbol_kind, line, score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (meeting_id, m.topic_index, m.topic, m.topic_kind, m.repo_id, m.path, m.symbol,
+                 m.symbol_kind, m.line, m.score)
+                for m in matches
+            ],
+        )
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+
+
+def get_code_match_run(conn: sqlite3.Connection, meeting_id: int) -> CodeMatchRun | None:
+    row = conn.execute("SELECT * FROM code_match_runs WHERE meeting_id = ?", (meeting_id,)).fetchone()
+    return CodeMatchRun(**dict(row)) if row else None
+
+
+def get_code_matches(conn: sqlite3.Connection, meeting_id: int) -> list[StoredCodeMatch]:
+    """The stored matches, only from repos in the meeting's space now: a meeting moved to the other
+    space since never shows that space's code."""
+    rows = conn.execute(
+        "SELECT m.topic_index, m.topic, m.topic_kind, m.repo_id, r.name AS repo_name, m.path, m.symbol,"
+        " m.symbol_kind, m.line, m.score"
+        " FROM code_matches m JOIN code_match_runs u ON u.meeting_id = m.meeting_id"
+        " JOIN meetings g ON g.id = m.meeting_id JOIN repos r ON r.id = m.repo_id"
+        " WHERE m.meeting_id = ? AND r.space = g.space AND u.space = g.space AND r.deleting = 0"
+        " ORDER BY m.topic_index, m.score DESC, m.id",
+        (meeting_id,),
+    )
+    return [StoredCodeMatch(**dict(r)) for r in rows]
+
+
+def code_matches_stale(conn: sqlite3.Connection, meeting_id: int, run: CodeMatchRun) -> bool:
+    """The summary, the meeting's space or a repo of that space changed since the matches were made."""
+    meeting = get_meeting(conn, meeting_id)
+    latest = latest_summary(conn, meeting_id)
+    if run.space != meeting.space or run.summary_id != (latest.id if latest else None):
+        return True
+    row = conn.execute(
+        "SELECT 1 FROM repos WHERE space = ? AND deleting = 0 AND (created_at > ? OR changed_at > ?)"
+        " LIMIT 1",
+        (meeting.space, run.computed_at, run.computed_at),
+    ).fetchone()
+    return row is not None

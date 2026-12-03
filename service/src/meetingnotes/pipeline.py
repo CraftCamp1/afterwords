@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from meetingnotes import store
+from meetingnotes import coderepos, store
 from meetingnotes.config import Settings
 from meetingnotes.core import compare as compare_notes
 from meetingnotes.core.language import normalize_language
@@ -298,6 +298,24 @@ def cleanup(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> Non
     on_progress(1.0)
 
 
+def find_code(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
+    """Re-index the repos of the meeting's space and store "Where in the code" for its summary. A
+    missing repo or any other trouble here never fails the meeting: the repo records its own status."""
+    try:
+        coderepos.update_for_meeting(ctx.conn, meeting_id, on_progress)
+    except Exception as exc:
+        if ctx.conn.in_transaction:
+            ctx.conn.execute("ROLLBACK")
+        log.warning("meeting %d code matches not updated: %s", meeting_id, type(exc).__name__)
+    on_progress(1.0)
+
+
+def code_and_cleanup(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
+    # Runs in the cleanup step, so jobs keep their steps and the interface its step list.
+    find_code(ctx, meeting_id, lambda p: on_progress(p * 0.9))
+    cleanup(ctx, meeting_id, lambda p: on_progress(0.9 + p * 0.1))
+
+
 StepFunction = Callable[[PipelineContext, int, Progress], None]
 
 STEP_FUNCTIONS: dict[str, StepFunction] = {
@@ -305,6 +323,6 @@ STEP_FUNCTIONS: dict[str, StepFunction] = {
     "label": label,
     "merge": merge,
     "summarize": summarize,
-    "cleanup": cleanup,
+    "cleanup": code_and_cleanup,
     COMPARE_STEP: compare,
 }

@@ -720,3 +720,82 @@ class ExportFolders(BaseModel):
     logseq_graph_dir: str
     logseq_ready: bool
     logseq_problem: str | None = Field(description="Why Send to Logseq cannot run now")
+
+
+# Where in the code
+
+RepoIndexStateName = Literal["new", "indexing", "ready", "missing", "failed"]
+CodeTopicKind = Literal["action", "decision", "question", "topic", "identifier", "file", "term"]
+
+
+def _repo_folder(value: str) -> str:
+    if not is_local_folder(value):
+        raise ValueError("must be a full path to a folder on this PC, not a relative or network path")
+    return value
+
+
+RepoFolder = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500), AfterValidator(_repo_folder)
+]
+RepoName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class CodeRepo(BaseModel):
+    id: int
+    name: str
+    path: str = Field(description="Absolute folder path on this PC")
+    space: SpaceName = Field(description="Only meetings of this space are matched against this repo")
+    created_at: str
+    index_state: RepoIndexStateName = Field(
+        description="new: never indexed; indexing: a run is going; ready: indexed; missing: the folder"
+        " is not there (the last index is kept); failed: see index_error"
+    )
+    index_error: str | None = Field(description="Why the last run did not finish; no file names")
+    last_indexed_at: str | None
+    file_count: int
+    symbol_count: int
+    chunk_count: int
+    skipped_count: int = Field(
+        description="Files left out by the last run: ignored, secrets, binaries, lock files, large files"
+    )
+    truncated: bool = Field(description="The repo has more files than are indexed")
+
+
+class CodeRepoCreate(Request):
+    path: RepoFolder
+    space: SpaceName
+    name: RepoName | None = Field(default=None, description="Shown name; the folder name when missing")
+    index: bool = Field(default=True, description="Start indexing at once, in the background")
+
+
+class CodeMatch(BaseModel):
+    repo_id: int
+    repo_name: str
+    path: str = Field(description="Relative to the repo folder, with forward slashes")
+    symbol: str | None = Field(description="The function, class or other name that matched; null for a file")
+    kind: str | None = Field(description="The symbol's kind, such as function, class, method, table")
+    line: int = Field(description="1-based line of the symbol, or of the first matching line")
+    score: float = Field(ge=0, le=1, description="How much of the topic the match covers")
+
+
+class CodeTopic(BaseModel):
+    index: int = Field(description="Position among the topics found in the summary")
+    text: str
+    kind: CodeTopicKind
+    matches: list[CodeMatch] = Field(description="Best first; never empty")
+
+
+class CodeMatches(BaseModel):
+    meeting_id: int
+    space: SpaceName
+    repo_count: int = Field(description="Repos linked to the meeting's space; 0 means none to search")
+    computed: bool = Field(description="False until the matches were made once")
+    computed_at: str | None
+    summary_id: int | None = Field(description="The summary version the topics came from")
+    stale: bool = Field(
+        description="The summary, the meeting's space or a repo of that space changed since; ask for"
+        " new matches with findCodeMatches"
+    )
+    topic_count: int = Field(description="Topics found in the summary, with or without a match")
+    threshold: float = Field(description="The lowest score a match needs")
+    topics: list[CodeTopic] = Field(description="Only topics with a match strong enough, in summary order")

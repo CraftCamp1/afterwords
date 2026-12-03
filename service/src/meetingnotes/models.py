@@ -190,3 +190,57 @@ class ExportRecord:
     rel_path: str
     sha256: str
     exported_at: str
+
+
+RepoIndexState = Literal["new", "indexing", "ready", "missing", "failed"]
+
+
+@dataclass(frozen=True)
+class Repo:
+    """A linked repo folder; its index only ever serves meetings of the same space."""
+
+    id: int
+    path: str
+    name: str
+    space: Space
+    created_at: str
+    index_state: RepoIndexState
+    index_error: str | None
+    last_indexed_at: str | None
+    skipped_count: int = 0
+    truncated: bool = False
+    file_count: int = 0
+    symbol_count: int = 0
+    chunk_count: int = 0
+
+
+@dataclass(frozen=True)
+class CodeMatchRun:
+    meeting_id: int
+    summary_id: int | None
+    space: Space
+    computed_at: str
+    topic_count: int
+
+
+@dataclass(frozen=True)
+class StoredCodeMatch:
+    topic_index: int
+    topic: str
+    topic_kind: str
+    repo_id: int
+    repo_name: str
+    path: str
+    symbol: str | None
+    symbol_kind: str | None
+    line: int
+    score: float
+
+
+@dataclass(frozen=True)
+class CodeSnippet:
+    repo_id: int
+    path: str
+    start_line: int
+    end_line: int
+    text: str
