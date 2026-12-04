@@ -337,7 +337,7 @@ The engine interface from phase 1 already allows this: each engine is a plug-in,
 - [x] Download models on first run with progress, not bundled in the installer.
 - [x] A speaker model that needs no account, or a guided step for the Hugging Face token.
 - [ ] Windows installer, code signing, and an update check.
-- [ ] A recording-consent reminder shown to every new user.
+- [x] A recording-consent reminder shown to every new user.
 - [ ] A license for the code, a check of the licenses of every bundled model and library, and a short privacy statement saying what leaves the PC.
 - [ ] A README with install steps and known limits.
 
