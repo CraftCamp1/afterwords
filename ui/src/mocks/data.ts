@@ -144,7 +144,7 @@ export interface MockDb {
   /** For trying a failed export: the service's answer to every write. */
   exportFailure: { status: number; detail: string } | null
   /** The chosen Logseq database graph, and the graph open in Logseq. */
-  logseqDb: { chosen: string; open: string }
+  logseqDb: { chosen: string; open: string; token: boolean; running: boolean }
   /** What the hardware check finds; empty when the PC's devices cannot be listed. */
   speechDevices: { id: string; name: string; kind: 'cpu' | 'integrated' | 'discrete' | 'npu' | 'other' }[]
   /** For trying a failed comparison: the reason the next compare job fails with. */
@@ -1287,7 +1287,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     nextId: 100,
     exported: new Map(),
     exportFailure: null,
-    logseqDb: { chosen: '', open: '' },
+    logseqDb: { chosen: '', open: '', token: false, running: false },
     speechDevices: [
       { id: 'CPU', name: 'Example Core 7', kind: 'cpu' },
       { id: 'GPU', name: 'Example Graphics (iGPU)', kind: 'integrated' },

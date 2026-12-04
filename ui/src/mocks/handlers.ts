@@ -1048,6 +1048,22 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
 
   const fileName = (m: MockMeeting) => `${m.started_at.slice(0, 10)} ${m.title.replace(/[<>:"/\\|?*]/g, '-')}`
 
+  const logseqStatus = () => {
+    const { chosen, open, token, running } = db.logseqDb
+    return {
+      token_stored: token,
+      token_problem: null,
+      address: 'http://127.0.0.1:12315/api',
+      address_problem: null,
+      answers: running,
+      answer_problem: running ? null : 'Logseq does not answer at http://127.0.0.1:12315/api.',
+      open_graph: running && token && open ? open : null,
+      chosen_graph: chosen,
+      chosen_problem: null,
+      ready: running && token && chosen !== '' && open === chosen,
+    }
+  }
+
   /** Writes nothing: remembers the name, so a second export of the same meeting replaces it. */
   const mockWrite = (m: MockMeeting, target: 'file' | 'logseq') => {
     const key = `${target}:${m.id}:${target === 'file' ? m.space : ''}`
@@ -2315,6 +2331,27 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       })
       bump()
       return json(codeMatchesOut(m))
+    }),
+
+    http.get(url('/logseq'), () => json(logseqStatus())),
+
+    http.put(url('/logseq/token'), async ({ request }) => {
+      const body = (await request.json()) as { token?: string }
+      if (!/^[\x21-\x7e]{1,1024}$/.test(body.token ?? ''))
+        return json({ detail: [{ loc: ['body', 'token'], msg: 'That does not look like a Logseq API token.', type: 'invalid' }] }, 422)
+      db.logseqDb.token = true
+      return json(logseqStatus())
+    }),
+
+    http.delete(url('/logseq/token'), () => {
+      db.logseqDb.token = false
+      return json(logseqStatus())
+    }),
+
+    http.put(url('/logseq/graph'), async ({ request }) => {
+      const body = (await request.json()) as { name?: string }
+      db.logseqDb.chosen = (body.name ?? '').trim()
+      return json(logseqStatus())
     }),
 
     http.get(url('/speech/devices'), () => {

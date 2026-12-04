@@ -55,6 +55,7 @@ export const keys = {
     ['export', id, format, [...parts]] as const,
   exportFolders: ['exportFolders'] as const,
   speechDevices: ['speechDevices'] as const,
+  logseq: ['logseq'] as const,
   compareInfo: (id: number) => ['compareInfo', id] as const,
   comparisons: (id: number) => ['comparisons', id] as const,
   comparison: (id: number, comparisonId: number) => ['comparison', id, comparisonId] as const,
@@ -505,6 +506,33 @@ export function useSpeakersToken() {
     mutationFn: (token: string | null) =>
       api((c) => (token == null ? c.DELETE('/speakers/token') : c.PUT('/speakers/token', { body: { token } }))),
     onSuccess: (status) => queryClient.setQueryData(keys.speakers, status),
+  })
+}
+
+export function useLogseqStatus() {
+  return useQuery({ queryKey: keys.logseq, queryFn: () => api((c) => c.GET('/logseq')) })
+}
+
+export function useLogseqToken() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    // The token is the mutation's variables: drop it from the cache as soon as nothing shows it.
+    gcTime: 0,
+    mutationFn: (token: string | null) =>
+      api((c) => (token == null ? c.DELETE('/logseq/token') : c.PUT('/logseq/token', { body: { token } }))),
+    onSuccess: (status) => queryClient.setQueryData(keys.logseq, status),
+  })
+}
+
+export function useLogseqGraph() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (name: string) => api((c) => c.PUT('/logseq/graph', { body: { name } })),
+    onSuccess: (status) => {
+      queryClient.setQueryData(keys.logseq, status)
+      // The meeting menu's row follows the chosen graph.
+      void queryClient.invalidateQueries({ queryKey: keys.exportFolders })
+    },
   })
 }
 

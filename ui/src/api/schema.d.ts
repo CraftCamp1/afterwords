@@ -1226,6 +1226,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/logseq": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Logseq Status
+         * @description The connection to a Logseq database graph: whether a token is stored, whether Logseq's API
+         *     server answers, and which graph is open. Asks Logseq one read-only question.
+         */
+        get: operations["getLogseqStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logseq/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Logseq Token
+         * @description Store the token of Logseq's API server in the Windows Credential Manager. It is never
+         *     returned.
+         */
+        put: operations["setLogseqToken"];
+        post?: never;
+        /** Remove Logseq Token */
+        delete: operations["removeLogseqToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logseq/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Logseq Graph
+         * @description Choose the database graph that exports may write to: they are refused while any other graph
+         *     is open in Logseq. An empty name turns the export off.
+         */
+        put: operations["setLogseqGraph"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/code/repos": {
         parameters: {
             query?: never;
@@ -2817,6 +2881,60 @@ export interface components {
              * @description False when the day's journal linked the page already
              */
             journal_added: boolean;
+        };
+        /** LogseqGraph */
+        LogseqGraph: {
+            /**
+             * Name
+             * @description The graph's name as Logseq shows it; empty turns the export off
+             */
+            name: string;
+        };
+        /** LogseqStatus */
+        LogseqStatus: {
+            /**
+             * Token Stored
+             * @description null when the credential store could not be read
+             */
+            token_stored: boolean | null;
+            /** Token Problem */
+            token_problem: string | null;
+            /** Address */
+            address: string;
+            /** Address Problem */
+            address_problem: string | null;
+            /**
+             * Answers
+             * @description Logseq's API server answered, even if it refused the token
+             */
+            answers: boolean;
+            /** Answer Problem */
+            answer_problem: string | null;
+            /**
+             * Open Graph
+             * @description The graph open in Logseq now, when it says
+             */
+            open_graph: string | null;
+            /**
+             * Chosen Graph
+             * @description Exports write only while this graph is open; empty: none chosen
+             */
+            chosen_graph: string;
+            /** Chosen Problem */
+            chosen_problem: string | null;
+            /**
+             * Ready
+             * @description A token is stored, Logseq answers and the chosen graph is open
+             */
+            ready: boolean;
+        };
+        /** LogseqToken */
+        LogseqToken: {
+            /**
+             * Token
+             * @description Write-only: stored in the Windows Credential Manager and never returned
+             */
+            token: string;
         };
         /** Meeting */
         Meeting: {
@@ -8036,6 +8154,193 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getLogseqStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogseqStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    setLogseqToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogseqToken"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogseqStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeLogseqToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogseqStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    setLogseqGraph: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogseqGraph"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogseqStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

@@ -252,7 +252,7 @@ describe('save and send', () => {
 
   it('sends to the chosen Logseq database graph, and shows why when another graph is open', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
-    db.logseqDb = { chosen: 'Demo', open: 'Other' }
+    db.logseqDb = { chosen: 'Demo', open: 'Other', token: true, running: true }
     await openMore(user)
     const item = await screen.findByRole('menuitem', { name: 'Send to Logseq graph "Demo"' })
     // No graph folder is set, so the folder export is not offered beside it.
@@ -270,6 +270,34 @@ describe('save and send', () => {
 })
 
 describe('export settings', () => {
+  it('sets up a Logseq database graph: token, then the open graph', async () => {
+    const { user, db } = renderApp('default', '#/settings')
+    const section = await screen.findByRole('region', { name: 'Export' })
+    await within(section).findByText(/^Logseq does not answer\./)
+    db.logseqDb.running = true
+    db.logseqDb.open = 'Demo'
+    await user.click(within(section).getByRole('button', { name: 'Check again' }))
+    await within(section).findByText('Logseq answers. Save the token of its API server below.')
+
+    const token = within(section).getByLabelText('Logseq API token')
+    await user.type(token, 'not a token')
+    await user.click(within(section).getByRole('button', { name: 'Save token' }))
+    expect(await within(section).findByRole('alert')).toHaveTextContent('That does not look like a Logseq API token.')
+    await user.clear(token)
+    await user.type(token, 'invented-token-123')
+    await user.click(within(section).getByRole('button', { name: 'Save token' }))
+    await within(section).findByText('Connected. Choose the graph that exports may write to.')
+    expect(token).toHaveValue('')
+
+    await user.click(within(section).getByRole('button', { name: 'Use the open graph "Demo"' }))
+    await within(section).findByText('Ready: the graph "Demo" is open in Logseq.')
+    expect(db.logseqDb.chosen).toBe('Demo')
+    expect(within(section).getByLabelText('Graph to export to')).toHaveValue('Demo')
+
+    await user.click(within(section).getByRole('button', { name: 'Remove token' }))
+    await waitFor(() => expect(db.logseqDb.token).toBe(false))
+  })
+
   it('saves the folders and shows the default and a folder that is not a graph', async () => {
     const { user, db } = renderApp('default', '#/settings')
     const section = await screen.findByRole('region', { name: 'Export' })

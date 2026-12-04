@@ -16,6 +16,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
+from meetingnotes import logseq_api
 from meetingnotes.config import (
     RETENTION_MAX_DAYS,
     RETENTION_MIN_DAYS,
@@ -1185,6 +1186,49 @@ class BatchExportResult(BaseModel):
     failed: int
     work: int = Field(description="Meetings written from the work space")
     personal: int = Field(description="Meetings written from the personal space")
+
+
+class LogseqStatus(BaseModel):
+    token_stored: bool | None = Field(description="null when the credential store could not be read")
+    token_problem: str | None
+    address: str
+    address_problem: str | None
+    answers: bool = Field(description="Logseq's API server answered, even if it refused the token")
+    answer_problem: str | None
+    open_graph: str | None = Field(description="The graph open in Logseq now, when it says")
+    chosen_graph: str = Field(description="Exports write only while this graph is open; empty: none chosen")
+    chosen_problem: str | None
+    ready: bool = Field(description="A token is stored, Logseq answers and the chosen graph is open")
+
+
+class LogseqToken(Request):
+    token: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)] = Field(
+        description="Write-only: stored in the Windows Credential Manager and never returned"
+    )
+
+    @field_validator("token")
+    @classmethod
+    def _format(cls, value: str) -> str:
+        try:
+            return logseq_api.check_token(value)
+        except ValueError as exc:
+            raise _plain(str(exc)) from None
+
+
+class LogseqGraph(Request):
+    name: Annotated[str, StringConstraints(max_length=300)] = Field(
+        description="The graph's name as Logseq shows it; empty turns the export off"
+    )
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, value: str) -> str:
+        if not value.strip():
+            return ""
+        try:
+            return logseq_api.check_graph_name(value)
+        except ValueError as exc:
+            raise _plain(str(exc)) from None
 
 
 class ExportFolders(BaseModel):

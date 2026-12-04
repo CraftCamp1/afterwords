@@ -426,8 +426,10 @@ titles.
 
 A database graph has no page files, so the export goes through Logseq's local HTTP API server: from
 the command line (`--to logseq-db`), or in the app, where the meeting's menu gets a row
-`Send to Logseq graph "NAME"` once a graph is chosen. The token and the graph are set from the command
-line. The folder export above is not changed by this.
+`Send to Logseq graph "NAME"` once a graph is chosen. The token and the graph are set in the app
+(Settings, Export, "Logseq database graph") or from the command line, as below; the routes are
+`GET /logseq` (status, one read-only question to Logseq), `PUT` and `DELETE /logseq/token` and
+`PUT /logseq/graph`. The folder export above is not changed by this.
 
 1. In Logseq desktop, turn on the API server (Settings > Features > HTTP APIs server), start it from
    its icon in the top bar, and add a token in its settings.

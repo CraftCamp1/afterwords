@@ -121,6 +121,7 @@ const SHOTS = [
   { name: 'search-results', path: '/#/meetings/1?q=migration' },
   { name: 'search-none', path: '/#/?q=zebra' },
   { name: 'settings', path: '/#/settings' },
+  { name: 'settings-export-logseq', path: '/#/settings', act: (page) => scrollSettingsTo(page, '#export') },
   { name: 'menu-settings-1100', path: '/#/settings', size: { width: 1100, height: 800 } },
   {
     name: 'menu-open',

@@ -9,6 +9,7 @@ import { SPACES } from '../../lib/engines'
 import controls from '../../styles/controls.module.css'
 import { ChooseFolder } from './ChooseFolder'
 import { SelectField, TextField } from './fields'
+import { LogseqDbSettings } from './LogseqDbSettings'
 import styles from './SettingsPage.module.css'
 import { SettingsSection } from './SettingsSection'
 
@@ -46,6 +47,7 @@ export function ExportSettings({ settings }: { settings: Settings }) {
             />
           </div>
           {problem && <p className={styles.warning}>{problem}</p>}
+          <LogseqDbSettings />
           <BatchExport defaultSpace={settings.default_space} logseqProblem={folders.data?.logseq_problem ?? null} />
         </>
       )}

@@ -2065,6 +2065,55 @@ def create_app(
             logseq_db_graph=db_graph,
         )
 
+    def logseq_status() -> m.LogseqStatus:
+        status = logseq_api.status(deps.settings)
+        open_graph = status.open_graph
+        return m.LogseqStatus(
+            token_stored=status.token_stored,
+            token_problem=status.token_problem,
+            address=status.address,
+            address_problem=status.address_problem,
+            answers=status.answers,
+            answer_problem=status.answer_problem,
+            open_graph=logseq_api.shown(open_graph) if open_graph is not None else None,
+            chosen_graph=status.chosen_graph,
+            chosen_problem=status.chosen_problem,
+            ready=status.ready,
+        )
+
+    @app.get("/logseq", operation_id="getLogseqStatus", tags=["export"])
+    def get_logseq_status() -> m.LogseqStatus:
+        """The connection to a Logseq database graph: whether a token is stored, whether Logseq's API
+        server answers, and which graph is open. Asks Logseq one read-only question."""
+        return logseq_status()
+
+    @app.put("/logseq/token", operation_id="setLogseqToken", tags=["export"], responses={503: _PROBLEM})
+    def set_logseq_token(body: m.LogseqToken) -> m.LogseqStatus:
+        """Store the token of Logseq's API server in the Windows Credential Manager. It is never
+        returned."""
+        try:
+            logseq_api.save_token(body.token)
+        except logseq_api.LogseqError as exc:
+            raise HTTPException(503, str(exc)) from None
+        return logseq_status()
+
+    @app.delete(
+        "/logseq/token", operation_id="removeLogseqToken", tags=["export"], responses={503: _PROBLEM}
+    )
+    def remove_logseq_token() -> m.LogseqStatus:
+        try:
+            logseq_api.clear_token()
+        except logseq_api.LogseqError as exc:
+            raise HTTPException(503, str(exc)) from None
+        return logseq_status()
+
+    @app.put("/logseq/graph", operation_id="setLogseqGraph", tags=["export"], responses={503: _PROBLEM})
+    def set_logseq_graph(body: m.LogseqGraph) -> m.LogseqStatus:
+        """Choose the database graph that exports may write to: they are refused while any other graph
+        is open in Logseq. An empty name turns the export off."""
+        save_settings({"logseq_db_graph": body.name})
+        return logseq_status()
+
     # Where in the code
 
     def repo_or_404(repo_id: int) -> models.Repo:

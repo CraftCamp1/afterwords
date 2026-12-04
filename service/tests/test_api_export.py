@@ -7,6 +7,7 @@ import pytest
 
 from logseq_standin import TOKEN, LogseqStandIn
 from meetingnotes import api, cli, exporter, logseq_api, store
+from meetingnotes.config import Settings
 from meetingnotes.models import Segment
 from test_api import client_for
 
@@ -300,6 +301,44 @@ def test_logseq_database_export_is_503_when_logseq_fails_while_writing(deps, log
     with client_for(deps) as client:
         response = client.post(f"/meetings/{meeting_id}/export/logseq-db")
     assert response.status_code == 503
+
+
+def test_logseq_setup_from_the_app_stores_the_token_and_chooses_the_graph(deps, caplog):
+    with LogseqStandIn(DB_GRAPH) as standin, client_for(deps) as client, caplog.at_level(logging.DEBUG):
+        deps.settings.logseq_api_url = standin.url
+        deps.settings.save(deps.data_dir)
+        status = client.get("/logseq").json()
+        assert (status["token_stored"], status["answers"], status["ready"]) == (False, True, False)
+        assert status["chosen_graph"] == "" and status["open_graph"] is None
+
+        for bad in ("", "has space", "x" * 2000):
+            response = client.put("/logseq/token", json={"token": bad})
+            assert response.status_code == 422 and (not bad or bad not in response.text)
+        status = client.put("/logseq/token", json={"token": TOKEN}).json()
+        assert status["token_stored"] is True and status["open_graph"] == DB_GRAPH and not status["ready"]
+
+        assert client.put("/logseq/graph", json={"name": "two" + chr(10) + "lines"}).status_code == 422
+        status = client.put("/logseq/graph", json={"name": f" {DB_GRAPH} "}).json()
+        assert status["chosen_graph"] == DB_GRAPH and status["ready"] is True
+        assert client.get("/export/folders").json()["logseq_db_graph"] == DB_GRAPH
+        assert Settings.load(deps.data_dir).logseq_db_graph == DB_GRAPH
+
+        standin.graphs = ["Personal"]
+        status = client.get("/logseq").json()
+        assert status["open_graph"] == "Personal" and status["ready"] is False
+
+        assert client.put("/logseq/graph", json={"name": ""}).json()["chosen_graph"] == ""
+        status = client.delete("/logseq/token").json()
+        assert status["token_stored"] is False
+        assert standin.writes() == []
+    assert TOKEN not in caplog.text and TOKEN not in str(status)
+
+
+def test_logseq_status_says_so_when_logseq_is_not_running(deps):
+    deps.settings.logseq_api_url = "http://127.0.0.1:9"
+    with client_for(deps) as client:
+        status = client.get("/logseq").json()
+    assert status["answers"] is False and status["answer_problem"] and status["ready"] is False
 
 
 # Several meetings

@@ -5619,6 +5619,221 @@
         }
       }
     },
+    "/logseq": {
+      "get": {
+        "tags": [
+          "export"
+        ],
+        "summary": "Get Logseq Status",
+        "description": "The connection to a Logseq database graph: whether a token is stored, whether Logseq's API\nserver answers, and which graph is open. Asks Logseq one read-only question.",
+        "operationId": "getLogseqStatus",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogseqStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/logseq/token": {
+      "put": {
+        "tags": [
+          "export"
+        ],
+        "summary": "Set Logseq Token",
+        "description": "Store the token of Logseq's API server in the Windows Credential Manager. It is never\nreturned.",
+        "operationId": "setLogseqToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogseqToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogseqStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "export"
+        ],
+        "summary": "Remove Logseq Token",
+        "operationId": "removeLogseqToken",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogseqStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/logseq/graph": {
+      "put": {
+        "tags": [
+          "export"
+        ],
+        "summary": "Set Logseq Graph",
+        "description": "Choose the database graph that exports may write to: they are refused while any other graph\nis open in Logseq. An empty name turns the export off.",
+        "operationId": "setLogseqGraph",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogseqGraph"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogseqStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/code/repos": {
       "get": {
         "tags": [
@@ -9612,6 +9827,144 @@
           "journal_added"
         ],
         "title": "LogseqExport"
+      },
+      "LogseqGraph": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Name",
+            "description": "The graph's name as Logseq shows it; empty turns the export off"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "LogseqGraph"
+      },
+      "LogseqStatus": {
+        "properties": {
+          "token_stored": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Stored",
+            "description": "null when the credential store could not be read"
+          },
+          "token_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Problem"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "address_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Problem"
+          },
+          "answers": {
+            "type": "boolean",
+            "title": "Answers",
+            "description": "Logseq's API server answered, even if it refused the token"
+          },
+          "answer_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer Problem"
+          },
+          "open_graph": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Graph",
+            "description": "The graph open in Logseq now, when it says"
+          },
+          "chosen_graph": {
+            "type": "string",
+            "title": "Chosen Graph",
+            "description": "Exports write only while this graph is open; empty: none chosen"
+          },
+          "chosen_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen Problem"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready",
+            "description": "A token is stored, Logseq answers and the chosen graph is open"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token_stored",
+          "token_problem",
+          "address",
+          "address_problem",
+          "answers",
+          "answer_problem",
+          "open_graph",
+          "chosen_graph",
+          "chosen_problem",
+          "ready"
+        ],
+        "title": "LogseqStatus"
+      },
+      "LogseqToken": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Token",
+            "description": "Write-only: stored in the Windows Credential Manager and never returned"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "LogseqToken"
       },
       "Meeting": {
         "properties": {

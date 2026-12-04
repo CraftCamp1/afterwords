@@ -34,8 +34,11 @@ MAX_KEY_CHARS = 40
 _TOKEN = re.compile(r"[\x21-\x7e]{1,1024}")
 _UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
-SET_TOKEN_HINT = "Store the token from Logseq's API server settings with `meetingnotes logseq set-token`."
-SET_GRAPH_HINT = "Choose the graph with `meetingnotes logseq set-graph NAME`."
+SET_TOKEN_HINT = (
+    "Store the token from Logseq's API server settings in Settings, Export, or with"
+    " `meetingnotes logseq set-token`."
+)
+SET_GRAPH_HINT = "Choose the graph in Settings, Export, or with `meetingnotes logseq set-graph NAME`."
 
 
 class LogseqError(Exception):
