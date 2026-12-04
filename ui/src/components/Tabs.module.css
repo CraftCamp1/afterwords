@@ -1,0 +1,44 @@
+/* Scrolls sideways when the names do not fit, so no tab goes missing. */
+.tabs {
+  display: flex;
+  flex: 1;
+  gap: var(--space-5);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-size: var(--fs-ui);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab:focus-visible {
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.selected {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.count {
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  color: var(--muted);
+}

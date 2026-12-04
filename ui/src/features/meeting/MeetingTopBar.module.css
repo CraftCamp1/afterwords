@@ -22,11 +22,27 @@
   font-size: var(--fs-label);
 }
 
+/* The meeting's tabs with what opens beside it at the end. Stays in view while the page scrolls. */
+.tabRow {
+  container: tabrow / inline-size;
+  position: sticky;
+  top: -28px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+  border-bottom: 1px solid var(--hair);
+  background: var(--bg);
+}
+
 .right {
   display: flex;
   flex: none;
   align-items: center;
   gap: 6px;
+  margin-right: -8px;
+  margin-left: auto;
 }
 
 .ghost {
@@ -144,27 +160,6 @@
   color: var(--accent-text);
 }
 
-/* The comparison's disagreements, as a small number after its name. */
-.toggleCount {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  margin-right: -4px;
-  padding: 0 5px;
-  border-radius: var(--radius-pill);
-  background: var(--field);
-  color: var(--text);
-  font-size: var(--fs-meta);
-  font-weight: 600;
-}
-
-.transcriptOn .toggleCount {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
 .iconButton {
   display: inline-flex;
   align-items: center;
@@ -207,10 +202,21 @@
   margin-top: 6px;
 }
 
-/* Beside the drawer the bar is short; the toggles keep their icon and their name (for screen readers
-   and as their title), so three of them still leave the tags room. */
+/* Beside the drawer the bar is short; the cloud notice keeps its icon and its title. */
 @container topbar (max-width: 780px) {
-  .cloudText,
+  .cloudText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+/* A short tab row: the toggles keep their icon and their name (for screen readers and as their
+   title), so the tabs keep the room. */
+@container tabrow (max-width: 840px) {
   .transcriptText {
     position: absolute;
     width: 1px;
@@ -227,20 +233,9 @@
   }
 }
 
-/* A short bar caps the space and engine menus at a fixed width, so the tags keep some room and the
-   menus never run into the toggles. */
+/* A short bar caps the space and engine menus at a fixed width, so the tags keep some room. */
 @container topbar (max-width: 600px) {
   .left > div:not(.shrink) > .ghost {
     max-width: 120px;
-  }
-}
-
-@container topbar (max-width: 560px) {
-  .transcript {
-    padding: 0;
-  }
-
-  .toggleCount {
-    display: none;
   }
 }

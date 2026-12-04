@@ -39,43 +39,17 @@ import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
 import { TagPicker } from './TagPicker'
 import styles from './MeetingTopBar.module.css'
 import { TriggerText } from './TriggerText'
-import { ASK_TOGGLE_ID, COMPARISON_TOGGLE_ID, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
+import { ASK_TOGGLE_ID, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
 
 interface Props {
   detail: MeetingDetail
-  state: MeetingState
-  drawerOpen: boolean
-  onToggleDrawer: () => void
-  /** Set when the meeting has a comparison: whether its view is open, and how many disagreements have no choice yet. */
-  comparison: { open: boolean; toChoose: number } | null
-  onToggleComparison: () => void
-  /** Whether the ask view is open; null when it cannot be opened, as while recording. */
-  askOpen: boolean | null
-  onToggleAsk: () => void
-  /** A question is being answered, so the meeting cannot be deleted yet. */
-  answering: boolean
-  onDelete: () => void
   onError: (message: string | null) => void
   /** A moment of status text, set here or by the page, such as after Copy path. */
   flash: Flash | null
   onFlash: (flash: Flash | null) => void
 }
 
-export function MeetingTopBar({
-  detail,
-  state,
-  drawerOpen,
-  onToggleDrawer,
-  comparison,
-  onToggleComparison,
-  askOpen,
-  onToggleAsk,
-  answering,
-  onDelete,
-  onError,
-  flash,
-  onFlash,
-}: Props) {
+export function MeetingTopBar({ detail, onError, flash, onFlash }: Props) {
   const { meeting } = detail
   const update = useUpdateMeeting(meeting.id)
   const engines = useEngines()
@@ -138,55 +112,58 @@ export function MeetingTopBar({
         )}
         <SaveStatus meetingId={meeting.id} flash={flash} />
       </div>
-      <div className={styles.right}>
-        {askOpen != null && (
-          <button
-            id={ASK_TOGGLE_ID}
-            type="button"
-            className={cx(styles.transcript, askOpen && styles.transcriptOn, 'press')}
-            aria-pressed={askOpen}
-            title="Ask"
-            onClick={onToggleAsk}
-          >
-            <Icon name="ask" size={16} />
-            <span className={styles.transcriptText}>Ask</span>
-          </button>
-        )}
-        {comparison && (
-          <button
-            id={COMPARISON_TOGGLE_ID}
-            type="button"
-            className={cx(styles.transcript, comparison.open && styles.transcriptOn, 'press')}
-            aria-pressed={comparison.open}
-            title="Comparison"
-            onClick={onToggleComparison}
-          >
-            <Icon name="compare" size={16} />
-            <span className={styles.transcriptText}>Comparison</span>
-            {comparison.toChoose > 0 && (
-              <span className={cx(styles.toggleCount, 'num')}>
-                <span aria-hidden="true">{comparison.toChoose}</span>
-                <span className="visually-hidden">, {comparison.toChoose} left to choose</span>
-              </span>
-            )}
-          </button>
-        )}
-        {meeting.recorded && (
-          <button
-            id={TRANSCRIPT_TOGGLE_ID}
-            type="button"
-            className={cx(styles.transcript, drawerOpen && styles.transcriptOn, 'press')}
-            aria-pressed={drawerOpen}
-            title="Transcript"
-            onClick={onToggleDrawer}
-          >
-            <Icon name="transcript" size={16} />
-            <span className={styles.transcriptText}>Transcript</span>
-          </button>
-        )}
-        <MoreMenu detail={detail} state={state} answering={answering} onDelete={onDelete} onError={onError} onFlash={onFlash} />
-      </div>
     </header>
+  )
+}
+
+interface ActionsProps {
+  detail: MeetingDetail
+  state: MeetingState
+  drawerOpen: boolean
+  onToggleDrawer: () => void
+  /** Whether the ask view is open; null when it cannot be opened, as while recording. */
+  askOpen: boolean | null
+  onToggleAsk: () => void
+  /** A question is being answered, so the meeting cannot be deleted yet. */
+  answering: boolean
+  onDelete: () => void
+  onError: (message: string | null) => void
+  onFlash: (flash: Flash) => void
+}
+
+/** What opens beside or over the meeting, at the end of its tab row. */
+export function MeetingActions({ detail, state, drawerOpen, onToggleDrawer, askOpen, onToggleAsk, answering, onDelete, onError, onFlash }: ActionsProps) {
+  const { meeting } = detail
+  return (
+    <div className={styles.right}>
+      {askOpen != null && (
+        <button
+          id={ASK_TOGGLE_ID}
+          type="button"
+          className={cx(styles.transcript, askOpen && styles.transcriptOn, 'press')}
+          aria-pressed={askOpen}
+          title="Ask"
+          onClick={onToggleAsk}
+        >
+          <Icon name="ask" size={16} />
+          <span className={styles.transcriptText}>Ask</span>
+        </button>
+      )}
+      {meeting.recorded && (
+        <button
+          id={TRANSCRIPT_TOGGLE_ID}
+          type="button"
+          className={cx(styles.transcript, drawerOpen && styles.transcriptOn, 'press')}
+          aria-pressed={drawerOpen}
+          title="Transcript"
+          onClick={onToggleDrawer}
+        >
+          <Icon name="transcript" size={16} />
+          <span className={styles.transcriptText}>Transcript</span>
+        </button>
+      )}
+      <MoreMenu detail={detail} state={state} answering={answering} onDelete={onDelete} onError={onError} onFlash={onFlash} />
+    </div>
   )
 }
 

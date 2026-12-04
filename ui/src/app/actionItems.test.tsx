@@ -8,6 +8,7 @@ import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
+import { openTab } from './openTab'
 
 let stop: (() => void) | null = null
 
@@ -292,6 +293,7 @@ describe('action items on a meeting', () => {
 
   it('lists the items in summary order and hides the summary section they came from', async () => {
     renderApp('#/meetings/1')
+    await openTab(null, /^Action items/)
     const items = await block()
     await within(items).findByRole('checkbox', { name: 'Write the migration checklist' }, WAIT)
     expect(within(items).getAllByRole('checkbox')).toHaveLength(3)
@@ -299,6 +301,7 @@ describe('action items on a meeting', () => {
     expect(within(items).queryByRole('link', { name: /Weekly sync/ })).not.toBeInTheDocument()
     expect(within(items).getByRole('link', { name: 'All action items' })).toHaveAttribute('href', '#/action-items')
 
+    await openTab(null, 'Summary')
     const summary = screen.getByRole('region', { name: 'Summary' })
     expect(within(summary).getByRole('heading', { name: 'Decisions' })).toBeInTheDocument()
     expect(within(summary).queryByRole('heading', { name: 'Action items' })).not.toBeInTheDocument()
@@ -313,8 +316,10 @@ describe('action items on a meeting', () => {
     stop = null
 
     renderApp('#/meetings/1', 'default', http.get(url('/action-items'), () => HttpResponse.json({ detail: 'disk full' }, { status: 503 })))
+    await openTab(null, /^Action items/)
     const items = await block()
     expect(await within(items).findByText('Action items could not be loaded', {}, WAIT)).toBeInTheDocument()
+    await openTab(null, 'Summary')
     const failed = screen.getByRole('region', { name: 'Summary' })
     expect(within(failed).getByRole('heading', { name: 'Action items' })).toBeInTheDocument()
     expect(within(failed).getByText(/Write the migration checklist/)).toBeInTheDocument()
@@ -322,8 +327,10 @@ describe('action items on a meeting', () => {
 
   it('keeps the summary whole when a search hit is in its action items', async () => {
     renderApp('#/meetings/1?q=release+page')
+    await openTab(null, /^Action items/)
     const items = await block()
     await within(items).findByRole('checkbox', { name: 'Write the migration checklist' }, WAIT)
+    await openTab(null, 'Summary')
     const summary = screen.getByRole('region', { name: 'Summary' })
     expect(within(summary).getByRole('heading', { name: 'Action items' })).toBeInTheDocument()
     expect(summary).toHaveTextContent('Update the release page with the new scope')
@@ -332,13 +339,16 @@ describe('action items on a meeting', () => {
 
   it('keeps the summary whole when its section is more than a list', async () => {
     renderApp('#/meetings/4')
+    await openTab(null, /^Action items/)
     await block()
+    await openTab(null, 'Summary')
     const summary = screen.getByRole('region', { name: 'Summary' })
     expect(within(summary).getByRole('heading', { name: 'Action items' })).toBeInTheDocument()
   })
 
   it('adds an item by hand and ticks it', async () => {
     const { db, user } = renderApp('#/meetings/1')
+    await openTab(user, /^Action items/)
     const items = await block()
     await within(items).findByRole('checkbox', { name: 'Write the migration checklist' }, WAIT)
     await user.click(within(items).getByRole('button', { name: 'Add action item' }))
@@ -364,6 +374,7 @@ describe('action items on a meeting', () => {
 
   it('tells a meeting without items how to add one', async () => {
     renderApp('#/meetings/3')
+    await openTab(null, /^Action items/)
     const items = await block()
     expect(await within(items).findByText(/names no action items|show here/, {}, WAIT)).toBeInTheDocument()
     expect(within(items).queryByRole('checkbox')).not.toBeInTheDocument()

@@ -165,3 +165,22 @@
   font-size: var(--fs-label);
   color: var(--danger-text);
 }
+
+/* The title and the tab row may be wider than the text under them. */
+.page {
+  max-width: 1040px;
+}
+
+.panel {
+  max-width: var(--reading-width);
+}
+
+.panelWide {
+  max-width: none;
+}
+
+/* The part under the tab row starts close to it, whatever its own top margin. */
+.panel > :first-child:not(.part),
+.part > :first-child {
+  margin-top: var(--space-5);
+}

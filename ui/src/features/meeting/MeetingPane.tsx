@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError, errorText } from '../../api/errors'
-import { useEngines, useMeeting, useRedoSummary, useRetryMeeting, useSetup, useUpdateMeeting } from '../../api/queries'
+import { useActionItems, useEngines, useMeeting, useRedoSummary, useRetryMeeting, useSetup, useUpdateMeeting } from '../../api/queries'
 import type { EngineName, Job, MeetingDetail, RecordingStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
+import { Tabs, type TabItem } from '../../components/Tabs'
 import { ProgressBar } from '../../components/ProgressBar'
+import { openCount } from '../../lib/actionItems'
+import { cx } from '../../lib/cx'
 import { cloudNotice, findEngine, movedDestination, retryLabel, WHERE_UNCHECKED, whereUnchecked } from '../../lib/engines'
 import { openChoices, otherNoteId } from '../../lib/compare'
 import { formatLength } from '../../lib/format'
-import type { HitFocus, Phrase } from '../../lib/search'
+import type { HitFocus, HitTab, Phrase } from '../../lib/search'
 import { speechModelBytes } from '../../lib/speechModel'
 import { meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
 import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
@@ -18,7 +21,8 @@ import { CompareResult } from './CompareResult'
 import { CodeSection } from './CodeSection'
 import { AskView } from './AskView'
 import { ComparisonView } from './ComparisonView'
-import { MeetingTopBar, type Flash } from './MeetingTopBar'
+import { MeetingActions, MeetingTopBar, type Flash } from './MeetingTopBar'
+import bar from './MeetingTopBar.module.css'
 import { NotesSection } from './NotesSection'
 import { OtherNotesSection } from './OtherNotesSection'
 import { useNoteDrafts } from './noteDraftsContext'
@@ -30,6 +34,10 @@ import { ASK_TOGGLE_ID, COMPARISON_TOGGLE_ID } from './transcriptToggle'
 import { useShownComparison } from './useShownComparison'
 
 type View = 'comparison' | 'ask'
+/** The parts of a meeting that each have a tab; the comparison's tab opens its view. */
+type Part = 'summary' | 'actions' | 'notes' | 'others'
+// Where a search hit lands. The combined notes sit under the notes from others.
+const HIT_PARTS: Partial<Record<HitTab, Part>> = { summary: 'summary', notes: 'notes', others: 'others', combined: 'others' }
 
 const LANGUAGES: Record<string, string> = { en: 'English', no: 'Norwegian', nb: 'Norwegian', nn: 'Norwegian' }
 
@@ -165,8 +173,49 @@ function MeetingView({
   const view: View | null = comparisonOpen ? 'comparison' : askOpen ? 'ask' : null
   // The meeting cannot be deleted while a question about it is being answered.
   const answering = queue?.some((j) => j.meeting_id === meeting.id && j.kind === 'ask' && j.state === 'running') ?? false
+  const queueBusy = queue?.some((j) => j.state === 'running') ?? false
   const language = meeting.language ? (LANGUAGES[meeting.language] ?? meeting.language) : null
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
+  // Set once: a summary that arrives later must not pull the page away from the notes being written.
+  const [picked, setPicked] = useState<Part>(() => (focus && HIT_PARTS[focus.tab]) ?? (detail.summary ? 'summary' : 'notes'))
+  const part: Part = picked === 'summary' && !meeting.recorded ? 'notes' : picked
+  const panelId = useId()
+  const tabId = (key: Part | 'comparison') => (key === 'comparison' ? COMPARISON_TOGGLE_ID : `${panelId}-${key}`)
+  // Lists and cards use the width; running text keeps to the reading column.
+  const shown: Part | null = view ? null : state.kind === 'recording' ? 'notes' : part
+  const wide = shown === 'actions' || shown === 'others'
+  const openItems = openCount(useActionItems({ meeting_id: meeting.id }).data)
+  const toChoose = detail.comparison ? openChoices((version.shown ?? detail.comparison).disagreements).open : 0
+  const summaryTab: TabItem<Part | 'comparison'>[] = meeting.recorded ? [{ key: 'summary', label: 'Summary', id: tabId('summary') }] : []
+  const itemsTab: TabItem<Part | 'comparison'> = {
+    key: 'actions',
+    label: 'Action items',
+    count: openItems,
+    countLabel: `${String(openItems)} open`,
+    id: tabId('actions'),
+  }
+  const noteTabs: TabItem<Part | 'comparison'>[] = [
+    { key: 'notes', label: 'Your notes', id: tabId('notes') },
+    { key: 'others', label: 'Notes from others', count: detail.other_notes?.length, id: tabId('others') },
+  ]
+  // While recording there is only the notepad.
+  const tabs: TabItem<Part | 'comparison'>[] =
+    state.kind === 'recording'
+      ? []
+      : [
+          ...summaryTab,
+          ...(meeting.recorded ? [itemsTab, ...noteTabs] : [...noteTabs, itemsTab]),
+          ...(detail.comparison ? [{ key: 'comparison' as const, label: 'Comparison', count: toChoose, countLabel: `${String(toChoose)} left to choose`, id: tabId('comparison') }] : []),
+        ]
+  const selectedTab = tabs.length === 0 ? null : comparisonOpen ? 'comparison' : askOpen ? null : part
+  const selectTab = (key: Part | 'comparison') => {
+    if (key === 'comparison') {
+      onShowView('comparison')
+      return
+    }
+    setPicked(key)
+    if (view) onShowView(null)
+  }
 
   const focusTab = focus?.tab
   const focusLine = focus?.line ?? null
@@ -184,37 +233,28 @@ function MeetingView({
 
   // Each view starts at its top, but the ask view at its newest exchange; focus goes to the view that
   // opened (the ask view takes it into its field once loaded), or back to its toggle (not when a
-  // transcript hit closed it from the sidebar).
+  // transcript hit closed it from the sidebar, nor when a tab was chosen, which keeps the focus).
   const wasView = useRef(view)
   useEffect(() => {
     const before = wasView.current
     if (before === view) return
     wasView.current = view
     if (view !== 'ask' && pageRef.current) pageRef.current.scrollTop = 0
-    if (view === 'comparison') comparisonHeading.current?.focus()
-    else if (view === 'ask') return
-    else if (focusTab == null) document.getElementById(before === 'ask' ? ASK_TOGGLE_ID : COMPARISON_TOGGLE_ID)?.focus()
+    const onTab = document.activeElement?.getAttribute('role') === 'tab'
+    if (view === 'comparison') {
+      // Arrow keys along the tab row keep the focus there.
+      if (!onTab) comparisonHeading.current?.focus()
+    } else if (view === 'ask') return
+    else if (focusTab == null && !onTab) {
+      document.getElementById(before === 'ask' ? ASK_TOGGLE_ID : COMPARISON_TOGGLE_ID)?.focus()
+    }
   }, [view, focusTab])
 
   return (
     <>
-      <MeetingTopBar
-        detail={detail}
-        state={state}
-        drawerOpen={drawerOpen}
-        onToggleDrawer={onToggleDrawer}
-        comparison={detail.comparison ? { open: comparisonOpen, toChoose: openChoices((version.shown ?? detail.comparison).disagreements).open } : null}
-        onToggleComparison={() => onShowView(comparisonOpen ? null : 'comparison')}
-        askOpen={state.kind === 'recording' ? null : askOpen}
-        onToggleAsk={() => onShowView(askOpen ? null : 'ask')}
-        answering={answering}
-        onDelete={() => onDelete(meeting.id, meeting.title)}
-        onError={setActionError}
-        flash={flash}
-        onFlash={setFlash}
-      />
+      <MeetingTopBar detail={detail} onError={setActionError} flash={flash} onFlash={setFlash} />
       <article ref={pageRef} className={styles.scroll} aria-labelledby="meeting-title">
-        <div className={styles.reading}>
+        <div className={styles.page}>
           <TitleEditor title={meeting.title} onSave={(title) => rename.mutateAsync({ title })} />
           <div className={styles.meta}>
             <StartTimeEditor startedAt={meeting.started_at} onSave={(started_at) => update.mutateAsync({ started_at })} />
@@ -248,26 +288,60 @@ function MeetingView({
             </p>
           )}
 
-          {askOpen ? (
-            <AskView detail={detail} queueBusy={queue?.some((j) => j.state === 'running') ?? false} pageRef={pageRef} onOpenLine={(line) => onOpenLine('ask', line)} />
-          ) : comparisonOpen ? (
-            <ComparisonView
+          <div className={bar.tabRow}>
+            {tabs.length > 0 && (
+              <Tabs label="Parts of the meeting" tabs={tabs} selected={selectedTab} onSelect={selectTab} panelId={panelId} />
+            )}
+            <MeetingActions
               detail={detail}
-              liveJob={liveJob}
-              version={version}
-              onOpenLine={(line) => onOpenLine('comparison', line)}
-              headingRef={comparisonHeading}
+              state={state}
+              drawerOpen={drawerOpen}
+              onToggleDrawer={onToggleDrawer}
+              askOpen={state.kind === 'recording' ? null : askOpen}
+              onToggleAsk={() => onShowView(askOpen ? null : 'ask')}
+              answering={answering}
+              onDelete={() => onDelete(meeting.id, meeting.title)}
+              onError={setActionError}
+              onFlash={setFlash}
             />
-          ) : (
-            <>
-              <NotesSection
-                ref={notesRef}
-                meetingId={meeting.id}
-                saved={detail.note}
-                recording={state.kind === 'recording'}
+          </div>
+
+          <div
+            id={panelId}
+            className={cx(styles.panel, wide && styles.panelWide)}
+            role={selectedTab ? 'tabpanel' : undefined}
+            aria-labelledby={selectedTab ? tabId(selectedTab) : undefined}
+          >
+            {askOpen && (
+              <AskView detail={detail} queueBusy={queueBusy} pageRef={pageRef} onOpenLine={(line) => onOpenLine('ask', line)} />
+            )}
+            {comparisonOpen && (
+              <ComparisonView
+                detail={detail}
+                liveJob={liveJob}
+                version={version}
+                onOpenLine={(line) => onOpenLine('comparison', line)}
+                headingRef={comparisonHeading}
               />
-              {state.kind !== 'recording' && (
-                <>
+            )}
+            {/* The parts stay mounted, so text typed in one survives a look at another. */}
+            <div className={styles.part} hidden={shown !== 'notes'}>
+              <NotesSection ref={notesRef} meetingId={meeting.id} saved={detail.note} recording={state.kind === 'recording'} />
+            </div>
+            {state.kind !== 'recording' && (
+              <>
+                {meeting.recorded && (
+                  <div className={styles.part} hidden={shown !== 'summary'}>
+                    <SummarySection ref={summaryRef} detail={detail} state={state} searchPhrases={searchPhrases} />
+                    {detail.summary && (
+                      <CodeSection meetingId={meeting.id} queueBusy={queueBusy} onFlash={setFlash} onError={setActionError} />
+                    )}
+                  </div>
+                )}
+                <div className={styles.part} hidden={shown !== 'actions'}>
+                  <ActionItemsBlock meetingId={meeting.id} hasSummary={detail.summary != null} />
+                </div>
+                <div className={styles.part} hidden={shown !== 'others'}>
                   <OtherNotesSection ref={othersRef} detail={detail} liveJob={liveJob} />
                   {detail.comparison && (
                     <CompareResult
@@ -279,22 +353,10 @@ function MeetingView({
                       paused={state.kind === 'comparing'}
                     />
                   )}
-                  {meeting.recorded && (
-                    <SummarySection ref={summaryRef} detail={detail} state={state} searchPhrases={searchPhrases} />
-                  )}
-                  <ActionItemsBlock meetingId={meeting.id} hasSummary={detail.summary != null} />
-                  {meeting.recorded && detail.summary && (
-                    <CodeSection
-                      meetingId={meeting.id}
-                      queueBusy={queue?.some((j) => j.state === 'running') ?? false}
-                      onFlash={setFlash}
-                      onError={setActionError}
-                    />
-                  )}
-                </>
-              )}
-            </>
-          )}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </article>
     </>

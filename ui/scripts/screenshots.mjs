@@ -92,6 +92,9 @@ const SHOTS = [
   { name: 'narrow-720-first-run-setting-up', path: '/?scenario=firstrun#/', size: { width: 720, height: 700 }, act: firstRunGeneral },
   { name: 'meeting-drawer-open', path: '/#/meetings/1' },
   { name: 'meeting-drawer-closed', path: '/#/meetings/1', act: closeDrawer },
+  { name: 'meeting-tab-action-items', path: '/#/meetings/1', act: (page) => page.getByRole('tab', { name: /^Action items/ }).click() },
+  { name: 'meeting-tab-notes', path: '/#/meetings/1?tab=notes' },
+  { name: 'meeting-tab-others', path: '/#/meetings/10?tab=others' },
   { name: 'recording', path: '/?scenario=recording#/meetings/9' },
   { name: 'recording-no-signal', path: '/?scenario=nosignal#/meetings/9' },
   { name: 'processing', path: '/#/meetings/2' },
@@ -143,7 +146,7 @@ const SHOTS = [
   { name: 'copy-for-llm', path: '/#/meetings/1', act: openCopyForLlm },
   {
     name: 'copy-for-llm-long',
-    path: '/#/meetings/1',
+    path: '/#/meetings/1?tab=notes',
     act: async (page) => {
       await openCopyForLlm(page)
       // Notes long enough for the paste warning, typed into the mock.
@@ -249,23 +252,23 @@ const SHOTS = [
   { name: 'notes-only-empty', path: '/#/meetings/12' },
   {
     name: 'notes-add-form',
-    path: '/#/meetings/12',
+    path: '/#/meetings/12?tab=others',
     act: async (page) => {
       await page.getByRole('button', { name: 'Add notes' }).click()
       await page.getByRole('textbox', { name: 'Whose notes' }).fill('Colleague A')
       await page.getByRole('textbox', { name: 'Notes', exact: true }).fill('- Supplier can deliver in March\n- Price list follows next week')
     },
   },
-  { name: 'notes-ready-to-compare', path: '/#/meetings/11' },
+  { name: 'notes-ready-to-compare', path: '/#/meetings/11?tab=others' },
   {
     name: 'compare-cloud-notice',
-    path: '/#/meetings/11',
+    path: '/#/meetings/11?tab=others',
     act: (page) => page.getByRole('button', { name: 'Compare and combine' }).click(),
   },
-  { name: 'compare-running', path: '/#/meetings/11', act: startCompare },
+  { name: 'compare-running', path: '/#/meetings/11?tab=others', act: startCompare },
   {
     name: 'compare-notes-pointer',
-    path: '/#/meetings/10',
+    path: '/#/meetings/10?tab=combined',
     act: (page) => scrollPageTo(page.getByRole('region', { name: 'Combined notes' })),
   },
   { name: 'comparison-view', path: '/#/meetings/10?tab=comparison' },
@@ -332,7 +335,7 @@ const SHOTS = [
   { name: 'comparison-none-failed', path: '/#/meetings/13?tab=comparison' },
   {
     name: 'compare-edited-confirm',
-    path: '/#/meetings/10',
+    path: '/#/meetings/10?tab=combined',
     act: async (page) => {
       await page.evaluate((key) => localStorage.setItem(key, 'true'), COMPARE_CLOUD_KEY)
       await page.getByRole('textbox', { name: 'Combined notes' }).press('End')

@@ -8,6 +8,7 @@ import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
+import { openTab } from './openTab'
 
 // The UI must not claim to know more than the service told it, and must not lose typed notes.
 
@@ -52,6 +53,7 @@ async function switchAwayAndBack(user: ReturnType<typeof userEvent.setup>) {
   await user.click(within(list).getByRole('button', { name: /^Vendor demo/ }))
   await waitFor(() => expect(window.location.hash).toBe('#/meetings/3'))
   await user.click(within(list).getByRole('button', { name: /^Weekly sync/ }))
+  await openTab(user, 'Your notes')
   await screen.findByRole('textbox', { name: 'Your notes' })
 }
 
@@ -89,6 +91,7 @@ describe('when the service is slow or down', () => {
   it('keeps notes typed while saving fails when switching meetings', async () => {
     const { server, user } = renderApp('default', '#/meetings/1')
     server.use(http.put(url('/meetings/:id/note'), () => HttpResponse.json({ detail: 'disk full' }, { status: 500 })))
+    await openTab(user, 'Your notes')
     await user.type(await screen.findByRole('textbox', { name: 'Your notes' }), 'Do not lose this')
     await screen.findByText('Not saved', undefined, { timeout: 3000 })
     await switchAwayAndBack(user)
@@ -105,6 +108,7 @@ describe('when the service is slow or down', () => {
         await delay(600)
       }),
     )
+    await openTab(user, 'Your notes')
     await user.type(await screen.findByRole('textbox', { name: 'Your notes' }), ' newest line')
     await waitFor(() => expect(saving).toBe(true), { timeout: 3000 })
     db.revision += 1
