@@ -1056,7 +1056,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       address: 'http://127.0.0.1:12315/api',
       address_problem: null,
       answers: running,
-      answer_problem: running ? null : 'Logseq does not answer at http://127.0.0.1:12315/api.',
+      answer_problem: running ? null : 'Logseq did not answer. Start Logseq and turn on its API server (Settings, Features, HTTP APIs server), then try again.',
       open_graph: running && token && open ? open : null,
       chosen_graph: chosen,
       chosen_problem: null,

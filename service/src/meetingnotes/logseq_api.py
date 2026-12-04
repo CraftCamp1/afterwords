@@ -185,7 +185,8 @@ class LogseqClient:
             response = self._client.send(request, stream=True)
         except httpx.ConnectError:
             raise LogseqError(
-                "Logseq did not answer. Start Logseq and turn on its API server, then try again."
+                "Logseq did not answer. Start Logseq and turn on its API server (Settings, Features,"
+                " HTTP APIs server), then try again."
             ) from None
         except httpx.TimeoutException:
             raise LogseqError("Logseq did not answer in time. Try again when Logseq is not busy.") from None
@@ -301,7 +302,7 @@ def guard(client: LogseqClient, chosen: str) -> GraphInfo:
         log.warning("Logseq export stopped: another graph is open")
         raise GraphGuardError(
             f'The graph "{shown(info.name)}" is open in Logseq, but the chosen graph is "{chosen}". Nothing'
-            f' was written. Open "{chosen}" in Logseq, or choose another graph with'
+            f' was written. Open "{chosen}" in Logseq, or choose another graph in Settings, Export, or with'
             " `meetingnotes logseq set-graph NAME`."
         )
     return info

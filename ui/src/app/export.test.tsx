@@ -273,7 +273,7 @@ describe('export settings', () => {
   it('sets up a Logseq database graph: token, then the open graph', async () => {
     const { user, db } = renderApp('default', '#/settings')
     const section = await screen.findByRole('region', { name: 'Export' })
-    await within(section).findByText(/^Logseq does not answer\./)
+    await within(section).findByText(/^Logseq did not answer\. .* The app asks at http:\/\/127\.0\.0\.1:12315\/api\.$/)
     db.logseqDb.running = true
     db.logseqDb.open = 'Demo'
     await user.click(within(section).getByRole('button', { name: 'Check again' }))
