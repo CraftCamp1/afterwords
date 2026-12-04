@@ -21,6 +21,7 @@ use tauri::{
     AppHandle, Emitter, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindowBuilder,
     WindowEvent,
 };
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 use tauri_plugin_notification::NotificationExt;
 
@@ -68,6 +69,18 @@ fn restart_service(shell: State<'_, Shell>) {
     }
 }
 
+/// The folder picked in the Windows folder dialog, or nothing when it was cancelled. The page gets
+/// this one question, not the dialog plugin itself.
+#[tauri::command]
+async fn pick_folder(window: tauri::WebviewWindow, start: Option<String>) -> Option<String> {
+    let mut dialog = window.dialog().file().set_parent(&window);
+    if let Some(dir) = start.filter(|d| std::path::Path::new(d).is_dir()) {
+        dialog = dialog.set_directory(dir);
+    }
+    let picked = dialog.blocking_pick_folder()?.into_path().ok()?;
+    Some(picked.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 fn notes_flushed(shell: State<'_, Shell>, id: u64, ok: bool) {
     let mut waiting = shell.flush_reply.lock().unwrap_or_else(|p| p.into_inner());
@@ -93,11 +106,13 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(on_second_start))
         .plugin(log_plugin())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             connection,
             service_status,
             restart_service,
-            notes_flushed
+            notes_flushed,
+            pick_folder
         ])
         .setup(|app| {
             install_panic_hook();

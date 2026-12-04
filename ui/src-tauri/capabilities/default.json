@@ -10,6 +10,7 @@
     "allow-connection",
     "allow-service-status",
     "allow-restart-service",
-    "allow-notes-flushed"
+    "allow-notes-flushed",
+    "allow-pick-folder"
   ]
 }

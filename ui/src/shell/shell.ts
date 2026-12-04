@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 
 export type ServiceStatus =
@@ -9,6 +9,12 @@ export type ServiceStatus =
 export const getServiceStatus = () => invoke<ServiceStatus>('service_status')
 
 export const restartService = () => invoke<undefined>('restart_service')
+
+/** Only the desktop window has Windows' folder dialog; a browser tab keeps the typed path. */
+export const canPickFolder = isTauri
+
+/** The folder chosen in Windows' folder dialog, opened at `start` when that exists; null when cancelled. */
+export const pickFolder = (start: string | null) => invoke<string | null>('pick_folder', { start })
 
 export function onServiceStatus(handler: (status: ServiceStatus) => void): Promise<UnlistenFn> {
   return listen<ServiceStatus>('service-status', (event) => handler(event.payload))

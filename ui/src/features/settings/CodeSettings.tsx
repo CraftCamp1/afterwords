@@ -13,6 +13,7 @@ import { SPACES } from '../../lib/engines'
 import { formatDateTime } from '../../lib/format'
 import controls from '../../styles/controls.module.css'
 import bar from '../meeting/MeetingTopBar.module.css'
+import { ChooseFolder } from './ChooseFolder'
 import { SelectField } from './fields'
 import styles from './SettingsPage.module.css'
 
@@ -222,18 +223,21 @@ function AddRepo({ defaultSpace }: { defaultSpace: Space }) {
         }
       >
         {(id, describedBy) => (
-          <input
-            id={id}
-            className={controls.input}
-            aria-describedby={describedBy}
-            aria-invalid={pathProblem ? true : undefined}
-            value={path}
-            placeholder="C:\code\my-project"
-            maxLength={500}
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(e) => edit(setPath)(e.target.value)}
-          />
+          <div className={styles.fieldRow}>
+            <input
+              id={id}
+              className={controls.input}
+              aria-describedby={describedBy}
+              aria-invalid={pathProblem ? true : undefined}
+              value={path}
+              placeholder="C:\code\my-project"
+              maxLength={500}
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(e) => edit(setPath)(e.target.value)}
+            />
+            <ChooseFolder start={path} onPick={edit(setPath)} />
+          </div>
         )}
       </Field>
       <div className={styles.repoFormRow}>

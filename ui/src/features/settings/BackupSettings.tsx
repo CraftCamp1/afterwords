@@ -7,6 +7,7 @@ import { ProgressBar } from '../../components/ProgressBar'
 import { ErrorState, Loading } from '../../components/States'
 import { endText, lastBackupText, progressText, skippedText } from '../../lib/backup'
 import { cleanFolder } from '../../lib/code'
+import { ChooseFolder } from './ChooseFolder'
 import { TextField } from './fields'
 import styles from './SettingsPage.module.css'
 
@@ -48,9 +49,9 @@ function Backup({ status, onRemoved }: { status: BackupStatus; onRemoved: () => 
   const failure = running ? null : status.last_failure
   const skipped = status.last && !running ? skippedText(status.last) : null
 
-  const saveFolder = () => {
-    if (draft == null) return
-    const folder = cleanFolder(draft)
+  const saveFolder = (value = draft) => {
+    if (value == null) return
+    const folder = cleanFolder(value)
     // An emptied field is not taken as "forget the folder": Remove folder says that.
     if (folder === status.folder || folder === '') {
       setDraft(null)
@@ -90,7 +91,16 @@ function Backup({ status, onRemoved }: { status: BackupStatus; onRemoved: () => 
             setDraft(v)
             setFolder.reset()
           }}
-          onBlur={saveFolder}
+          onBlur={() => saveFolder()}
+          after={
+            <ChooseFolder
+              start={draft ?? status.folder}
+              onPick={(folder) => {
+                setDraft(folder)
+                saveFolder(folder)
+              }}
+            />
+          }
         />
         {setFolder.isError && (
           <p className={styles.error} role="alert">

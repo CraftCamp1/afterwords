@@ -17,21 +17,33 @@ export function TextField({
   onBlur,
   placeholder,
   maxLength = 300,
-}: Base & { value: string; onChange: (value: string) => void; onBlur?: () => void; placeholder?: string; maxLength?: number }) {
+  after,
+}: Base & {
+  value: string
+  onChange: (value: string) => void
+  onBlur?: () => void
+  placeholder?: string
+  maxLength?: number
+  /** A control at the end of the field, such as Choose folder. */
+  after?: ReactNode
+}) {
   return (
     <Field label={label} hint={hint}>
       {(id, describedBy) => (
-        <input
-          id={id}
-          className={controls.input}
-          aria-describedby={describedBy}
-          value={value}
-          placeholder={placeholder}
-          maxLength={maxLength}
-          spellCheck={false}
-          onChange={(e) => onChange(e.target.value)}
-          onBlur={onBlur}
-        />
+        <div className={styles.fieldRow}>
+          <input
+            id={id}
+            className={controls.input}
+            aria-describedby={describedBy}
+            value={value}
+            placeholder={placeholder}
+            maxLength={maxLength}
+            spellCheck={false}
+            onChange={(e) => onChange(e.target.value)}
+            onBlur={onBlur}
+          />
+          {after}
+        </div>
       )}
     </Field>
   )

@@ -7,6 +7,7 @@ import { Field } from '../../components/Field'
 import { batchRequest, batchResultText, type BatchChoice } from '../../lib/batchExport'
 import { SPACES } from '../../lib/engines'
 import controls from '../../styles/controls.module.css'
+import { ChooseFolder } from './ChooseFolder'
 import { SelectField, TextField } from './fields'
 import styles from './SettingsPage.module.css'
 import { SettingsSection } from './SettingsSection'
@@ -33,6 +34,7 @@ export function ExportSettings({ settings }: { settings: Settings }) {
               value={d.get('export_dir')}
               onChange={(v) => d.set('export_dir', v)}
               onBlur={d.commit}
+              after={<ChooseFolder start={d.get('export_dir') || (fallback ?? '')} onPick={(v) => d.choose('export_dir', v)} />}
             />
             <TextField
               label="Logseq graph folder"
@@ -40,6 +42,7 @@ export function ExportSettings({ settings }: { settings: Settings }) {
               value={d.get('logseq_graph_dir')}
               onChange={(v) => d.set('logseq_graph_dir', v)}
               onBlur={d.commit}
+              after={<ChooseFolder start={d.get('logseq_graph_dir')} onPick={(v) => d.choose('logseq_graph_dir', v)} />}
             />
           </div>
           {problem && <p className={styles.warning}>{problem}</p>}
