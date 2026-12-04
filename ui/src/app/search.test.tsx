@@ -4,6 +4,7 @@ import { resetClient } from '../api/client'
 import { SEARCH_DEBOUNCE_MS } from '../lib/search'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
+import { pickSpace } from './openTab'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
 
@@ -105,7 +106,7 @@ describe('search', () => {
   it('respects the space filter', async () => {
     const { user } = renderApp('#/?q=migration')
     await screen.findByRole('region', { name: 'Weekly sync: release planning' }, WAIT)
-    await user.click(screen.getByRole('button', { name: 'Personal' }))
+    await pickSpace(user, 'Personal')
     expect(await within(await findResults()).findByText('No meetings match “migration”.', undefined, WAIT)).toBeInTheDocument()
     expect(within(await findResults()).getByText('Only this space or tag was searched.')).toBeInTheDocument()
   })

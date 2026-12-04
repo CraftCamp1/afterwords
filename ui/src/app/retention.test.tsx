@@ -4,6 +4,7 @@ import { resetClient } from '../api/client'
 import type { MockDb, Scenario } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
+import { pickSpace } from './openTab'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
 
@@ -132,9 +133,8 @@ describe('archive and keep', () => {
     await waitFor(() => expect(db.meetings.find((m) => m.id === 1)?.keep).toBe(true))
     expect(await within(details).findByText('Kept')).toBeInTheDocument()
 
-    const archived = screen.getByRole('button', { name: 'Archived', pressed: false })
-    await user.click(archived)
-    expect(archived).toHaveAttribute('aria-pressed', 'true')
+    await pickSpace(user, 'Show archived meetings')
+    expect(screen.getByText('Archived meetings', { selector: 'span' })).toBeInTheDocument()
     const shown = await within(meetingList()).findByRole('button', { name: /Weekly sync: release planning/ }, WAIT)
     expect(shown).toBeInTheDocument()
     expect(within(meetingList()).getAllByRole('button', { name: /./ })).toHaveLength(1)
@@ -182,7 +182,7 @@ describe('archive and keep', () => {
     expect(screen.queryByText(/Your meetings will appear here/)).not.toBeInTheDocument()
     expect(screen.getByText('Pick a meeting from the list.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Show archived meetings' }))
-    expect(screen.getByRole('button', { name: 'Archived', pressed: true })).toBeInTheDocument()
+    expect(screen.getByText('Archived meetings', { selector: 'span' })).toBeInTheDocument()
     expect(await within(meetingList()).findByRole('button', { name: /Weekly sync: release planning/ }, WAIT)).toBeInTheDocument()
   })
 })
@@ -228,7 +228,9 @@ describe('against an older service', () => {
       db.noRetention = true
     })
     await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 }, WAIT)
-    expect(screen.queryByRole('button', { name: 'Archived' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^Meetings shown: / }))
+    expect(screen.queryByRole('menuitem', { name: 'Show archived meetings' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
     await user.click(screen.getByRole('button', { name: 'More actions' }))
     expect(screen.queryByRole('menuitem', { name: /^Archive/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: /^Keep/ })).not.toBeInTheDocument()

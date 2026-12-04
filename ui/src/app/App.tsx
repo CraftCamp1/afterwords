@@ -13,7 +13,13 @@ import { SettingsPage } from '../features/settings/SettingsPage'
 import { SearchBox } from '../features/sidebar/SearchBox'
 import { SEARCH_INPUT_ID } from '../features/sidebar/searchFocus'
 import { Sidebar } from '../features/sidebar/Sidebar'
-import { SIDEBAR_OVERLAY_QUERY, SidebarToggleContext } from '../features/sidebar/sidebarToggle'
+import {
+  SIDEBAR_FOLD_ID,
+  SIDEBAR_FOLDED_KEY,
+  SIDEBAR_OVERLAY_QUERY,
+  SIDEBAR_SHOW_ID,
+  SidebarToggleContext,
+} from '../features/sidebar/sidebarToggle'
 import { filtersToQuery, NO_FILTERS, withoutMissingTag, type Filters } from '../lib/filters'
 import { PANE_LIMITS, usePaneWidths } from '../lib/paneWidths'
 import { hasRetention } from '../lib/retention'
@@ -49,6 +55,10 @@ export function App() {
   const drawerOpen = drawerOverlay ? overlayDrawer : storedDrawer
   const [sidebarWanted, setSidebarOpen] = useState(false)
   const sidebarOpen = sidebarWanted && sidebarOverlay
+  // Folded away in a wide window; an overlay does not use the choice.
+  const [foldChoice, setFolded] = useStoredFlag(SIDEBAR_FOLDED_KEY, false)
+  const folded = foldChoice && !sidebarOverlay
+  const [recordDialog, setRecordDialog] = useState(false)
   // An overlay left open must not come back by itself when the window narrows again.
   if (sidebarWanted && !sidebarOverlay) setSidebarOpen(false)
   if (overlayDrawer && !drawerOverlay) setOverlayDrawer(false)
@@ -101,7 +111,7 @@ export function App() {
   // Nothing rather than the empty meetings page, which the setup screen could replace a moment later.
   const setupLoading = setupAsked && setup.isPending
   const drawerBeside = drawerShown && !drawerOverlay
-  const { rootRef: appRef, layout: paneBounds, preview: previewPane, commit: commitPane } = usePaneWidths(!sidebarOverlay, drawerBeside)
+  const { rootRef: appRef, layout: paneBounds, preview: previewPane, commit: commitPane } = usePaneWidths(!sidebarOverlay && !folded, drawerBeside)
 
   // A transcript hit opens the drawer at its line, as does a line opened from the comparison or ask view.
   const lineFocus = focus?.tab === 'transcript' || (opensLine(focus?.tab) && focus.line != null) ? focus : null
@@ -124,17 +134,29 @@ export function App() {
     }
     sidebarWasOpen.current = sidebarOpen
   }, [sidebarOpen, overlayDrawer])
-  const sidebarToggle = useMemo(
-    () => ({
-      open: sidebarOpen,
-      show: () => {
-        sidebarTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-        setOverlayDrawer(false)
-        setSidebarOpen(true)
-      },
-    }),
-    [sidebarOpen],
-  )
+  // After the side menu is folded away or brought back by its button, focus goes to the other button.
+  const foldFocus = useRef<string | null>(null)
+  useEffect(() => {
+    if (foldFocus.current) document.getElementById(foldFocus.current)?.focus()
+    foldFocus.current = null
+  }, [folded])
+  const fold = (away: boolean, focusId: string | null) => {
+    foldFocus.current = focusId
+    setFolded(away)
+  }
+  const sidebarToggle = {
+    open: sidebarOpen,
+    away: sidebarOverlay ? ('overlay' as const) : folded ? ('folded' as const) : null,
+    show: () => {
+      if (!sidebarOverlay) {
+        fold(false, SIDEBAR_FOLD_ID)
+        return
+      }
+      sidebarTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      setOverlayDrawer(false)
+      setSidebarOpen(true)
+    },
+  }
 
   const openMeeting = (id: number | null, hit: HitFocus | null = null) => {
     // The page under the sidebar changes, so its button is about to go.
@@ -154,12 +176,28 @@ export function App() {
   const search = (next: string) => {
     const now = parseRoute(window.location.hash)
     const open = now.view === 'meetings' ? now : null
+    // The results show in the side menu.
+    if (next.trim() && folded) fold(false, null)
     navigate(meetingsRoute(open?.meetingId ?? null, next, open?.focus ?? null), { replace: true })
   }
   const openActionItems = () => {
     if (sidebarOpen) sidebarTrigger.current = null
     setSidebarOpen(false)
     navigate({ view: 'action-items' })
+  }
+  // The setup screen stays calm; a recording that runs anyway keeps its controls.
+  const recorderShown = !showSetup || recording?.active === true
+  const startRecording = () => {
+    // The dialog gives focus back to what had it, and the overlay's menu button is about to be hidden.
+    if (sidebarOpen) sidebarTrigger.current?.focus()
+    setSidebarOpen(false)
+    setRecordDialog(true)
+  }
+  const openMeetings = () => {
+    setSidebarOpen(false)
+    if (route.view === 'meetings') return
+    if (sidebarOpen) sidebarTrigger.current = null
+    navigate(meetingsRoute(null, ''))
   }
   const openSettings = (section?: string) => {
     setSidebarOpen(false)
@@ -184,27 +222,33 @@ export function App() {
     <OpenSettingsContext value={openSettings}>
       <SidebarToggleContext value={sidebarToggle}>
         <div ref={appRef} className={styles.app}>
-          <Sidebar
-            open={sidebarOpen}
-            onClose={() => setSidebarOpen(false)}
-            filters={filters}
-            onFiltersChange={changeFilters}
-            settingsOpen={route.view === 'settings'}
-            onOpenSettings={() => openSettings()}
-            actionItemsOpen={route.view === 'action-items'}
-            onOpenActionItems={openActionItems}
-            search={sidebarOverlay ? <SearchBox {...searchProps} place="side" /> : null}
-            query={q}
-            onClearSearch={() => search('')}
-            meetings={meetings}
-            archivedCount={listEmpty ? (archivedCount ?? 0) : 0}
-            liveJobs={liveJobs}
-            recording={recording}
-            selectedId={selectedId}
-            selectedFocus={focus}
-            onOpen={openMeeting}
-          />
-          {!sidebarOverlay && (
+          {!folded && (
+            <Sidebar
+              open={sidebarOpen}
+              onClose={() => setSidebarOpen(false)}
+              onFold={sidebarOverlay ? null : () => fold(true, SIDEBAR_SHOW_ID)}
+              onRecord={recorderShown && !recording?.active ? startRecording : null}
+              meetingsOpen={route.view === 'meetings'}
+              onOpenMeetings={openMeetings}
+              filters={filters}
+              onFiltersChange={changeFilters}
+              settingsOpen={route.view === 'settings'}
+              onOpenSettings={() => openSettings()}
+              actionItemsOpen={route.view === 'action-items'}
+              onOpenActionItems={openActionItems}
+              search={sidebarOverlay ? <SearchBox {...searchProps} place="side" /> : null}
+              query={q}
+              onClearSearch={() => search('')}
+              meetings={meetings}
+              archivedCount={listEmpty ? (archivedCount ?? 0) : 0}
+              liveJobs={liveJobs}
+              recording={recording}
+              selectedId={selectedId}
+              selectedFocus={focus}
+              onOpen={openMeeting}
+            />
+          )}
+          {!sidebarOverlay && !folded && (
             <ResizeHandle
               label="Resize meeting list"
               growsTo="right"
@@ -263,9 +307,15 @@ export function App() {
                 />
               )}
             </div>
-            {/* The setup screen stays calm; a recording that runs anyway keeps its controls. */}
-            {(!showSetup || recording?.active) && (
-              <RecordingPill live={live} firstRun={firstRun} onOpenMeeting={openMeeting} onOpenSettings={openSettings} />
+            {recorderShown && (
+              <RecordingPill
+                live={live}
+                firstRun={firstRun}
+                onOpenMeeting={openMeeting}
+                onOpenSettings={openSettings}
+                dialog={recordDialog}
+                onDialog={setRecordDialog}
+              />
             )}
             <DeleteToast
               onUndone={(ids) => {

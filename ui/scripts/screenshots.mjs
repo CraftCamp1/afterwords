@@ -95,6 +95,8 @@ const SHOTS = [
   { name: 'meeting-tab-action-items', path: '/#/meetings/1', act: (page) => page.getByRole('tab', { name: /^Action items/ }).click() },
   { name: 'meeting-tab-notes', path: '/#/meetings/1?tab=notes' },
   { name: 'meeting-tab-others', path: '/#/meetings/10?tab=others' },
+  { name: 'side-menu-folded', path: '/#/meetings/1', folded: true },
+  { name: 'side-menu-240', path: '/#/meetings/1', widths: { sidebar: 240 } },
   { name: 'search-no-drawer', path: '/#/meetings/1', drawer: false },
   { name: 'search-1100', path: '/#/meetings/1', size: { width: 1100, height: 800 }, drawer: false },
   { name: 'search-900', path: '/#/meetings/1', size: { width: 900, height: 760 } },
@@ -504,6 +506,7 @@ try {
           ...shot.widths,
         })
       }
+      if (shot.folded) await context.addInitScript(() => localStorage.setItem('meetingnotes.sidebarFolded', 'true'))
       if (shot.drawer === false) await context.addInitScript(() => localStorage.setItem('meetingnotes.transcriptOpen', 'false'))
       const page = await context.newPage()
       page.on('pageerror', (error) => console.error(`page error: ${error.message}`))

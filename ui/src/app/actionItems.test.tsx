@@ -8,7 +8,7 @@ import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
-import { openTab } from './openTab'
+import { openTab, pickSpace } from './openTab'
 
 let stop: (() => void) | null = null
 
@@ -147,7 +147,7 @@ describe('action items page', () => {
     expect(screen.queryByRole('checkbox', { name: NO_DATE })).not.toBeInTheDocument()
 
     await user.selectOptions(owner, 'Everyone')
-    await user.click(within(screen.getByRole('group', { name: 'Space' })).getByRole('button', { name: 'Personal' }))
+    await pickSpace(user, 'Personal')
     expect(await screen.findByText('Personal meetings only', {}, WAIT)).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: OVERDUE })).not.toBeInTheDocument())
     expect(box('Send the receipts to the travel office')).toBeInTheDocument()

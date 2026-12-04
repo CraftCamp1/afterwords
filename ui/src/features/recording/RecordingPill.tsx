@@ -18,6 +18,9 @@ interface Props {
   firstRun: boolean
   onOpenMeeting: (id: number) => void
   onOpenSettings: (section: string) => void
+  /** The new-recording dialog, which the side menu opens too. */
+  dialog: boolean
+  onDialog: (open: boolean) => void
 }
 
 type Kind = 'connecting' | 'unknown' | 'idle' | 'recording' | 'paused'
@@ -27,7 +30,7 @@ const LEVELS_MS = 100
 const LEVELS_REDUCED_MS = 500
 
 /** The one place on the page that starts, shows and stops a recording. */
-export function RecordingPill({ live, firstRun, onOpenMeeting, onOpenSettings }: Props) {
+export function RecordingPill({ live, firstRun, onOpenMeeting, onOpenSettings, dialog, onDialog: setDialog }: Props) {
   const recording = live.snapshot?.recording
   const wasRecording = recording?.active === true && recording.state !== 'stopped'
   const kind: Kind =
@@ -38,7 +41,6 @@ export function RecordingPill({ live, firstRun, onOpenMeeting, onOpenSettings }:
     : 'recording'
   const devices = useDevices()
   const noMic = kind === 'idle' && devices.data?.available === false
-  const [dialog, setDialog] = useState(false)
   const announcement = useAnnouncement(kind)
   useWindowTitle(kind, wasRecording)
   const active = (kind === 'recording' || kind === 'paused') && recording

@@ -46,7 +46,8 @@ const others = () => screen.getByRole('region', { name: 'Notes from others' })
 describe('a meeting without a recording', () => {
   it('is made from the sidebar and shows only what such a meeting has', async () => {
     const { user, db } = renderApp('#/meetings/1')
-    await user.click(await screen.findByRole('button', { name: 'New meeting without a recording' }))
+    await user.click(await screen.findByRole('button', { name: 'Start new meeting' }))
+    await user.click(screen.getByRole('menuitem', { name: /^Notes only/ }))
     const dialog = screen.getByRole('dialog', { name: 'New meeting without a recording' })
     await user.click(within(dialog).getByRole('button', { name: 'Create' }))
     expect(within(dialog).getByText('Give the meeting a title.')).toBeInTheDocument()

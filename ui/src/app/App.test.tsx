@@ -6,7 +6,7 @@ import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
-import { openTab } from './openTab'
+import { openTab, pickSpace } from './openTab'
 
 let stop: (() => void) | null = null
 
@@ -110,13 +110,45 @@ describe('the app against the mock service', () => {
     await waitFor(() => expect(db.jobs.filter((j) => j.meeting_id === 3).at(-1)?.state).toBe('running'))
   })
 
+  it('folds the side menu away and brings it back, and remembers the choice', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 })
+    expect(screen.queryByRole('button', { name: 'Show meetings' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Hide the side menu' }))
+    expect(screen.queryByRole('navigation', { name: 'Meetings and settings' })).not.toBeInTheDocument()
+    expect(localStorage.getItem('meetingnotes.sidebarFolded')).toBe('true')
+    const show = screen.getByRole('button', { name: 'Show meetings' })
+    expect(show).toHaveFocus()
+
+    await user.click(show)
+    expect(screen.getByRole('navigation', { name: 'Meetings and settings' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hide the side menu' })).toHaveFocus()
+  })
+
+  it('brings the folded side menu back for search results', async () => {
+    localStorage.setItem('meetingnotes.sidebarFolded', 'true')
+    const { user } = renderApp('default', '#/meetings/1')
+    await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 })
+    const field = screen.getByRole('searchbox', { name: 'Search meetings' })
+    await user.type(field, 'plan{Enter}')
+    expect(await screen.findByRole('navigation', { name: 'Meetings and settings' })).toBeInTheDocument()
+    expect(field).toHaveFocus()
+  })
+
+  it('starts a recording from the side menu', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 })
+    await user.click(screen.getByRole('button', { name: 'Start new meeting' }))
+    await user.click(screen.getByRole('menuitem', { name: /^Record a meeting/ }))
+    expect(screen.getByRole('dialog', { name: 'New recording' })).toBeInTheDocument()
+  })
+
   it('filters by space', async () => {
     const { user } = renderApp()
     await screen.findByText('Weekly sync: release planning')
-    const personal = screen.getByRole('button', { name: 'Personal' })
-    expect(personal).toHaveAttribute('aria-pressed', 'false')
-    await user.click(personal)
-    expect(personal).toHaveAttribute('aria-pressed', 'true')
+    await pickSpace(user, 'Personal')
+    expect(screen.getByRole('button', { name: 'Meetings shown: Personal' })).toBeInTheDocument()
     const list = await screen.findByRole('region', { name: 'Personal' })
     await waitFor(() => expect(within(list).queryByText('Weekly sync: release planning')).not.toBeInTheDocument())
     expect(within(list).getByText('Kaffeprat om flytting')).toBeInTheDocument()
@@ -371,6 +403,11 @@ describe('the app against the mock service', () => {
       await user.keyboard('{Escape}')
       expect(show).toHaveAttribute('aria-expanded', 'false')
       expect(document.getElementById('main')).not.toHaveAttribute('inert')
+      expect(show).toHaveFocus()
+
+      await user.click(show)
+      await user.click(screen.getByRole('button', { name: 'Meetings' }))
+      expect(show).toHaveAttribute('aria-expanded', 'false')
       expect(show).toHaveFocus()
 
       await user.click(show)

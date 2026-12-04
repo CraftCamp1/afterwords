@@ -55,3 +55,47 @@
   justify-content: flex-end;
   gap: 4px;
 }
+
+/* The side menu's main button. */
+.start {
+  container: start / inline-size;
+  display: flex;
+  margin: -4px -4px 0;
+}
+
+.startMenu {
+  display: flex;
+  flex: 1;
+  max-width: 320px;
+}
+
+.startButton {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.startShort {
+  display: none;
+}
+
+/* A narrow side menu: the shorter words. */
+@container start (max-width: 250px) {
+  .startLong {
+    display: none;
+  }
+
+  .startShort {
+    display: inline;
+  }
+}

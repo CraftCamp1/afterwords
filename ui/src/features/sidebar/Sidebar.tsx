@@ -3,6 +3,7 @@ import { use, type ReactNode } from 'react'
 import { useActionItems, useSettings, useTags } from '../../api/queries'
 import type { Job, Meeting, RecordingStatus } from '../../api/types'
 import { Icon } from '../../components/Icon'
+import { Menu } from '../../components/Menu'
 import { openCount } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import { filtersToQuery, type Filters, type SpaceFilter } from '../../lib/filters'
@@ -10,12 +11,12 @@ import { hasRetention } from '../../lib/retention'
 import type { HitFocus } from '../../lib/search'
 import { MeetingList } from '../meetings/MeetingList'
 import { SearchResults } from '../search/SearchResults'
-import { NewMeetingButton } from './NewMeeting'
+import { StartMeeting } from './NewMeeting'
 import styles from './Sidebar.module.css'
-import { SIDEBAR_ID, SidebarToggleContext } from './sidebarToggle'
+import { SIDEBAR_FOLD_ID, SIDEBAR_ID, SIDEBAR_SHOW_ID, SidebarToggleContext } from './sidebarToggle'
 
 const SPACE_ITEMS: { value: SpaceFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
+  { value: 'all', label: 'All spaces' },
   { value: 'work', label: 'Work' },
   { value: 'personal', label: 'Personal' },
 ]
@@ -24,6 +25,12 @@ interface Props {
   /** Shown as an overlay; only matters in a narrow window. */
   open: boolean
   onClose: () => void
+  /** Folds the side menu away; null where it is an overlay. */
+  onFold: (() => void) | null
+  /** Null while a recording cannot be started. */
+  onRecord: (() => void) | null
+  meetingsOpen: boolean
+  onOpenMeetings: () => void
   filters: Filters
   onFiltersChange: (filters: Filters) => void
   settingsOpen: boolean
@@ -50,6 +57,7 @@ export function Sidebar(props: Props) {
   const activeTag = tags.data?.find((t) => t.id === filters.tagId)
   const searching = query.trim() !== ''
   const archiving = hasRetention(useSettings().data)
+  const spaceLabel = SPACE_ITEMS.find((item) => item.value === filters.space)?.label ?? ''
 
   return (
     <nav
@@ -63,19 +71,21 @@ export function Sidebar(props: Props) {
     >
       <div className={styles.header}>
         <span className={styles.brand}>Meeting notes</span>
-        <div className={styles.headerActions}>
-          <NewMeetingButton onCreated={(id) => props.onOpen(id)} />
+        {props.onFold && (
           <button
+            id={SIDEBAR_FOLD_ID}
             type="button"
-            className={cx(styles.iconButton, settingsOpen && styles.iconButtonOn, 'press')}
-            aria-label="Settings"
-            aria-current={settingsOpen ? 'page' : undefined}
-            onClick={onOpenSettings}
+            className={cx(styles.iconButton, 'press')}
+            aria-label="Hide the side menu"
+            title="Hide the side menu"
+            onClick={props.onFold}
           >
-            <Icon name="settings" size={17} />
+            <Icon name="sidebar" size={17} />
           </button>
-        </div>
+        )}
       </div>
+
+      <StartMeeting onRecord={props.onRecord} onCreated={(id) => props.onOpen(id)} />
 
       {props.search}
 
@@ -93,35 +103,49 @@ export function Sidebar(props: Props) {
         </div>
       )}
 
-      <ActionItemsEntry space={filters.space} open={props.actionItemsOpen} onOpen={props.onOpenActionItems} />
+      <div className={styles.nav}>
+        <button
+          type="button"
+          className={cx(styles.navRow, props.meetingsOpen && styles.navRowOn, 'press')}
+          aria-current={props.meetingsOpen ? 'page' : undefined}
+          onClick={props.onOpenMeetings}
+        >
+          <span>Meetings</span>
+        </button>
+        <ActionItemsEntry space={filters.space} open={props.actionItemsOpen} onOpen={props.onOpenActionItems} />
+      </div>
 
-      <div className={styles.spaces}>
-        <div role="group" aria-label="Space" className={styles.spaceGroup}>
-          {SPACE_ITEMS.map((item) => {
-            const on = filters.space === item.value
-            return (
-              <button
-                key={item.value}
-                type="button"
-                className={cx(styles.space, on && styles.spaceOn, 'press')}
-                aria-pressed={on}
-                onClick={() => onFiltersChange({ ...filters, space: item.value })}
-              >
-                {item.label}
-              </button>
-            )
-          })}
-        </div>
-        {archiving && (
-          <button
-            type="button"
-            className={cx(styles.space, filters.archived && styles.spaceOn, 'press')}
-            aria-pressed={filters.archived}
-            onClick={() => onFiltersChange({ ...filters, archived: !filters.archived })}
-          >
-            Archived
-          </button>
-        )}
+      <div className={styles.listHead}>
+        <span className={styles.listTitle}>{searching ? 'Search results' : filters.archived ? 'Archived meetings' : 'Recent meetings'}</span>
+        <Menu
+          align="end"
+          label="Meetings shown"
+          buttonLabel={`Meetings shown: ${spaceLabel}`}
+          buttonClassName={styles.spaceButton}
+          button={
+            <>
+              <span>{spaceLabel}</span>
+              <Icon name="chevron" size={12} />
+            </>
+          }
+          items={[
+            ...SPACE_ITEMS.map((item) => ({
+              key: item.value,
+              label: item.label,
+              checked: filters.space === item.value,
+              onSelect: () => onFiltersChange({ ...filters, space: item.value }),
+            })),
+            ...(archiving
+              ? [
+                  {
+                    key: 'archived',
+                    label: filters.archived ? 'Back to recent meetings' : 'Show archived meetings',
+                    onSelect: () => onFiltersChange({ ...filters, archived: !filters.archived }),
+                  },
+                ]
+              : []),
+          ]}
+        />
       </div>
 
       {searching ? (
@@ -147,6 +171,18 @@ export function Sidebar(props: Props) {
           onSelect={(id) => props.onOpen(id)}
         />
       )}
+
+      <button
+        type="button"
+        className={cx(styles.navRow, styles.settingsRow, settingsOpen && styles.navRowOn, 'press')}
+        aria-current={settingsOpen ? 'page' : undefined}
+        onClick={onOpenSettings}
+      >
+        <span className={styles.rowLead}>
+          <Icon name="settings" size={16} />
+          Settings
+        </span>
+      </button>
     </nav>
   )
 }
@@ -174,14 +210,16 @@ function ActionItemsEntry({ space, open, onOpen }: { space: SpaceFilter; open: b
 }
 
 export function SidebarButton() {
-  const { open, show } = use(SidebarToggleContext)
+  const { open, away, show } = use(SidebarToggleContext)
+  if (!away) return null
   return (
     <button
+      id={SIDEBAR_SHOW_ID}
       type="button"
       className={cx(styles.showButton, 'press')}
       aria-label="Show meetings"
       aria-expanded={open}
-      aria-controls={SIDEBAR_ID}
+      aria-controls={away === 'overlay' ? SIDEBAR_ID : undefined}
       onClick={show}
     >
       <Icon name="sidebar" size={17} />

@@ -22,6 +22,8 @@ interface Props {
   buttonLabel?: string
   buttonClassName?: string
   buttonId?: string
+  /** For a trigger that fills its row. */
+  className?: string
   /** Name of the menu itself. */
   label: string
   items: readonly MenuItem[]
@@ -30,7 +32,7 @@ interface Props {
 }
 
 /** A menu button: arrow keys move, Enter picks, Escape closes and gives focus back to the button. */
-export function Menu({ button, buttonLabel, buttonClassName, buttonId, label, items, align = 'start', triggerRef }: Props) {
+export function Menu({ button, buttonLabel, buttonClassName, buttonId, className, label, items, align = 'start', triggerRef }: Props) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const ownTrigger = useRef<HTMLButtonElement>(null)
@@ -74,7 +76,7 @@ export function Menu({ button, buttonLabel, buttonClassName, buttonId, label, it
   }
 
   return (
-    <div className={styles.anchor} ref={root}>
+    <div className={cx(styles.anchor, className)} ref={root}>
       <button
         ref={trigger}
         id={buttonId}

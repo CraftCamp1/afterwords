@@ -104,6 +104,11 @@
   background: var(--bg);
 }
 
+/* Over the page, the matching tags show only while the field is in use. */
+.top:not(:focus-within) .suggestions {
+  display: none;
+}
+
 /* A narrow page: the icon alone, until the field is used. */
 @container main (max-width: 1000px) {
   .top:not(:focus-within, [data-filled]) {
@@ -119,6 +124,8 @@
 .top.aboveDrawer {
   right: 10px;
   width: var(--drawer-width);
+  /* Follows the transcript's edge while that is dragged. */
+  transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

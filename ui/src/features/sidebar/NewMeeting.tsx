@@ -5,43 +5,61 @@ import type { Space } from '../../api/types'
 import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
+import { Menu } from '../../components/Menu'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
 import { SPACES } from '../../lib/engines'
 import controls from '../../styles/controls.module.css'
 import styles from './NewMeeting.module.css'
-import sidebar from './Sidebar.module.css'
 
 const LABEL = 'New meeting without a recording'
 
-/** A round "+" that opens a small form for a meeting that holds notes only. */
-export function NewMeetingButton({ onCreated }: { onCreated: (meetingId: number) => void }) {
-  const [open, setOpen] = useState(false)
+interface Props {
+  /** Null while a recording cannot be started from here. */
+  onRecord: (() => void) | null
+  onCreated: (meetingId: number) => void
+}
+
+/** The side menu's main button: a recorded meeting, or one that holds notes only. */
+export function StartMeeting({ onRecord, onCreated }: Props) {
+  const [formOpen, setFormOpen] = useState(false)
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   return (
-    <div className={floating.anchor} ref={anchor}>
-      <button
-        ref={trigger}
-        type="button"
-        className={cx(sidebar.iconButton, 'press')}
-        aria-label={LABEL}
-        title={LABEL}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <Icon name="plus" size={17} />
-      </button>
-      {open && (
-        <Popover label={LABEL} anchor={anchor} trigger={trigger} onClose={() => setOpen(false)}>
+    <div className={cx(floating.anchor, styles.start)} ref={anchor}>
+      <Menu
+        className={styles.startMenu}
+        buttonClassName={styles.startButton}
+        triggerRef={trigger}
+        label="Start new meeting"
+        button={
+          <>
+            <Icon name="plus" size={16} />
+            <span className={styles.startLong}>Start new meeting</span>
+            <span className={styles.startShort}>New meeting</span>
+          </>
+        }
+        buttonLabel="Start new meeting"
+        items={[
+          {
+            key: 'record',
+            label: 'Record a meeting',
+            hint: onRecord ? 'Sound, transcript and summary' : 'Not available right now',
+            disabled: !onRecord,
+            onSelect: () => onRecord?.(),
+          },
+          { key: 'notes', label: 'Notes only', hint: 'A meeting without a recording', onSelect: () => setFormOpen(true) },
+        ]}
+      />
+      {formOpen && (
+        <Popover label={LABEL} anchor={anchor} trigger={trigger} onClose={() => setFormOpen(false)}>
           <NewMeetingForm
             onCancel={() => {
-              setOpen(false)
+              setFormOpen(false)
               trigger.current?.focus()
             }}
             onCreated={(id) => {
-              setOpen(false)
+              setFormOpen(false)
               trigger.current?.focus()
               onCreated(id)
             }}

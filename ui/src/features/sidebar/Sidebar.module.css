@@ -6,7 +6,7 @@
   gap: 18px;
   width: var(--sidebar-width);
   min-height: 0;
-  padding: 22px 16px 0 14px;
+  padding: 22px 16px 12px 14px;
   background: var(--bg);
 }
 
@@ -38,12 +38,6 @@
   padding: 0 8px;
 }
 
-.headerActions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
 .brand {
   font-size: var(--fs-ui);
   font-weight: 600;
@@ -69,21 +63,13 @@
   color: var(--text);
 }
 
-.iconButtonOn {
-  background: var(--accent-tint);
-  color: var(--accent-text);
+.header .iconButton {
+  margin: -6px -4px -6px 0;
 }
 
 .showButton {
-  display: none;
   width: 34px;
   height: 34px;
-}
-
-@media (max-width: 819px) {
-  .showButton {
-    display: inline-flex;
-  }
 }
 
 .activeFilters {
@@ -107,14 +93,21 @@
   font-weight: 500;
 }
 
-/* Action items */
+/* Meetings, Action items */
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -4px;
+}
+
 .navRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex: none;
   height: 34px;
-  margin: -6px -4px;
   padding: 0 12px;
   border: 0;
   border-radius: var(--radius-row);
@@ -144,49 +137,51 @@
   color: inherit;
 }
 
-/* Space filter */
-.spaces {
-  container: spaces / inline-size;
-  display: flex;
-  gap: 4px;
+/* Under the list, at the foot of the side menu. */
+.settingsRow {
   margin: 0 -4px;
 }
 
-/* The space choices and the Archived toggle share one row; Archived sits at its end. */
-.spaceGroup {
-  display: flex;
-  flex: 1;
-  gap: 4px;
+.rowLead {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.space {
-  height: 30px;
-  padding: 0 12px;
+/* The list's name, with the space it shows at the end. */
+.listHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: -8px;
+  padding-left: 8px;
+}
+
+.listTitle {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spaceButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--muted);
+  color: var(--text);
+  font-size: var(--fs-label);
+  white-space: nowrap;
 }
 
-.space:hover {
+.spaceButton:hover {
   background: var(--hover);
-}
-
-.spaceOn,
-.spaceOn:hover {
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-}
-
-/* A narrow sidebar: all four still fit on one row. */
-@container spaces (max-width: 276px) {
-  .spaceGroup {
-    gap: 2px;
-  }
-
-  .space {
-    padding: 0 7px;
-    font-size: var(--fs-meta);
-  }
 }
