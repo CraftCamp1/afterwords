@@ -1,4 +1,5 @@
-//! Which command starts the service: `shell.json`, or a built-in default in debug builds.
+//! Which command starts the service: `shell.json`, or a built-in default: the source tree in debug
+//! builds, the bundled Python runtime in release builds.
 
 use std::path::{Path, PathBuf};
 
@@ -6,6 +7,8 @@ use serde::Deserialize;
 
 pub const CONFIG_FILE: &str = "shell.json";
 pub const CONFIG_ENV: &str = "MEETINGNOTES_SHELL_CONFIG";
+/// The installer puts the standalone Python with the service here, under the resource folder.
+pub const RUNTIME_DIR: &str = "runtime";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -25,7 +28,7 @@ pub struct ServiceCommand {
 pub fn resolve(
     env_path: Option<PathBuf>,
     default_path: &Path,
-    dev_default: Option<Vec<String>>,
+    built_in: Option<(Vec<String>, &str)>,
     read: impl Fn(&Path) -> std::io::Result<Option<String>>,
 ) -> Result<ServiceCommand, String> {
     if let Some(path) = env_path {
@@ -40,8 +43,8 @@ pub fn resolve(
     }
     match read(default_path) {
         Ok(Some(text)) => parse(&text, default_path),
-        Ok(None) => match dev_default {
-            Some(command) => from_parts(command, "the built-in development default".into()),
+        Ok(None) => match built_in {
+            Some((command, source)) => from_parts(command, source.into()),
             None => Err(format!(
                 "No service command is configured. Create {} with {{\"serviceCommand\": [...]}} (see the README).",
                 default_path.display()
@@ -69,34 +72,57 @@ fn from_parts(mut command: Vec<String>, source: String) -> Result<ServiceCommand
     })
 }
 
-/// Debug builds run the service from this source tree; release builds have no default.
-pub fn dev_default() -> Option<Vec<String>> {
+/// Debug builds run the service from this source tree with uv; release builds run the bundled
+/// runtime, without PATH, uv, a venv or the current folder.
+pub fn built_in(resource_dir: Option<&Path>) -> Option<(Vec<String>, &'static str)> {
     #[cfg(debug_assertions)]
     {
-        let service = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../service");
-        let service = std::fs::canonicalize(&service).unwrap_or(service);
-        Some(
-            [
-                "uv",
-                "run",
-                "--project",
-                &plain_path(&service),
-                "--all-extras",
-                "meetingnotes",
-                "serve",
-            ]
-            .map(String::from)
-            .to_vec(),
-        )
+        let _ = resource_dir;
+        Some((dev_command(), "the built-in development default"))
     }
     #[cfg(not(debug_assertions))]
-    None
+    resource_dir.map(|dir| (bundled_command(dir), "the bundled runtime"))
 }
 
+// Debug only, so a release binary holds no path of the PC it was built on.
 #[cfg(debug_assertions)]
+fn dev_command() -> Vec<String> {
+    let service = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../service");
+    let service = std::fs::canonicalize(&service).unwrap_or(service);
+    [
+        "uv",
+        "run",
+        "--project",
+        &plain_path(&service),
+        "--all-extras",
+        "meetingnotes",
+        "serve",
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
+/// `-I` keeps PYTHONPATH, PYTHONHOME, the user's site-packages and the current folder out. `-B`
+/// uses the .pyc files compiled at build time and never writes into the install folder.
+#[cfg_attr(debug_assertions, allow(dead_code))]
+pub fn bundled_command(resource_dir: &Path) -> Vec<String> {
+    let python = resource_dir.join(RUNTIME_DIR).join("python.exe");
+    vec![
+        plain_path(&python),
+        "-I".into(),
+        "-B".into(),
+        "-m".into(),
+        "meetingnotes.cli".into(),
+        "serve".into(),
+    ]
+}
+
 fn plain_path(path: &Path) -> String {
-    // canonicalize gives a \\?\ path on Windows, which uv does not need.
+    // canonicalize gives a \\?\ path on Windows, which uv and Python do not need.
     let text = path.display().to_string();
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{share}");
+    }
     text.strip_prefix(r"\\?\").unwrap_or(&text).to_string()
 }
 
@@ -151,10 +177,11 @@ mod tests {
     }
 
     #[test]
-    fn falls_back_to_the_dev_default_only_without_a_file() {
-        let dev = Some(vec!["uv".to_string(), "serve".to_string()]);
+    fn falls_back_to_the_built_in_command_only_without_a_file() {
+        let dev = Some((vec!["uv".to_string(), "serve".to_string()], "the default"));
         let cmd = resolve(None, Path::new(DEFAULT), dev.clone(), files(&[])).unwrap();
         assert_eq!(cmd.program, "uv");
+        assert_eq!(cmd.source, "the default");
         let read = files(&[(DEFAULT, r#"{"serviceCommand": ["mine"]}"#)]);
         assert_eq!(
             resolve(None, Path::new(DEFAULT), dev, read)
@@ -162,6 +189,39 @@ mod tests {
                 .program,
             "mine"
         );
+    }
+
+    #[test]
+    fn the_release_command_runs_the_bundled_python_isolated() {
+        let dir = Path::new(r"C:\Users\someone\AppData\Local\Meeting notes");
+        let built_in = Some((bundled_command(dir), "the bundled runtime"));
+        let cmd = resolve(None, Path::new(DEFAULT), built_in, files(&[])).unwrap();
+        assert_eq!(
+            cmd.program,
+            r"C:\Users\someone\AppData\Local\Meeting notes\runtime\python.exe"
+        );
+        assert_eq!(cmd.args, ["-I", "-B", "-m", "meetingnotes.cli", "serve"]);
+        assert_eq!(cmd.source, "the bundled runtime");
+    }
+
+    #[test]
+    fn a_unc_path_keeps_its_server_and_share() {
+        let cmd = bundled_command(Path::new(r"\\?\UNC\server\share\Meeting notes"));
+        assert_eq!(cmd[0], r"\\server\share\Meeting notes\runtime\python.exe");
+    }
+
+    #[test]
+    fn the_bundled_python_path_has_no_extended_length_prefix() {
+        let cmd = bundled_command(Path::new(r"\\?\C:\Apps\Meeting notes"));
+        assert_eq!(cmd[0], r"C:\Apps\Meeting notes\runtime\python.exe");
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn debug_builds_keep_the_development_command() {
+        let (command, source) = built_in(Some(Path::new("ignored"))).unwrap();
+        assert_eq!(command[..2], ["uv", "run"]);
+        assert_eq!(source, "the built-in development default");
     }
 
     #[test]

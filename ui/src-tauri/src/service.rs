@@ -50,6 +50,8 @@ pub type Listener = Box<dyn Fn(&Status) + Send + Sync>;
 pub struct Paths {
     pub config_file: PathBuf,
     pub log_dir: PathBuf,
+    /// Where the installer put the bundled runtime; None when Tauri cannot say.
+    pub resource_dir: Option<PathBuf>,
 }
 
 struct Inner {
@@ -149,7 +151,7 @@ impl Service {
         let result = config::resolve(
             std::env::var_os(config::CONFIG_ENV).map(PathBuf::from),
             &self.paths.config_file,
-            config::dev_default(),
+            config::built_in(self.paths.resource_dir.as_deref()),
             config::read_if_exists,
         )
         .and_then(|command| {

@@ -182,6 +182,7 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         service::Paths {
             config_file: config_dir.join(config::CONFIG_FILE),
             log_dir,
+            resource_dir: app.path().resource_dir().ok(),
         },
         Box::new(move |status| on_status(&handle, status)),
     );
