@@ -38,6 +38,8 @@ export function SettingsNav({ place, absent, onJump }: Props) {
       }
       setCurrent(reading)
     }
+    // Mounted beside a page that is already scrolled: after the side menu is folded or shown.
+    if (page.scrollTop > 0) onScroll()
     page.addEventListener('scroll', onScroll, { passive: true })
     return () => page.removeEventListener('scroll', onScroll)
   }, [])

@@ -140,7 +140,8 @@ export function App() {
       const trigger = sidebarTrigger.current
       const section = settingsSection.current
       settingsSection.current = null
-      if (section) showSettingsSection(section)
+      // While settings still load there is no section to show yet.
+      if (section && document.getElementById(section)) showSettingsSection(section)
       else if (trigger?.isConnected) trigger.focus()
       else if (!overlayDrawer) focusMain()
     }

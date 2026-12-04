@@ -60,8 +60,6 @@ export function Sidebar(props: Props) {
   const activeTag = tags.data?.find((t) => t.id === filters.tagId)
   const searching = query.trim() !== ''
   const archiving = hasRetention(useSettings().data)
-  // Settings put their own menu where the list stands; a search still shows its results.
-  const listShown = searching || !settingsOpen
   const spaceLabel = SPACE_ITEMS.find((item) => item.value === filters.space)?.label ?? ''
 
   return (
@@ -120,7 +118,7 @@ export function Sidebar(props: Props) {
         <ActionItemsEntry space={filters.space} open={props.actionItemsOpen} onOpen={props.onOpenActionItems} />
       </div>
 
-      {listShown && (
+      {!settingsOpen && (
         <div className={styles.listHead}>
           <span className={styles.listTitle}>{searching ? 'Search results' : filters.archived ? 'Archived meetings' : 'Recent meetings'}</span>
           <Menu
@@ -155,7 +153,13 @@ export function Sidebar(props: Props) {
         </div>
       )}
 
-      {searching ? (
+      {settingsOpen ? (
+        <SettingsNav
+          place="side"
+          absent={archiving ? [] : ['old-meetings']}
+          onJump={open ? props.onSettingsSection : undefined}
+        />
+      ) : searching ? (
         <SearchResults
           q={query}
           query={filtersToQuery(filters)}
@@ -165,12 +169,6 @@ export function Sidebar(props: Props) {
           selectedFocus={props.selectedFocus}
           onOpen={props.onOpen}
           onClear={props.onClearSearch}
-        />
-      ) : settingsOpen ? (
-        <SettingsNav
-          place="side"
-          absent={archiving ? [] : ['old-meetings']}
-          onJump={open ? props.onSettingsSection : undefined}
         />
       ) : (
         <MeetingList
