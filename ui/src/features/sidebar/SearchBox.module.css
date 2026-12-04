@@ -1,0 +1,128 @@
+.box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  margin: 0 -4px;
+  padding: 0 12px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  /* Opaque: at the top of the page it can lie over the meeting's menus. */
+  background: linear-gradient(var(--field), var(--field)), var(--bg);
+  color: var(--muted);
+  cursor: text;
+}
+
+.search:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.searchInput {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  outline: none;
+}
+
+.searchInput:focus-visible {
+  outline: none;
+}
+
+.searchInput::-webkit-search-cancel-button {
+  display: none;
+}
+
+.keys {
+  flex: none;
+  font: inherit;
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -4px;
+}
+
+.suggestion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.suggestion:hover {
+  background: var(--hover);
+}
+
+.suggestionKind {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+/* At the top right of the page, on the row of the page's top bar. */
+.top {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: 6;
+  width: 360px;
+  transition: width 200ms var(--ease-out);
+}
+
+.top .search {
+  margin: 0;
+}
+
+.top .suggestions {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-menu);
+  background: var(--bg);
+}
+
+/* A narrow page: the icon alone, until the field is used. */
+@container main (max-width: 1000px) {
+  .top:not(:focus-within, [data-filled]) {
+    width: 40px;
+  }
+
+  .top:is(:focus-within, [data-filled]) {
+    width: min(360px, 100% - 32px);
+  }
+}
+
+/* As wide as the transcript under it. */
+.top.aboveDrawer {
+  right: 10px;
+  width: var(--drawer-width);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top {
+    transition: none;
+  }
+}

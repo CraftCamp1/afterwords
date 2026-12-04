@@ -8,7 +8,7 @@
   justify-content: space-between;
   gap: 16px;
   height: 52px;
-  padding: 16px 20px 4px 38px;
+  padding: 16px calc(20px + var(--search-space, 0px)) 4px 38px;
 }
 
 .left {

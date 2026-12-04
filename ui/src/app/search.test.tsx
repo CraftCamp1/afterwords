@@ -41,6 +41,13 @@ const searchBox = () => screen.getByRole('searchbox', { name: 'Search meetings' 
 const findResults = () => screen.findByRole('region', { name: 'Search' }, WAIT)
 
 describe('search', () => {
+  it('has its field on the page, beside the side menu', async () => {
+    renderApp('#/meetings/1')
+    await screen.findByRole('heading', { level: 1 }, WAIT)
+    expect(within(screen.getByRole('main')).getByRole('searchbox', { name: 'Search meetings' })).toBeInTheDocument()
+    expect(within(screen.getByRole('navigation', { name: 'Meetings and settings' })).queryByRole('searchbox')).not.toBeInTheDocument()
+  })
+
   it('replaces the list with results grouped by meeting, with the matches marked', async () => {
     const { user } = renderApp()
     await screen.findByText('Weekly sync: release planning')

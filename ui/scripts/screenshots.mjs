@@ -95,6 +95,11 @@ const SHOTS = [
   { name: 'meeting-tab-action-items', path: '/#/meetings/1', act: (page) => page.getByRole('tab', { name: /^Action items/ }).click() },
   { name: 'meeting-tab-notes', path: '/#/meetings/1?tab=notes' },
   { name: 'meeting-tab-others', path: '/#/meetings/10?tab=others' },
+  { name: 'search-no-drawer', path: '/#/meetings/1', drawer: false },
+  { name: 'search-1100', path: '/#/meetings/1', size: { width: 1100, height: 800 }, drawer: false },
+  { name: 'search-900', path: '/#/meetings/1', size: { width: 900, height: 760 } },
+  { name: 'search-900-typed', path: '/#/meetings/1?q=plan', size: { width: 900, height: 760 } },
+  { name: 'search-1900', path: '/#/meetings/1', size: { width: 1900, height: 1000 } },
   { name: 'recording', path: '/?scenario=recording#/meetings/9' },
   { name: 'recording-no-signal', path: '/?scenario=nosignal#/meetings/9' },
   { name: 'processing', path: '/#/meetings/2' },
@@ -499,6 +504,7 @@ try {
           ...shot.widths,
         })
       }
+      if (shot.drawer === false) await context.addInitScript(() => localStorage.setItem('meetingnotes.transcriptOpen', 'false'))
       const page = await context.newPage()
       page.on('pageerror', (error) => console.error(`page error: ${error.message}`))
       await page.goto(`http://127.0.0.1:${port}${shot.path}`)

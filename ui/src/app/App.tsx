@@ -10,6 +10,7 @@ import { DRAWER_OVERLAY_QUERY } from '../features/meeting/transcriptToggle'
 import { usePendingDeletes, usePendingDeletesState } from '../features/meeting/pendingDeletesContext'
 import { RecordingPill } from '../features/recording/RecordingPill'
 import { SettingsPage } from '../features/settings/SettingsPage'
+import { SearchBox } from '../features/sidebar/SearchBox'
 import { SEARCH_INPUT_ID } from '../features/sidebar/searchFocus'
 import { Sidebar } from '../features/sidebar/Sidebar'
 import { SIDEBAR_OVERLAY_QUERY, SidebarToggleContext } from '../features/sidebar/sidebarToggle'
@@ -166,6 +167,19 @@ export function App() {
     if (section) window.setTimeout(() => document.getElementById(section)?.scrollIntoView({ block: 'start' }), 0)
   }
 
+  const changeFilters = (next: Filters) => {
+    setFilters(next)
+    // The action items page follows the space; settings give way to the list.
+    if (route.view === 'settings') openMeeting(selectedId)
+  }
+  const searchProps = {
+    query: q,
+    onSearch: search,
+    tags: tags.data ?? [],
+    activeTagId: filters.tagId,
+    onPickTag: (tagId: number) => changeFilters({ ...filters, tagId }),
+  }
+
   return (
     <OpenSettingsContext value={openSettings}>
       <SidebarToggleContext value={sidebarToggle}>
@@ -174,17 +188,14 @@ export function App() {
             open={sidebarOpen}
             onClose={() => setSidebarOpen(false)}
             filters={filters}
-            onFiltersChange={(next) => {
-              setFilters(next)
-              // The action items page follows the space; settings give way to the list.
-              if (route.view === 'settings') openMeeting(selectedId)
-            }}
+            onFiltersChange={changeFilters}
             settingsOpen={route.view === 'settings'}
             onOpenSettings={() => openSettings()}
             actionItemsOpen={route.view === 'action-items'}
             onOpenActionItems={openActionItems}
+            search={sidebarOverlay ? <SearchBox {...searchProps} place="side" /> : null}
             query={q}
-            onSearch={search}
+            onClearSearch={() => search('')}
             meetings={meetings}
             archivedCount={listEmpty ? (archivedCount ?? 0) : 0}
             liveJobs={liveJobs}
@@ -211,6 +222,7 @@ export function App() {
             tabIndex={-1}
             inert={sidebarOpen}
           >
+            {!sidebarOverlay && <SearchBox {...searchProps} place="top" aboveDrawer={drawerBeside} />}
             <div className={styles.column}>
               {route.view === 'settings' ? (
                 <SettingsPage theme={theme} />

@@ -13,6 +13,7 @@
   min-width: 0;
   overflow: hidden;
   border-left: 1px solid var(--divider);
+  container: main / inline-size;
   --pill-shift: 0px;
 }
 
@@ -33,7 +34,7 @@
 
 /* In the middle of the drawer's left margin, as tall as the drawer. */
 .drawerHandle {
-  top: 10px;
+  top: 60px;
   bottom: 10px;
   right: calc(var(--drawer-width) + 11px);
 }
@@ -44,6 +45,19 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
+  /* What a top bar keeps free at its right end for the search field. */
+  --search-space: 372px;
+}
+
+@container main (max-width: 1000px) {
+  .column {
+    --search-space: 52px;
+  }
+}
+
+/* The field is above the transcript then, or in the side menu. */
+.drawerBeside .column {
+  --search-space: 0px;
 }
 
 .backdrop {
@@ -53,6 +67,10 @@
 @media (max-width: 819px) {
   .main {
     border-left: 0;
+  }
+
+  .column {
+    --search-space: 0px;
   }
 
   .backdrop {

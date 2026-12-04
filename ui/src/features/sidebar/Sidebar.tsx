@@ -1,5 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query'
-import { use } from 'react'
+import { use, type ReactNode } from 'react'
 import { useActionItems, useSettings, useTags } from '../../api/queries'
 import type { Job, Meeting, RecordingStatus } from '../../api/types'
 import { Icon } from '../../components/Icon'
@@ -11,7 +11,6 @@ import type { HitFocus } from '../../lib/search'
 import { MeetingList } from '../meetings/MeetingList'
 import { SearchResults } from '../search/SearchResults'
 import { NewMeetingButton } from './NewMeeting'
-import { SearchBox } from './SearchBox'
 import styles from './Sidebar.module.css'
 import { SIDEBAR_ID, SidebarToggleContext } from './sidebarToggle'
 
@@ -31,8 +30,10 @@ interface Props {
   onOpenSettings: () => void
   actionItemsOpen: boolean
   onOpenActionItems: () => void
+  /** The search field, while it lives in the side menu: in a narrow window. */
+  search: ReactNode
   query: string
-  onSearch: (query: string) => void
+  onClearSearch: () => void
   meetings: UseQueryResult<Meeting[]>
   /** Archived meetings, counted only when the list is empty without any filter. */
   archivedCount: number
@@ -44,7 +45,7 @@ interface Props {
 }
 
 export function Sidebar(props: Props) {
-  const { open, onClose, filters, onFiltersChange, settingsOpen, onOpenSettings, query, onSearch } = props
+  const { open, onClose, filters, onFiltersChange, settingsOpen, onOpenSettings, query } = props
   const tags = useTags()
   const activeTag = tags.data?.find((t) => t.id === filters.tagId)
   const searching = query.trim() !== ''
@@ -76,13 +77,7 @@ export function Sidebar(props: Props) {
         </div>
       </div>
 
-      <SearchBox
-        query={query}
-        onSearch={onSearch}
-        tags={tags.data ?? []}
-        activeTagId={filters.tagId}
-        onPickTag={(tagId) => onFiltersChange({ ...filters, tagId })}
-      />
+      {props.search}
 
       {activeTag && (
         <div className={styles.activeFilters}>
@@ -138,7 +133,7 @@ export function Sidebar(props: Props) {
           selectedId={props.selectedId}
           selectedFocus={props.selectedFocus}
           onOpen={props.onOpen}
-          onClear={() => onSearch('')}
+          onClear={props.onClearSearch}
         />
       ) : (
         <MeetingList

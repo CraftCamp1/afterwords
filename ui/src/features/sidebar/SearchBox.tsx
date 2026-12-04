@@ -4,7 +4,7 @@ import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
 import { MAX_QUERY_CHARS, SEARCH_DEBOUNCE_MS } from '../../lib/search'
 import { focusFirstResult, SEARCH_INPUT_ID } from './searchFocus'
-import styles from './Sidebar.module.css'
+import styles from './SearchBox.module.css'
 
 const MAX_SUGGESTIONS = 3
 
@@ -15,6 +15,9 @@ interface Props {
   tags: readonly Tag[]
   activeTagId: number | null
   onPickTag: (tagId: number) => void
+  /** In the side menu, or at the top right of the page: above the transcript when that is beside it. */
+  place: 'side' | 'top'
+  aboveDrawer?: boolean
 }
 
 function typingIn(target: EventTarget | null): boolean {
@@ -27,7 +30,7 @@ function cancel(timer: RefObject<number | undefined>) {
 }
 
 /** Sends the query a moment after typing stops; Enter sends it at once. Tags that match are offered as a filter. */
-export function SearchBox({ query, onSearch, tags, activeTagId, onPickTag }: Props) {
+export function SearchBox({ query, onSearch, tags, activeTagId, onPickTag, place, aboveDrawer }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const suggestionsRef = useRef<HTMLDivElement>(null)
   const timer = useRef<number | undefined>(undefined)
@@ -123,8 +126,12 @@ export function SearchBox({ query, onSearch, tags, activeTagId, onPickTag }: Pro
   }
 
   return (
-    <>
-      <div className={styles.search} role="search">
+    <div
+      className={cx(styles.box, place === 'top' && styles.top, aboveDrawer && styles.aboveDrawer)}
+      data-filled={draft ? true : undefined}
+    >
+      {/* A click anywhere in the field, also on the icon alone in a narrow window, starts typing. */}
+      <div className={styles.search} role="search" onClick={() => inputRef.current?.focus()}>
         <Icon name="search" size={16} />
         <label htmlFor={SEARCH_INPUT_ID} className="visually-hidden">
           Search meetings
@@ -134,7 +141,7 @@ export function SearchBox({ query, onSearch, tags, activeTagId, onPickTag }: Pro
           id={SEARCH_INPUT_ID}
           type="search"
           className={styles.searchInput}
-          placeholder="Search meetings and transcripts"
+          placeholder="Search all meetings"
           autoComplete="off"
           spellCheck={false}
           maxLength={MAX_QUERY_CHARS}
@@ -148,6 +155,11 @@ export function SearchBox({ query, onSearch, tags, activeTagId, onPickTag }: Pro
           }}
           onKeyDown={onKeyDown}
         />
+        {!draft && (
+          <kbd className={styles.keys} aria-hidden="true">
+            Ctrl K
+          </kbd>
+        )}
       </div>
       {suggestions.length > 0 && (
         <div ref={suggestionsRef} className={styles.suggestions} role="group" aria-label="Matching tags" onKeyDown={onSuggestionKey}>
@@ -170,6 +182,6 @@ export function SearchBox({ query, onSearch, tags, activeTagId, onPickTag }: Pro
           ))}
         </div>
       )}
-    </>
+    </div>
   )
 }

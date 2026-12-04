@@ -3,7 +3,8 @@
   flex: none;
   flex-direction: column;
   width: var(--drawer-width);
-  margin: 10px;
+  /* The search field is above it. */
+  margin: 60px 10px 10px;
   overflow: hidden;
   border-radius: var(--radius-drawer);
   background: var(--surface-2);
@@ -16,6 +17,7 @@
   .drawer {
     position: absolute;
     top: 60px;
+    margin: 10px;
     right: 0;
     bottom: 72px;
     z-index: 20;
