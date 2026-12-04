@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLiveState, useMeeting, useMeetings, useSettings, useSetup, useTags } from '../api/queries'
+import { useDevices, useLiveState, useMeeting, useMeetings, useSettings, useSetup, useTags } from '../api/queries'
 import { ResizeHandle } from '../components/ResizeHandle'
 import { ActionItemsPage } from '../features/actionItems/ActionItemsPage'
 import { FirstRunSetup } from '../features/engines/FirstRunSetup'
 import { DeleteToast } from '../features/meeting/DeleteToast'
+import { AskPanel } from '../features/meeting/AskView'
 import { MeetingPane } from '../features/meeting/MeetingPane'
 import { TranscriptDrawer } from '../features/meeting/TranscriptDrawer'
 import { DRAWER_OVERLAY_QUERY } from '../features/meeting/transcriptToggle'
@@ -104,13 +105,18 @@ export function App() {
   const archivedCount = useMeetings(ARCHIVED_ONLY, listEmpty && archiving).data?.length
   const firstRun = listEmpty && (archivedCount ?? 0) === 0
   const setup = useSetup()
+  const micAvailable = useDevices().data?.available
   // Not kept anywhere: "Set up later" lasts until the app starts again.
   const [setupLater, setSetupLater] = useState(false)
   const setupAsked = route.view === 'meetings' && selectedId == null && !setupLater
   const showSetup = setupAsked && setup.data?.setup_done === false
   // Nothing rather than the empty meetings page, which the setup screen could replace a moment later.
   const setupLoading = setupAsked && setup.isPending
-  const drawerBeside = drawerShown && !drawerOverlay
+  // Ask has the transcript's place while it is open.
+  const askShown =
+    route.view === 'meetings' && selectedId != null && focus?.tab === 'ask' && focus.line == null && selected != null && selected.status !== 'recording'
+  const transcriptShown = drawerShown && !askShown
+  const drawerBeside = (askShown || drawerShown) && !drawerOverlay
   const { rootRef: appRef, layout: paneBounds, preview: previewPane, commit: commitPane } = usePaneWidths(!sidebarOverlay && !folded, drawerBeside)
 
   // A transcript hit opens the drawer at its line, as does a line opened from the comparison or ask view.
@@ -187,11 +193,19 @@ export function App() {
   }
   // The setup screen stays calm; a recording that runs anyway keeps its controls.
   const recorderShown = !showSetup || recording?.active === true
+  // As the recorder's own button: only with the service in touch, a microphone, and nothing recording.
+  const canRecord =
+    recorderShown && live.link === 'fresh' && micAvailable !== false && !(recording?.active === true && recording.state !== 'stopped')
   const startRecording = () => {
     // The dialog gives focus back to what had it, and the overlay's menu button is about to be hidden.
     if (sidebarOpen) sidebarTrigger.current?.focus()
     setSidebarOpen(false)
     setRecordDialog(true)
+  }
+  const showView = (view: 'comparison' | 'ask' | null) => {
+    // Ask and the overlay transcript share a place: neither comes back when the other closes.
+    if (view === 'ask' || askShown) setOverlayDrawer(false)
+    navigate(meetingsRoute(selectedId, q, view ? { tab: view, line: null } : null))
   }
   const openMeetings = () => {
     setSidebarOpen(false)
@@ -227,7 +241,7 @@ export function App() {
               open={sidebarOpen}
               onClose={() => setSidebarOpen(false)}
               onFold={sidebarOverlay ? null : () => fold(true, SIDEBAR_SHOW_ID)}
-              onRecord={recorderShown && !recording?.active ? startRecording : null}
+              onRecord={canRecord ? startRecording : null}
               meetingsOpen={route.view === 'meetings'}
               onOpenMeetings={openMeetings}
               filters={filters}
@@ -300,10 +314,13 @@ export function App() {
                     deletes.schedule(id, title)
                     leaveMeeting(null)
                   }}
-                  drawerOpen={drawerOpen}
-                  onToggleDrawer={() => setDrawerOpen(!drawerOpen)}
+                  drawerOpen={drawerOpen && !askShown}
+                  onToggleDrawer={() => {
+                    if (askShown) showView(null)
+                    setDrawerOpen(askShown || !drawerOpen)
+                  }}
                   onOpenLine={(view, line) => openMeeting(selectedId, { tab: view, line })}
-                  onShowView={(view) => navigate(meetingsRoute(selectedId, q, view ? { tab: view, line: null } : null))}
+                  onShowView={showView}
                 />
               )}
             </div>
@@ -334,7 +351,17 @@ export function App() {
                 onCommit={(width) => commitPane('drawer', width)}
               />
             )}
-            {drawerShown && (
+            {askShown && (
+              <AskPanel
+                key={selectedId}
+                meetingId={selectedId}
+                queueBusy={live.snapshot?.jobs.some((j) => j.state === 'running') ?? false}
+                overlay={drawerOverlay}
+                onClose={() => showView(null)}
+                onOpenLine={(line) => openMeeting(selectedId, { tab: 'transcript', line })}
+              />
+            )}
+            {transcriptShown && (
               <TranscriptDrawer
                 key={selectedId}
                 meetingId={selectedId}

@@ -19,7 +19,6 @@ import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineMenu } from './EngineMenu'
 import { CompareResult } from './CompareResult'
 import { CodeSection } from './CodeSection'
-import { AskView } from './AskView'
 import { ComparisonView } from './ComparisonView'
 import { MeetingActions, MeetingTopBar, type Flash } from './MeetingTopBar'
 import bar from './MeetingTopBar.module.css'
@@ -30,7 +29,7 @@ import styles from './MeetingPane.module.css'
 import { StartTimeEditor } from './StartTimeEditor'
 import { SummarySection } from './SummarySection'
 import { TitleEditor } from './TitleEditor'
-import { ASK_TOGGLE_ID, COMPARISON_TOGGLE_ID } from './transcriptToggle'
+import { COMPARISON_TOGGLE_ID } from './transcriptToggle'
 import { useShownComparison } from './useShownComparison'
 
 type View = 'comparison' | 'ask'
@@ -169,8 +168,9 @@ function MeetingView({
   const comparisonHeading = useRef<HTMLHeadingElement>(null)
   const version = useShownComparison(meeting.id, detail.comparison ?? null)
   const comparisonOpen = focus?.tab === 'comparison' && detail.comparison != null && state.kind !== 'recording'
-  const askOpen = focus?.tab === 'ask' && state.kind !== 'recording'
-  const view: View | null = comparisonOpen ? 'comparison' : askOpen ? 'ask' : null
+  // Ask is a panel beside the page, so the page keeps its tab.
+  const askOpen = focus?.tab === 'ask' && focus.line == null && state.kind !== 'recording'
+  const view = comparisonOpen ? 'comparison' : null
   // The meeting cannot be deleted while a question about it is being answered.
   const answering = queue?.some((j) => j.meeting_id === meeting.id && j.kind === 'ask' && j.state === 'running') ?? false
   const queueBusy = queue?.some((j) => j.state === 'running') ?? false
@@ -207,7 +207,7 @@ function MeetingView({
           ...(meeting.recorded ? [itemsTab, ...noteTabs] : [...noteTabs, itemsTab]),
           ...(detail.comparison ? [{ key: 'comparison' as const, label: 'Comparison', count: toChoose, countLabel: `${String(toChoose)} left to choose`, id: tabId('comparison') }] : []),
         ]
-  const selectedTab = tabs.length === 0 ? null : comparisonOpen ? 'comparison' : askOpen ? null : part
+  const selectedTab = tabs.length === 0 ? null : comparisonOpen ? 'comparison' : part
   const selectTab = (key: Part | 'comparison') => {
     if (key === 'comparison') {
       onShowView('comparison')
@@ -231,22 +231,20 @@ function MeetingView({
     page.scrollTop += target.getBoundingClientRect().top - page.getBoundingClientRect().top - margin
   }, [focusTab, focusLine])
 
-  // Each view starts at its top, but the ask view at its newest exchange; focus goes to the view that
-  // opened (the ask view takes it into its field once loaded), or back to its toggle (not when a
-  // transcript hit closed it from the sidebar, nor when a tab was chosen, which keeps the focus).
+  // The comparison starts at its top; focus goes to it when it opens, or back to its tab (not when a
+  // transcript hit or Ask closed it, nor when a tab was chosen, which keeps the focus).
   const wasView = useRef(view)
   useEffect(() => {
     const before = wasView.current
     if (before === view) return
     wasView.current = view
-    if (view !== 'ask' && pageRef.current) pageRef.current.scrollTop = 0
+    if (pageRef.current) pageRef.current.scrollTop = 0
     const onTab = document.activeElement?.getAttribute('role') === 'tab'
     if (view === 'comparison') {
       // Arrow keys along the tab row keep the focus there.
       if (!onTab) comparisonHeading.current?.focus()
-    } else if (view === 'ask') return
-    else if (focusTab == null && !onTab) {
-      document.getElementById(before === 'ask' ? ASK_TOGGLE_ID : COMPARISON_TOGGLE_ID)?.focus()
+    } else if (focusTab == null && !onTab) {
+      document.getElementById(COMPARISON_TOGGLE_ID)?.focus()
     }
   }, [view, focusTab])
 
@@ -312,9 +310,6 @@ function MeetingView({
             role={selectedTab ? 'tabpanel' : undefined}
             aria-labelledby={selectedTab ? tabId(selectedTab) : undefined}
           >
-            {askOpen && (
-              <AskView detail={detail} queueBusy={queueBusy} pageRef={pageRef} onOpenLine={(line) => onOpenLine('ask', line)} />
-            )}
             {comparisonOpen && (
               <ComparisonView
                 detail={detail}

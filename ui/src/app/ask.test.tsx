@@ -39,7 +39,12 @@ function renderApp(hash: string) {
 const WAIT = { timeout: 4000 }
 const CLAUDE = 'Ask Claude (Claude Code sign-in)?'
 
-const askView = () => screen.findByRole('region', { name: 'Ask' }, WAIT)
+// The panel with its thread loaded.
+const askView = async () => {
+  const view = await screen.findByRole('complementary', { name: 'Ask' }, WAIT)
+  await within(view).findByRole('textbox', { name: 'Ask about this meeting' }, WAIT)
+  return view
+}
 const field = () => screen.getByRole('textbox', { name: 'Ask about this meeting' })
 const thread = () => screen.getByRole('list', { name: 'Questions and answers' })
 // The exchanges only: an answer can hold a list of its own.
@@ -61,7 +66,7 @@ describe('ask about a meeting', () => {
     await waitFor(() => expect(field()).toHaveFocus())
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
     await user.click(toggle)
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Ask' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Ask' })).not.toBeInTheDocument())
     expect(toggle).toHaveFocus()
     expect(screen.getByRole('region', { name: 'Summary' })).toBeInTheDocument()
   })
@@ -78,10 +83,53 @@ describe('ask about a meeting', () => {
     expect(items[0]).toHaveTextContent(/Answered with Claude/)
 
     await user.click(within(exchange(0)).getByRole('button', { name: 'Open the transcript at 0:15' }))
-    await waitFor(() => expect(window.location.hash).toMatch(/^#\/meetings\/1\?tab=ask&line=\d+$/))
-    const drawer = screen.getByRole('complementary', { name: 'Transcript' })
+    // The transcript takes the panel's place, at the line.
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/meetings\/1\?tab=transcript&line=\d+$/))
+    const drawer = await screen.findByRole('complementary', { name: 'Transcript' })
     expect(within(drawer).getByText(/The export dialog is one of the two/).closest('li')).toHaveAttribute('aria-current', 'true')
-    expect(screen.getByRole('region', { name: 'Ask' })).toBeInTheDocument()
+    expect(screen.queryByRole('complementary', { name: 'Ask' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the page on its tab, and gives its place to the transcript when that is asked for', async () => {
+    const { user } = renderApp('#/meetings/1?tab=ask')
+    await askView()
+    expect(screen.getByRole('tab', { name: 'Summary' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('region', { name: 'Summary' })).toBeInTheDocument()
+    expect(screen.queryByRole('complementary', { name: 'Transcript' })).not.toBeInTheDocument()
+    const transcript = screen.getByRole('button', { name: 'Transcript' })
+    expect(transcript).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(transcript)
+    expect(await screen.findByRole('complementary', { name: 'Transcript' })).toBeInTheDocument()
+    expect(screen.queryByRole('complementary', { name: 'Ask' })).not.toBeInTheDocument()
+    expect(window.location.hash).toBe('#/meetings/1')
+  })
+
+  it('over the page, closes on Escape without bringing back the transcript it replaced', async () => {
+    // A 1000 px window.
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+      const max = /max-width: (\d+)px/.exec(query)
+      return {
+        matches: max ? 1000 <= Number(max[1]) : false,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      } as unknown as MediaQueryList
+    })
+    const { user } = renderApp('#/meetings/1?tab=ask')
+    await askView()
+    await user.click(within(exchange(0)).getByRole('button', { name: 'Open the transcript at 0:15' }))
+    await screen.findByRole('complementary', { name: 'Transcript' })
+    // As Back does.
+    window.location.hash = '#/meetings/1?tab=ask'
+    await askView()
+    expect(screen.queryByRole('complementary', { name: 'Transcript' })).not.toBeInTheDocument()
+
+    await user.click(field())
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Ask' })).not.toBeInTheDocument())
+    expect(screen.queryByRole('complementary', { name: 'Transcript' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ask' })).toHaveFocus()
   })
 
   it('offers example questions on an empty thread that fill the field', async () => {

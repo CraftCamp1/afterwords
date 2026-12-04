@@ -139,6 +139,8 @@ describe('the app against the mock service', () => {
   it('starts a recording from the side menu', async () => {
     const { user } = renderApp('default', '#/meetings/1')
     await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 })
+    // Offered once the recorder's own button is.
+    await screen.findByRole('button', { name: 'New recording' })
     await user.click(screen.getByRole('button', { name: 'Start new meeting' }))
     await user.click(screen.getByRole('menuitem', { name: /^Record a meeting/ }))
     expect(screen.getByRole('dialog', { name: 'New recording' })).toBeInTheDocument()

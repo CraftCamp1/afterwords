@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { errorText } from '../../api/errors'
 import { useEngines, useQuestionActions, useQuestions } from '../../api/queries'
-import type { EngineName, EngineStatus, MeetingDetail, Question, QuestionThread } from '../../api/types'
+import type { EngineName, EngineStatus, Question, QuestionThread } from '../../api/types'
 import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
@@ -16,6 +16,8 @@ import { formatTimestamp } from '../../lib/format'
 import { FLASH_MS } from '../../lib/useSavedFlash'
 import styles from './AskView.module.css'
 import bar from './MeetingTopBar.module.css'
+import drawer from './TranscriptDrawer.module.css'
+import { ASK_TOGGLE_ID } from './transcriptToggle'
 
 export const ASK_FIELD_ID = 'ask-field'
 const MAX_QUESTION_CHARS = 2000
@@ -23,19 +25,22 @@ const MAX_QUESTION_CHARS = 2000
 const EXAMPLES = ['What was decided?', 'What are the action items, and who owns them?', 'Which questions were left open?']
 
 interface Props {
-  detail: MeetingDetail
+  meetingId: number
   /** Some job is running now, so a queued question waits for it. */
   queueBusy: boolean
-  /** The page that scrolls, kept at the newest exchange. */
-  pageRef: RefObject<HTMLElement | null>
+  /** Lies over the page (narrow window) instead of beside it. */
+  overlay: boolean
+  onClose: () => void
   onOpenLine: (segmentId: number) => void
 }
 
-/** Questions about this one meeting, answered from its own material, newest at the bottom. */
-export function AskView({ detail, queueBusy, pageRef, onOpenLine }: Props) {
-  const { meeting } = detail
-  const thread = useQuestions(meeting.id, true)
-  const { ask, retry, remove } = useQuestionActions(meeting.id)
+/**
+ * Questions about this one meeting, answered from its own material, as a chat beside the page: newest
+ * at the bottom, the field under it. It has the transcript's place while it is open.
+ */
+export function AskPanel({ meetingId, queueBusy, overlay, onClose, onOpenLine }: Props) {
+  const thread = useQuestions(meetingId, true)
+  const { ask, retry, remove } = useQuestionActions(meetingId)
   const engines = useEngines().data
   const [text, setText] = useState('')
   // 'ask' for a new question, or the id of a failed one to ask again.
@@ -43,6 +48,8 @@ export function AskView({ detail, queueBusy, pageRef, onOpenLine }: Props) {
   const [acceptedHosts, setAcceptedHosts] = useState(storedHosts)
   const [problem, setProblem] = useState<string | null>(null)
   const field = useRef<HTMLTextAreaElement>(null)
+  const panel = useRef<HTMLElement>(null)
+  const scroll = useRef<HTMLDivElement>(null)
   const anchor = useRef<HTMLDivElement>(null)
   const send = useRef<HTMLButtonElement>(null)
   const headingId = useId()
@@ -57,12 +64,32 @@ export function AskView({ detail, queueBusy, pageRef, onOpenLine }: Props) {
   const blocked = !data?.can_ask || pending || question === '' || question.length > MAX_QUESTION_CHARS
   const target = data ? threadTarget(data, engines) : null
 
-  useKeptAtBottom(pageRef, questions, ask.isPending ? ask.variables.question : null)
-
   const loaded = data != null
+  useKeptAtBottom(scroll, loaded, questions, ask.isPending ? ask.variables.question : null)
+
   useEffect(() => {
     if (loaded) field.current?.focus()
   }, [loaded])
+
+  // Over the page, a click on the page closes it.
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
+  useEffect(() => {
+    if (!overlay) return
+    const onDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Node) || panel.current?.contains(event.target)) return
+      if (document.getElementById(ASK_TOGGLE_ID)?.contains(event.target)) return
+      onCloseRef.current()
+    }
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [overlay])
+  const close = () => {
+    onClose()
+    document.getElementById(ASK_TOGGLE_ID)?.focus()
+  }
 
   const submit = (acknowledged = false) => {
     if (blocked) return
@@ -110,145 +137,172 @@ export function AskView({ detail, queueBusy, pageRef, onOpenLine }: Props) {
     }
   }
 
-  if (thread.isPending) return <Loading label="Loading the questions" />
-  if (thread.isError || !data) {
-    return <ErrorState title="The questions could not be loaded" error={thread.error} onRetry={() => void thread.refetch()} />
-  }
-
   return (
-    <section className={styles.view} aria-labelledby={headingId}>
-      <h2 id={headingId} className={styles.heading}>
-        Ask
-      </h2>
-      <p className={styles.muted}>Answers come only from this meeting: its transcript, your notes and the summary.</p>
-
-      {questions.length === 0 && !ask.isPending && data.can_ask && (
-        <div className={styles.examples}>
-          <p className={styles.examplesLabel}>For example</p>
-          {EXAMPLES.map((example) => (
-            <button
-              key={example}
-              type="button"
-              className={cx(styles.example, 'press')}
-              onClick={() => {
-                setText(example)
-                field.current?.focus()
-              }}
-            >
-              {example}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {(questions.length > 0 || ask.isPending) && (
-        <ol className={styles.thread} aria-label="Questions and answers">
-          {questions.map((q) => (
-            <Exchange
-              key={q.id}
-              question={q}
-              engines={engines}
-              retrying={retry.isPending && retry.variables === q.id}
-              queueBusy={queueBusy}
-              consent={confirming === q.id ? retryConsent(q) : null}
-              onCancelRetry={() => setConfirming(null)}
-              onRetry={() => askAgain(q)}
-              onDelete={() => remove.mutate(q.id, { onError: (e) => setProblem(`Not deleted: ${errorText(e)}`) })}
-              onOpenLine={onOpenLine}
-            />
-          ))}
-          {ask.isPending && (
-            <li className={styles.exchange}>
-              <p className={styles.question}>{ask.variables.question}</p>
-              <p className={styles.working}>Answering…</p>
-            </li>
-          )}
-        </ol>
-      )}
-
-      <div className="visually-hidden" aria-live="polite">
-        {announcement}
+    <aside
+      ref={panel}
+      className={drawer.drawer}
+      aria-labelledby={headingId}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented || !overlay) return
+        event.preventDefault()
+        close()
+      }}
+    >
+      <div className={drawer.header}>
+        <h2 id={headingId} className={drawer.title}>
+          Ask
+        </h2>
+        {questions.length > 0 && (
+          <span className={cx(drawer.count, 'num')}>
+            {questions.length} {questions.length === 1 ? 'question' : 'questions'}
+          </span>
+        )}
+        <button type="button" className={cx(drawer.close, 'press')} aria-label="Close Ask" onClick={close}>
+          <Icon name="close" size={15} />
+        </button>
       </div>
-
-      <form
-        className={styles.composer}
-        onSubmit={(event) => {
-          event.preventDefault()
-          submit()
-        }}
-      >
-        <label htmlFor={ASK_FIELD_ID} className="visually-hidden">
-          Ask about this meeting
-        </label>
-        <div className={styles.row}>
-          <textarea
-            ref={field}
-            id={ASK_FIELD_ID}
-            className={styles.field}
-            rows={1}
-            value={text}
-            maxLength={MAX_QUESTION_CHARS}
-            placeholder={data.can_ask || pending ? 'Ask about this meeting' : 'Nothing to ask about yet'}
-            aria-describedby={reason ? reasonId : undefined}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault()
-                submit()
-              }
-            }}
-          />
-          <div className={cx(floating.anchor, styles.send)} ref={anchor}>
-            <Button ref={send} type="submit" variant="primary" aria-disabled={blocked ? true : undefined}>
-              Send
-            </Button>
-            {confirming === 'ask' && target && (
-              <Popover
-                label={`Ask ${target.name}?`}
-                anchor={anchor}
-                trigger={send}
-                align="end"
-                // With no questions yet the room is below; above, it would cover the examples.
-                className={questions.length === 0 ? undefined : styles.above}
-                onClose={() => {
-                  setConfirming(null)
-                  field.current?.focus()
-                }}
-              >
-                <CloudConsent
-                  name={target.name}
-                  notice={sentText(data, target.destination)}
-                  onCancel={() => {
-                    setConfirming(null)
-                    field.current?.focus()
-                  }}
-                  onContinue={() => {
-                    accept(target.host)
-                    submit(true)
-                  }}
-                />
-              </Popover>
-            )}
-          </div>
+      {thread.isPending ? (
+        <div className={styles.scroll}>
+          <Loading label="Loading the questions" />
         </div>
-        {reason && (
-          <p id={reasonId} className={styles.muted}>
-            {reason}
-          </p>
-        )}
-        {!data.is_local && !reason && confirming !== 'ask' && (
-          <p className={styles.cloudNotice}>
-            <Icon name="cloud" size={15} />
-            <span>{sentText(data, data.destination)}</span>
-          </p>
-        )}
-        {problem && (
-          <p className={styles.error} role="alert">
-            {problem}
-          </p>
-        )}
-      </form>
-    </section>
+      ) : thread.isError || !data ? (
+        <div className={styles.scroll}>
+          <ErrorState title="The questions could not be loaded" error={thread.error} onRetry={() => void thread.refetch()} />
+        </div>
+      ) : (
+        <>
+          <div ref={scroll} className={styles.scroll}>
+            <p className={styles.intro}>Answers come only from this meeting: its transcript, your notes and the summary.</p>
+
+            {questions.length === 0 && !ask.isPending && data.can_ask && (
+              <div className={styles.examples}>
+                <p className={styles.examplesLabel}>For example</p>
+                {EXAMPLES.map((example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    className={cx(styles.example, 'press')}
+                    onClick={() => {
+                      setText(example)
+                      field.current?.focus()
+                    }}
+                  >
+                    {example}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {(questions.length > 0 || ask.isPending) && (
+              <ol className={styles.thread} aria-label="Questions and answers">
+                {questions.map((q) => (
+                  <Exchange
+                    key={q.id}
+                    question={q}
+                    engines={engines}
+                    retrying={retry.isPending && retry.variables === q.id}
+                    queueBusy={queueBusy}
+                    consent={confirming === q.id ? retryConsent(q) : null}
+                    onCancelRetry={() => setConfirming(null)}
+                    onRetry={() => askAgain(q)}
+                    onDelete={() => remove.mutate(q.id, { onError: (e) => setProblem(`Not deleted: ${errorText(e)}`) })}
+                    onOpenLine={onOpenLine}
+                  />
+                ))}
+                {ask.isPending && (
+                  <li className={styles.exchange}>
+                    <p className={styles.question}>{ask.variables.question}</p>
+                    <p className={styles.working}>Answering…</p>
+                  </li>
+                )}
+              </ol>
+            )}
+
+            <div className="visually-hidden" aria-live="polite">
+              {announcement}
+            </div>
+          </div>
+
+          <form
+            className={styles.composer}
+            onSubmit={(event) => {
+              event.preventDefault()
+              submit()
+            }}
+          >
+            <label htmlFor={ASK_FIELD_ID} className="visually-hidden">
+              Ask about this meeting
+            </label>
+            <div className={styles.row}>
+              <textarea
+                ref={field}
+                id={ASK_FIELD_ID}
+                className={styles.field}
+                rows={1}
+                value={text}
+                maxLength={MAX_QUESTION_CHARS}
+                placeholder={data.can_ask || pending ? 'Ask about this meeting' : 'Nothing to ask about yet'}
+                aria-describedby={reason ? reasonId : undefined}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault()
+                    submit()
+                  }
+                }}
+              />
+              <div className={cx(floating.anchor, styles.send)} ref={anchor}>
+                <Button ref={send} type="submit" variant="primary" aria-disabled={blocked ? true : undefined}>
+                  Send
+                </Button>
+                {confirming === 'ask' && target && (
+                  <Popover
+                    label={`Ask ${target.name}?`}
+                    anchor={anchor}
+                    trigger={send}
+                    align="end"
+                    className={styles.above}
+                    onClose={() => {
+                      setConfirming(null)
+                      field.current?.focus()
+                    }}
+                  >
+                    <CloudConsent
+                      name={target.name}
+                      notice={sentText(data, target.destination)}
+                      onCancel={() => {
+                        setConfirming(null)
+                        field.current?.focus()
+                      }}
+                      onContinue={() => {
+                        accept(target.host)
+                        submit(true)
+                      }}
+                    />
+                  </Popover>
+                )}
+              </div>
+            </div>
+            {reason && (
+              <p id={reasonId} className={styles.muted}>
+                {reason}
+              </p>
+            )}
+            {!data.is_local && !reason && confirming !== 'ask' && (
+              <p className={styles.cloudNotice}>
+                <Icon name="cloud" size={15} />
+                <span>{sentText(data, data.destination)}</span>
+              </p>
+            )}
+            {problem && (
+              <p className={styles.error} role="alert">
+                {problem}
+              </p>
+            )}
+          </form>
+        </>
+      )}
+    </aside>
   )
 }
 
@@ -443,8 +497,9 @@ function useAnswerAnnouncement(questions: readonly Question[]): string {
 }
 
 /** Follows the thread to its end when it grows, unless the person scrolled up to read. */
-function useKeptAtBottom(pageRef: RefObject<HTMLElement | null>, questions: readonly Question[], asking: string | null) {
+function useKeptAtBottom(pageRef: RefObject<HTMLElement | null>, loaded: boolean, questions: readonly Question[], asking: string | null) {
   const atBottom = useRef(true)
+  // The scroller only exists once the thread has loaded.
   useEffect(() => {
     const page = pageRef.current
     if (!page) return
@@ -453,7 +508,7 @@ function useKeptAtBottom(pageRef: RefObject<HTMLElement | null>, questions: read
     }
     page.addEventListener('scroll', onScroll, { passive: true })
     return () => page.removeEventListener('scroll', onScroll)
-  }, [pageRef])
+  }, [pageRef, loaded])
   const shape = questions.map((q) => `${q.id}:${q.state}`).join(',') + (asking ? '+' : '')
   useLayoutEffect(() => {
     const page = pageRef.current
