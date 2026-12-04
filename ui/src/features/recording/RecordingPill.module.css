@@ -10,7 +10,7 @@
 .pill {
   display: flex;
   align-items: center;
-  height: 52px;
+  height: 46px;
   overflow: hidden;
   border-radius: var(--radius-pill);
   background: var(--accent);
@@ -32,7 +32,7 @@
 }
 
 .narrow {
-  width: 196px;
+  width: 172px;
 }
 
 .mid {
@@ -107,7 +107,7 @@
   border: 0;
   background: transparent;
   color: var(--on-accent);
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 500;
 }
 
