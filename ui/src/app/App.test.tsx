@@ -591,4 +591,11 @@ describe('the app against the mock service', () => {
     await user.selectOptions(stop, 'After 10 minutes')
     await waitFor(() => expect(db.settings.stop_after_silence_min).toBe(10))
   })
+
+  it('names a silent-minutes value that is not one of the choices', async () => {
+    const { db } = renderApp('default', '#/settings')
+    db.settings.stop_after_silence_min = 45
+    const stop = await screen.findByLabelText('Stop when the computer has been silent')
+    expect(within(stop).getByRole('option', { name: 'After 45 minutes', selected: true })).toBeInTheDocument()
+  })
 })

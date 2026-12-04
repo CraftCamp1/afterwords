@@ -31,7 +31,11 @@ export function TagPicker({ meeting }: { meeting: Meeting }) {
               {tag.name}
             </li>
           ))}
-          {more > 0 && <li className={styles.more}>+{more}</li>}
+          {more > 0 && (
+            <li className={styles.more} title={meeting.tags.slice(PILLS_SHOWN).map((t) => t.name).join(', ')}>
+              +{more}
+            </li>
+          )}
         </ul>
       )}
       <button

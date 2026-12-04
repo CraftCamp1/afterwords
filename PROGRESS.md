@@ -77,7 +77,7 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
 - Licence and default model: the code is under Apache-2.0 (`LICENSE`). The own-key engine defaults to Sonnet 5.5; a saved model setting is kept.
 - Before sharing: a consent reminder on the first-run screen, a sentence to copy into the meeting chat from the New recording dialog (it names where the text goes), `README.md` with install steps and limits, and `PRIVACY.md` on what leaves the PC. Changing the default engine now moves meetings that were on the old default, never from an engine on the PC to one elsewhere.
 
-- Interface round after the first weeks of use: the meeting's parts in tabs, the search field at the top right, the side menu in two parts (Meetings and Action items, then the list), Ask as a chat panel beside the page, and Settings with its own menu, which stands in the side menu's place while Settings is open (beside the sections when the side menu is folded away). Folders are chosen with the Windows folder dialog in the desktop app.
+- Interface round after the first weeks of use: the meeting's parts in tabs, the search field at the top right, the side menu in two parts (Meetings and Action items, then the list), Ask as a chat panel beside the page, and Settings with its own menu, which stands in the side menu's place while Settings is open (beside the sections when the side menu is folded away). Folders are chosen with the Windows folder dialog in the desktop app. The meeting's tags show as pills with a plus button that opens the tag search (at most three, the rest counted).
 - Logseq database graphs from the app: "Send to Logseq graph" in the meeting's menu, and the token and the graph are set in Settings, Export, with a status line that says what is missing (Logseq not running, no token, another graph open). The command line is no longer needed for it.
 - Automatic stop: a recording can stop by itself when the computer audio has been silent for a set time (off by default, 5 to 120 minutes, only after the call has had sound, never while paused). Windows shows a notification that says why it stopped.
 - Speech device: the app lists the devices OpenVINO finds and the first-run setup picks a discrete graphics card, else the integrated one, else the processor; the choice is a list in Settings.
@@ -169,8 +169,6 @@ before that check, as agreed.
   - A "new" button that starts more than a recording: a meeting without a recording (planned with
     compare notes), and importing an audio file from the interface.
   - Sort or group the meeting list by tag, with tags visible in the sidebar again.
-  - Tag picker on the meeting page as pills with a plus button that opens a search field offering
-    matches and "Create <text>".
   - Meeting details as labelled rows under the title (speakers, tags, and later a calendar event).
     Lower priority.
 - The desktop shell's default start command uses `--all-extras`, which now also installs the
@@ -180,8 +178,8 @@ before that check, as agreed.
 - Where in the code: Markdown headings match like code symbols, which gives noise for non-technical meetings (weigh them lower or ask for an identifier); repo ids can be reused after a remove; no indexing progress in numbers; focus after Remove relies on render timing.
 - Engines: the default model and effort of the own-key cloud engine are the owner's choice (cost); the library waits as long as a rate limit asks; a moved Ollama address is not flagged on retry; the engine hint (a command) is only shown by the CLI.
 
+- Tag pills in a short top bar (transcript open in a window around 1100 px wide) shrink to a few letters; showing fewer pills there needs the count to follow. The plus button is named after the tags for screen readers, while its tooltip says "Change tags".
 - A smaller speech model for weak PCs: not built, needs a model choice and measurements.
-- A saved automatic-stop value outside the list in Settings shows as a bare number.
 - An export to a Logseq graph from the command line and from the app at the same time are not kept apart.
 - Tests that fail now and then under load, and pass alone: `serviceFailures.test.tsx` (newest text during a meeting switch), `codeInsights.test.tsx` (copy path), `test_diarize_sherpa.py` (two downloads at once).
 

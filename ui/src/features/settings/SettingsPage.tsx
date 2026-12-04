@@ -24,9 +24,14 @@ import { TagsSettings } from './TagsSettings'
 import { TemplatesSettings } from './TemplatesSettings'
 import { WordsSettings } from './WordsSettings'
 
-const SILENCE_STOPS: Option[] = [
+const SILENCE_MINUTES = [5, 10, 15, 30, 60]
+// The settings file allows values outside the list.
+const silenceStops = (saved: number): Option[] => [
   { value: '0', label: 'Never' },
-  ...[5, 10, 15, 30, 60].map((minutes) => ({ value: String(minutes), label: `After ${minutes} minutes` })),
+  ...[...new Set([...SILENCE_MINUTES, saved])]
+    .filter((minutes) => minutes > 0)
+    .sort((a, b) => a - b)
+    .map((minutes) => ({ value: String(minutes), label: `After ${minutes} minutes` })),
 ]
 const LANGUAGES: Option[] = [
   { value: 'en', label: 'English' },
@@ -121,7 +126,7 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
               hint="Listens only to the computer's sound: stops the recording when it has been silent this long, after at least a minute of sound. Talk in the room does not count, so keep this off for hybrid or in-person meetings."
               value={String(d.get('stop_after_silence_min'))}
               onChange={(v) => d.choose('stop_after_silence_min', Number(v))}
-              options={SILENCE_STOPS}
+              options={silenceStops(d.get('stop_after_silence_min'))}
             />
           </div>
         )}
