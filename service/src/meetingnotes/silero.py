@@ -1,5 +1,6 @@
 """Silero voice detection (the model file ships with the package) run by OpenVINO on the CPU."""
 import functools
+import os
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,8 @@ BATCH_FRAMES = 10_000
 
 @functools.cache
 def _compiled_model() -> Any:
+    # `import openvino` loads its conversion tools, which send a usage event unless opted out.
+    os.environ.setdefault("OPENVINO_TELEMETRY_OPTOUT", "1")
     try:
         import openvino as ov
     except ImportError as exc:

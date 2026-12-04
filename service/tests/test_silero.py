@@ -40,6 +40,27 @@ def test_the_state_carries_over_between_model_calls(monkeypatch):
     assert np.allclose(silero.speech_probabilities(audio), whole, atol=1e-5)
 
 
+def test_openvino_telemetry_is_opted_out_before_openvino_is_imported(monkeypatch):
+    environ = {}
+    monkeypatch.setattr("meetingnotes.silero.os.environ", environ)
+    seen = {}
+
+    class Core:
+        def __init__(self):
+            seen["optout"] = environ.get("OPENVINO_TELEMETRY_OPTOUT")
+
+        def read_model(self, path):
+            return path
+
+        def compile_model(self, model, device, config):
+            return "compiled"
+
+    monkeypatch.setitem(sys.modules, "openvino", type(sys)("openvino"))
+    sys.modules["openvino"].Core = Core
+    assert silero._compiled_model.__wrapped__() == "compiled"
+    assert seen["optout"] == "1"
+
+
 BLOCKED = """
 import sys
 for name in ("faster_whisper", "av", "ctranslate2", "onnxruntime"):
