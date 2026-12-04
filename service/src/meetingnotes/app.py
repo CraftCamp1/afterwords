@@ -317,6 +317,9 @@ class RecordingSession:
     def levels(self) -> RecorderLevels | None:
         return self.recorder.levels()
 
+    def call_quiet_s(self) -> float | None:
+        return self.recorder.call_quiet_s()
+
     def stop(self) -> tuple[Meeting, Job]:
         # If this raises, the lock stays held: stop can be called again, or a later process recovers it.
         if self._result is None:

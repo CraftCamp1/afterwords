@@ -805,6 +805,10 @@ class SettingsOut(BaseModel):
         " and a Hugging Face token"
     )
     audio_retention_hours: int
+    stop_after_silence_min: int = Field(
+        description="Stop a recording when the computer audio of a call has been silent this many"
+        " minutes; 0 is off"
+    )
     archive_after_days: int | None = Field(
         default=None, description="Archive meetings older than this many days; null is off. Always sent"
     )
@@ -839,6 +843,7 @@ class SettingsPatch(Request):
     speaker_labels_max_minutes: Annotated[int, Field(ge=1, le=600)] | MISSING = MISSING
     speaker_backend: SpeakerBackend | MISSING = MISSING
     audio_retention_hours: Annotated[int, Field(ge=0, le=24)] | MISSING = MISSING
+    stop_after_silence_min: Annotated[int, Field(ge=0, le=120)] | MISSING = MISSING
     archive_after_days: RetentionDays | None | MISSING = Field(
         default=MISSING, description="null turns the archive rule off"
     )

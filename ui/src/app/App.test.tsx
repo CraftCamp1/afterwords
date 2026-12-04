@@ -530,4 +530,14 @@ describe('the app against the mock service', () => {
     await user.tab()
     await waitFor(() => expect(db.settings.audio_retention_hours).toBe(12))
   })
+
+  it('saves after how many silent minutes a call recording stops', async () => {
+    const { user, db } = renderApp('default', '#/settings')
+    const minutes = await screen.findByLabelText('Stop when the call has been silent (minutes)')
+    expect(minutes).toHaveValue(0)
+    await user.clear(minutes)
+    await user.type(minutes, '10')
+    await user.tab()
+    await waitFor(() => expect(db.settings.stop_after_silence_min).toBe(10))
+  })
 })

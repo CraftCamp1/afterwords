@@ -85,6 +85,8 @@ EXPORT_PROBLEMS = {404: _PROBLEM, 409: _PROBLEM, 503: _PROBLEM}
 
 # The level meters' rate while recording: enough for bars that follow speech.
 LEVELS_INTERVAL_S = 0.1
+# How often a running recording is checked for a call that has ended.
+CALL_END_POLL_S = 5.0
 
 # How long shutdown waits for a background index run to stop between two files.
 INDEX_STOP_TIMEOUT_S = 10.0
@@ -510,6 +512,25 @@ def create_app(
         except Exception as exc:
             log.warning("retention run failed: %s", type(exc).__name__)
 
+    async def _stop_when_the_call_ends() -> None:
+        # On the loop, as the handlers are: stop() writes through the shared connection.
+        while True:
+            await asyncio.sleep(CALL_END_POLL_S)
+            session, limit_s = state.session, deps.settings.stop_after_silence_min * 60
+            if session is None or limit_s <= 0:
+                continue
+            quiet_s = session.call_quiet_s()
+            if quiet_s is None or quiet_s < limit_s:
+                continue
+            try:
+                meeting, _ = session.stop()
+            except Exception as exc:
+                log.error("recording not stopped after the call ended: %s", type(exc).__name__)
+                continue
+            if state.session is session:
+                state.session = None
+            log.info("meeting %d stopped: no computer audio for %d s", meeting.id, quiet_s)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # Handlers that use the connection are async and never await, so they run one at a time on
@@ -528,9 +549,11 @@ def create_app(
         if worker is not None or run_jobs:
             state.worker = worker or WorkerProcess(deps.data_dir, drop_env=(TOKEN_ENV,))
             state.worker.start()
+        call_end = asyncio.create_task(_stop_when_the_call_ends())
         try:
             yield
         finally:
+            call_end.cancel()
             if state.session is not None:
                 try:
                     meeting, _ = state.session.stop()

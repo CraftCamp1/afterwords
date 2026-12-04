@@ -36,6 +36,8 @@ SIGNAL_PEAK = 1e-4
 # Silence this long means no signal. The others in a call can be quiet for a while; a muted
 # microphone should show soon.
 NO_SIGNAL_S: dict[Track, float] = {"mic": 5.0, "system": 15.0}
+# Computer audio counts as a call once it has carried this much sound: a notification is far less.
+CALL_SOUND_S = 60.0
 
 State = Literal["idle", "recording", "paused", "stopped"]
 
@@ -191,6 +193,8 @@ class _Track:
     starved: bool = False
     # (level, when, last sound): replaced as one tuple, so levels() reads it without the lock.
     meter: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    sounded_s: float = 0.0
+    opened_at: float = 0.0
 
 
 class Recorder:
@@ -309,6 +313,16 @@ class Recorder:
         mic, system = (self._source_level(track, now, state == "paused") for track in self._tracks)
         return RecorderLevels(mic=mic, system=system)
 
+    def call_quiet_s(self) -> float | None:
+        """Seconds since the computer audio last carried sound, once it has carried a call's worth
+        (CALL_SOUND_S). None before that, while paused, while its device is lost and when not
+        recording: none of those says a call has ended."""
+        system = self._tracks[1]
+        if self._state != "recording" or not system.active or system.sounded_s < CALL_SOUND_S:
+            return None
+        # Time while the device was lost is not quiet either.
+        return max(0.0, self._clock() - max(system.meter[2], system.opened_at))
+
     def _source_level(self, track: _Track, now: float, paused: bool) -> SourceLevel:
         if paused:
             return SourceLevel(level=0.0, signal=True)
@@ -375,6 +389,7 @@ class Recorder:
             peak = max(float(block.max()), -float(block.min()))
             if peak >= SIGNAL_PEAK:
                 heard = now
+                track.sounded_s += len(block) / track.rate
             level = max(level, peak_level(peak))
         track.meter = (level, now, heard)
 
@@ -411,6 +426,7 @@ class Recorder:
             track.backoff = min(track.backoff * 2, RETRY_MAX_S)
             return
         track.rate = rate
+        track.opened_at = now
         track.active = True
         track.backoff = RETRY_FIRST_S
         track.starved = True

@@ -212,6 +212,38 @@ def test_retry_requeues_a_failed_job_once(deps):
         assert client.post(f"/meetings/{meeting_id}/retry").status_code == 409
 
 
+def wait_until_idle(client):
+    deadline = time.monotonic() + 5
+    while client.get("/recording/status").json()["active"] and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return not client.get("/recording/status").json()["active"]
+
+
+def test_a_recording_stops_once_the_call_has_been_quiet_for_the_set_minutes(deps, monkeypatch):
+    monkeypatch.setattr(api, "CALL_END_POLL_S", 0.01)
+    quiet = {"s": None}
+    monkeypatch.setattr(app.RecordingSession, "call_quiet_s", lambda self: quiet["s"])
+    with client_for(deps) as client:
+        # Off unless set, however quiet the call is.
+        quiet["s"] = 3600.0
+        meeting_id = client.post("/recording/start").json()["meeting_id"]
+        time.sleep(0.1)
+        assert client.get("/recording/status").json()["active"]
+        assert client.patch("/settings", json={"stop_after_silence_min": 2}).status_code == 200
+        assert wait_until_idle(client)
+        assert client.get(f"/meetings/{meeting_id}").json()["meeting"]["status"] == "queued"
+
+        # Not while the call goes on, nor before a call was heard.
+        for value in (119.0, None):
+            quiet["s"] = value
+            client.post("/recording/start")
+            time.sleep(0.1)
+            assert client.get("/recording/status").json()["active"]
+            client.post("/recording/stop")
+        for bad in (-1, 121, 1.5):
+            assert client.patch("/settings", json={"stop_after_silence_min": bad}).status_code == 422
+
+
 def test_recording_start_pause_resume_stop_is_processed_by_the_worker(deps):
     with client_with_worker(deps) as client:
         assert client.get("/health").json()["worker"] is True

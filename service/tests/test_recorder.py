@@ -3,7 +3,7 @@ import pytest
 import soundfile as sf
 
 from fakes import FakeClock, FakeSource
-from meetingnotes.recorder import Recorder, RecorderStateError, TrackWriter
+from meetingnotes.recorder import Recorder, RecorderStateError, TrackWriter, core
 from meetingnotes.recorder.core import SLACK_S, TARGET_RATE, LinearResampler
 from meetingnotes.recorder.wasapi import find_device
 
@@ -312,3 +312,35 @@ def test_a_lost_source_has_no_signal_and_a_paused_recording_shows_quiet_meters(t
     # Time in the pause does not count as silence.
     assert rec.levels().mic.signal
     rec.stop()
+
+
+def test_call_quiet_counts_from_the_last_computer_audio_once_a_call_was_heard(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "CALL_SOUND_S", 2.0)
+    rec, clock, mic, system = make(tmp_path)
+    assert rec.call_quiet_s() is None
+    rec.start()
+    # A short sound is not a call, however long the silence after it.
+    run(rec, clock, 1.0, mic, system)
+    run(rec, clock, 30.0, mic)
+    assert rec.call_quiet_s() is None
+    run(rec, clock, 1.5, mic, system)
+    assert rec.call_quiet_s() == pytest.approx(0.0, abs=0.2)
+    run(rec, clock, 20.0, mic)
+    assert rec.call_quiet_s() == pytest.approx(20.0, abs=0.2)
+
+    rec.pause()
+    assert rec.call_quiet_s() is None
+    run(rec, clock, 60.0, mic)
+    rec.resume()
+    # Time in the pause does not count.
+    assert rec.call_quiet_s() == pytest.approx(0.0, abs=0.2)
+    system.lost = True
+    system.failing_opens = 1000
+    run(rec, clock, 10.0, mic)
+    assert rec.call_quiet_s() is None
+    # Nor does the time the device was lost.
+    system.failing_opens = 0
+    run(rec, clock, 6.0, mic)
+    assert rec.call_quiet_s() < 6.0
+    rec.stop()
+    assert rec.call_quiet_s() is None

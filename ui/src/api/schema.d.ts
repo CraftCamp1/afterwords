@@ -3489,6 +3489,11 @@ export interface components {
             /** Audio Retention Hours */
             audio_retention_hours: number;
             /**
+             * Stop After Silence Min
+             * @description Stop a recording when the computer audio of a call has been silent this many minutes; 0 is off
+             */
+            stop_after_silence_min: number;
+            /**
              * Archive After Days
              * @description Archive meetings older than this many days; null is off. Always sent
              */
@@ -3567,6 +3572,8 @@ export interface components {
             speaker_backend?: "sherpa-onnx" | "pyannote";
             /** Audio Retention Hours */
             audio_retention_hours?: number;
+            /** Stop After Silence Min */
+            stop_after_silence_min?: number;
             /**
              * Archive After Days
              * @description null turns the archive rule off

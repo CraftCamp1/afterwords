@@ -783,6 +783,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `speaker_model` | `pyannote/speaker-diarization-community-1` | pyannote only: Hugging Face repo id of the pipeline, or a local folder with its `config.yaml` and models |
 | `speaker_model_revision` | a fixed commit | pyannote only: commit of the Hugging Face pipeline; empty takes the latest. Change it together with `speaker_model` |
 | `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once. The app accepts 0 to 24 |
+| `stop_after_silence_min` | `0` | Stops a recording when the computer audio has been silent this many minutes, once it has carried a minute of sound (a call). `0` is off. The app accepts 0 to 120. A recording that never had computer audio, a paused one and one whose output device is lost are not stopped |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
 | `transcriber` | `openvino` | `openvino` or `faster-whisper` (see Transcription) |
 | `openvino_model` | `OpenVINO/whisper-large-v3-turbo-int8-ov` | Hugging Face repo id (`owner/name`) or a local folder with an OpenVINO Whisper model |

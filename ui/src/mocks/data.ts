@@ -962,6 +962,7 @@ export const DEFAULT_SETTINGS: Settings = {
   speaker_labels_max_minutes: 180,
   speaker_backend: 'sherpa-onnx',
   audio_retention_hours: 24,
+  stop_after_silence_min: 0,
   archive_after_days: null,
   delete_after_days: null,
   default_language: 'en',

@@ -11238,6 +11238,11 @@
             "type": "integer",
             "title": "Audio Retention Hours"
           },
+          "stop_after_silence_min": {
+            "type": "integer",
+            "title": "Stop After Silence Min",
+            "description": "Stop a recording when the computer audio of a call has been silent this many minutes; 0 is off"
+          },
           "archive_after_days": {
             "anyOf": [
               {
@@ -11348,6 +11353,7 @@
           "speaker_labels_max_minutes",
           "speaker_backend",
           "audio_retention_hours",
+          "stop_after_silence_min",
           "default_language",
           "transcriber",
           "openvino_model",
@@ -11411,6 +11417,12 @@
             "maximum": 24.0,
             "minimum": 0.0,
             "title": "Audio Retention Hours"
+          },
+          "stop_after_silence_min": {
+            "type": "integer",
+            "maximum": 120.0,
+            "minimum": 0.0,
+            "title": "Stop After Silence Min"
           },
           "archive_after_days": {
             "anyOf": [

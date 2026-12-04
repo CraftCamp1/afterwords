@@ -76,7 +76,7 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
         id="recording"
         title="Recording"
         settings={settings}
-        keys={['mic_device', 'system_device', 'default_space']}
+        keys={['mic_device', 'system_device', 'default_space', 'stop_after_silence_min']}
         description="Which devices are recorded, and the defaults for a new recording."
         extra={
           devices.data && !devices.data.available ? (
@@ -104,6 +104,16 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
               value={d.get('default_space')}
               onChange={(v) => d.choose('default_space', v === 'personal' ? 'personal' : 'work')}
               options={SPACES}
+            />
+            <NumberField
+              label="Stop when the call has been silent (minutes)"
+              hint="Stops the recording when no sound has come from the call for this long. 0 never stops it. A recording without a call is not stopped."
+              value={d.get('stop_after_silence_min')}
+              onChange={(v) => d.set('stop_after_silence_min', v)}
+              onBlur={d.commit}
+              onInvalid={() => d.discard('stop_after_silence_min')}
+              min={0}
+              max={120}
             />
           </div>
         )}

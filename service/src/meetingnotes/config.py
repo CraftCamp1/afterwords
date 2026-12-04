@@ -46,6 +46,8 @@ class Settings:
     # Commit of the Hugging Face pipeline; empty takes the latest. Change it together with speaker_model.
     speaker_model_revision: str = "3533c8cf8e369892e6b79ff1bf80f7b0286a54ee"
     audio_retention_hours: int = 24
+    # Stops a recording when the computer audio of a call has been silent this long; 0 is off.
+    stop_after_silence_min: int = 0
     # Archive or delete meetings older than this many days; None is off (the default). Delete must
     # be more days than archive when both are set.
     archive_after_days: int | None = None
@@ -248,6 +250,7 @@ _CHECKS: dict[str, Callable[[Any], Any]] = {
     "speaker_backend": _choice(SPEAKER_BACKENDS),
     "default_language": _language,
     "audio_retention_hours": _int_at_least(0),
+    "stop_after_silence_min": _int_at_least(0),
     "archive_after_days": _days_or_off,
     "delete_after_days": _days_or_off,
     "speaker_labels_max_minutes": _int_at_least(1),
