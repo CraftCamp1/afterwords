@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 import pytest
 
 from fakes import make_deps
-from meetingnotes import exporter, logseq_api, modelfiles
+from meetingnotes import exporter, logseq_api, modelfiles, speech_devices
 from meetingnotes.db.connection import connect
 
 
@@ -28,6 +28,13 @@ def documents(tmp_path, monkeypatch):
     folder = tmp_path / "Documents"
     monkeypatch.setattr(exporter, "documents_dir", lambda: folder)
     return folder
+
+
+@pytest.fixture(autouse=True)
+def no_real_speech_devices(monkeypatch):
+    """Tests never ask this PC's hardware: nothing is found unless a test passes its own core."""
+    real = speech_devices.detect
+    monkeypatch.setattr(speech_devices, "detect", lambda core=None: real(core) if core is not None else [])
 
 
 @pytest.fixture(autouse=True)

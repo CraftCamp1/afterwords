@@ -54,6 +54,7 @@ export const keys = {
   exportText: (id: number, format: ExportFormat, parts: readonly ExportPart[]) =>
     ['export', id, format, [...parts]] as const,
   exportFolders: ['exportFolders'] as const,
+  speechDevices: ['speechDevices'] as const,
   compareInfo: (id: number) => ['compareInfo', id] as const,
   comparisons: (id: number) => ['comparisons', id] as const,
   comparison: (id: number, comparisonId: number) => ['comparison', id, comparisonId] as const,
@@ -249,6 +250,11 @@ export function useExportText(id: number, format: ExportFormat, parts: readonly 
 
 export function useExportFolders() {
   return useQuery({ queryKey: keys.exportFolders, queryFn: () => api((c) => c.GET('/export/folders')) })
+}
+
+/** This PC's hardware does not change while the app runs. */
+export function useSpeechDevices() {
+  return useQuery({ queryKey: keys.speechDevices, queryFn: () => api((c) => c.GET('/speech/devices')), staleTime: Infinity })
 }
 
 export function useCompareInfo(id: number, enabled: boolean) {

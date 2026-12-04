@@ -1,10 +1,11 @@
 import { useRef } from 'react'
-import { useDevices, useSettings } from '../../api/queries'
+import { useDevices, useSettings, useSpeechDevices } from '../../api/queries'
 import type { Settings } from '../../api/types'
 import { ErrorState, Loading } from '../../components/States'
 import controls from '../../styles/controls.module.css'
 import { SPACES } from '../../lib/engines'
 import { hasRetention } from '../../lib/retention'
+import { speechDeviceOptions } from '../../lib/speechDevices'
 import type { ThemePreference } from '../../lib/theme'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { BackupSettings } from './BackupSettings'
@@ -62,6 +63,7 @@ export function SettingsPage({ theme }: Props) {
 
 function Sections({ settings, theme }: { settings: Settings; theme: Props['theme'] }) {
   const devices = useDevices()
+  const speech = useSpeechDevices().data
   const deviceOptions = (names: readonly string[] | undefined): Option[] => [
     { value: '', label: 'Windows default' },
     ...(names ?? []).map((name) => ({ value: name, label: name })),
@@ -157,14 +159,14 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
               <>
                 <SelectField
                   label="Device"
-                  hint="GPU is the graphics built into the processor."
+                  hint={
+                    speech?.devices.length
+                      ? 'What this PC has. The processor is used when the chosen device cannot load the model.'
+                      : 'GPU is the graphics built into the processor.'
+                  }
                   value={d.get('openvino_device')}
                   onChange={(v) => d.choose('openvino_device', v)}
-                  options={[
-                    { value: 'GPU', label: 'GPU (integrated graphics)' },
-                    { value: 'CPU', label: 'CPU' },
-                    { value: 'NPU', label: 'NPU (slow first load)' },
-                  ]}
+                  options={speechDeviceOptions(speech, d.get('openvino_device'))}
                 />
                 <TextField
                   label="Model"

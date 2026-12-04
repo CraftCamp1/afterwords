@@ -2317,6 +2317,13 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json(codeMatchesOut(m))
     }),
 
+    http.get(url('/speech/devices'), () => {
+      const best = (['discrete', 'integrated'] as const)
+        .map((kind) => db.speechDevices.find((d) => d.kind === kind))
+        .find((d) => d != null)
+      return json({ devices: db.speechDevices, recommended: best?.id ?? 'CPU' })
+    }),
+
     http.get(url('/export/folders'), () => {
       const reason = logseqProblem()
       return json({

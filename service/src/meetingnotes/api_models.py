@@ -1043,6 +1043,17 @@ class SetupStatus(BaseModel):
     )
 
 
+class SpeechDevice(BaseModel):
+    id: str = Field(description="The value for the openvino_device setting")
+    name: str
+    kind: Literal["cpu", "integrated", "discrete", "npu", "other"]
+
+
+class SpeechDevices(BaseModel):
+    devices: list[SpeechDevice] = Field(description="Empty when the PC's devices could not be listed")
+    recommended: str = Field(description="A graphics card, else the processor's graphics, else CPU")
+
+
 class SetupDone(Request):
     default_engine: EngineName = Field(description="The engine new meetings use; it must be ready")
 

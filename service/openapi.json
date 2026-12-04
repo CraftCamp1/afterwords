@@ -4474,7 +4474,7 @@
           "settings"
         ],
         "summary": "Complete Setup",
-        "description": "Choose the default engine and mark the first-run setup done. The engine must be ready (409).",
+        "description": "Choose the default engine and mark the first-run setup done. The engine must be ready (409).\nA speech device still at its default is set to the one that suits this PC.",
         "operationId": "completeSetup",
         "requestBody": {
           "content": {
@@ -4533,6 +4533,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/speech/devices": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get Speech Devices",
+        "description": "The devices on this PC that can run the OpenVINO speech model, and the one that suits it.",
+        "operationId": "getSpeechDevices",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechDevices"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -11858,6 +11900,60 @@
           "token"
         ],
         "title": "SpeakersToken"
+      },
+      "SpeechDevice": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The value for the openvino_device setting"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "cpu",
+              "integrated",
+              "discrete",
+              "npu",
+              "other"
+            ],
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "title": "SpeechDevice"
+      },
+      "SpeechDevices": {
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/SpeechDevice"
+            },
+            "type": "array",
+            "title": "Devices",
+            "description": "Empty when the PC's devices could not be listed"
+          },
+          "recommended": {
+            "type": "string",
+            "title": "Recommended",
+            "description": "A graphics card, else the processor's graphics, else CPU"
+          }
+        },
+        "type": "object",
+        "required": [
+          "devices",
+          "recommended"
+        ],
+        "title": "SpeechDevices"
       },
       "SpeechModelStatus": {
         "properties": {

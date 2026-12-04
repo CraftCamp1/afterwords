@@ -788,7 +788,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `transcriber` | `openvino` | `openvino` or `faster-whisper` (see Transcription) |
 | `openvino_model` | `OpenVINO/whisper-large-v3-turbo-int8-ov` | Hugging Face repo id (`owner/name`) or a local folder with an OpenVINO Whisper model |
 | `openvino_model_revision` | a fixed commit | Commit of the Hugging Face model; empty takes the latest. Change it together with `openvino_model` |
-| `openvino_device` | `GPU` | OpenVINO device: `GPU` (integrated graphics), `CPU` or `NPU` (the AI chip; its first load takes minutes) |
+| `openvino_device` | `GPU` | OpenVINO device: `GPU` (integrated graphics), `CPU` or `NPU` (the AI chip; its first load takes minutes). When the first-run setup is finished and this is still the default, it is set to the device that suits the PC: a graphics card OpenVINO can use, else the processor's built-in graphics, else `CPU` (`GET /speech/devices` lists them; the NPU is never picked) |
 | `whisper_model` | `large-v3-turbo` | faster-whisper speech model |
 | `whisper_detect_model` | empty | Model for language detection; empty uses `whisper_model`. Set it to a multilingual model when `whisper_model` is English-only (such as `distil-large-v3`) |
 | `whisper_models_by_language` | `{}` | Another model per language, keyed by the detected language code, for example `{"no": "<model name>"}`. Norwegian is always `no` (`nb` and `nn` count as `no`) |

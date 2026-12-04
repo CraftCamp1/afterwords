@@ -947,8 +947,29 @@ export interface paths {
         /**
          * Complete Setup
          * @description Choose the default engine and mark the first-run setup done. The engine must be ready (409).
+         *     A speech device still at its default is set to the one that suits this PC.
          */
         post: operations["completeSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/speech/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Speech Devices
+         * @description The devices on this PC that can run the OpenVINO speech model, and the one that suits it.
+         */
+        get: operations["getSpeechDevices"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3768,6 +3789,34 @@ export interface components {
              * @description Write-only: stored in the Windows Credential Manager and never returned
              */
             token: string;
+        };
+        /** SpeechDevice */
+        SpeechDevice: {
+            /**
+             * Id
+             * @description The value for the openvino_device setting
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "cpu" | "integrated" | "discrete" | "npu" | "other";
+        };
+        /** SpeechDevices */
+        SpeechDevices: {
+            /**
+             * Devices
+             * @description Empty when the PC's devices could not be listed
+             */
+            devices: components["schemas"]["SpeechDevice"][];
+            /**
+             * Recommended
+             * @description A graphics card, else the processor's graphics, else CPU
+             */
+            recommended: string;
         };
         /** SpeechModelStatus */
         SpeechModelStatus: {
@@ -7151,6 +7200,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSpeechDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechDevices"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
                 };
             };
         };

@@ -37,6 +37,7 @@ from meetingnotes import (
     models,
     retention,
     speakers,
+    speech_devices,
     store,
 )
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
@@ -1802,14 +1803,29 @@ def create_app(
         "/setup", operation_id="completeSetup", tags=["settings"], responses={409: _PROBLEM, 503: _PROBLEM}
     )
     def complete_setup(body: m.SetupDone) -> m.SetupStatus:
-        """Choose the default engine and mark the first-run setup done. The engine must be ready (409)."""
+        """Choose the default engine and mark the first-run setup done. The engine must be ready (409).
+        A speech device still at its default is set to the one that suits this PC."""
         status = engine_status.engine_status(deps.settings, body.default_engine)
         if not status.usable:
             raise HTTPException(409, f"{status.display_name} is not ready: {status.reason}")
         old_default = deps.settings.default_engine
-        save_settings({"default_engine": body.default_engine, "setup_done": True})
+        changes: dict[str, Any] = {"default_engine": body.default_engine, "setup_done": True}
+        if deps.settings.openvino_device == Settings().openvino_device:
+            found = speech_devices.detect()
+            if found and speech_devices.recommended(found) != deps.settings.openvino_device:
+                changes["openvino_device"] = speech_devices.recommended(found)
+        save_settings(changes)
         follow_default(old_default)
         return get_setup()
+
+    @app.get("/speech/devices", operation_id="getSpeechDevices", tags=["settings"])
+    def get_speech_devices() -> m.SpeechDevices:
+        """The devices on this PC that can run the OpenVINO speech model, and the one that suits it."""
+        found = speech_devices.detect()
+        return m.SpeechDevices(
+            devices=[m.SpeechDevice.model_validate(asdict(d)) for d in found],
+            recommended=speech_devices.recommended(found),
+        )
 
     @app.get("/speakers", operation_id="getSpeakersStatus", tags=["settings"])
     def speakers_status() -> m.SpeakersStatus:
