@@ -293,6 +293,23 @@ describe('the app against the mock service', () => {
     })
   })
 
+  it('shows the meeting tags as pills, counting those past the third', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    const meeting = db.meetings.find((m) => m.id === 1)
+    if (!meeting) throw new Error('no meeting 1')
+    const names = meeting.tagIds.map((id) => db.tags.find((t) => t.id === id)?.name ?? '')
+    const pills = await screen.findByRole('list', { name: 'Tags' })
+    expect(within(pills).getAllByRole('listitem').map((item) => item.textContent).sort()).toEqual([...names].sort())
+
+    await user.click(screen.getByRole('button', { name: /^Tags: / }))
+    const popover = screen.getByRole('dialog', { name: 'Tags for this meeting' })
+    for (const tag of db.tags.filter((t) => !meeting.tagIds.includes(t.id)).slice(0, 4 - names.length)) {
+      await user.click(within(popover).getByRole('checkbox', { name: tag.name }))
+    }
+    await waitFor(() => expect(within(pills).getAllByRole('listitem').at(-1)).toHaveTextContent('+1'))
+    expect(within(pills).getAllByRole('listitem')).toHaveLength(4)
+  })
+
   it('filters by a tag picked from the search suggestions', async () => {
     const { user } = renderApp()
     await screen.findByText('Weekly sync: release planning')

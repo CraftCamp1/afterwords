@@ -1,3 +1,59 @@
+.picker {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pill {
+  flex: 0 1 auto;
+  min-width: 28px;
+  max-width: 140px;
+  padding: 3px 10px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.more {
+  flex: none;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+.add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+
+.add:hover,
+.add[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--text);
+}
+
 .form {
   display: grid;
   gap: 6px;

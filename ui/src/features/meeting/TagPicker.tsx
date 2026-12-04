@@ -4,33 +4,48 @@ import { useCreateTag, useMeetingTag, useTags } from '../../api/queries'
 import type { Meeting } from '../../api/types'
 import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
+import { Icon } from '../../components/Icon'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
-import { tagText } from '../../lib/format'
 import controls from '../../styles/controls.module.css'
 import bar from './MeetingTopBar.module.css'
 import styles from './TagPicker.module.css'
-import { TriggerText } from './TriggerText'
 
-/** The meeting's tags as a small button; it opens a popover to find, tick or create tags. */
+// The rest are only counted, so the bar keeps room for the cloud notice and save status.
+const PILLS_SHOWN = 3
+
+/** The meeting's tags as pills, with a plus button that opens a popover to find, tick or create tags. */
 export function TagPicker({ meeting }: { meeting: Meeting }) {
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
-  const names = tagText(meeting.tags)
+  const tagged = meeting.tags.length > 0
+  const more = meeting.tags.length - PILLS_SHOWN
 
   return (
-    <div className={cx(floating.anchor, bar.shrink)} ref={anchor}>
+    <div className={cx(floating.anchor, bar.shrink, styles.picker)} ref={anchor}>
+      {tagged && (
+        <ul className={styles.pills} aria-label="Tags">
+          {meeting.tags.slice(0, PILLS_SHOWN).map((tag) => (
+            <li key={tag.id} className={styles.pill} title={tag.name}>
+              {tag.name}
+            </li>
+          ))}
+          {more > 0 && <li className={styles.more}>+{more}</li>}
+        </ul>
+      )}
       <button
         ref={trigger}
         type="button"
-        className={cx(bar.ghost, 'press')}
-        aria-label={names ? `Tags: ${meeting.tags.map((t) => t.name).join(', ')}` : 'Add tags'}
+        className={cx(tagged ? styles.add : bar.ghost, 'press')}
+        aria-label={tagged ? `Tags: ${meeting.tags.map((t) => t.name).join(', ')}` : 'Add tags'}
+        title={tagged ? 'Change tags' : undefined}
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => setOpen(!open)}
       >
-        <TriggerText text={names || 'Add tags'} />
+        <Icon name="plus" size={14} />
+        {!tagged && <span>Add tags</span>}
       </button>
       {open && (
         <Popover label="Tags for this meeting" anchor={anchor} trigger={trigger} onClose={() => setOpen(false)}>
