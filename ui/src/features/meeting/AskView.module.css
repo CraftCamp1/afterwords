@@ -67,7 +67,7 @@
 
 .exchange {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .question {
@@ -94,6 +94,11 @@
   display: grid;
   gap: var(--space-2);
   min-width: 0;
+}
+
+/* The answer's last paragraph would add its own gap before the time links. */
+.answer > :first-child > :last-child {
+  margin-bottom: 0;
 }
 
 .failed {

@@ -43,7 +43,7 @@
 
 .topicTitle {
   margin-bottom: var(--space-1);
-  font-size: var(--fs-ui);
+  font-size: var(--fs-body);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
