@@ -208,7 +208,8 @@ export function AskView({ detail, queueBusy, pageRef, onOpenLine }: Props) {
                 anchor={anchor}
                 trigger={send}
                 align="end"
-                className={styles.above}
+                // With no questions yet the room is below; above, it would cover the examples.
+                className={questions.length === 0 ? undefined : styles.above}
                 onClose={() => {
                   setConfirming(null)
                   field.current?.focus()
@@ -235,7 +236,7 @@ export function AskView({ detail, queueBusy, pageRef, onOpenLine }: Props) {
             {reason}
           </p>
         )}
-        {!data.is_local && !reason && (
+        {!data.is_local && !reason && confirming !== 'ask' && (
           <p className={styles.cloudNotice}>
             <Icon name="cloud" size={15} />
             <span>{sentText(data, data.destination)}</span>
