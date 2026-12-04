@@ -229,6 +229,13 @@ describe('first-run setup', () => {
     expect(choices.at(-1)).toHaveAccessibleDescription(/Needs a separate install/)
   })
 
+  it('reminds a new user to tell participants and to check what the employer allows', async () => {
+    renderApp('firstrun', '#/')
+    await screen.findByRole('heading', { name: 'Choose a summary engine', level: 1 }, WAIT)
+    expect(screen.getByText(/tell the other participants that the meeting is recorded/)).toBeVisible()
+    expect(screen.getByText(/check what your employer allows/)).toBeVisible()
+  })
+
   it('sets up a chosen engine and finishes', async () => {
     const { db, user } = renderApp('firstrun', '#/')
     const heading = await screen.findByRole('heading', { name: 'Choose a summary engine', level: 1 }, WAIT)

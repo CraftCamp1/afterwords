@@ -62,6 +62,11 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
             Pick one and set it up; you can change it later in Settings.
           </p>
           {speechNote && <p className={styles.intro}>{speechNote}</p>}
+          <p className={styles.intro}>
+            <strong>Before you record:</strong> tell the other participants that the meeting is recorded. For work
+            meetings, and for meetings with people outside your organisation, check what your employer allows,
+            both for recording and for sending the text to an engine that is not on this PC.
+          </p>
 
           <fieldset className={styles.choices}>
             <legend className="visually-hidden">Summary engine</legend>
