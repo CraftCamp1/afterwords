@@ -106,8 +106,8 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
               options={SPACES}
             />
             <NumberField
-              label="Stop when the call has been silent (minutes)"
-              hint="Stops the recording when no sound has come from the call for this long. 0 never stops it. A recording without a call is not stopped."
+              label="Stop when the computer has been silent (minutes)"
+              hint="Listens only to the computer's sound: stops the recording when it has been silent this long, after at least a minute of sound. Talk in the room does not count, so keep this at 0 for hybrid or in-person meetings. 0 never stops it."
               value={d.get('stop_after_silence_min')}
               onChange={(v) => d.set('stop_after_silence_min', v)}
               onBlur={d.commit}
