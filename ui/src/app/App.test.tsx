@@ -146,6 +146,20 @@ describe('the app against the mock service', () => {
     expect(screen.getByRole('dialog', { name: 'New recording' })).toBeInTheDocument()
   })
 
+  it('jumps to a settings section from the settings menu', async () => {
+    const { user } = renderApp('default', '#/settings')
+    const menu = await screen.findByRole('navigation', { name: 'Settings sections' })
+    expect(within(menu).getByRole('button', { name: 'Engines' })).toHaveAttribute('aria-current', 'location')
+    const backup = within(menu).getByRole('button', { name: 'Backup' })
+    await user.click(backup)
+    expect(screen.getByRole('heading', { name: 'Backup', level: 2 })).toHaveFocus()
+    expect(backup).toHaveAttribute('aria-current', 'location')
+    // Every entry leads to a section on the page.
+    for (const entry of within(menu).getAllByRole('button')) {
+      expect(screen.getByRole('heading', { name: entry.textContent, level: 2 })).toBeInTheDocument()
+    }
+  })
+
   it('filters by space', async () => {
     const { user } = renderApp()
     await screen.findByText('Weekly sync: release planning')

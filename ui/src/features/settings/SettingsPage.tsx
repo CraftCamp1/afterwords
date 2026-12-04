@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useDevices, useSettings } from '../../api/queries'
 import type { Settings } from '../../api/types'
 import { ErrorState, Loading } from '../../components/States'
@@ -12,6 +13,7 @@ import { EnginesSettings } from './EnginesSettings'
 import { ExportSettings } from './ExportSettings'
 import { NumberField, SelectField, TextField, type Option } from './fields'
 import { RetentionSettings } from './RetentionSettings'
+import { SettingsNav } from './SettingsNav'
 import styles from './SettingsPage.module.css'
 import { SettingsSection } from './SettingsSection'
 import { SpeakersSettings } from './SpeakersSettings'
@@ -35,19 +37,23 @@ interface Props {
 
 export function SettingsPage({ theme }: Props) {
   const settings = useSettings()
+  const scroller = useRef<HTMLDivElement>(null)
   return (
     <div className={styles.page}>
       <div className={styles.bar}>
         <SidebarButton />
       </div>
-      <div className={styles.scroll}>
-        <div className={styles.reading}>
-          <h1 className={styles.pageTitle}>Settings</h1>
-          {settings.isPending && <Loading label="Loading settings" />}
-          {settings.isError && (
-            <ErrorState title="Settings could not be loaded" error={settings.error} onRetry={() => void settings.refetch()} />
-          )}
-          {settings.data && <Sections settings={settings.data} theme={theme} />}
+      <div ref={scroller} className={styles.scroll}>
+        <div className={styles.layout}>
+          {settings.data && <SettingsNav scroller={scroller} absent={hasRetention(settings.data) ? [] : ['old-meetings']} />}
+          <div className={styles.reading}>
+            <h1 className={styles.pageTitle}>Settings</h1>
+            {settings.isPending && <Loading label="Loading settings" />}
+            {settings.isError && (
+              <ErrorState title="Settings could not be loaded" error={settings.error} onRetry={() => void settings.refetch()} />
+            )}
+            {settings.data && <Sections settings={settings.data} theme={theme} />}
+          </div>
         </div>
       </div>
     </div>
@@ -64,6 +70,7 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
   return (
     <>
       <EnginesSettings settings={settings} />
+      <TemplatesSettings />
 
       <SettingsSection
         id="recording"
@@ -201,6 +208,9 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
       </SettingsSection>
 
       <SpeakersSettings settings={settings} />
+      <WordsSettings />
+      <TagsSettings />
+      <CodeSettings defaultSpace={settings.default_space} />
 
       <SettingsSection
         id="retention"
@@ -224,12 +234,8 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
 
       {hasRetention(settings) && <RetentionSettings settings={settings} />}
 
-      <WordsSettings />
-      <TemplatesSettings />
-      <TagsSettings />
-      <ExportSettings settings={settings} />
       <BackupSettings />
-      <CodeSettings defaultSpace={settings.default_space} />
+      <ExportSettings settings={settings} />
 
       <section id="appearance" className={styles.section} aria-labelledby="appearance-title">
         <h2 id="appearance-title" className={styles.sectionTitle} tabIndex={-1}>
