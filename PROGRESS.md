@@ -77,6 +77,11 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
 - Licence and default model: the code is under Apache-2.0 (`LICENSE`). The own-key engine defaults to Sonnet 5.5; a saved model setting is kept.
 - Before sharing: a consent reminder on the first-run screen, a sentence to copy into the meeting chat from the New recording dialog (it names where the text goes), `README.md` with install steps and limits, and `PRIVACY.md` on what leaves the PC. Changing the default engine now moves meetings that were on the old default, never from an engine on the PC to one elsewhere.
 
+- Interface round after the first weeks of use: the meeting's parts in tabs, the search field at the top right, the side menu in two parts (Meetings and Action items, then the list), Ask as a chat panel beside the page, and Settings with its own menu, which stands in the side menu's place while Settings is open (beside the sections when the side menu is folded away). Folders are chosen with the Windows folder dialog in the desktop app.
+- Logseq database graphs from the app: "Send to Logseq graph" in the meeting's menu, and the token and the graph are set in Settings, Export, with a status line that says what is missing (Logseq not running, no token, another graph open). The command line is no longer needed for it.
+- Automatic stop: a recording can stop by itself when the computer audio has been silent for a set time (off by default, 5 to 120 minutes, only after the call has had sound, never while paused). Windows shows a notification that says why it stopped.
+- Speech device: the app lists the devices OpenVINO finds and the first-run setup picks a discrete graphics card, else the integrated one, else the processor; the choice is a list in Settings.
+
 ## Not verified
 - The Ollama engine against a real Ollama (not installed).
 - Recording on real devices (`service/scripts/record_smoke.py` is the manual check), device changes
@@ -111,8 +116,11 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
 - Speech model download: no real download was run (a dropped connection, the retry, a company proxy, the faster transfer route the library may pick). The size is read from this PC's copy of the pinned model. For a meeting with no speech the list can briefly say "Downloading the speech model"; when the first track has no speech the bar stands still until the download passes the progress already shown. Not seen in the desktop window.
 - Old meetings: the real service over days, sleep and wake, a real database, the desktop window, a screen reader. Meetings back-dated before this version count from their start. A clock that ran fast during a finished run keeps later runs skipped until real time passes it. The confirm step is in the interface only; the API takes the setting directly. No screenshot of the "Delete N meetings now" button. At 240 px sidebar width the filter pills are tight.
 - Code insights: real repos and real meeting summaries, the local engine, the strength threshold of 0.75 on real code, the desktop window. The secret filter works by pattern and cannot catch everything, so a repo with secrets in its code should not be linked when a cloud engine is used. Hard links out of a repo are not detected. The acceptance step is in the interface; the API takes a request directly. Code insights are not in the export.
-- Logseq database graphs: how the page looks in Logseq (headings, the backslash before "#", code lines), a real meeting with a long transcript (hundreds of blocks in one call), a graph switched during an export, another Logseq version, the hidden token prompt in the app itself (it was typed in a terminal). No interface for it yet, and no tags or properties.
+- Logseq database graphs: how the page looks in Logseq (headings, the backslash before "#", code lines), a real meeting with a long transcript (hundreds of blocks in one call), a graph switched during an export, another Logseq version, the button and the setup in Settings against a real Logseq (stand-ins only), a busy Logseq (the status line can stay empty for up to 30 s). No tags or properties.
 
+- Interface round: the Windows folder dialog in the real window, the settings menu in the side menu in the desktop window and with a screen reader. Right after folding the side menu in or out, the marked section was only checked in a browser.
+- Automatic stop: real audio devices and a real call (tests use stand-ins), the notification on screen. It listens to the computer audio only, so a meeting in the room without a call never stops by itself.
+- Speech device: a PC with a discrete graphics card or without any (only this Intel PC was seen). Listing the devices at setup has no time limit.
 - Installer: never run. Not checked on a clean PC: the SmartScreen warning, first start, the model download, WebView2 missing, uninstall, and installing over an older version (the upgrade hook is compiled but has never run). Not checked on a non-Intel GPU. Whether the ONNX Runtime library inside sherpa-onnx reports anything through Windows event tracing is not known; no network attempt was seen.
 
 ## Phase 1 "done when"
@@ -120,19 +128,22 @@ Not met yet: it needs a real one-hour meeting from recording to stored summary. 
 before that check, as agreed.
 
 ## Waiting for you
+- One real meeting of about an hour from recording to stored summary: the final check of phase 1,
+  and of the automatic stop.
+- Logseq: with the Demo graph open, set the token and the graph in Settings, Export, and send one
+  meeting. Nothing is written to another graph until that works.
+- Run the installer on a second PC (`packaging/out/installer/`): the SmartScreen warning, first
+  start, the speech model download, uninstall.
+- Click Choose folder in Settings once (the Windows dialog was never seen on screen).
 - Install Ollama and pull two or three models in the 8 to 14 billion parameter range, for the free
-  engine and test 2.
-- A Norwegian meeting transcript for test 2, and Jamie's template text.
-- Run the recorder smoke check with a headset, then a real meeting as the final check of phase 1.
-- Try the desktop app: in `ui/`, `npm ci` then `npm run tauri:dev` (see `ui/README.md`, "Desktop
-  app"; the release exe also needs a `shell.json` that says how to start the service). Click the
-  tray icon and Quit, and check that a notification shows.
-- Look at the restyled interface in the app and say what should change.
-- Speaker labels: create a free Hugging Face token (read access), accept the terms of
-  `pyannote/speaker-diarization-community-1` on huggingface.co, then in `service/` run
-  `uv sync --all-extras`, `uv run meetingnotes speakers set-token` and
-  `uv run python scripts/speakers_check.py` (see `service/README.md`).
-- Open questions from the plan: employer policy, Logseq graph folder, speaker labelling default.
+  engine and test 2. A Norwegian meeting transcript for test 2.
+- Optional, only for the pyannote speaker labels: a free Hugging Face token (steps in
+  `service/README.md`). The built-in labels need nothing.
+- Open questions from the plan: employer policy, speaker labelling default, which Logseq graph is
+  the real target.
+- Open choices in the interface: the floating "New recording" pill, "Tasks" or "Action items", a
+  People page, Settings as one page or sections, guessed due dates, the app's name and icon, fewer
+  cloud notices.
 
 ## Known follow-ups
 - A database created before the summary template was reworded keeps the old default template
@@ -141,9 +152,7 @@ before that check, as agreed.
   in its on-disk history, and keep it out if so.
 - Meeting ids can be reused after a delete; an import should clear leftover audio in its folder.
 - NB-Whisper needs an OpenVINO conversion to be fast enough; not tested.
-- A packaged desktop build needs bundled Python and a default service command, an installer, code
-  signing and an installed app id for notifications; the worker also needs another start command
-  than `python -m`.
+- The installer is not code signed, so Windows SmartScreen warns on first run.
 - A second start of the app shows the window but may not bring it to the front.
 - Restyle, needs data the service does not give yet: "from your notes" highlights and timestamp
   chips in the summary, live transcript while recording.
@@ -166,10 +175,15 @@ before that check, as agreed.
     Lower priority.
 - The desktop shell's default start command uses `--all-extras`, which now also installs the
   speaker label packages (large) on a first start; it should name the extras it needs.
-- No formatter is enforced (`ruff format` would change 18 files).
+- No formatter is enforced (`ruff format` would change 74 files).
 - Compare notes: the add and edit form for notes from others has no autosave (it asks before discarding); the "notes changed" line can stay on until the next refresh after text is typed back; a compare job sets the meeting status to queued, so export waits for it; the queued line says "after the current job" also when nothing else runs.
 - Where in the code: Markdown headings match like code symbols, which gives noise for non-technical meetings (weigh them lower or ask for an identifier); repo ids can be reused after a remove; no indexing progress in numbers; focus after Remove relies on render timing.
 - Engines: the default model and effort of the own-key cloud engine are the owner's choice (cost); the library waits as long as a rate limit asks; a moved Ollama address is not flagged on retry; the engine hint (a command) is only shown by the CLI.
+
+- A smaller speech model for weak PCs: not built, needs a model choice and measurements.
+- A saved automatic-stop value outside the list in Settings shows as a bare number.
+- An export to a Logseq graph from the command line and from the app at the same time are not kept apart.
+- Tests that fail now and then under load, and pass alone: `serviceFailures.test.tsx` (newest text during a meeting switch), `codeInsights.test.tsx` (copy path), `test_diarize_sherpa.py` (two downloads at once).
 
 ## Workflow
 - `main` holds reviewed work only. Each feature is built on its own branch, gets a review, the full
