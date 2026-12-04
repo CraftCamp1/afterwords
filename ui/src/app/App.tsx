@@ -11,6 +11,7 @@ import { DRAWER_OVERLAY_QUERY } from '../features/meeting/transcriptToggle'
 import { usePendingDeletes, usePendingDeletesState } from '../features/meeting/pendingDeletesContext'
 import { RecordingPill } from '../features/recording/RecordingPill'
 import { SettingsPage } from '../features/settings/SettingsPage'
+import { showSettingsSection } from '../features/settings/settingsSections'
 import { SearchBox } from '../features/sidebar/SearchBox'
 import { SEARCH_INPUT_ID } from '../features/sidebar/searchFocus'
 import { Sidebar } from '../features/sidebar/Sidebar'
@@ -77,6 +78,8 @@ export function App() {
   )
   const sidebarTrigger = useRef<HTMLElement | null>(null)
   const sidebarWasOpen = useRef(false)
+  // A settings section chosen in the overlay: shown once the page can take focus again.
+  const settingsSection = useRef<string | null>(null)
   const theme = useTheme()
   const live = useLiveState()
   const tags = useTags()
@@ -135,7 +138,10 @@ export function App() {
       document.getElementById(SEARCH_INPUT_ID)?.focus()
     } else if (sidebarWasOpen.current) {
       const trigger = sidebarTrigger.current
-      if (trigger?.isConnected) trigger.focus()
+      const section = settingsSection.current
+      settingsSection.current = null
+      if (section) showSettingsSection(section)
+      else if (trigger?.isConnected) trigger.focus()
       else if (!overlayDrawer) focusMain()
     }
     sidebarWasOpen.current = sidebarOpen
@@ -256,6 +262,10 @@ export function App() {
               onFiltersChange={changeFilters}
               settingsOpen={route.view === 'settings'}
               onOpenSettings={() => openSettings()}
+              onSettingsSection={(id) => {
+                settingsSection.current = id
+                setSidebarOpen(false)
+              }}
               actionItemsOpen={route.view === 'action-items'}
               onOpenActionItems={openActionItems}
               search={sidebarOverlay ? <SearchBox {...searchProps} place="side" /> : null}

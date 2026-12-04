@@ -160,6 +160,42 @@ describe('the app against the mock service', () => {
     }
   })
 
+  it('puts the settings menu in the place of the meeting list', async () => {
+    const { user } = renderApp('default', '#/settings')
+    const side = await screen.findByRole('navigation', { name: 'Meetings and settings' })
+    await within(side).findByRole('navigation', { name: 'Settings sections' })
+    expect(within(side).queryByRole('region', { name: 'All meetings' })).not.toBeInTheDocument()
+    expect(within(side).queryByRole('button', { name: /^Meetings shown/ })).not.toBeInTheDocument()
+
+    await user.click(within(side).getByRole('button', { name: 'Meetings' }))
+    expect(await within(side).findByRole('region', { name: 'All meetings' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Settings sections' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the settings menu beside the sections while the side menu is folded away', async () => {
+    localStorage.setItem('meetingnotes.sidebarFolded', 'true')
+    const { user } = renderApp('default', '#/settings')
+    const menu = await screen.findByRole('navigation', { name: 'Settings sections' })
+    expect(screen.queryByRole('navigation', { name: 'Meetings and settings' })).not.toBeInTheDocument()
+    await user.click(within(menu).getByRole('button', { name: 'Tags' }))
+    expect(screen.getByRole('heading', { name: 'Tags', level: 2 })).toHaveFocus()
+  })
+
+  it('closes the narrow side menu on a settings section and moves focus to it', async () => {
+    const media = mockWidth(600)
+    try {
+      const { user } = renderApp('default', '#/settings')
+      await screen.findByRole('heading', { name: 'Backup', level: 2 })
+      await user.click(screen.getByRole('button', { name: 'Show meetings' }))
+      const menu = screen.getByRole('navigation', { name: 'Settings sections' })
+      await user.click(within(menu).getByRole('button', { name: 'Backup' }))
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Backup', level: 2 })).toHaveFocus())
+      expect(screen.getByRole('main')).not.toHaveAttribute('inert')
+    } finally {
+      media.mockRestore()
+    }
+  })
+
   it('filters by space', async () => {
     const { user } = renderApp()
     await screen.findByText('Weekly sync: release planning')

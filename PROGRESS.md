@@ -135,8 +135,6 @@ before that check, as agreed.
 - Open questions from the plan: employer policy, Logseq graph folder, speaker labelling default.
 
 ## Known follow-ups
-- Settings menu in the side menu's place: while Settings is open, its menu (Summaries, Sound and
-  speech, ...) takes the place of the meeting list instead of standing beside it as a second column.
 - A database created before the summary template was reworded keeps the old default template
   (it is only written when missing).
 - The search text is kept in the interface's address (`#/?q=`); check whether WebView2 stores that

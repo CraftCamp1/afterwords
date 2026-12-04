@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { use } from 'react'
 import { useDevices, useSettings, useSpeechDevices } from '../../api/queries'
 import type { Settings } from '../../api/types'
 import { ErrorState, Loading } from '../../components/States'
@@ -8,6 +8,7 @@ import { hasRetention } from '../../lib/retention'
 import { speechDeviceOptions } from '../../lib/speechDevices'
 import type { ThemePreference } from '../../lib/theme'
 import { SidebarButton } from '../sidebar/Sidebar'
+import { SidebarToggleContext } from '../sidebar/sidebarToggle'
 import { BackupSettings } from './BackupSettings'
 import { CodeSettings } from './CodeSettings'
 import { EnginesSettings } from './EnginesSettings'
@@ -17,6 +18,7 @@ import { RetentionSettings } from './RetentionSettings'
 import { SettingsNav } from './SettingsNav'
 import styles from './SettingsPage.module.css'
 import { SettingsSection } from './SettingsSection'
+import { SETTINGS_SCROLL_ID } from './settingsSections'
 import { SpeakersSettings } from './SpeakersSettings'
 import { TagsSettings } from './TagsSettings'
 import { TemplatesSettings } from './TemplatesSettings'
@@ -42,15 +44,18 @@ interface Props {
 
 export function SettingsPage({ theme }: Props) {
   const settings = useSettings()
-  const scroller = useRef<HTMLDivElement>(null)
+  // The menu stands in the side menu; folded away, it comes beside the sections.
+  const { away } = use(SidebarToggleContext)
   return (
     <div className={styles.page}>
       <div className={styles.bar}>
         <SidebarButton />
       </div>
-      <div ref={scroller} className={styles.scroll}>
+      <div id={SETTINGS_SCROLL_ID} className={styles.scroll}>
         <div className={styles.layout}>
-          {settings.data && <SettingsNav scroller={scroller} absent={hasRetention(settings.data) ? [] : ['old-meetings']} />}
+          {away === 'folded' && settings.data && (
+            <SettingsNav place="page" absent={hasRetention(settings.data) ? [] : ['old-meetings']} />
+          )}
           <div className={styles.reading}>
             <h1 className={styles.pageTitle}>Settings</h1>
             {settings.isPending && <Loading label="Loading settings" />}

@@ -1,63 +1,27 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
-import { ENGINES_SECTION_ID } from '../../app/openSettings'
+import { useEffect, useRef, useState } from 'react'
 import { cx } from '../../lib/cx'
-import styles from './SettingsPage.module.css'
+import styles from './SettingsNav.module.css'
+import { SETTINGS_GROUPS, SETTINGS_SCROLL_ID, SETTINGS_SECTION_IDS as IDS, showSettingsSection } from './settingsSections'
 
-// The sections in the order of the page, under the names of their headings.
-const GROUPS: { title: string; items: { id: string; label: string }[] }[] = [
-  {
-    title: 'Summaries',
-    items: [
-      { id: ENGINES_SECTION_ID, label: 'Engines' },
-      { id: 'templates', label: 'Templates' },
-    ],
-  },
-  {
-    title: 'Sound and speech',
-    items: [
-      { id: 'recording', label: 'Recording' },
-      { id: 'transcription', label: 'Transcription' },
-      { id: 'speakers', label: 'Speaker labels' },
-      { id: 'words', label: 'Word list' },
-    ],
-  },
-  {
-    title: 'Organising',
-    items: [
-      { id: 'tags', label: 'Tags' },
-      { id: 'code', label: 'Code' },
-    ],
-  },
-  {
-    title: 'Storage',
-    items: [
-      { id: 'retention', label: 'Audio retention' },
-      { id: 'old-meetings', label: 'Old meetings' },
-      { id: 'backup', label: 'Backup' },
-    ],
-  },
-  { title: 'Sharing', items: [{ id: 'export', label: 'Export' }] },
-  { title: 'App', items: [{ id: 'appearance', label: 'Appearance' }] },
-]
-
-const IDS = GROUPS.flatMap((group) => group.items.map((item) => item.id))
 // A section counts as the one being read once its top is this close to the top of the page.
 const READING_LINE = 96
 
 interface Props {
-  /** The element that scrolls the sections. */
-  scroller: RefObject<HTMLElement | null>
+  /** In the side menu, or beside the sections while the side menu is folded away. */
+  place: 'side' | 'page'
   /** Sections the page leaves out. */
   absent: readonly string[]
+  /** Shows the section instead of the menu: in the overlay, while the page is still inert. */
+  onJump?: (id: string) => void
 }
 
 /** The settings' own menu: jumps to a section, and marks the one being read. */
-export function SettingsNav({ scroller, absent }: Props) {
+export function SettingsNav({ place, absent, onJump }: Props) {
   const [current, setCurrent] = useState(IDS[0])
   const jumpedTo = useRef<string | null>(null)
 
   useEffect(() => {
-    const page = scroller.current
+    const page = document.getElementById(SETTINGS_SCROLL_ID)
     if (!page) return
     const onScroll = () => {
       const top = page.getBoundingClientRect().top
@@ -76,18 +40,18 @@ export function SettingsNav({ scroller, absent }: Props) {
     }
     page.addEventListener('scroll', onScroll, { passive: true })
     return () => page.removeEventListener('scroll', onScroll)
-  }, [scroller])
+  }, [])
 
   const open = (id: string) => {
     jumpedTo.current = id
-    document.getElementById(id)?.scrollIntoView({ block: 'start' })
-    document.getElementById(`${id}-title`)?.focus({ preventScroll: true })
+    if (onJump) onJump(id)
+    else showSettingsSection(id)
     setCurrent(id)
   }
 
   return (
-    <nav className={styles.nav} aria-label="Settings sections">
-      {GROUPS.map((group, index) => (
+    <nav className={cx(styles.nav, styles[place])} aria-label="Settings sections">
+      {SETTINGS_GROUPS.map((group, index) => (
         <div key={group.title} className={styles.navGroup} role="group" aria-labelledby={`settings-menu-${index}`}>
           <p id={`settings-menu-${index}`} className={styles.navTitle}>
             {group.title}

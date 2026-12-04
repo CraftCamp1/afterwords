@@ -1,0 +1,73 @@
+.nav {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  overflow-y: auto;
+}
+
+/* In the side menu, where the meeting list stands otherwise. */
+.side {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -4px;
+  padding-top: 4px;
+}
+
+/* Beside the sections, while the side menu is folded away. */
+.page {
+  position: sticky;
+  top: 0;
+  flex: none;
+  width: 168px;
+  /* A low window: the menu scrolls by itself. */
+  max-height: calc(100vh - 100px);
+  margin-left: -10px;
+  padding-top: 8px;
+}
+
+.navGroup {
+  display: grid;
+  gap: 2px;
+}
+
+.navTitle {
+  margin: 0;
+  padding: 0 10px 4px;
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.navItem {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-label);
+  text-align: left;
+}
+
+.navItem:hover {
+  background: var(--hover);
+}
+
+/* The menu clips its overflow, so the ring sits inside. */
+.navItem:focus-visible {
+  outline-offset: -2px;
+}
+
+.navItemOn,
+.navItemOn:hover {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+/* A narrow page: the sections alone. */
+@container main (max-width: 760px) {
+  .page {
+    display: none;
+  }
+}

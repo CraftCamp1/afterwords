@@ -11,6 +11,7 @@ import { hasRetention } from '../../lib/retention'
 import type { HitFocus } from '../../lib/search'
 import { MeetingList } from '../meetings/MeetingList'
 import { SearchResults } from '../search/SearchResults'
+import { SettingsNav } from '../settings/SettingsNav'
 import { StartMeeting } from './NewMeeting'
 import styles from './Sidebar.module.css'
 import { SIDEBAR_FOLD_ID, SIDEBAR_ID, SIDEBAR_SHOW_ID, SidebarToggleContext } from './sidebarToggle'
@@ -35,6 +36,8 @@ interface Props {
   onFiltersChange: (filters: Filters) => void
   settingsOpen: boolean
   onOpenSettings: () => void
+  /** Shows a settings section from the overlay, which closes first. */
+  onSettingsSection: (id: string) => void
   actionItemsOpen: boolean
   onOpenActionItems: () => void
   /** The search field, while it lives in the side menu: in a narrow window. */
@@ -57,6 +60,8 @@ export function Sidebar(props: Props) {
   const activeTag = tags.data?.find((t) => t.id === filters.tagId)
   const searching = query.trim() !== ''
   const archiving = hasRetention(useSettings().data)
+  // Settings put their own menu where the list stands; a search still shows its results.
+  const listShown = searching || !settingsOpen
   const spaceLabel = SPACE_ITEMS.find((item) => item.value === filters.space)?.label ?? ''
 
   return (
@@ -115,38 +120,40 @@ export function Sidebar(props: Props) {
         <ActionItemsEntry space={filters.space} open={props.actionItemsOpen} onOpen={props.onOpenActionItems} />
       </div>
 
-      <div className={styles.listHead}>
-        <span className={styles.listTitle}>{searching ? 'Search results' : filters.archived ? 'Archived meetings' : 'Recent meetings'}</span>
-        <Menu
-          align="end"
-          label="Meetings shown"
-          buttonLabel={`Meetings shown: ${spaceLabel}`}
-          buttonClassName={styles.spaceButton}
-          button={
-            <>
-              <span>{spaceLabel}</span>
-              <Icon name="chevron" size={12} />
-            </>
-          }
-          items={[
-            ...SPACE_ITEMS.map((item) => ({
-              key: item.value,
-              label: item.label,
-              checked: filters.space === item.value,
-              onSelect: () => onFiltersChange({ ...filters, space: item.value }),
-            })),
-            ...(archiving
-              ? [
-                  {
-                    key: 'archived',
-                    label: filters.archived ? 'Back to recent meetings' : 'Show archived meetings',
-                    onSelect: () => onFiltersChange({ ...filters, archived: !filters.archived }),
-                  },
-                ]
-              : []),
-          ]}
-        />
-      </div>
+      {listShown && (
+        <div className={styles.listHead}>
+          <span className={styles.listTitle}>{searching ? 'Search results' : filters.archived ? 'Archived meetings' : 'Recent meetings'}</span>
+          <Menu
+            align="end"
+            label="Meetings shown"
+            buttonLabel={`Meetings shown: ${spaceLabel}`}
+            buttonClassName={styles.spaceButton}
+            button={
+              <>
+                <span>{spaceLabel}</span>
+                <Icon name="chevron" size={12} />
+              </>
+            }
+            items={[
+              ...SPACE_ITEMS.map((item) => ({
+                key: item.value,
+                label: item.label,
+                checked: filters.space === item.value,
+                onSelect: () => onFiltersChange({ ...filters, space: item.value }),
+              })),
+              ...(archiving
+                ? [
+                    {
+                      key: 'archived',
+                      label: filters.archived ? 'Back to recent meetings' : 'Show archived meetings',
+                      onSelect: () => onFiltersChange({ ...filters, archived: !filters.archived }),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </div>
+      )}
 
       {searching ? (
         <SearchResults
@@ -158,6 +165,12 @@ export function Sidebar(props: Props) {
           selectedFocus={props.selectedFocus}
           onOpen={props.onOpen}
           onClear={props.onClearSearch}
+        />
+      ) : settingsOpen ? (
+        <SettingsNav
+          place="side"
+          absent={archiving ? [] : ['old-meetings']}
+          onJump={open ? props.onSettingsSection : undefined}
         />
       ) : (
         <MeetingList
