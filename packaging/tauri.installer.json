@@ -1,0 +1,16 @@
+{
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "resources": {
+      "../../packaging/out/stage/runtime/": "runtime/",
+      "../../packaging/out/stage/THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "../../packaging/installer-hooks.nsh"
+      }
+    }
+  }
+}

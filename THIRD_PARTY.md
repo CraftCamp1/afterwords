@@ -1,8 +1,9 @@
 # Third-party notices
 
-Parts made by others that the app uses for voice detection and speaker labels. Python packages are
-installed from PyPI by `uv sync`. The voice detection model ships with the app; the speaker label
-model files are downloaded at first use and are not distributed with the app.
+Parts made by others that the app uses for voice detection and speaker labels, and what the Windows
+installer bundles. Python packages are installed from PyPI by `uv sync`. The voice detection model
+ships with the app; the speaker label model files are downloaded at first use and are not distributed
+with the app.
 
 ## Voice detection (OpenVINO transcriber)
 
@@ -25,3 +26,24 @@ lines above.
 
 The optional `pyannote` backend (the `speakers` extra) downloads its pipeline from Hugging Face under
 the terms the person accepts there.
+
+## Windows installer
+
+The installer (`packaging/`) carries `THIRD_PARTY_NOTICES.txt` in the install folder. It is generated
+at build time from the bundled tree: the Python licence, the Silero MIT text, a table of every bundled
+Python package with the licence from its metadata, and every licence file the packages install. The
+build stops if a package's licence is GPL.
+
+| Name | Source | Licence | How it reaches the PC |
+| --- | --- | --- | --- |
+| CPython 3.13, python-build-standalone `install_only` build | https://github.com/astral-sh/python-build-standalone | PSF License Version 2 (its `LICENSE.txt`, which also covers bzip2 and the Microsoft Distributable Code terms); built-in OpenSSL (Apache-2.0), libffi (MIT), SQLite (public domain), zlib, XZ (0BSD), mpdecimal (BSD-2-Clause), Expat (MIT) | In the installer, `runtime\` |
+| Visual C++ runtime (`msvcp140*.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`) | Visual Studio, `VC\Redist\MSVC\<version>\x64\Microsoft.VC*.CRT` | Microsoft Distributable Code: the files in `VC\redist` may be distributed with a program by licensed Visual Studio users (https://learn.microsoft.com/visualstudio/releases/2026/redistribution); app-local copies are not updated by Windows Update | In the installer, next to `python.exe` |
+| ONNX Runtime, inside `sherpa_onnx` (`sherpa_onnx/lib/onnxruntime.dll`) | https://github.com/microsoft/onnxruntime | MIT; the wheel ships no licence file, so the text is kept in `packaging/licenses/onnxruntime-LICENSE.txt` and added to the notices | In the installer |
+| sherpa-onnx | https://github.com/k2-fsa/sherpa-onnx | Apache-2.0, its LICENSE from the package's `dist-info` | In the installer |
+| libsndfile, inside `soundfile` (`_soundfile_data`) | https://github.com/libsndfile/libsndfile | LGPL-2.1, as a separate DLL that can be replaced | In the installer |
+| The Python packages of the extras `audio`, `openvino`, `secrets`, `claude-api` and their dependencies | PyPI, versions from `service/uv.lock` | Per package, listed in `THIRD_PARTY_NOTICES.txt` | In the installer |
+
+The desktop shell's Rust crates and the interface's npm packages (and the Instrument Sans font) are
+compiled into `meetingnotes.exe`; their notices are not generated yet. Open point: generate them (for
+example with `cargo about` and an npm licence report) and add them to `THIRD_PARTY_NOTICES.txt`
+before the installer is handed out beyond testing.

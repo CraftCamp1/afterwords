@@ -1,0 +1,103 @@
+# Windows installer
+
+`build.ps1` makes one installer that runs on a Windows PC without Python, Node, Rust, uv or any
+account: a per-user NSIS installer (no administrator rights) with the desktop app, a standalone Python
+with the service and its packages, and `THIRD_PARTY_NOTICES.txt`.
+
+## Prerequisites (build PC only)
+
+- Windows 10 or 11, x64, with an internet connection for the first build.
+- [uv](https://docs.astral.sh/uv/).
+- Node 24 and npm, with `npm ci` run once in `ui/`.
+- Rust (stable, MSVC toolchain) and Visual Studio 2022 or later, or its Build Tools, with the C++
+  workload. The build copies the Visual C++ runtime DLLs from Visual Studio's `VC\Redist` folder; its
+  licence lets licensed users redistribute those files, so the person building needs a valid licence.
+
+## Build
+
+From the repository root, in PowerShell:
+
+```
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1
+```
+
+`-SkipTauri` stops after the runtime is staged and checked, without building the app.
+
+The steps:
+
+1. Downloads the pinned python-build-standalone archive (CPython 3.13, `install_only`, x86_64
+   Windows) from the project's GitHub releases into `out\downloads`, once, and checks its SHA-256
+   against the value in the script.
+2. Builds the service wheel offline, with the build backend pinned by hash in
+   `build-constraints.txt`, exports the locked versions from `service/uv.lock` (`uv export --locked`,
+   with the extras `audio`, `openvino`, `secrets`, `claude-api`) and installs both into the bundled
+   Python with `uv pip install --require-hashes`. Every uv call runs with `--no-config`, so a
+   `uv.toml` or index setting on the build PC cannot change what goes in. Packages come from the uv
+   cache or PyPI.
+3. Removes what the app does not use: pip, CPython's build headers and import libraries (`*.lib`),
+   `pythonw.exe`, Tk, IDLE and test modules, test folders of the small helper packages,
+   `__pycache__` and `*.pdb`. OpenVINO and sherpa-onnx are left whole.
+4. Copies the Visual C++ runtime (`msvcp140*.dll`, `vcruntime140*.dll`) next to `python.exe`, because
+   OpenVINO needs `msvcp140.dll`, which a clean Windows lacks. The build stops if a DLL from Visual
+   Studio is older than the one that came with Python; the version used goes into the build output
+   and the notices.
+5. Writes `runtime\meetingnotes-installed`, which tells the service it runs as an installed build.
+6. `notices.py` writes `THIRD_PARTY_NOTICES.txt` from the bundled tree's own package metadata and
+   licence files, plus the ONNX Runtime licence from `licenses\` (sherpa-onnx ships its DLL without
+   it), and stops the build if a package is GPL. `check_runtime.py` stops it if a left-out package
+   (faster-whisper, PyAV, ctranslate2, torch, pyannote, the Claude Agent SDK) or `claude.exe` is in
+   the tree, or if a binary imports a Visual C++ runtime DLL that is not bundled next to it. It also
+   prints the ten largest folders.
+7. Compiles every `.py` file to `.pyc` (`compileall --invalidation-mode unchecked-hash`). The app
+   starts Python with `-B`, so it uses these files and never writes into the install folder, and
+   the uninstaller can remove everything it installed.
+8. Runs `npm run tauri:build` with `tauri.installer.json` merged in (NSIS, current-user install, the
+   runtime and the notices as resources, and `installer-hooks.nsh`). The Tauri CLI downloads the
+   NSIS tools itself on the first run.
+
+The installer lands in `out\installer\` (git-ignored, like everything under `out\`).
+
+## What is in the installer
+
+| Part | Why |
+| --- | --- |
+| `meetingnotes.exe` | The desktop shell; starts `runtime\python.exe -I -B -m meetingnotes.cli serve` |
+| `runtime\` | CPython with the service and the extras above |
+| `THIRD_PARTY_NOTICES.txt` | Licences of everything bundled |
+
+Left out on purpose: `transcribe` (faster-whisper brings PyAV, with GPL codecs, and ctranslate2),
+`speakers` (torch, and pyannote needs a Hugging Face account) and `claude` (the Claude Agent SDK
+bundles an executable that may not be redistributed). In the installed app the Claude Code sign-in
+engine shows as not included; the own-key Claude engine, an OpenAI-compatible service and Ollama
+work. The speech model (about 830 MB) and the speaker label models are downloaded on first use.
+
+## Installing over an older version
+
+`installer-hooks.nsh` clears the old `runtime\` before the new one is copied, so packages the old
+version had cannot stay behind. It only does this when `runtime\meetingnotes-installed` sits next to
+`python.exe`, and only after Tauri's own check has closed the app and its Python service (or the
+person cancelled, which stops the installer). The folder is first renamed to `runtime.old`; if a file
+in it is still in use, the rename fails and the installer stops without deleting anything. The hook
+uses Tauri's `CheckIfAppIsRunning` macro, which is internal to Tauri's NSIS template; check the hook
+when Tauri is upgraded.
+
+## What stays after uninstalling
+
+The uninstaller removes the app folder. It leaves the person's own data and the downloaded models:
+
+| What | Where | Size |
+| --- | --- | --- |
+| Meetings, notes, settings, speaker models, OpenVINO cache | `%LOCALAPPDATA%\MeetingNotes` | varies |
+| Speech model | `%USERPROFILE%\.cache\huggingface\hub\models--OpenVINO--whisper-large-v3-turbo-int8-ov` (or under `HF_HUB_CACHE` / `HF_HOME` if set) | about 830 MB |
+
+To remove them, delete those folders. The Hugging Face cache may hold models of other programs; delete
+only the `models--OpenVINO--whisper-...` folder there.
+
+## Known limits
+
+- Not code signed: Windows SmartScreen shows "Windows protected your PC" with "Unknown publisher"
+  when the installer is first run. The person chooses More info, then Run anyway. Some company PCs
+  block unsigned installers outright.
+- No update check. The upgrade hook and the uninstaller have not been run yet.
+- The installer needs the WebView2 runtime (part of Windows 11); on a PC without it, the installer
+  downloads Microsoft's bootstrapper.

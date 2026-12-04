@@ -1,0 +1,151 @@
+"""Writes THIRD_PARTY_NOTICES.txt for the bundled runtime and refuses a tree with a GPL package.
+
+Run with the bundled interpreter, so the metadata read is that of the tree being shipped:
+    runtime/python.exe -I -B notices.py <runtime folder> <output file> [<Visual C++ runtime version>]
+"""
+
+import re
+import sys
+from importlib import metadata
+from pathlib import Path
+
+LICENCE_NAME = re.compile(r"^(licen[cs]e|copying|notice|copyright|third[-_]party[-_]programs)", re.IGNORECASE)
+GPL = re.compile(r"\b(A?GPL|GNU (Affero )?General Public License)\b")
+LGPL = re.compile(r"\b(LGPL|GNU (Library|Lesser) General Public License)\b")
+CLASSIFIER = "License :: "
+NOT_TEXT = {".py", ".pyc", ".pyd", ".dll"}
+
+# Built into python-build-standalone's runtime; their texts are published at these addresses.
+RUNTIME_LIBRARIES = [
+    ("OpenSSL 3", "Apache-2.0", "https://www.openssl.org/source/license.html"),
+    ("libffi", "MIT", "https://github.com/libffi/libffi/blob/master/LICENSE"),
+    ("SQLite", "Public domain", "https://www.sqlite.org/copyright.html"),
+    ("zlib", "Zlib", "https://zlib.net/zlib_license.html"),
+    ("XZ Utils (liblzma)", "0BSD", "https://github.com/tukaani-project/xz/blob/master/COPYING"),
+    ("mpdecimal", "BSD-2-Clause", "https://www.bytereef.org/mpdecimal/"),
+    ("Expat", "MIT", "https://github.com/libexpat/libexpat/blob/master/expat/COPYING"),
+    ("bzip2", "bzip2-1.0.6", "included in the Python licence below"),
+]
+
+
+def licence_of(dist: metadata.Distribution) -> str:
+    meta = dist.metadata
+    expression = meta.get("License-Expression")
+    if expression:
+        return expression.strip()
+    classifiers = [c[len(CLASSIFIER):].split(" :: ")[-1] for c in meta.get_all("Classifier") or []
+                   if c.startswith(CLASSIFIER)]
+    text = (meta.get("License") or "").strip()
+    if text and len(text) <= 80 and "\n" not in text:
+        return text
+    if classifiers:
+        return " / ".join(classifiers)
+    return "see the licence text" if text else "UNKNOWN"
+
+
+def licence_files(dist: metadata.Distribution, site: Path) -> list[Path]:
+    found = []
+    for item in dist.files or []:
+        path = Path(dist.locate_file(item))
+        if LICENCE_NAME.match(path.name) and path.is_file() and path.suffix not in NOT_TEXT:
+            found.append(path)
+    return sorted(set(found), key=lambda p: p.relative_to(site).as_posix().lower())
+
+
+def classify(licence: str) -> str | None:
+    if LGPL.search(licence):
+        return "LGPL"
+    if GPL.search(licence) and " OR " not in licence:
+        return "GPL"
+    if licence == "UNKNOWN":
+        return "UNKNOWN"
+    return None
+
+
+def main(runtime: Path, out: Path, vc_version: str = "") -> int:
+    site = runtime / "Lib" / "site-packages"
+    dists = sorted(metadata.distributions(path=[str(site)]), key=lambda d: d.metadata["Name"].lower())
+    rows = []
+    texts: list[tuple[str, Path]] = []
+    flags: list[str] = []
+    for dist in dists:
+        name, version = dist.metadata["Name"], dist.version
+        if name == "meetingnotes":
+            continue
+        licence = licence_of(dist)
+        rows.append((name, version, licence))
+        flag = classify(licence)
+        if flag:
+            flags.append(f"{flag}: {name} {version} ({licence})")
+        for path in licence_files(dist, site):
+            texts.append((f"{name} {version}", path))
+            body = path.read_text(encoding="utf-8", errors="replace")
+            if LGPL.search(body[:4000]) and not flag:
+                flags.append(f"LGPL text in {path.relative_to(site).as_posix()} ({name} {version})")
+
+    silero = site / "meetingnotes" / "assets" / "silero_vad_v6.LICENSE.txt"
+    python_licence = runtime / "LICENSE.txt"
+    onnxruntime = Path(__file__).with_name("licenses") / "onnxruntime-LICENSE.txt"
+    for required in (silero, python_licence, onnxruntime):
+        if not required.is_file():
+            print(f"missing: {required}", file=sys.stderr)
+            return 1
+
+    width = max(len(r[0]) for r in rows)
+    lines = [
+        "Third-party notices for Meeting notes",
+        "=" * 37,
+        "",
+        "Meeting notes includes software made by others. Each part keeps its own licence, listed below",
+        "with the licence texts. The speech model and the speaker label models are downloaded at first",
+        "use from their own sources and are not part of this installation.",
+        "",
+        "1. Python runtime",
+        "-----------------",
+        f"CPython {sys.version.split()[0]}, built by python-build-standalone",
+        "(https://github.com/astral-sh/python-build-standalone). Licence: Python Software Foundation",
+        "License Version 2 and the other terms in the Python licence text in section 4.",
+        "",
+        "Libraries built into the runtime:",
+    ]
+    lines += [f"  {lib:<20} {lic:<14} {where}" for lib, lic, where in RUNTIME_LIBRARIES]
+    if vc_version:
+        lines += [
+            "",
+            f"Microsoft Visual C++ runtime {vc_version} (msvcp140*.dll and vcruntime140*.dll next to",
+            "python.exe): Microsoft Distributable Code from Visual Studio's VC\\redist folder, distributed",
+            "unmodified under the Visual Studio licence terms",
+            "(https://learn.microsoft.com/visualstudio/releases/2026/redistribution).",
+        ]
+    lines += [
+        "",
+        "2. Silero VAD voice detection model (inside the meetingnotes package)",
+        "---------------------------------------------------------------------",
+        silero.read_text(encoding="utf-8").strip(),
+        "",
+        "3. Python packages",
+        "------------------",
+        f"{'Package':<{width}}  {'Version':<12}  Licence (from the package metadata)",
+    ]
+    lines += [f"{n:<{width}}  {v:<12}  {lic}" for n, v, lic in rows]
+    lines += ["", "4. Licence texts", "----------------", "", "== Python (runtime/LICENSE.txt) ==", ""]
+    lines.append(python_licence.read_text(encoding="utf-8", errors="replace").strip())
+    # sherpa-onnx-core ships ONNX Runtime as sherpa_onnx/lib/onnxruntime.dll without its licence file.
+    lines += ["", "== ONNX Runtime (sherpa_onnx/lib/onnxruntime.dll) ==", ""]
+    lines.append(onnxruntime.read_text(encoding="utf-8").strip())
+    for owner, path in texts:
+        lines += ["", f"== {owner}: {path.relative_to(site).as_posix()} ==", ""]
+        lines.append(path.read_text(encoding="utf-8", errors="replace").strip())
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    print(f"{len(rows)} packages, {len(texts)} licence files, {out.stat().st_size // 1024} KB: {out}")
+    for flag in flags:
+        print(f"  flag {flag}")
+    if any(f.startswith("GPL:") for f in flags):
+        print("A GPL package is in the tree; the installer must not be built.", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:4]))

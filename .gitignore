@@ -25,3 +25,6 @@ fixtures/private/
 *.key
 shell.json
 !.env.example
+
+# installer build output
+packaging/out/
