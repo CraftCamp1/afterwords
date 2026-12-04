@@ -107,7 +107,7 @@
   border: 0;
   background: transparent;
   color: var(--on-accent);
-  font-size: 14px;
+  font-size: var(--fs-ui);
   font-weight: 500;
 }
 
@@ -130,7 +130,7 @@
 
 .muted {
   color: var(--on-accent-quiet);
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 
 /* The ring keeps the red dot visible on cobalt. */
@@ -173,7 +173,7 @@
 
 .clock {
   min-width: 44px;
-  font-size: 15px;
+  font-size: var(--fs-ui);
   font-weight: 600;
 }
 

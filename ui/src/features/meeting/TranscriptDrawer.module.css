@@ -52,7 +52,7 @@
 .title {
   flex: 1;
   margin: 0;
-  font-size: 15px;
+  font-size: var(--fs-ui);
   font-weight: 600;
 }
 
@@ -194,7 +194,7 @@
 }
 
 .time {
-  font-size: 12px;
+  font-size: var(--fs-meta);
   color: var(--muted);
 }
 

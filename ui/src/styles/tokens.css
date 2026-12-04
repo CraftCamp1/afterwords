@@ -3,12 +3,12 @@
 :root {
   --font-ui: 'Instrument Sans', system-ui, sans-serif;
 
-  --fs-meta: 12.5px;
+  --fs-meta: 13px;
   --fs-label: 13px;
-  --fs-meta-lg: 13.5px;
+  --fs-meta-lg: 13px;
   --fs-ui: 14px;
   --fs-body: 16px;
-  --fs-live: 17px;
+  --fs-live: 16px;
   --fs-section: 19px;
   --fs-title: 34px;
   --lh-ui: 1.45;

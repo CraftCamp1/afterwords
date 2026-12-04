@@ -105,7 +105,7 @@
   display: flex;
   align-items: baseline;
   gap: 12px;
-  font-size: 15px;
+  font-size: var(--fs-ui);
 }
 
 .prose :global(.task-list-item) + :global(.task-list-item) {
