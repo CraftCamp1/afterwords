@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from meetingnotes import secrets
+from meetingnotes import runtime, secrets
 from meetingnotes.config import Settings
 from meetingnotes.pipeline import PipelineError
 
@@ -19,7 +19,6 @@ log = logging.getLogger(__name__)
 TOKEN_NAME = "huggingface_token"
 MODELS_DIR_NAME = "speaker-models"
 TOKEN_PAGE = "https://huggingface.co/settings/tokens"
-INSTALL_HINT = "run `uv sync --extra speakers`"
 # What the community-1 pipeline needs; the repo also holds a README and an animation we skip.
 MODEL_FILES = (
     "config.yaml",
@@ -35,6 +34,14 @@ _REPO_ID = re.compile(r"[\w-][\w.-]*/[\w.-]+")
 
 class SpeakersUnavailableError(PipelineError):
     """Labelling cannot run; the message says what to do and holds no text, path or token."""
+
+
+def not_installed() -> str:
+    return runtime.hint(
+        "Speaker labels are not installed: run `uv sync --extra speakers`.",
+        runtime.NOT_INCLUDED.format("pyannote speaker labels")
+        + " Choose the built-in speaker labels in Settings.",
+    )
 
 
 @dataclass(frozen=True)
@@ -168,7 +175,7 @@ def download_model(settings: Settings, cache_dir: Path, token: str) -> Path:
     try:
         from huggingface_hub import snapshot_download
     except ImportError as exc:
-        raise SpeakersUnavailableError(f"Speaker labels are not installed: {INSTALL_HINT}.") from exc
+        raise SpeakersUnavailableError(not_installed()) from exc
     revision = settings.speaker_model_revision.strip() or None
     log.info("downloading speaker model %s", name)
     try:
@@ -290,7 +297,7 @@ def open_status(data_dir: Path) -> SpeakersStatus:
         )
 
     if not is_installed:
-        return status(f"Speaker labels are not installed: {diarize_sherpa.INSTALL_HINT}.", None)
+        return status(f"Speaker labels are not installed: {diarize_sherpa.install_hint()}.", None)
     if pending:
         mb = max(1, round(pending / 1_000_000))
         return status(
@@ -330,7 +337,7 @@ def pyannote_status(settings: Settings, data_dir: Path) -> SpeakersStatus:
         )
 
     if not is_installed:
-        return status(f"Speaker labels are not installed: {INSTALL_HINT}.")
+        return status(not_installed())
     if present:
         return status(None, "The models are on this PC; labelling runs without the internet.")
     if not pages:
@@ -366,7 +373,7 @@ def check_online(settings: Settings, token: str | None) -> str:
     try:
         from huggingface_hub import auth_check
     except ImportError:
-        return f"Speaker labels are not installed: {INSTALL_HINT}."
+        return not_installed()
     try:
         auth_check(name, token=token)
     except Exception as exc:

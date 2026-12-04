@@ -65,7 +65,9 @@ def wait_until(condition, seconds=5.0):
 
 
 def test_the_child_is_this_python_running_the_worker_command():
-    assert worker_command() == [sys.executable, "-m", "meetingnotes.cli", "worker", "--supervised"]
+    command = worker_command()
+    assert command[0] == sys.executable
+    assert command[-4:] == ["-m", "meetingnotes.cli", "worker", "--supervised"]
 
 
 def test_the_child_gets_the_data_dir_and_not_the_api_token(tmp_path, monkeypatch):

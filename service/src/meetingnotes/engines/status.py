@@ -10,9 +10,11 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from meetingnotes import runtime
 from meetingnotes.config import Settings
 from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, get_engine
 from meetingnotes.engines import keys as engine_keys
+from meetingnotes.engines.claude import OTHER_ENGINES
 from meetingnotes.engines.claude_api import API_HOST, INSTALL_COMMAND
 from meetingnotes.engines.claude_api import PROVIDER as CLAUDE_API_PROVIDER
 from meetingnotes.engines.ollama import check_loopback_url
@@ -69,6 +71,8 @@ class EngineStatus:
     key_set: bool = False
     base_url: str | None = None
     context_tokens: int | None = None
+    # False: the engine's library is not in this app, so it cannot be set up here.
+    included: bool = True
 
 
 @dataclass(frozen=True)
@@ -193,12 +197,22 @@ def anthropic_sdk_installed() -> bool:
     return importlib.util.find_spec("anthropic") is not None
 
 
+def included(name: str) -> bool:
+    """Whether this app has the engine's library; an installed build leaves the sign-in engine out."""
+    if name == "claude":
+        return claude_sdk_installed()
+    if name == "claude_api":
+        return anthropic_sdk_installed()
+    return True
+
+
 def _status(
     settings: Settings,
     name: str,
     reason: str | None,
     note: str | None = None,
     hint: str | None = None,
+    included: bool = True,
     **extra: bool,
 ) -> EngineStatus:
     where, host = destination(settings, name)
@@ -216,6 +230,7 @@ def _status(
         host=host,
         base_url=settings.openai_base_url if name == "openai" else None,
         context_tokens=CONTEXT_TOKENS[name](settings) if name in CONTEXT_TOKENS else None,
+        included=included,
         **extra,
     )
 
@@ -240,8 +255,11 @@ def ollama_status(settings: Settings) -> EngineStatus:
 
 def claude_status(settings: Settings) -> EngineStatus:
     if not claude_sdk_installed():
+        if runtime.installed_build():
+            reason = runtime.NOT_INCLUDED.format("the Claude sign-in engine") + " " + OTHER_ENGINES
+            return _status(settings, "claude", reason, included=False)
         reason = "The Claude sign-in engine is not installed in this app."
-        return _status(settings, "claude", reason, hint="uv sync --extra claude")
+        return _status(settings, "claude", reason, hint="uv sync --extra claude", included=False)
     return _status(settings, "claude", None, "The Claude Code sign-in is checked at the first summary.")
 
 
@@ -250,7 +268,8 @@ def claude_api_status(settings: Settings) -> EngineStatus:
     extra = {"uses_key": True, "key_set": key_set}
     if not anthropic_sdk_installed():
         reason = "The Claude API-key engine is not installed in this app."
-        return _status(settings, "claude_api", reason, hint=INSTALL_COMMAND, **extra)
+        hint = None if runtime.installed_build() else INSTALL_COMMAND
+        return _status(settings, "claude_api", reason, hint=hint, included=False, **extra)
     if problem:
         return _status(settings, "claude_api", problem, **extra)
     if not key_set:

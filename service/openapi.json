@@ -8942,6 +8942,18 @@
             ],
             "title": "Context Tokens",
             "description": "ollama and openai: the model's context window in tokens"
+          },
+          "included": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Included",
+            "description": "False: this app does not include the engine (an installed build leaves the sign-in engine out), so it cannot be set up here"
           }
         },
         "type": "object",

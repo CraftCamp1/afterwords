@@ -8,7 +8,19 @@ will use the small HTTP API that `meetingnotes serve` starts.
 
 ## Install
 
-Needs Python 3.11 or newer and [uv](https://docs.astral.sh/uv/). From this folder:
+The Windows installer (`packaging/README.md`) ships its own Python with the service and the extras
+`audio`, `openvino`, `secrets` and `claude-api`; it leaves out `transcribe`, `speakers` and `claude`.
+In that build (a `meetingnotes-installed` file next to `python.exe`, read by `runtime.py`) the
+messages that would name a `uv sync` command say what the build does not include instead.
+The installer is not code signed, so Windows SmartScreen shows "Windows protected your PC" the first
+time it runs (More info, then Run anyway).
+
+The speech model (about 830 MB) is downloaded on first use into the Hugging Face cache under the
+user's profile, `%USERPROFILE%\.cache\huggingface\hub\models--OpenVINO--whisper-large-v3-turbo-int8-ov`
+(or under `HF_HUB_CACHE` / `HF_HOME` when set). Uninstalling leaves it there, and leaves the data
+folder (see below); delete those folders to remove them.
+
+For development, needs Python 3.11 or newer and [uv](https://docs.astral.sh/uv/). From this folder:
 
 ```
 uv sync --all-extras
@@ -784,7 +796,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `ollama_num_ctx` | `8192` | Ollama context size |
 | `ollama_timeout_s` | `900` | Seconds before an Ollama call gives up |
 | `claude_model` | empty | Claude model; empty uses the Claude Code default |
-| `claude_api_model` | `claude-opus-5-5` | Model for the `claude_api` engine (own API key, kept in the Windows Credential Manager) |
+| `claude_api_model` | `claude-sonnet-5-5` | Model for the `claude_api` engine (own API key, kept in the Windows Credential Manager) |
 | `claude_api_timeout_s` | `600` | Seconds before a `claude_api` call gives up |
 | `openai_base_url` | empty | Base URL of an OpenAI-compatible service, such as `https://api.example.com/v1`; `https://` unless it is on this PC. Its key belongs to this address (scheme, host and port): a new address needs its key again, and the old address's key is deleted |
 | `openai_model` | empty | Model name; needed for the `openai` engine |
@@ -833,5 +845,6 @@ no service and download no model.
 - A database opened by this version is upgraded in place (schema version 14) after a copy is made in
   `backups/` (see Backup and restore). Older versions of the app refuse to open it: going back means
   restoring that copy, and any change made since is then lost.
-- OpenVINO's usage statistics come from its model conversion tools, which the app does not use; the
-  speech runtime has none, and the app sets `OPENVINO_TELEMETRY_OPTOUT=1` anyway.
+- OpenVINO's usage statistics come from its model conversion tools, which `import openvino` loads
+  and which send an event on import unless opted out; the app sets `OPENVINO_TELEMETRY_OPTOUT=1`
+  before it first imports OpenVINO.

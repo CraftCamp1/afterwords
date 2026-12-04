@@ -662,7 +662,7 @@ class DownloadProgress:
 
 
 def _default_pipeline_factory(path: str, device: str, properties: dict[str, str]) -> Any:
-    # The runtime sends nothing (only the model conversion tools do); opt out in case that changes.
+    # openvino_genai imports openvino, whose conversion tools send a usage event unless opted out.
     os.environ.setdefault("OPENVINO_TELEMETRY_OPTOUT", "1")
     try:
         import openvino_genai

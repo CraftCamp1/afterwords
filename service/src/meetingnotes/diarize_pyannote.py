@@ -19,11 +19,11 @@ import numpy as np
 from meetingnotes.config import Settings
 from meetingnotes.ports import Progress, SpeakerTurn
 from meetingnotes.speakers import (
-    INSTALL_HINT,
     SpeakersUnavailableError,
     download_model,
     installed,
     local_model_path,
+    not_installed,
     read_token,
 )
 from meetingnotes.transcribe import SAMPLE_RATE, is_silent, load_audio
@@ -69,7 +69,7 @@ class PyannoteDiarizer:
     def diarize(self, audio_path: Path, *, on_progress: Progress | None = None) -> list[SpeakerTurn]:
         # First, so a missing extra never resolves or downloads a model.
         if not self._installed():
-            raise SpeakersUnavailableError(f"Speaker labels are not installed: {INSTALL_HINT}.")
+            raise SpeakersUnavailableError(not_installed())
         report = on_progress or (lambda p: None)
         audio = load_audio(audio_path)
         if is_silent(audio):
@@ -202,7 +202,7 @@ def import_pyannote() -> Any:
     try:
         from pyannote.audio import Pipeline
     except ImportError as exc:
-        raise SpeakersUnavailableError(f"Speaker labels are not installed: {INSTALL_HINT}.") from exc
+        raise SpeakersUnavailableError(not_installed()) from exc
     return Pipeline
 
 
@@ -219,7 +219,7 @@ def _waveform(audio: np.ndarray) -> Any:
     try:
         import torch
     except ImportError as exc:
-        raise SpeakersUnavailableError(f"Speaker labels are not installed: {INSTALL_HINT}.") from exc
+        raise SpeakersUnavailableError(not_installed()) from exc
     return torch.from_numpy(np.ascontiguousarray(audio, dtype=np.float32)).unsqueeze(0)
 
 

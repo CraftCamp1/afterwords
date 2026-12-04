@@ -7,12 +7,14 @@ import tempfile
 import time
 from typing import Any
 
+from meetingnotes import runtime
 from meetingnotes.engines import EngineError
 
 log = logging.getLogger(__name__)
 
 # 200k-token context at ~3 chars per token, minus room for the answer and the CLI's own overhead.
 MAX_INPUT_CHARS = 450_000
+OTHER_ENGINES = "Use your own Claude API key, an OpenAI-compatible service or Ollama instead."
 
 # tools=[] already removes every built-in tool; this list is a second lock in case a CLI update
 # changes how an empty tool list is read.
@@ -119,8 +121,11 @@ def _load_sdk() -> Any:
         import claude_agent_sdk
     except ImportError as exc:
         raise EngineError(
-            "The Claude engine needs the claude-agent-sdk package: install the 'claude' extra "
-            "(uv sync --extra claude)."
+            runtime.hint(
+                "The Claude engine needs the claude-agent-sdk package: install the 'claude' extra "
+                "(uv sync --extra claude).",
+                runtime.NOT_INCLUDED.format("the Claude sign-in engine") + " " + OTHER_ENGINES,
+            )
         ) from exc
     return claude_agent_sdk
 

@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-from meetingnotes import modelfiles
+from meetingnotes import modelfiles, runtime
 from meetingnotes.modelfiles import ModelFile
 from meetingnotes.ports import Progress, SpeakerTurn
 from meetingnotes.speakers import SpeakersUnavailableError
@@ -50,7 +50,6 @@ CLUSTER_THRESHOLD = 0.7
 MIN_DURATION_ON_S = 0.3
 MIN_DURATION_OFF_S = 0.5
 MAX_THREADS = 8
-INSTALL_HINT = "run `uv sync` in the service folder"
 LOAD_FAILED = "The speaker model could not be loaded ({}); labelling can be tried again."
 RUN_FAILED = "The speaker model failed on this audio ({})."
 DAMAGED_AGAIN = (
@@ -144,11 +143,15 @@ class SherpaDiarizer:
         return self._engine
 
 
+def install_hint() -> str:
+    return runtime.hint("run `uv sync` in the service folder", runtime.REINSTALL)
+
+
 def import_sherpa() -> Any:
     try:
         import sherpa_onnx
     except ImportError as exc:
-        raise SpeakersUnavailableError(f"Speaker labels are not installed: {INSTALL_HINT}.") from exc
+        raise SpeakersUnavailableError(f"Speaker labels are not installed: {install_hint()}.") from exc
     return sherpa_onnx
 
 

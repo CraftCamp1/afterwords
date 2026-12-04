@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 import soundfile as sf
 
+from meetingnotes import runtime
 from meetingnotes.config import Settings
 from meetingnotes.core.language import normalize_language
 from meetingnotes.models import Segment, Track
@@ -205,6 +206,10 @@ def empty_transcript(track: Track, language: str, on_progress: Progress | None) 
 
 def missing_extra(transcriber: str, extra: str) -> str:
     other = "faster-whisper" if transcriber == "openvino" else "openvino"
+    if runtime.installed_build():
+        if transcriber == "openvino":
+            return f"The {transcriber} transcriber could not be loaded: {runtime.REINSTALL}."
+        return runtime.NOT_INCLUDED.format(f"the {transcriber} transcriber") + " Choose OpenVINO in Settings."
     return (
         f"The {transcriber} transcriber is not installed: run `uv sync --extra {extra}`, "
         f'or set "transcriber": "{other}" in settings.json.'

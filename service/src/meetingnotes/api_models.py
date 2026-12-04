@@ -976,6 +976,11 @@ class EngineStatus(BaseModel):
     context_tokens: int | None = Field(
         default=None, description="ollama and openai: the model's context window in tokens"
     )
+    included: bool | None = Field(
+        default=None,
+        description="False: this app does not include the engine (an installed build leaves the sign-in"
+        " engine out), so it cannot be set up here",
+    )
 
 
 KeyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_KEY_CHARS)]

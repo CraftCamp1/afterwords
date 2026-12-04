@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from meetingnotes import coderepos, store
+from meetingnotes import coderepos, runtime, store
 from meetingnotes.config import Settings
 from meetingnotes.core import ask as ask_notes
 from meetingnotes.core import code_insights as insights
@@ -59,6 +59,12 @@ class PipelineError(RuntimeError):
 
 
 DESTINATION_CHANGED = "the service address changed after this was queued; start it again"
+# A meeting made after "Set up later" in an installed build keeps the shipped default engine, which
+# that build may leave out; it waits for the person's choice instead of switching on its own.
+NO_ENGINE = (
+    "No summary engine is set up yet. Choose one in Settings or in this meeting's engine menu, then "
+    "press Retry. The transcript is kept."
+)
 
 
 def destination_now(settings: Settings, engine: str) -> str:
@@ -83,6 +89,11 @@ def writer(settings: Settings, engine: str) -> dict[str, str | None]:
 def engine_for_job(ctx: PipelineContext, job: Job | None, meeting: Meeting) -> SummaryEngine:
     """The job's engine, refused (nothing sent) when it now points somewhere else than when queued."""
     name = (job.engine if job else None) or meeting.engine
+    if runtime.installed_build():
+        from meetingnotes.engines.status import included
+
+        if not included(name):
+            raise PipelineError(NO_ENGINE)
     fixed = job.destination if job is not None else None
     if fixed is not None and destination_now(ctx.settings, name) != fixed:
         log.warning("job %d not sent: the engine's address changed after it was queued", job.id)

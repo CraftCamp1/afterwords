@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from meetingnotes import priority, store
+from meetingnotes import priority, runtime, store
 from meetingnotes.config import Settings, data_dir
 from meetingnotes.db.connection import connect
 from meetingnotes.jobqueue import JobRunner, fixed_destination
@@ -232,7 +232,10 @@ def _require_audio() -> None:
     try:
         import pyaudiowpatch  # noqa: F401
     except ImportError as exc:
-        raise AudioUnavailableError("audio support is not installed: run `uv sync --extra audio`") from exc
+        raise AudioUnavailableError(
+            "audio support is not installed: "
+            + runtime.hint("run `uv sync --extra audio`", runtime.REINSTALL)
+        ) from exc
 
 
 def wasapi_sources(settings: Settings) -> tuple[AudioSource, AudioSource]:

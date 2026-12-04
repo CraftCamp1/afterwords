@@ -21,7 +21,10 @@ STOP_TIMEOUT_S = 10.0
 
 
 def worker_command() -> list[str]:
-    return [sys.executable, "-m", "meetingnotes.cli", "worker", "--supervised"]
+    # The installed app starts the service with -I -B; the worker must not see PYTHONPATH or user site
+    # either, nor write bytecode into the install folder.
+    flags = (["-I"] if sys.flags.isolated else []) + (["-B"] if sys.flags.dont_write_bytecode else [])
+    return [sys.executable, *flags, "-m", "meetingnotes.cli", "worker", "--supervised"]
 
 
 def worker_environment(data_dir: Path, drop: Iterable[str] = ()) -> dict[str, str]:
