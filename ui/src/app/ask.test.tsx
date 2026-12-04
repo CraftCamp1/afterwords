@@ -88,6 +88,7 @@ describe('ask about a meeting', () => {
     const drawer = await screen.findByRole('complementary', { name: 'Transcript' })
     expect(within(drawer).getByText(/The export dialog is one of the two/).closest('li')).toHaveAttribute('aria-current', 'true')
     expect(screen.queryByRole('complementary', { name: 'Ask' })).not.toBeInTheDocument()
+    await waitFor(() => expect(within(drawer).getByRole('button', { name: 'Close the transcript' })).toHaveFocus())
   })
 
   it('keeps the page on its tab, and gives its place to the transcript when that is asked for', async () => {
@@ -130,6 +131,26 @@ describe('ask about a meeting', () => {
     await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Ask' })).not.toBeInTheDocument())
     expect(screen.queryByRole('complementary', { name: 'Transcript' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Ask' })).toHaveFocus()
+  })
+
+  it('closes when the side menu opens over the page from the keyboard', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+      const max = /max-width: (\d+)px/.exec(query)
+      return {
+        matches: max ? 760 <= Number(max[1]) : false,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      } as unknown as MediaQueryList
+    })
+    const { user } = renderApp('#/meetings/1?tab=ask')
+    await askView()
+    // A click outside closes the panel by itself.
+    screen.getByRole('button', { name: 'Show meetings' }).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Ask' })).not.toBeInTheDocument())
+    expect(window.location.hash).toBe('#/meetings/1')
+    expect(screen.getByRole('searchbox', { name: 'Search meetings' })).toHaveFocus()
   })
 
   it('offers example questions on an empty thread that fill the field', async () => {

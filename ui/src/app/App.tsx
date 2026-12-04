@@ -140,6 +140,13 @@ export function App() {
     }
     sidebarWasOpen.current = sidebarOpen
   }, [sidebarOpen, overlayDrawer])
+  // A time in an answer swaps the Ask panel for the transcript; focus would otherwise be lost with the panel.
+  const focusTranscript = useRef(false)
+  useEffect(() => {
+    if (!transcriptShown || !focusTranscript.current) return
+    focusTranscript.current = false
+    document.querySelector<HTMLElement>('aside[aria-label="Transcript"] [data-close]')?.focus()
+  }, [transcriptShown])
   // After the side menu is folded away or brought back by its button, focus goes to the other button.
   const foldFocus = useRef<string | null>(null)
   useEffect(() => {
@@ -160,6 +167,7 @@ export function App() {
       }
       sidebarTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
       setOverlayDrawer(false)
+      if (askShown) showView(null)
       setSidebarOpen(true)
     },
   }
@@ -358,7 +366,10 @@ export function App() {
                 queueBusy={live.snapshot?.jobs.some((j) => j.state === 'running') ?? false}
                 overlay={drawerOverlay}
                 onClose={() => showView(null)}
-                onOpenLine={(line) => openMeeting(selectedId, { tab: 'transcript', line })}
+                onOpenLine={(line) => {
+                  focusTranscript.current = true
+                  openMeeting(selectedId, { tab: 'transcript', line })
+                }}
               />
             )}
             {transcriptShown && (

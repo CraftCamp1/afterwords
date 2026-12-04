@@ -65,7 +65,7 @@ const generalEngineErrors = async (page) => {
   await address.blur()
   await card.getByRole('textbox', { name: 'Context size (tokens)' }).fill('100')
   await card.getByRole('textbox', { name: 'Context size (tokens)' }).press('Enter')
-  await card.getByText('Input should be greater than or equal to 4096.', { exact: true }).waitFor()
+  await card.getByText('At least 4096 tokens.', { exact: true }).waitFor()
   await scrollSettingsTo(page, '#engine-openai')
 }
 

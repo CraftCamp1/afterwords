@@ -106,6 +106,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(on_second_start))
         .plugin(log_plugin())
         .plugin(tauri_plugin_notification::init())
+        // The plugin also swaps window.alert and window.confirm for async versions the page has no permission for.
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             connection,
