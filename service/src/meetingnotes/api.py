@@ -139,6 +139,8 @@ class Worker(Protocol):
 class _State:
     conn: sqlite3.Connection | None = None
     session: RecordingSession | None = None
+    # (meeting, minutes) of the latest recording stopped after silence, for the notification.
+    silence_stop: tuple[int, int] | None = None
     worker: Worker | None = None
     index_threads: dict[int, threading.Thread] = dataclasses.field(default_factory=dict)
     stop_indexing: threading.Event = dataclasses.field(default_factory=threading.Event)
@@ -530,6 +532,7 @@ def create_app(
                 continue
             if state.session is session:
                 state.session = None
+            state.silence_stop = (meeting.id, limit_s // 60)
             log.info("meeting %d stopped: no computer audio for %d s", meeting.id, quiet_s)
 
     @asynccontextmanager
@@ -679,6 +682,11 @@ def create_app(
         return m.StateSnapshot(
             revision=store.revision(conn()),
             recording=recording_status(),
+            silence_stop=(
+                m.SilenceStop(meeting_id=state.silence_stop[0], minutes=state.silence_stop[1])
+                if state.silence_stop
+                else None
+            ),
             jobs=[_job(j, activity=activity(j)) for j in active],
             worker=worker_alive(),
         )
@@ -2397,6 +2405,8 @@ def create_app(
             raise HTTPException(503, str(exc)) from None
         except RecordingBusyError as exc:
             raise HTTPException(409, str(exc)) from None
+        # A deleted meeting's id can come back, so a later stop by hand must not match it.
+        state.silence_stop = None
         return recording_status()
 
     @app.post("/recording/pause", operation_id="pauseRecording", tags=["recording"], responses=CONFLICT)

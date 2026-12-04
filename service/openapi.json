@@ -11283,7 +11283,7 @@
           "stop_after_silence_min": {
             "type": "integer",
             "title": "Stop After Silence Min",
-            "description": "Stop a recording when the computer audio of a call has been silent this many minutes; 0 is off"
+            "description": "Stop a recording when the computer audio of a call has been silent this many minutes; 0 is off, otherwise 5 to 120"
           },
           "archive_after_days": {
             "anyOf": [
@@ -11462,8 +11462,6 @@
           },
           "stop_after_silence_min": {
             "type": "integer",
-            "maximum": 120.0,
-            "minimum": 0.0,
             "title": "Stop After Silence Min"
           },
           "archive_after_days": {
@@ -11694,6 +11692,25 @@
           "sources"
         ],
         "title": "SharedPoint"
+      },
+      "SilenceStop": {
+        "properties": {
+          "meeting_id": {
+            "type": "integer",
+            "title": "Meeting Id"
+          },
+          "minutes": {
+            "type": "integer",
+            "title": "Minutes",
+            "description": "The stop_after_silence_min setting at the time"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meeting_id",
+          "minutes"
+        ],
+        "title": "SilenceStop"
       },
       "SnippetPart": {
         "properties": {
@@ -12057,6 +12074,17 @@
           "recording": {
             "$ref": "#/components/schemas/RecordingStatus"
           },
+          "silence_stop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SilenceStop"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest recording the service stopped by itself after silence; null once another recording starts"
+          },
           "jobs": {
             "items": {
               "$ref": "#/components/schemas/Job"
@@ -12074,6 +12102,7 @@
         "required": [
           "revision",
           "recording",
+          "silence_stop",
           "jobs",
           "worker"
         ],

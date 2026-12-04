@@ -11,6 +11,15 @@ use crate::service::Connection;
 pub struct Snapshot {
     pub recording: Recording,
     pub jobs: Vec<JobRef>,
+    /// Missing from a service older than this shell.
+    #[serde(default)]
+    pub silence_stop: Option<SilenceStop>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct SilenceStop {
+    pub meeting_id: i64,
+    pub minutes: i64,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -160,6 +169,7 @@ mod tests {
             "jobs": [{"id": 2, "meeting_id": 5, "step": "transcribe", "progress": 0.5}]}"#;
         let snap: Snapshot = serde_json::from_str(json).unwrap();
         assert!(snap.recording.active);
+        assert_eq!(snap.silence_stop, None);
         assert_eq!(
             snap.jobs,
             vec![JobRef {

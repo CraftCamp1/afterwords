@@ -16,7 +16,13 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from meetingnotes.config import RETENTION_MAX_DAYS, RETENTION_MIN_DAYS, is_local_folder
+from meetingnotes.config import (
+    RETENTION_MAX_DAYS,
+    RETENTION_MIN_DAYS,
+    SILENCE_STOP_MAX,
+    SILENCE_STOP_MIN,
+    is_local_folder,
+)
 from meetingnotes.core import action_items, ask, compare
 from meetingnotes.engines import EngineConfigError
 from meetingnotes.engines.keys import MAX_KEY_CHARS, check_key_format
@@ -121,6 +127,15 @@ def _context_tokens(value: int) -> int:
 def _plain(sentence: str) -> PydanticCustomError:
     # Shown as it is in a 422, without pydantic's "Value error, " in front.
     return PydanticCustomError("invalid", "{sentence}", {"sentence": sentence})
+
+
+def _silence_minutes(value: int) -> int:
+    if value != 0 and not SILENCE_STOP_MIN <= value <= SILENCE_STOP_MAX:
+        raise _plain(f"Use 0 to turn it off, or {SILENCE_STOP_MIN} to {SILENCE_STOP_MAX} minutes.")
+    return value
+
+
+SilenceMinutes = Annotated[int, Field(strict=True), AfterValidator(_silence_minutes)]
 
 
 MAX_CONTEXT_TOKENS = 10_000_000
@@ -718,11 +733,20 @@ class Health(BaseModel):
     worker: bool
 
 
+class SilenceStop(BaseModel):
+    meeting_id: int
+    minutes: int = Field(description="The stop_after_silence_min setting at the time")
+
+
 class StateSnapshot(BaseModel):
     revision: int = Field(
         description="Changes whenever meetings, jobs, summaries or tags change; refetch lists then"
     )
     recording: RecordingStatus
+    silence_stop: SilenceStop | None = Field(
+        description="The latest recording the service stopped by itself after silence; null once"
+        " another recording starts"
+    )
     jobs: list[Job] = Field(description="Queued and running jobs, running first")
     worker: bool
 
@@ -807,7 +831,7 @@ class SettingsOut(BaseModel):
     audio_retention_hours: int
     stop_after_silence_min: int = Field(
         description="Stop a recording when the computer audio of a call has been silent this many"
-        " minutes; 0 is off"
+        " minutes; 0 is off, otherwise 5 to 120"
     )
     archive_after_days: int | None = Field(
         default=None, description="Archive meetings older than this many days; null is off. Always sent"
@@ -843,7 +867,7 @@ class SettingsPatch(Request):
     speaker_labels_max_minutes: Annotated[int, Field(ge=1, le=600)] | MISSING = MISSING
     speaker_backend: SpeakerBackend | MISSING = MISSING
     audio_retention_hours: Annotated[int, Field(ge=0, le=24)] | MISSING = MISSING
-    stop_after_silence_min: Annotated[int, Field(ge=0, le=120)] | MISSING = MISSING
+    stop_after_silence_min: SilenceMinutes | MISSING = MISSING
     archive_after_days: RetentionDays | None | MISSING = Field(
         default=MISSING, description="null turns the archive rule off"
     )

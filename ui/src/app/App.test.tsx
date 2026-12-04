@@ -533,11 +533,9 @@ describe('the app against the mock service', () => {
 
   it('saves after how many silent minutes a call recording stops', async () => {
     const { user, db } = renderApp('default', '#/settings')
-    const minutes = await screen.findByLabelText('Stop when the computer has been silent (minutes)')
-    expect(minutes).toHaveValue(0)
-    await user.clear(minutes)
-    await user.type(minutes, '10')
-    await user.tab()
+    const stop = await screen.findByLabelText('Stop when the computer has been silent')
+    expect(stop).toHaveValue('0')
+    await user.selectOptions(stop, 'After 10 minutes')
     await waitFor(() => expect(db.settings.stop_after_silence_min).toBe(10))
   })
 })

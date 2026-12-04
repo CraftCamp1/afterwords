@@ -22,6 +22,9 @@ SPEAKER_BACKENDS = ("sherpa-onnx", "pyannote")
 # Bounds of the retention settings, in days.
 RETENTION_MIN_DAYS = 7
 RETENTION_MAX_DAYS = 3650
+# Bounds of stop_after_silence_min when it is on (0 is off).
+SILENCE_STOP_MIN = 5
+SILENCE_STOP_MAX = 120
 REPLACE_TRIES = 5
 REPLACE_WAIT_S = 0.05
 
@@ -47,6 +50,7 @@ class Settings:
     speaker_model_revision: str = "3533c8cf8e369892e6b79ff1bf80f7b0286a54ee"
     audio_retention_hours: int = 24
     # Stops a recording when the computer audio of a call has been silent this long; 0 is off.
+    # The others in a call are often quiet for a minute or two, so shorter limits are refused.
     stop_after_silence_min: int = 0
     # Archive or delete meetings older than this many days; None is off (the default). Delete must
     # be more days than archive when both are set.
@@ -197,6 +201,12 @@ def _days_or_off(value: Any) -> Any:
     return value if RETENTION_MIN_DAYS <= value <= RETENTION_MAX_DAYS else _INVALID
 
 
+def _silence_minutes(value: Any) -> Any:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return _INVALID
+    return value if value == 0 or SILENCE_STOP_MIN <= value <= SILENCE_STOP_MAX else _INVALID
+
+
 def _positive_number(value: Any) -> Any:
     if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
         return _INVALID
@@ -250,7 +260,7 @@ _CHECKS: dict[str, Callable[[Any], Any]] = {
     "speaker_backend": _choice(SPEAKER_BACKENDS),
     "default_language": _language,
     "audio_retention_hours": _int_at_least(0),
-    "stop_after_silence_min": _int_at_least(0),
+    "stop_after_silence_min": _silence_minutes,
     "archive_after_days": _days_or_off,
     "delete_after_days": _days_or_off,
     "speaker_labels_max_minutes": _int_at_least(1),

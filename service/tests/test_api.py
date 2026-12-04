@@ -229,18 +229,21 @@ def test_a_recording_stops_once_the_call_has_been_quiet_for_the_set_minutes(deps
         meeting_id = client.post("/recording/start").json()["meeting_id"]
         time.sleep(0.1)
         assert client.get("/recording/status").json()["active"]
-        assert client.patch("/settings", json={"stop_after_silence_min": 2}).status_code == 200
+        assert client.get("/events/state").json()["silence_stop"] is None
+        assert client.patch("/settings", json={"stop_after_silence_min": 5}).status_code == 200
         assert wait_until_idle(client)
         assert client.get(f"/meetings/{meeting_id}").json()["meeting"]["status"] == "queued"
+        assert client.get("/events/state").json()["silence_stop"] == {"meeting_id": meeting_id, "minutes": 5}
 
         # Not while the call goes on, nor before a call was heard.
-        for value in (119.0, None):
+        for value in (299.0, None):
             quiet["s"] = value
             client.post("/recording/start")
             time.sleep(0.1)
             assert client.get("/recording/status").json()["active"]
             client.post("/recording/stop")
-        for bad in (-1, 121, 1.5):
+        assert client.get("/events/state").json()["silence_stop"] is None
+        for bad in (-1, 1, 4, 121, 1.5, True):
             assert client.patch("/settings", json={"stop_after_silence_min": bad}).status_code == 422
 
 

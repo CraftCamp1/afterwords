@@ -1195,7 +1195,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const jobs = db.jobs
         .filter((j) => j.state === 'running' || j.state === 'queued')
         .sort((a, b) => (a.state === b.state ? 0 : a.state === 'running' ? -1 : 1))
-      return json({ revision: db.revision, recording: recordingStatus(), jobs, worker: true })
+      return json({ revision: db.revision, recording: recordingStatus(), silence_stop: null, jobs, worker: true })
     }),
 
     http.get(url('/meetings'), ({ request }) => {

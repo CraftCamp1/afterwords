@@ -3511,7 +3511,7 @@ export interface components {
             audio_retention_hours: number;
             /**
              * Stop After Silence Min
-             * @description Stop a recording when the computer audio of a call has been silent this many minutes; 0 is off
+             * @description Stop a recording when the computer audio of a call has been silent this many minutes; 0 is off, otherwise 5 to 120
              */
             stop_after_silence_min: number;
             /**
@@ -3689,6 +3689,16 @@ export interface components {
              */
             sources: components["schemas"]["NoteSource"][];
         };
+        /** SilenceStop */
+        SilenceStop: {
+            /** Meeting Id */
+            meeting_id: number;
+            /**
+             * Minutes
+             * @description The stop_after_silence_min setting at the time
+             */
+            minutes: number;
+        };
         /** SnippetPart */
         SnippetPart: {
             /** Text */
@@ -3853,6 +3863,8 @@ export interface components {
              */
             revision: number;
             recording: components["schemas"]["RecordingStatus"];
+            /** @description The latest recording the service stopped by itself after silence; null once another recording starts */
+            silence_stop: components["schemas"]["SilenceStop"] | null;
             /**
              * Jobs
              * @description Queued and running jobs, running first

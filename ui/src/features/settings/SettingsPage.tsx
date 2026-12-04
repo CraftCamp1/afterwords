@@ -22,6 +22,10 @@ import { TagsSettings } from './TagsSettings'
 import { TemplatesSettings } from './TemplatesSettings'
 import { WordsSettings } from './WordsSettings'
 
+const SILENCE_STOPS: Option[] = [
+  { value: '0', label: 'Never' },
+  ...[5, 10, 15, 30, 60].map((minutes) => ({ value: String(minutes), label: `After ${minutes} minutes` })),
+]
 const LANGUAGES: Option[] = [
   { value: 'en', label: 'English' },
   { value: 'no', label: 'Norwegian' },
@@ -107,15 +111,12 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
               onChange={(v) => d.choose('default_space', v === 'personal' ? 'personal' : 'work')}
               options={SPACES}
             />
-            <NumberField
-              label="Stop when the computer has been silent (minutes)"
-              hint="Listens only to the computer's sound: stops the recording when it has been silent this long, after at least a minute of sound. Talk in the room does not count, so keep this at 0 for hybrid or in-person meetings. 0 never stops it."
-              value={d.get('stop_after_silence_min')}
-              onChange={(v) => d.set('stop_after_silence_min', v)}
-              onBlur={d.commit}
-              onInvalid={() => d.discard('stop_after_silence_min')}
-              min={0}
-              max={120}
+            <SelectField
+              label="Stop when the computer has been silent"
+              hint="Listens only to the computer's sound: stops the recording when it has been silent this long, after at least a minute of sound. Talk in the room does not count, so keep this off for hybrid or in-person meetings."
+              value={String(d.get('stop_after_silence_min'))}
+              onChange={(v) => d.choose('stop_after_silence_min', Number(v))}
+              options={SILENCE_STOPS}
             />
           </div>
         )}

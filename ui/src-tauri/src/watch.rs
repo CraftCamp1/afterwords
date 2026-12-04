@@ -8,6 +8,11 @@ use crate::api::{Meeting, Snapshot};
 pub enum Change {
     RecordingStarted(Option<i64>),
     RecordingStopped(Option<i64>),
+    /// The service stopped it itself: the computer audio was silent for this many minutes.
+    StoppedAfterSilence {
+        meeting_id: i64,
+        minutes: i64,
+    },
     /// A job left the queue: it finished or failed.
     JobEnded {
         job_id: i64,
@@ -19,7 +24,18 @@ pub fn changes(prev: &Snapshot, next: &Snapshot) -> Vec<Change> {
     let mut out = Vec::new();
     match (prev.recording.active, next.recording.active) {
         (false, true) => out.push(Change::RecordingStarted(next.recording.meeting_id)),
-        (true, false) => out.push(Change::RecordingStopped(prev.recording.meeting_id)),
+        (true, false) => {
+            let stopped = prev.recording.meeting_id;
+            match &next.silence_stop {
+                Some(silence) if Some(silence.meeting_id) == stopped => {
+                    out.push(Change::StoppedAfterSilence {
+                        meeting_id: silence.meeting_id,
+                        minutes: silence.minutes,
+                    })
+                }
+                _ => out.push(Change::RecordingStopped(stopped)),
+            }
+        }
         _ => {}
     }
     let still: HashMap<i64, i64> = next.jobs.iter().map(|j| (j.id, j.meeting_id)).collect();
@@ -42,6 +58,10 @@ pub fn notice(change: &Change, meeting: Option<&Meeting>) -> Option<(String, Str
     match change {
         Change::RecordingStarted(_) => Some(("Recording started".into(), title)),
         Change::RecordingStopped(_) => Some(("Recording stopped".into(), title)),
+        Change::StoppedAfterSilence { minutes, .. } => Some((
+            format!("Recording stopped after {minutes} minutes of silence"),
+            title,
+        )),
         Change::JobEnded { job_id, .. } => {
             let job = meeting?.job.as_ref().filter(|j| j.id == *job_id)?;
             let heading = match (job.kind.as_str(), job.state.as_str()) {
@@ -59,14 +79,16 @@ pub fn notice(change: &Change, meeting: Option<&Meeting>) -> Option<(String, Str
 pub fn meeting_of(change: &Change) -> Option<i64> {
     match change {
         Change::RecordingStarted(id) | Change::RecordingStopped(id) => *id,
-        Change::JobEnded { meeting_id, .. } => Some(*meeting_id),
+        Change::JobEnded { meeting_id, .. } | Change::StoppedAfterSilence { meeting_id, .. } => {
+            Some(*meeting_id)
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::{JobInfo, JobRef, Recording};
+    use crate::api::{JobInfo, JobRef, Recording, SilenceStop};
 
     fn snap(active: bool, meeting: Option<i64>, jobs: &[(i64, i64)]) -> Snapshot {
         Snapshot {
@@ -78,6 +100,7 @@ mod tests {
                 .iter()
                 .map(|&(id, meeting_id)| JobRef { id, meeting_id })
                 .collect(),
+            silence_stop: None,
         }
     }
 
@@ -105,6 +128,34 @@ mod tests {
             vec![Change::RecordingStopped(Some(3))]
         );
         assert!(changes(&rec, &rec).is_empty());
+    }
+
+    #[test]
+    fn a_stop_after_silence_says_so_only_for_that_meeting() {
+        let rec = snap(true, Some(3), &[]);
+        let mut idle = snap(false, None, &[]);
+        idle.silence_stop = Some(SilenceStop {
+            meeting_id: 3,
+            minutes: 10,
+        });
+        let change = Change::StoppedAfterSilence {
+            meeting_id: 3,
+            minutes: 10,
+        };
+        assert_eq!(changes(&rec, &idle), vec![change]);
+        assert_eq!(
+            notice(&changes(&rec, &idle)[0], Some(&meeting(None))),
+            Some((
+                "Recording stopped after 10 minutes of silence".into(),
+                "Weekly sync".into()
+            ))
+        );
+        // A later recording stopped by hand, while the service still names the earlier one.
+        let later = snap(true, Some(4), &[]);
+        assert_eq!(
+            changes(&later, &idle),
+            vec![Change::RecordingStopped(Some(4))]
+        );
     }
 
     #[test]
