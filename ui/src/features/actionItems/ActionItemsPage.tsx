@@ -112,6 +112,7 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
               // On Done, the done items are the list itself.
               collapsible={group.key === 'done' && state !== 'done'}
               today={today}
+              owners={owners}
               ticks={ticks}
               onDeleted={() => setAnnouncement('Action item deleted.')}
             />
@@ -140,11 +141,12 @@ interface GroupProps {
   group: Group
   collapsible: boolean
   today: Date
+  owners: readonly string[]
   ticks: ReturnType<typeof useTicks>
   onDeleted: () => void
 }
 
-function GroupView({ group, collapsible, today, ticks, onDeleted }: GroupProps) {
+function GroupView({ group, collapsible, today, owners, ticks, onDeleted }: GroupProps) {
   const [open, setOpen] = useState(false)
   const headingId = useId()
   const listId = useId()
@@ -182,6 +184,7 @@ function GroupView({ group, collapsible, today, ticks, onDeleted }: GroupProps) 
               <ItemRow
                 item={item}
                 today={today}
+                owners={owners}
                 ticks={ticks}
                 onDeleted={() => {
                   onDeleted()
@@ -201,7 +204,7 @@ function GroupView({ group, collapsible, today, ticks, onDeleted }: GroupProps) 
   )
 }
 
-function ItemRow({ item, today, ticks, onDeleted }: { item: ActionItem; today: Date; ticks: ReturnType<typeof useTicks>; onDeleted: () => void }) {
+function ItemRow({ item, today, owners, ticks, onDeleted }: { item: ActionItem; today: Date; owners: readonly string[]; ticks: ReturnType<typeof useTicks>; onDeleted: () => void }) {
   const { update, remove } = useActionItemActions()
   return (
     <ActionItemRow
@@ -209,6 +212,7 @@ function ItemRow({ item, today, ticks, onDeleted }: { item: ActionItem; today: D
       done={item.done}
       today={today}
       showMeeting
+      owners={owners}
       onTick={(done) => ticks.tick(item, done)}
       onSave={(patch) => update.mutateAsync({ item, patch })}
       onDelete={() => remove.mutateAsync(item).then(onDeleted)}

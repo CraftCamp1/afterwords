@@ -21,6 +21,7 @@ interface Props {
   /** Name of the trigger, when its content is only an icon or does not say what it opens. */
   buttonLabel?: string
   buttonClassName?: string
+  buttonId?: string
   /** Name of the menu itself. */
   label: string
   items: readonly MenuItem[]
@@ -29,7 +30,7 @@ interface Props {
 }
 
 /** A menu button: arrow keys move, Enter picks, Escape closes and gives focus back to the button. */
-export function Menu({ button, buttonLabel, buttonClassName, label, items, align = 'start', triggerRef }: Props) {
+export function Menu({ button, buttonLabel, buttonClassName, buttonId, label, items, align = 'start', triggerRef }: Props) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const ownTrigger = useRef<HTMLButtonElement>(null)
@@ -76,6 +77,7 @@ export function Menu({ button, buttonLabel, buttonClassName, label, items, align
     <div className={styles.anchor} ref={root}>
       <button
         ref={trigger}
+        id={buttonId}
         type="button"
         className={cx(buttonClassName, 'press')}
         aria-label={buttonLabel}

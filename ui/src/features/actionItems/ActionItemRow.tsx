@@ -1,11 +1,13 @@
 import { useId, useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
-import type { ActionItem, ActionItemCreate } from '../../api/types'
+import type { ActionItem, ActionItemCreate, ActionItemPatch } from '../../api/types'
 import { meetingsRoute, routeHash } from '../../app/route'
 import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
+import { Icon } from '../../components/Icon'
+import { Menu, type MenuItem } from '../../components/Menu'
 import { Popover } from '../../components/Popover'
-import { dueText, isOverdue } from '../../lib/actionItems'
+import { dueHint, formatDay, isOverdue, setDate } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import controls from '../../styles/controls.module.css'
 import bar from '../meeting/MeetingTopBar.module.css'
@@ -21,26 +23,43 @@ interface RowProps {
   today: Date
   /** The meeting's title and date as a link back, on the page across meetings. */
   showMeeting: boolean
+  /** People to pick from when the owner is changed. */
+  owners: readonly string[]
   onTick: (done: boolean) => void
-  onSave: (input: ActionItemCreate) => Promise<unknown>
+  onSave: (patch: ActionItemPatch) => Promise<unknown>
   onDelete: () => Promise<unknown>
   /** Where focus goes when an edit took the item out of the list. */
   focusInstead: () => void
 }
 
-const editId = (id: number) => `action-item-edit-${id}`
+const menuId = (id: number) => `action-item-more-${id}`
 
-export function ActionItemRow({ item, done, today, showMeeting, onTick, onSave, onDelete, focusInstead }: RowProps) {
+export function ActionItemRow({ item, done, today, showMeeting, owners, onTick, onSave, onDelete, focusInstead }: RowProps) {
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const deleteButton = useRef<HTMLButtonElement>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
   const anchor = useRef<HTMLDivElement>(null)
-  const metaId = useId()
-  const due = dueText(item)
-  const overdue = isOverdue({ ...item, done }, today)
+  const noteId = useId()
   const note = item.source === 'manual' ? 'Added by hand' : !item.in_summary ? 'No longer in the summary' : null
+
+  // A new day can move the row to another group, or out of the list: find it where it is now.
+  const refocus = () =>
+    window.setTimeout(() => {
+      const button = document.getElementById(menuId(item.id))
+      if (button) button.focus()
+      else focusInstead()
+    }, 0)
+
+  const save = (patch: ActionItemPatch) => {
+    setProblem(null)
+    return onSave(patch).catch((error: unknown) => {
+      setProblem(`Not saved: ${errorText(error)}`)
+      throw error
+    })
+  }
 
   if (editing) {
     return (
@@ -51,16 +70,24 @@ export function ActionItemRow({ item, done, today, showMeeting, onTick, onSave, 
         onSave={onSave}
         onDone={() => {
           setEditing(false)
-          // An edit can move the row to another group, or out of the list: find it where it is now.
-          window.setTimeout(() => {
-            const button = document.getElementById(editId(item.id))
-            if (button) button.focus()
-            else focusInstead()
-          }, 0)
+          refocus()
         }}
       />
     )
   }
+
+  const menu: MenuItem[] = [
+    { key: 'edit', label: 'Edit', onSelect: () => setEditing(true) },
+    {
+      key: 'delete',
+      label: 'Delete',
+      danger: true,
+      onSelect: () => {
+        setDeleteError(null)
+        setConfirming(true)
+      },
+    },
+  ]
 
   return (
     <div className={cx(styles.row, done && styles.rowDone)}>
@@ -69,51 +96,50 @@ export function ActionItemRow({ item, done, today, showMeeting, onTick, onSave, 
         id={`action-item-${item.id}`}
         className={cx(controls.check, styles.check)}
         checked={done}
-        aria-describedby={metaId}
+        aria-describedby={note ? noteId : undefined}
         onChange={(e) => onTick(e.target.checked)}
       />
       <div className={styles.body}>
         <label htmlFor={`action-item-${item.id}`} className={styles.task}>
           {item.task}
         </label>
-        <div id={metaId} className={styles.meta}>
-          {item.owner && <span>{item.owner}</span>}
-          {due && (
-            <span className={cx(overdue && styles.overdue)}>
-              {overdue && <span className={styles.warmDot} aria-hidden="true" />}
-              {due}
-              {overdue && <span className="visually-hidden"> (overdue)</span>}
-            </span>
-          )}
-          {note && <span>{note}</span>}
-          {showMeeting && (
-            <a className={styles.meetingLink} href={routeHash(meetingsRoute(item.meeting_id))}>
-              {item.meeting_title}, {meetingDate(item.meeting_started_at)}
-            </a>
-          )}
-        </div>
+        {note && (
+          <span id={noteId} className={styles.note}>
+            {note}
+          </span>
+        )}
+        {problem && (
+          <span className={styles.error} role="alert">
+            {problem}
+          </span>
+        )}
       </div>
-      <div className={styles.actions}>
-        <Button id={editId(item.id)} size="sm" variant="ghost" aria-label={`Edit: ${item.task}`} onClick={() => setEditing(true)}>
-          Edit
-        </Button>
-        <div className={floating.anchor} ref={anchor}>
-          <Button
-            ref={deleteButton}
-            size="sm"
-            variant="ghost"
-            aria-label={`Delete: ${item.task}`}
-            aria-haspopup="dialog"
-            aria-expanded={confirming}
-            onClick={() => {
-              setDeleteError(null)
-              setConfirming(!confirming)
-            }}
+      <div className={styles.fields}>
+        <OwnerField item={item} owners={owners} onSave={(owner) => save({ owner })} />
+        <DateField item={item} done={done} today={today} onSave={(day) => save({ due_text: day }).then(refocus)} />
+        {showMeeting && (
+          <a
+            className={styles.meetingLink}
+            href={routeHash(meetingsRoute(item.meeting_id))}
+            title={`${item.meeting_title}, ${meetingDate(item.meeting_started_at)}`}
           >
-            Delete
-          </Button>
+            <span className={styles.meetingTitle}>{item.meeting_title}</span>
+            <span className={styles.meetingDay}>{meetingDate(item.meeting_started_at)}</span>
+          </a>
+        )}
+        <div className={floating.anchor} ref={anchor}>
+          <Menu
+            label={`More for: ${item.task}`}
+            button={<Icon name="more" size={16} />}
+            buttonLabel={`More: ${item.task}`}
+            buttonClassName={styles.moreButton}
+            buttonId={menuId(item.id)}
+            align="end"
+            items={menu}
+            triggerRef={menuButton}
+          />
           {confirming && (
-            <Popover label="Delete this action item?" anchor={anchor} trigger={deleteButton} align="end" onClose={() => setConfirming(false)}>
+            <Popover label="Delete this action item?" anchor={anchor} trigger={menuButton} align="end" onClose={() => setConfirming(false)}>
               <div className={bar.confirm}>
                 <p className={bar.confirmTitle}>Delete this action item?</p>
                 <p className={bar.confirmText}>
@@ -133,7 +159,7 @@ export function ActionItemRow({ item, done, today, showMeeting, onTick, onSave, 
                     data-autofocus
                     onClick={() => {
                       setConfirming(false)
-                      deleteButton.current?.focus()
+                      menuButton.current?.focus()
                     }}
                   >
                     Cancel
@@ -165,6 +191,99 @@ export function ActionItemRow({ item, done, today, showMeeting, onTick, onSave, 
   )
 }
 
+/** The person on the row itself: type or pick a name; Enter or leaving the field saves, Escape puts it back. */
+function OwnerField({ item, owners, onSave }: { item: ActionItem; owners: readonly string[]; onSave: (owner: string | null) => Promise<unknown> }) {
+  const saved = item.owner ?? ''
+  const [draft, setDraft] = useState<string | null>(null)
+  const listId = useId()
+
+  const commit = () => {
+    const next = draft?.trim() ?? saved
+    if (draft === null || next === saved) {
+      setDraft(null)
+      return
+    }
+    onSave(next || null).then(
+      () => setDraft(null),
+      () => setDraft(null),
+    )
+  }
+
+  return (
+    <>
+      <input
+        className={styles.owner}
+        value={draft ?? saved}
+        list={listId}
+        maxLength={MAX_FIELD_CHARS}
+        placeholder="Add person"
+        aria-label={`Person for: ${item.task}`}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          else if (e.key === 'Escape' && draft !== null) {
+            e.stopPropagation()
+            setDraft(null)
+          }
+        }}
+      />
+      <datalist id={listId}>
+        {owners.map((o) => (
+          <option key={o} value={o} />
+        ))}
+      </datalist>
+    </>
+  )
+}
+
+interface DateProps {
+  item: ActionItem
+  done: boolean
+  today: Date
+  onSave: (day: string | null) => Promise<unknown>
+}
+
+/** The day, chosen in the system's calendar; what was said in the meeting shows until a day is chosen. */
+function DateField({ item, done, today, onSave }: DateProps) {
+  const date = setDate(item)
+  const hint = dueHint(item)
+  const overdue = isOverdue({ ...item, done }, today)
+
+  return (
+    <span className={cx(styles.date, !date && styles.dateEmpty)}>
+      {overdue && <span className={styles.warmDot} aria-hidden="true" />}
+      <span aria-hidden="true">{date ? formatDay(date) : (hint ?? 'Set date')}</span>
+      <input
+        type="date"
+        className={styles.dateInput}
+        value={date ?? ''}
+        aria-label={`Due date for: ${item.task}${overdue ? ' (overdue)' : ''}${hint ? `. Said in the meeting: ${hint}` : ''}`}
+        onClick={(e) => openPicker(e.currentTarget)}
+        onKeyDown={(e) => {
+          if (e.key === 'Tab' || e.key === 'Escape') return
+          // The field is invisible: keys that would change the day unseen do nothing.
+          e.preventDefault()
+          if (e.key === 'Enter' || e.key === ' ') openPicker(e.currentTarget)
+        }}
+        onChange={(e) => {
+          const day = e.target.value
+          // Clearing a day that was never set must not wipe what was said in the meeting.
+          if (day || date) void onSave(day || null).catch(() => undefined)
+        }}
+      />
+    </span>
+  )
+}
+
+function openPicker(input: HTMLInputElement) {
+  try {
+    input.showPicker()
+  } catch {
+    // No picker here: the day can still be set in the Edit form.
+  }
+}
+
 function meetingDate(startedAt: string): string {
   return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(new Date(startedAt))
 }
@@ -172,16 +291,17 @@ function meetingDate(startedAt: string): string {
 interface FormProps {
   title: string
   submitLabel: string
-  initial?: Pick<ActionItem, 'task' | 'owner' | 'due_text'>
+  initial?: ActionItem
   onSave: (input: ActionItemCreate) => Promise<unknown>
   onDone: () => void
 }
 
-/** Task, owner and due on the row itself; Escape or Cancel leaves it unchanged. */
+/** Task, owner and day on the row itself; Escape or Cancel leaves it unchanged. */
 export function ItemForm({ title, submitLabel, initial, onSave, onDone }: FormProps) {
   const [task, setTask] = useState(initial?.task ?? '')
   const [owner, setOwner] = useState(initial?.owner ?? '')
-  const [due, setDue] = useState(initial?.due_text ?? '')
+  const initialDate = initial ? setDate(initial) : null
+  const [due, setDue] = useState(initialDate ?? '')
   const [problem, setProblem] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const id = useId()
@@ -194,7 +314,7 @@ export function ItemForm({ title, submitLabel, initial, onSave, onDone }: FormPr
       return
     }
     setSaving(true)
-    onSave({ task: task.trim(), owner: owner.trim() || null, due_text: due.trim() || null }).then(onDone, (error: unknown) => {
+    onSave({ task: task.trim(), owner: owner.trim() || null, due_text: due || (initialDate ? null : (initial?.due_text ?? null)) }).then(onDone, (error: unknown) => {
       setSaving(false)
       setProblem(`Not saved: ${errorText(error)}`)
     })
@@ -237,16 +357,9 @@ export function ItemForm({ title, submitLabel, initial, onSave, onDone }: FormPr
         </div>
         <div className={styles.formField}>
           <label htmlFor={`${id}-due`} className={styles.formLabel}>
-            Due
+            Due date
           </label>
-          <input
-            id={`${id}-due`}
-            className={controls.input}
-            value={due}
-            maxLength={MAX_FIELD_CHARS}
-            placeholder="Friday, 24 Dec or 2026-12-24"
-            onChange={(e) => setDue(e.target.value)}
-          />
+          <input id={`${id}-due`} type="date" className={controls.input} value={due} onChange={(e) => setDue(e.target.value)} />
         </div>
       </div>
       {problem && (

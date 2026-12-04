@@ -22,7 +22,7 @@
 }
 
 .reading {
-  max-width: var(--reading-width);
+  max-width: 980px;
 }
 
 .pageTitle {
@@ -37,7 +37,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3) var(--space-4);
+  gap: var(--space-3) var(--space-5);
   margin-bottom: var(--space-2);
 }
 
@@ -54,7 +54,7 @@
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--muted);
-  font-size: var(--fs-ui);
+  font-size: var(--fs-label);
 }
 
 .stateButton:hover {
@@ -78,10 +78,11 @@
 
 .ownerSelect {
   width: auto;
-  min-width: 160px;
-  min-height: 32px;
-  padding-top: 4px;
-  padding-bottom: 4px;
+  min-width: 150px;
+  min-height: 30px;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-radius: var(--radius-pill);
   font-size: var(--fs-label);
 }
 
@@ -146,26 +147,28 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  container-type: inline-size;
 }
 
-/* One item */
+/* One item: the task, then who, when and where from in columns, so they line up down the list. */
 .row {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: start;
-  gap: 12px;
+  gap: 4px 12px;
   margin-left: -32px;
-  padding: 8px 0;
+  padding: 6px 0;
 }
 
 .check {
-  margin-top: 2px;
+  margin-top: 5px;
 }
 
 .body {
   display: grid;
   gap: 2px;
   min-width: 0;
+  padding: 3px 0;
 }
 
 .task {
@@ -180,23 +183,87 @@
   text-decoration: line-through;
 }
 
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
+.note {
   font-size: var(--fs-meta);
   color: var(--muted);
 }
 
-.meta > span {
-  overflow-wrap: anywhere;
+.fields {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--fs-label);
+  color: var(--muted);
 }
 
-.overdue {
+.owner,
+.date,
+.meetingLink {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+}
+
+.owner {
+  width: 116px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.owner::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.owner:hover,
+.date:hover {
+  background: var(--hover);
+}
+
+.owner:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--field);
+}
+
+/* The system's own date field lies invisible on top, so a click opens its calendar. */
+.date {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  width: 104px;
   color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.date > span:not(.warmDot) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dateEmpty {
+  color: var(--muted);
+}
+
+.dateInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.date:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .warmDot {
@@ -208,23 +275,64 @@
 }
 
 .meetingLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 210px;
   color: var(--accent-text);
   text-decoration: none;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .meetingLink:hover {
-  text-decoration: underline;
+  background: var(--hover);
 }
 
-.actions {
-  display: flex;
-  gap: 2px;
+.meetingTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.actions button {
-  height: 28px;
-  padding: 0 10px;
+.meetingDay {
+  flex: none;
+  color: var(--muted);
+}
+
+.moreButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+}
+
+.moreButton:hover,
+.moreButton[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+@container (max-width: 760px) {
+  .row {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+
+  .fields {
+    grid-column: 2;
+    flex-wrap: wrap;
+    margin-left: -10px;
+  }
+
+  .meetingLink {
+    width: auto;
+    max-width: 100%;
+  }
 }
 
 .error {

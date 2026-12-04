@@ -418,7 +418,10 @@ const SHOTS = [
   {
     name: 'action-items-editing',
     path: '/#/action-items',
-    act: (page) => page.getByRole('button', { name: /^Edit: Send the pilot plan/ }).click(),
+    act: async (page) => {
+      await page.getByRole('button', { name: /^More: Send the pilot plan/ }).click()
+      await page.getByRole('menuitem', { name: 'Edit' }).click()
+    },
   },
   { name: 'action-items-empty', path: '/?scenario=empty#/action-items' },
   {

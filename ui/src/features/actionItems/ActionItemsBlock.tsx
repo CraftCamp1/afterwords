@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react'
 import { useActionItemActions, useActionItems } from '../../api/queries'
 import { Button } from '../../components/Button'
 import { ErrorState } from '../../components/States'
+import { ownersOf } from '../../lib/actionItems'
 import { useToday } from '../../lib/useToday'
 import { ActionItemRow, ItemForm } from './ActionItemRow'
 import styles from './ActionItems.module.css'
@@ -23,6 +24,7 @@ export function ActionItemsBlock({ meetingId, hasSummary }: Props) {
   const headingId = useId()
   const addButton = useRef<HTMLButtonElement>(null)
   const list = [...(items.data ?? [])].sort((a, b) => a.position - b.position || a.id - b.id)
+  const owners = ownersOf(list)
 
   return (
     <section className={styles.section} aria-labelledby={headingId}>
@@ -56,6 +58,7 @@ export function ActionItemsBlock({ meetingId, hasSummary }: Props) {
                 done={item.done}
                 today={today}
                 showMeeting={false}
+                owners={owners}
                 onTick={(done) => ticks.tick(item, done)}
                 onSave={(patch) => update.mutateAsync({ item, patch })}
                 onDelete={() =>

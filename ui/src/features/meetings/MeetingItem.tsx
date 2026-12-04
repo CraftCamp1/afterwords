@@ -1,7 +1,7 @@
 import type { Job, Meeting } from '../../api/types'
 import { ProgressBar } from '../../components/ProgressBar'
 import { cx } from '../../lib/cx'
-import { formatLength, formatTime, tagText } from '../../lib/format'
+import { formatTime, tagText } from '../../lib/format'
 import { meetingState, workingText, type MeetingState } from '../../lib/status'
 import styles from './MeetingItem.module.css'
 
@@ -33,7 +33,7 @@ export function MeetingItem({ meeting, liveJob, paused, selected, showSpace, tab
       <span className={styles.title}>{meeting.title}</span>
       <span className={cx(styles.meta, 'num')}>
         <span>{formatTime(new Date(meeting.started_at))}</span>
-        {!meeting.recorded ? <span>No recording</span> : meeting.duration_ms != null && <span>{formatLength(meeting.duration_ms)}</span>}
+        {!meeting.recorded && <span>No recording</span>}
         {showSpace && meeting.space === 'personal' && <span>Personal</span>}
         {tags && <span className={styles.tags}>{tags}</span>}
       </span>

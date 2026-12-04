@@ -1,5 +1,5 @@
 import type { ActionItem } from '../api/types'
-import { dueGroup, dueText, filterItems, groupItems, linesIn, NO_OWNER, openCount, ownersOf, withoutLines } from './actionItems'
+import { dueGroup, dueHint, filterItems, formatDay, groupItems, linesIn, NO_OWNER, openCount, ownersOf, setDate, withoutLines } from './actionItems'
 
 const item = (fields: Partial<ActionItem> & { id: number }): ActionItem => ({
   meeting_id: 1,
@@ -71,13 +71,18 @@ describe('action item groups', () => {
   })
 })
 
-describe('due text', () => {
-  it('shows the words as written and the day they were read as', () => {
-    expect(dueText(item({ id: 1 }))).toBeNull()
-    expect(dueText(item({ id: 1, due_text: 'after the release' }))).toBe('Due after the release')
-    expect(dueText(item({ id: 1, due_text: 'Friday', due_date: '2026-12-04', due_approximate: true }), 'en-GB')).toBe('Due Friday, about Fri 4 Dec')
-    expect(dueText(item({ id: 1, due_text: '4 December', due_date: '2026-12-04' }), 'en-GB')).toBe('Due 4 December, Fri 4 Dec')
-    expect(dueText(item({ id: 1, due_text: '2026-12-04', due_date: '2026-12-04' }), 'en-GB')).toBe('Due Fri 4 Dec')
+describe('due date', () => {
+  it('counts a day only when it was chosen or said as a date', () => {
+    const friday = item({ id: 1, due_text: 'Friday', due_date: '2026-12-04', due_approximate: true })
+    expect(setDate(friday)).toBeNull()
+    expect(dueHint(friday)).toBe('Friday')
+    expect(dueGroup(friday, new Date(2026, 11, 20))).toBe('none')
+    const chosen = item({ id: 2, due_text: '2026-12-04', due_date: '2026-12-04' })
+    expect(setDate(chosen)).toBe('2026-12-04')
+    expect(dueHint(chosen)).toBeNull()
+    expect(dueHint(item({ id: 3, due_text: 'after the release' }))).toBe('after the release')
+    expect(dueHint(item({ id: 4 }))).toBeNull()
+    expect(formatDay('2026-12-04', 'en-GB')).toBe('Fri 4 Dec')
   })
 })
 

@@ -28,11 +28,23 @@ function weekEnd(today: Date): string {
   return dayKey(end)
 }
 
+/** The day a person chose or that was said as a date; a day worked out from "Friday" does not count. */
+export function setDate(item: ActionItem): string | null {
+  return item.due_approximate ? null : (item.due_date ?? null)
+}
+
+/** What was said about when, for an item without a set day. */
+export function dueHint(item: ActionItem): string | null {
+  const said = item.due_text?.trim()
+  return said && !setDate(item) ? said : null
+}
+
 export function dueGroup(item: ActionItem, today: Date): DueGroup {
-  if (!item.due_date) return 'none'
+  const date = setDate(item)
+  if (!date) return 'none'
   const now = dayKey(today)
-  if (item.due_date < now) return 'overdue'
-  return item.due_date <= weekEnd(today) ? 'week' : 'later'
+  if (date < now) return 'overdue'
+  return date <= weekEnd(today) ? 'week' : 'later'
 }
 
 export function isOverdue(item: ActionItem, today: Date): boolean {
@@ -40,7 +52,7 @@ export function isOverdue(item: ActionItem, today: Date): boolean {
 }
 
 const byDue = (a: ActionItem, b: ActionItem) =>
-  (a.due_date ?? '').localeCompare(b.due_date ?? '') ||
+  (setDate(a) ?? '').localeCompare(setDate(b) ?? '') ||
   b.meeting_started_at.localeCompare(a.meeting_started_at) ||
   a.position - b.position
 
@@ -97,18 +109,9 @@ export function openCount(items: readonly ActionItem[] | undefined): number {
   return items?.filter((i) => !i.done).length ?? 0
 }
 
-function formatDay(day: string, locale?: string): string {
+export function formatDay(day: string, locale?: string): string {
   const [y, m, d] = day.split('-').map(Number)
   return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(y ?? 0, (m ?? 1) - 1, d ?? 1))
-}
-
-/** "Due Friday, about Fri 4 Dec": the words as written, and the day they were read as. */
-export function dueText(item: ActionItem, locale?: string): string | null {
-  if (!item.due_text) return null
-  if (!item.due_date) return `Due ${item.due_text}`
-  const day = formatDay(item.due_date, locale)
-  if (item.due_text.trim() === item.due_date) return `Due ${day}`
-  return `Due ${item.due_text}, ${item.due_approximate ? 'about ' : ''}${day}`
 }
 
 const inRanges = (i: number, ranges: readonly LineRange[]) => ranges.some((r) => i >= r.start && i < r.end)

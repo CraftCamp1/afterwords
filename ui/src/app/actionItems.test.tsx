@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse, type RequestHandler } from 'msw'
 import { MOCK_CONNECTION } from '../api/connection'
@@ -53,6 +53,11 @@ const group = (name: string | RegExp) => {
 }
 const show = (state: string) => within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: state })
 const box = (task: string) => screen.getByRole('checkbox', { name: task })
+const more = (task: string) => screen.getByRole('button', { name: `More: ${task}` })
+const pick = async (user: ReturnType<typeof userEvent.setup>, task: string, entry: string) => {
+  await user.click(more(task))
+  await user.click(screen.getByRole('menuitem', { name: entry }))
+}
 
 describe('action items page', () => {
   it('groups open items by due, with a link back to each meeting', async () => {
@@ -63,7 +68,7 @@ describe('action items page', () => {
 
     const overdue = group(/^Overdue/)
     expect(within(overdue).getByRole('checkbox', { name: OVERDUE })).not.toBeChecked()
-    expect(within(overdue).getByText(/\(overdue\)/)).toBeInTheDocument()
+    expect(within(overdue).getByLabelText(`Due date for: ${OVERDUE} (overdue)`)).toBeInTheDocument()
     expect(within(group(/^No date/)).getByRole('checkbox', { name: NO_DATE })).toBeInTheDocument()
     expect(within(group(/^Later/)).getByRole('checkbox', { name: 'Send the receipts to the travel office' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: /^Done/ })).not.toBeInTheDocument()
@@ -152,7 +157,7 @@ describe('action items page', () => {
     const { db, user } = renderApp('#/action-items')
     await pageTitle()
     await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
-    await user.click(screen.getByRole('button', { name: `Edit: ${OVERDUE}` }))
+    await pick(user, OVERDUE, 'Edit')
     const form = screen.getByRole('form', { name: 'Edit the action item' })
     const task = within(form).getByRole('textbox', { name: 'Task' })
     expect(task).toHaveFocus()
@@ -166,10 +171,10 @@ describe('action items page', () => {
     const saved = db.actionItems.find((i) => i.task === 'Send the revised pilot plan')
     expect(saved?.owner).toBeNull()
     expect(saved?.edited).toBe(true)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit: Send the revised pilot plan' })).toHaveFocus())
+    await waitFor(() => expect(more('Send the revised pilot plan')).toHaveFocus())
 
     // Escape leaves the row as it was.
-    await user.click(screen.getByRole('button', { name: 'Edit: Send the revised pilot plan' }))
+    await pick(user, 'Send the revised pilot plan', 'Edit')
     await user.type(screen.getByRole('textbox', { name: 'Task' }), ' now')
     await user.keyboard('{Escape}')
     expect(box('Send the revised pilot plan')).toBeInTheDocument()
@@ -179,14 +184,14 @@ describe('action items page', () => {
     const { user } = renderApp('#/action-items')
     await pageTitle()
     await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
-    await user.click(screen.getByRole('button', { name: `Edit: ${OVERDUE}` }))
-    await user.clear(screen.getByRole('textbox', { name: 'Due' }))
+    await pick(user, OVERDUE, 'Edit')
+    fireEvent.change(screen.getByLabelText('Due date'), { target: { value: '' } })
     await user.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(within(group(/^No date/)).getByRole('button', { name: `Edit: ${OVERDUE}` })).toHaveFocus())
+    await waitFor(() => expect(within(group(/^No date/)).getByRole('button', { name: `More: ${OVERDUE}` })).toHaveFocus())
     expect(screen.queryByRole('heading', { name: /^Overdue/ })).not.toBeInTheDocument()
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Owner' }), 'me')
-    await user.click(screen.getByRole('button', { name: `Edit: ${OVERDUE}` }))
+    await pick(user, OVERDUE, 'Edit')
     const owner = screen.getByRole('textbox', { name: 'Owner' })
     await user.clear(owner)
     await user.type(owner, 'Speaker 2')
@@ -195,16 +200,52 @@ describe('action items page', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Action items' })).toHaveFocus())
   })
 
+  it('changes the person and the day on the row, and keeps what was said until a day is chosen', async () => {
+    const { db, user } = renderApp('#/action-items')
+    await pageTitle()
+    await screen.findByRole('checkbox', { name: NO_DATE }, WAIT)
+    const said = 'Update the release page with the new scope'
+    // "Friday" was said: no day is set, and the words show in its place.
+    expect(within(group(/^No date/)).getByRole('checkbox', { name: said })).toBeInTheDocument()
+    const day = screen.getByLabelText(`Due date for: ${said}. Said in the meeting: Friday`)
+    expect(day).toHaveValue('')
+
+    const person = screen.getByRole('combobox', { name: `Person for: ${said}` })
+    expect(person).toHaveValue('Speaker 2')
+    await user.clear(person)
+    await user.type(person, 'me{Enter}')
+    await waitFor(() => expect(db.actionItems.find((i) => i.task === said)?.owner).toBe('me'))
+
+    fireEvent.change(day, { target: { value: '2031-01-15' } })
+    await waitFor(() => expect(within(group(/^Later/)).getByRole('checkbox', { name: said })).toBeInTheDocument())
+    expect(db.actionItems.find((i) => i.task === said)?.due_date).toBe('2031-01-15')
+    await waitFor(() => expect(more(said)).toHaveFocus())
+  })
+
+  it('keeps keys on the hidden date field from changing the day', async () => {
+    const { db } = renderApp('#/action-items')
+    await pageTitle()
+    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    const before = db.actionItems.find((i) => i.task === OVERDUE)?.due_date
+    const day = screen.getByLabelText(`Due date for: ${OVERDUE} (overdue)`)
+    day.focus()
+    expect(fireEvent.keyDown(day, { key: 'ArrowUp' })).toBe(false)
+    expect(fireEvent.keyDown(day, { key: 'Backspace' })).toBe(false)
+    expect(fireEvent.keyDown(day, { key: 'Tab' })).toBe(true)
+    expect(day).toHaveValue(before)
+    expect(db.actionItems.find((i) => i.task === OVERDUE)?.due_date).toBe(before)
+  })
+
   it('deletes an item after confirming', async () => {
     const { db, user } = renderApp('#/action-items')
     await pageTitle()
     await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
-    await user.click(screen.getByRole('button', { name: `Delete: ${OVERDUE}` }))
+    await pick(user, OVERDUE, 'Delete')
     const confirm = screen.getByRole('dialog', { name: 'Delete this action item?' })
     await user.click(within(confirm).getByRole('button', { name: 'Cancel' }))
     expect(box(OVERDUE)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: `Delete: ${OVERDUE}` }))
+    await pick(user, OVERDUE, 'Delete')
     await user.click(within(screen.getByRole('dialog', { name: 'Delete this action item?' })).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: OVERDUE })).not.toBeInTheDocument())
     expect(db.actionItems.some((i) => i.task === OVERDUE)).toBe(false)
@@ -307,7 +348,7 @@ describe('action items on a meeting', () => {
     expect(within(form).getByRole('alert')).toHaveTextContent('Write the task.')
 
     await user.type(within(form).getByRole('textbox', { name: 'Task' }), 'Share the checklist with the team')
-    await user.type(within(form).getByRole('textbox', { name: 'Due' }), '2026-12-24')
+    fireEvent.change(within(form).getByLabelText('Due date'), { target: { value: '2026-12-24' } })
     await user.click(within(form).getByRole('button', { name: 'Add' }))
 
     const added = await within(items).findByRole('checkbox', { name: 'Share the checklist with the team' }, WAIT)
