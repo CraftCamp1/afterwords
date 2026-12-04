@@ -1202,10 +1202,19 @@ def cmd_engines_use(args: argparse.Namespace, io: Io) -> int:
         fix = f" Fix: {status.hint}." if status.hint else ""
         io.fail(f"the {args.name} engine is not ready: {status.reason}{fix} (--force chooses it anyway)")
         return 1
+    old = settings.default_engine
     saved = dataclasses.replace(Settings.load(io.deps.data_dir), default_engine=args.name, setup_done=True)
     saved.save(io.deps.data_dir)
     settings.default_engine, settings.setup_done = args.name, True
     io.say(f"New meetings now use {status.display_name}; the text goes to {status.destination}.")
+    stays_local = engine_status.is_local(settings, old) and not engine_status.is_local(settings, args.name)
+    if old != args.name and not stays_local:
+        conn = io.deps.connect()
+        try:
+            moved = store.move_meetings_to_engine(conn, old, args.name)
+        finally:
+            conn.close()
+        io.say(f"{moved} earlier meetings that used the old default now use it too.")
     return 0
 
 

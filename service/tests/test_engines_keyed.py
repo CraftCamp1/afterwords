@@ -809,7 +809,7 @@ def test_cli_engines_set_key_list_use_and_delete(deps, fake_keyring, monkeypatch
     code, out = run(deps, "engines", "use", "openai")
     assert code == 1 and "not ready" in capsys.readouterr().err
     code, out = run(deps, "engines", "use", "claude_api")
-    assert code == 0 and "api.anthropic.com" in out
+    assert code == 0 and "api.anthropic.com" in out and "0 earlier meetings" in out
     saved = Settings.load(deps.data_dir)
     assert saved.default_engine == "claude_api" and saved.setup_done
     code, out = run(deps, "engines", "set-key", "openai", stdin=KEY + "\n")

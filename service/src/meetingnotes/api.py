@@ -1567,7 +1567,10 @@ def create_app(
             raise HTTPException(409, problem)
         if "default_engine" in changes:
             changes["setup_done"] = True
+        old_default = deps.settings.default_engine
         save_settings(changes)
+        if "default_engine" in changes:
+            follow_default(old_default)
         return _settings(deps.settings)
 
     def app_folder_problem(changes: dict[str, Any]) -> str | None:
@@ -1580,6 +1583,16 @@ def create_app(
         if "logseq_graph_dir" in changes and graph and coderepos.linked_repo_clash(db, Path(graph)):
             return "the Logseq folder is, holds or sits in a linked repo folder; choose another folder"
         return None
+
+    def follow_default(old: str) -> None:
+        # Never from an engine on this PC to one elsewhere: that meeting may have been kept local on purpose.
+        new = deps.settings.default_engine
+        if new == old or (
+            engine_status.is_local(deps.settings, old) and not engine_status.is_local(deps.settings, new)
+        ):
+            return
+        moved = store.move_meetings_to_engine(conn(), old, new)
+        log.info("default engine changed: %d meetings follow", moved)
 
     settings_writing = threading.Lock()
 
@@ -1759,7 +1772,9 @@ def create_app(
         status = engine_status.engine_status(deps.settings, body.default_engine)
         if not status.usable:
             raise HTTPException(409, f"{status.display_name} is not ready: {status.reason}")
+        old_default = deps.settings.default_engine
         save_settings({"default_engine": body.default_engine, "setup_done": True})
+        follow_default(old_default)
         return get_setup()
 
     @app.get("/speakers", operation_id="getSpeakersStatus", tags=["settings"])

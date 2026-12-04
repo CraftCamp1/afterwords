@@ -211,6 +211,18 @@ def set_label_speakers(conn: sqlite3.Connection, meeting_id: int, on: bool) -> b
     return cursor.rowcount == 1
 
 
+def move_meetings_to_engine(conn: sqlite3.Connection, old: str, new: str) -> int:
+    """Meetings still on the old default follow the new one. A meeting with unfinished work keeps its
+    engine, so a queued job is not sent somewhere else than it was queued for."""
+    _check_engine(new)
+    cursor = conn.execute(
+        "UPDATE meetings SET engine = ? WHERE engine = ? AND status != 'recording' AND NOT EXISTS"
+        " (SELECT 1 FROM jobs j WHERE j.meeting_id = meetings.id AND j.state IN ('queued', 'running'))",
+        (new, old),
+    )
+    return cursor.rowcount
+
+
 def update_meeting(conn: sqlite3.Connection, meeting_id: int, **fields) -> Meeting:
     unknown = set(fields) - _MEETING_FIELDS
     if unknown:

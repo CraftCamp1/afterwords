@@ -256,3 +256,22 @@ def test_patch_settings_accepts_local_model_folders(deps):
         body = {"openvino_model": "C:\\models\\whisper", "whisper_detect_model": ""}
         response = client.patch("/settings", json=body)
     assert response.status_code == 200
+
+
+def test_a_new_default_engine_is_followed_by_meetings_on_the_old_default(deps):
+    with client_for(deps) as client:
+        on_default = client.post("/meetings", json={"title": "A"}).json()["id"]
+        chosen = client.post("/meetings", json={"title": "B", "engine": "ollama"}).json()["id"]
+        assert client.patch("/settings", json={"default_engine": "claude_api"}).status_code == 200
+        engines = {i: client.get(f"/meetings/{i}").json()["meeting"]["engine"] for i in (on_default, chosen)}
+        assert engines == {on_default: "claude_api", chosen: "ollama"}
+
+
+def test_meetings_on_a_local_default_do_not_follow_to_an_engine_elsewhere(deps):
+    with client_for(deps) as client:
+        client.patch("/settings", json={"default_engine": "ollama"})
+        local = client.post("/meetings", json={"title": "A"}).json()["id"]
+        client.patch("/settings", json={"default_engine": "claude"})
+        assert client.get(f"/meetings/{local}").json()["meeting"]["engine"] == "ollama"
+        client.patch("/settings", json={"default_engine": "ollama"})
+        assert client.get(f"/meetings/{local}").json()["meeting"]["engine"] == "ollama"
