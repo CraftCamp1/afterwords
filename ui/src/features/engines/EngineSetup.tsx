@@ -128,6 +128,14 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
     <KeyField status={status} name={status.name} announce={announce} />
   ) : null
 
+  if (status.included === false) {
+    return (
+      <div className={styles.setup}>
+        <p className={styles.status}>{readyText(status)}</p>
+      </div>
+    )
+  }
+
   return (
     <div className={styles.setup}>
       {EXPLAIN[status.name] && <p className={styles.status}>{EXPLAIN[status.name]}</p>}

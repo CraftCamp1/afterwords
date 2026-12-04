@@ -295,7 +295,7 @@ with the MSVC toolchain), the WebView2 runtime (part of Windows 11) and, for the
 | Script | What it does |
 | --- | --- |
 | `npm run tauri:dev` | Starts Vite and the app in debug mode. The service runs from this source tree (`uv run --project ../service --all-extras meetingnotes serve`) unless `shell.json` says otherwise; the first start installs its packages and can take minutes |
-| `npm run tauri:build` | Production build of the interface, then a release build of the app: `src-tauri/target/release/meetingnotes.exe`. No installer is made (`bundle.active` is false) |
+| `npm run tauri:build` | Production build of the interface, then a release build of the app: `src-tauri/target/release/meetingnotes.exe`. No installer is made (`bundle.active` is false); the installer comes from `packaging/build.ps1` (see `packaging/README.md`) |
 
 Build the release app with `npm run tauri:build`, not with a plain `cargo build --release`: without
 the Tauri CLI the build lacks the bundled interface and would load the dev server address, so such a
@@ -310,7 +310,8 @@ $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE\.cargo=cargo --remap-path
 npm run tauri:build
 ```
 
-Changing `RUSTFLAGS` rebuilds everything once. One path can still remain: a dependency (`ctor`) that
+`packaging/build.ps1` applies the same remap when it builds the installer. Changing `RUSTFLAGS`
+rebuilds everything once. One path can still remain: a dependency (`ctor`) that
 stores its folder through an environment variable, which the remap does not reach. Search the exe for
 your user name to check.
 
@@ -327,17 +328,17 @@ variable `MEETINGNOTES_SHELL_CONFIG`:
 ```
 
 The shell adds `--port`, passes a new random token (32 bytes, hex) in `MEETINGNOTES_TOKEN` (never on
-the command line), and checks the first stdout line `{"port", "token"}`. Debug builds fall back to
-running `../service` from this source tree; a release build without `shell.json` shows an error
-screen that says where to put it. `MEETINGNOTES_DATA_DIR` and the rest of the environment are passed
+the command line), and checks the first stdout line `{"port", "token"}`. Without `shell.json`, debug
+builds run `../service` from this source tree, and release builds run the Python the installer puts
+in `runtime\` under the install folder: `runtime\python.exe -I -m meetingnotes.cli serve`, in
+isolated mode, so PATH, `PYTHONPATH`, a venv, uv and the current folder play no part. A release exe
+built without the installer has no `runtime` folder and shows an error screen saying it could not run
+that file; give it a `shell.json`. `MEETINGNOTES_DATA_DIR` and the rest of the environment are passed
 on to the service unchanged.
 
-A packaged, self-contained build is not done yet. Missing for it: a bundled Python with the service
-and its packages (for example a uv-built environment or a frozen executable shipped as a Tauri
-sidecar or resource) and a default command that points at it; the speech models, which are still
-downloaded on first use; an installer (`bundle.active`, NSIS or MSI, which the Tauri CLI downloads
-tools for); code signing; and an installed app id, without which Windows shows notifications as coming
-from PowerShell.
+The installer (`packaging/build.ps1`) is not signed, so Windows SmartScreen warns on the first run of
+the download, and there is no update check. Also still missing: an installed app id, without which
+Windows shows notifications as coming from PowerShell.
 
 ### How it behaves
 

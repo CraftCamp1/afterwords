@@ -2531,6 +2531,11 @@ export interface components {
              * @description ollama and openai: the model's context window in tokens
              */
             context_tokens?: number | null;
+            /**
+             * Included
+             * @description False: this app does not include the engine (an installed build leaves the sign-in engine out), so it cannot be set up here
+             */
+            included?: boolean | null;
         };
         /** EngineTest */
         EngineTest: {

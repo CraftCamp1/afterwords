@@ -1014,6 +1014,8 @@ export const DEVICES: AudioDevices = {
 /** The engines' own settings and stored keys, as far as the mock needs them; never a key's value. */
 export interface MockEngines {
   setupDone: boolean
+  /** False as in the installed build, which leaves the sign-in engine out. */
+  claudeIncluded: boolean
   ollamaRunning: boolean
   ollamaContextTokens: number
   claudeApi: { model: string; keySet: boolean }
@@ -1029,9 +1031,10 @@ const KEY_CHECKED_LATER = 'The key is checked at the first summary, or by a test
 export function createEngines(scenario: Scenario): MockEngines {
   const engines: MockEngines = {
     setupDone: scenario !== 'firstrun',
+    claudeIncluded: true,
     ollamaRunning: false,
     ollamaContextTokens: 8192,
-    claudeApi: { model: 'claude-opus-5-5', keySet: false },
+    claudeApi: { model: 'claude-sonnet-5-5', keySet: false },
     openai: {
       baseUrl: 'https://llm.example.test/v1',
       name: '',
@@ -1103,8 +1106,15 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
   const claude = status(
     'claude',
     'fast',
-    { display_name: 'Claude (Claude Code sign-in)', model: settings.claude_model, destination: 'Anthropic (Claude)' },
-    null,
+    {
+      display_name: 'Claude (Claude Code sign-in)',
+      model: settings.claude_model,
+      destination: 'Anthropic (Claude)',
+      included: engines.claudeIncluded,
+    },
+    engines.claudeIncluded
+      ? null
+      : 'This build does not include the Claude sign-in engine. Use your own Claude API key, an OpenAI-compatible service or Ollama instead.',
     'The Claude Code sign-in is checked at the first summary.',
   )
 

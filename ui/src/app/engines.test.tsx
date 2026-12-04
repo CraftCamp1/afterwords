@@ -303,6 +303,18 @@ describe('first-run setup, more', () => {
     expect(flashed).toBe(false)
   })
 
+  it('starts on an engine this build includes and says plainly that the sign-in is left out', async () => {
+    const { db, user } = renderApp('firstrun', '#/')
+    db.engines.claudeIncluded = false
+    expect(await screen.findByRole('radio', { name: 'Claude (API key)' }, WAIT)).toBeChecked()
+    const signIn = screen.getByRole('radio', { name: 'Claude (Claude Code sign-in)' })
+    expect(signIn).toHaveAccessibleDescription(/This build does not include the Claude sign-in engine/)
+    expect(signIn).not.toHaveAccessibleDescription(/Needs Claude Code installed/)
+    await user.click(signIn)
+    expect(screen.queryByRole('button', { name: 'Test' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Uses the Claude Code sign-in on this PC, if you have it.')).not.toBeInTheDocument()
+  })
+
   it('says the sign-in engine uses a Claude Code sign-in if there is one', async () => {
     const { user } = renderApp('firstrun', '#/')
     await user.click(await screen.findByRole('radio', { name: 'Claude (Claude Code sign-in)' }, WAIT))

@@ -27,10 +27,16 @@ interface Props {
   onLater: () => void
 }
 
+/** The default engine, unless this app does not include it (the installed build leaves the sign-in out). */
+function firstChoice(setup: SetupStatus): EngineName {
+  if (findEngine(setup.engines, setup.default_engine)?.included !== false) return setup.default_engine
+  return ENGINE_ORDER.find((name) => findEngine(setup.engines, name)?.included !== false) ?? setup.default_engine
+}
+
 /** Shown in the main area until a first engine is chosen; the sidebar stays usable beside it. */
 export function FirstRunSetup({ setup, onDone, onLater }: Props) {
   const engines = useEngines().data ?? setup.engines
-  const [chosen, setChosen] = useState<EngineName>(setup.default_engine)
+  const [chosen, setChosen] = useState<EngineName>(() => firstChoice(setup))
   const complete = useCompleteSetup()
   const heading = useRef<HTMLHeadingElement>(null)
   const id = useId()
@@ -83,7 +89,7 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
                   </span>
                   <span id={textId} className={styles.choiceText}>
                     <EngineLines status={s} />
-                    <span className={styles.needs}>{NEEDS[engine]}</span>
+                    {s.included !== false && <span className={styles.needs}>{NEEDS[engine]}</span>}
                   </span>
                 </label>
               )
