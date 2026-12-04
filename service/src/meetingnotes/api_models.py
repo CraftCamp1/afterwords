@@ -1108,6 +1108,14 @@ class LogseqExport(BaseModel):
     journal_added: bool = Field(description="False when the day's journal linked the page already")
 
 
+class LogseqDbExport(BaseModel):
+    graph: str
+    page: str = Field(description="The page title in Logseq")
+    action: Literal["create", "replace", "restore"]
+    blocks: int
+    warning: str | None = Field(description="Set when the open graph changed during the export")
+
+
 class BatchExportRequest(Request):
     target: ExportTargetName
     space: Literal["work", "personal", "all"] = Field(description="Both spaces only when chosen as all")
@@ -1145,6 +1153,7 @@ class ExportFolders(BaseModel):
     logseq_graph_dir: str
     logseq_ready: bool
     logseq_problem: str | None = Field(description="Why Send to Logseq cannot run now")
+    logseq_db_graph: str = Field(description="The chosen Logseq database graph; empty when none is chosen")
 
 
 # Where in the code

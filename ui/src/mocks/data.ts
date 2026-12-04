@@ -143,6 +143,8 @@ export interface MockDb {
   exported: Map<string, string>
   /** For trying a failed export: the service's answer to every write. */
   exportFailure: { status: number; detail: string } | null
+  /** The chosen Logseq database graph, and the graph open in Logseq. */
+  logseqDb: { chosen: string; open: string }
   /** For trying a failed comparison: the reason the next compare job fails with. */
   compareFailure: string | null
   /** For trying a choice that is not saved: the service's answer to every choice change. */
@@ -1282,6 +1284,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     nextId: 100,
     exported: new Map(),
     exportFailure: null,
+    logseqDb: { chosen: '', open: '' },
     compareFailure: null,
     choicesFailure: null,
     beforeChoices: false,

@@ -1028,6 +1028,18 @@ export function useExportLogseq(id: number) {
   })
 }
 
+export function useExportLogseqDb(id: number) {
+  return useMutation({
+    mutationFn: (parts: readonly ExportPart[] | null) =>
+      api((c) =>
+        c.POST('/meetings/{meeting_id}/export/logseq-db', {
+          params: { path: { meeting_id: id } },
+          body: { parts: parts ? [...parts] : null },
+        }),
+      ),
+  })
+}
+
 /** A batch writes one file after another, so it may take far longer than other requests. */
 export const BATCH_TIMEOUT_MS = 15 * 60_000
 

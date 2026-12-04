@@ -249,6 +249,24 @@ describe('save and send', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Send to Logseq' }))
     await screen.findByText(/^Updated in Logseq:/)
   })
+
+  it('sends to the chosen Logseq database graph, and shows why when another graph is open', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    db.logseqDb = { chosen: 'Demo', open: 'Other' }
+    await openMore(user)
+    const item = await screen.findByRole('menuitem', { name: 'Send to Logseq graph "Demo"' })
+    // No graph folder is set, so the folder export is not offered beside it.
+    expect(screen.queryByRole('menuitem', { name: 'Send to Logseq' })).not.toBeInTheDocument()
+    await user.click(item)
+    expect(await screen.findByRole('alert')).toHaveTextContent('The graph "Other" is open in Logseq')
+    db.logseqDb.open = 'Demo'
+    await openMore(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Send to Logseq graph "Demo"' }))
+    await screen.findByText(/^Sent to Logseq graph "Demo":/)
+    await openMore(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Send to Logseq graph "Demo"' }))
+    await screen.findByText(/^Updated in Logseq graph "Demo":/)
+  })
 })
 
 describe('export settings', () => {

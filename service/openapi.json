@@ -5351,6 +5351,108 @@
         }
       }
     },
+    "/meetings/{meeting_id}/export/logseq-db": {
+      "post": {
+        "tags": [
+          "export"
+        ],
+        "summary": "Export Meeting Logseq Db",
+        "description": "Writes the meeting as one page in the chosen Logseq database graph, through Logseq's API\nserver; a re-export replaces the app's own blocks on that page. 409 when no token or graph is\nset, when the chosen graph is not the one open in Logseq (or Logseq does not answer), or\nwhile the meeting is recording or being processed; 503 when Logseq fails during the export.",
+        "operationId": "exportMeetingLogseqDb",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ExportRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogseqDbExport"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/export/batch": {
       "post": {
         "tags": [
@@ -9030,6 +9132,11 @@
             ],
             "title": "Logseq Problem",
             "description": "Why Send to Logseq cannot run now"
+          },
+          "logseq_db_graph": {
+            "type": "string",
+            "title": "Logseq Db Graph",
+            "description": "The chosen Logseq database graph; empty when none is chosen"
           }
         },
         "type": "object",
@@ -9038,7 +9145,8 @@
           "default_export_dir",
           "logseq_graph_dir",
           "logseq_ready",
-          "logseq_problem"
+          "logseq_problem",
+          "logseq_db_graph"
         ],
         "title": "ExportFolders"
       },
@@ -9374,6 +9482,53 @@
           "end"
         ],
         "title": "LineRange"
+      },
+      "LogseqDbExport": {
+        "properties": {
+          "graph": {
+            "type": "string",
+            "title": "Graph"
+          },
+          "page": {
+            "type": "string",
+            "title": "Page",
+            "description": "The page title in Logseq"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "replace",
+              "restore"
+            ],
+            "title": "Action"
+          },
+          "blocks": {
+            "type": "integer",
+            "title": "Blocks"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning",
+            "description": "Set when the open graph changed during the export"
+          }
+        },
+        "type": "object",
+        "required": [
+          "graph",
+          "page",
+          "action",
+          "blocks",
+          "warning"
+        ],
+        "title": "LogseqDbExport"
       },
       "LogseqExport": {
         "properties": {

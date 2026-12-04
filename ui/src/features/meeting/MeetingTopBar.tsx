@@ -6,6 +6,7 @@ import {
   useExportFile,
   useExportFolders,
   useExportLogseq,
+  useExportLogseqDb,
   useRedoSummary,
   useRetryMeeting,
   useTranscript,
@@ -238,6 +239,7 @@ function MoreMenu({
   const update = useUpdateMeeting(meeting.id)
   const exportFile = useExportFile(meeting.id)
   const exportLogseq = useExportLogseq(meeting.id)
+  const exportLogseqDb = useExportLogseqDb(meeting.id)
   const folders = useExportFolders()
   const engines = useEngines().data
   const engineStatus = findEngine(engines, meeting.engine)
@@ -315,6 +317,21 @@ function MoreMenu({
     })
   }
 
+  const dbGraph = folders.data?.logseq_db_graph ?? ''
+  const sendToLogseqDb = () => {
+    onError(null)
+    void saveNotes().then((saved) => {
+      if (!saved) return
+      exportLogseqDb.mutate(null, {
+        onSuccess: (result) => {
+          onFlash({ text: `${result.action === 'create' ? 'Sent to' : 'Updated in'} Logseq graph "${result.graph}":`, path: result.page })
+          if (result.warning) onError(result.warning)
+        },
+        onError: failed,
+      })
+    })
+  }
+
   const logseqBlocked = unfinished ?? logseqProblem?.replace(/\.$/, '')
   const items: MenuItem[] = [
     {
@@ -342,13 +359,29 @@ function MoreMenu({
       hint: unfinished ?? undefined,
       onSelect: saveFile,
     },
-    {
-      key: 'logseq',
-      label: 'Send to Logseq',
-      disabled: logseqBlocked != null,
-      hint: logseqBlocked,
-      onSelect: sendToLogseq,
-    },
+    // With a database graph chosen and no graph folder set, the folder export only adds a dead row.
+    ...(dbGraph && folders.data?.logseq_graph_dir === ''
+      ? []
+      : [
+          {
+            key: 'logseq',
+            label: 'Send to Logseq',
+            disabled: logseqBlocked != null,
+            hint: logseqBlocked,
+            onSelect: sendToLogseq,
+          },
+        ]),
+    ...(dbGraph
+      ? [
+          {
+            key: 'logseq-db',
+            label: `Send to Logseq graph "${dbGraph}"`,
+            disabled: unfinished != null,
+            hint: unfinished ?? undefined,
+            onSelect: sendToLogseqDb,
+          },
+        ]
+      : []),
   ]
   // A meeting without a recording has no transcript, so no summary to retry or redo.
   if (meeting.recorded && state.kind === 'failed' && state.summary) {

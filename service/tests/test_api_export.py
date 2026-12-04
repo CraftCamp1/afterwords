@@ -1,16 +1,19 @@
 import io
 import logging
 import threading
+import time
 
 import pytest
 
-from meetingnotes import api, cli, exporter, store
+from logseq_standin import TOKEN, LogseqStandIn
+from meetingnotes import api, cli, exporter, logseq_api, store
 from meetingnotes.models import Segment
 from test_api import client_for
 
 NOTE = "NOTE-TEXT ask about the budget"
 SUMMARY = "## Decisions\n- SUMMARY-TEXT ship on Friday"
 LINE = "TRANSCRIPT-TEXT hello everyone"
+DB_GRAPH = "Work notes"
 
 
 def add_meeting(
@@ -189,11 +192,114 @@ def test_export_folders_shows_the_default_and_the_logseq_state(deps, documents, 
             "logseq_graph_dir": "",
             "logseq_ready": False,
             "logseq_problem": "Set the Logseq folder in Settings.",
+            "logseq_db_graph": "",
         }
         configure(client, logseq_graph_dir=str(graph))
         body = client.get("/export/folders").json()
     assert body["logseq_ready"] is True and body["logseq_problem"] is None
     assert not (documents / "Meeting notes").exists()
+
+
+# A Logseq database graph
+
+
+@pytest.fixture
+def logseq(deps):
+    with LogseqStandIn(DB_GRAPH) as standin:
+        deps.settings.logseq_api_url = standin.url
+        deps.settings.logseq_db_graph = DB_GRAPH
+        logseq_api.save_token(TOKEN)
+        yield standin
+
+
+def test_send_to_a_logseq_database_graph_creates_then_replaces(deps, logseq, caplog):
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client, caplog.at_level(logging.DEBUG):
+        assert client.get("/export/folders").json()["logseq_db_graph"] == DB_GRAPH
+        first = client.post(f"/meetings/{meeting_id}/export/logseq-db")
+        again = client.post(f"/meetings/{meeting_id}/export/logseq-db", json={"parts": ["summary"]})
+    assert first.status_code == 200, first.json()
+    body = first.json()
+    assert body["graph"] == DB_GRAPH and body["action"] == "create" and body["warning"] is None
+    assert "Weekly sync" in body["page"] and body["blocks"] > 0
+    assert again.json()["action"] == "replace" and again.json()["blocks"] < body["blocks"]
+    assert len(logseq.pages) == 1
+    for text in (NOTE, SUMMARY, LINE, TOKEN, "Weekly sync"):
+        assert text not in caplog.text
+
+
+def test_two_logseq_database_exports_at_once_make_one_page(deps, logseq, monkeypatch):
+    meeting_id = add_meeting(deps)
+    free_name = logseq_api._free_name
+
+    def slow_free_name(client, wanted):
+        time.sleep(0.2)
+        return free_name(client, wanted)
+
+    monkeypatch.setattr(logseq_api, "_free_name", slow_free_name)
+    actions = []
+    with client_for(deps) as client:
+
+        def send():
+            actions.append(client.post(f"/meetings/{meeting_id}/export/logseq-db").json()["action"])
+
+        threads = [threading.Thread(target=send) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    assert sorted(actions) == ["create", "replace"]
+    assert len(logseq.pages) == 1
+
+
+def test_logseq_database_export_refuses_another_open_graph(deps, logseq):
+    meeting_id = add_meeting(deps)
+    logseq.graphs = ["Personal"]
+    with client_for(deps) as client:
+        response = client.post(f"/meetings/{meeting_id}/export/logseq-db")
+    assert response.status_code == 409 and "Nothing" in response.json()["detail"]
+    assert logseq.writes() == []
+
+
+def test_logseq_database_export_warns_when_the_graph_changes(deps, logseq):
+    meeting_id = add_meeting(deps)
+    logseq.graphs = [DB_GRAPH, DB_GRAPH, "Personal"]
+    with client_for(deps) as client:
+        response = client.post(f"/meetings/{meeting_id}/export/logseq-db")
+    assert response.status_code == 200 and "changed during the export" in response.json()["warning"]
+
+
+def test_logseq_database_export_needs_a_graph_a_token_and_a_finished_meeting(deps, logseq):
+    busy = add_meeting(deps, status="processing")
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        assert client.post(f"/meetings/{busy}/export/logseq-db").status_code == 409
+        assert client.post("/meetings/999/export/logseq-db").status_code == 404
+        logseq.token = "another-token"
+        refused = client.post(f"/meetings/{meeting_id}/export/logseq-db")
+        logseq_api.clear_token()
+        assert client.post(f"/meetings/{meeting_id}/export/logseq-db").status_code == 409
+        deps.settings.logseq_db_graph = ""
+        assert client.post(f"/meetings/{meeting_id}/export/logseq-db").status_code == 409
+        assert client.get("/export/folders").json()["logseq_db_graph"] == ""
+    assert refused.status_code == 409 and TOKEN not in refused.text
+    assert logseq.writes() == []
+
+
+def test_logseq_database_export_says_so_when_logseq_does_not_answer(deps, logseq):
+    meeting_id = add_meeting(deps)
+    deps.settings.logseq_api_url = "http://127.0.0.1:9"
+    with client_for(deps) as client:
+        response = client.post(f"/meetings/{meeting_id}/export/logseq-db")
+    assert response.status_code == 409 and "Nothing was written" in response.json()["detail"]
+
+
+def test_logseq_database_export_is_503_when_logseq_fails_while_writing(deps, logseq):
+    meeting_id = add_meeting(deps)
+    logseq.overrides["logseq.Editor.createPage"] = (500, b"{}", {})
+    with client_for(deps) as client:
+        response = client.post(f"/meetings/{meeting_id}/export/logseq-db")
+    assert response.status_code == 503
 
 
 # Several meetings

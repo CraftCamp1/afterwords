@@ -27,7 +27,18 @@ from pydantic import AwareDatetime, BaseModel, ValidationError
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from meetingnotes import api_models as m
-from meetingnotes import backup, coderepos, config, exporter, jobqueue, models, retention, speakers, store
+from meetingnotes import (
+    backup,
+    coderepos,
+    config,
+    exporter,
+    jobqueue,
+    logseq_api,
+    models,
+    retention,
+    speakers,
+    store,
+)
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.app import delete_meeting as app_delete_meeting
 from meetingnotes.config import Settings
@@ -1919,6 +1930,49 @@ def create_app(
             journal_added=result.journal_added,
         )
 
+    # One at a time: two at once would both find no page and create it twice.
+    logseq_db_writing = threading.Lock()
+
+    @app.post(
+        "/meetings/{meeting_id}/export/logseq-db",
+        operation_id="exportMeetingLogseqDb",
+        tags=["export"],
+        responses=EXPORT_PROBLEMS,
+    )
+    def export_meeting_logseq_db(
+        meeting_id: m.DbId, body: m.ExportRequest | None = None
+    ) -> m.LogseqDbExport:
+        """Writes the meeting as one page in the chosen Logseq database graph, through Logseq's API
+        server; a re-export replaces the app's own blocks on that page. 409 when no token or graph is
+        set, when the chosen graph is not the one open in Logseq (or Logseq does not answer), or
+        while the meeting is recording or being processed; 503 when Logseq fails during the export."""
+        # Its own connection: this runs in a thread, and the shared one belongs to the loop.
+        db = deps.connect()
+        try:
+            try:
+                store.get_meeting(db, meeting_id)
+            except KeyError:
+                raise HTTPException(404, f"meeting {meeting_id} not found") from None
+            graph = logseq_api.chosen_graph(deps.settings)
+            with logseq_db_writing, logseq_api.open_client(deps.settings) as client:
+                result = logseq_api.export_to_graph(
+                    db, meeting_id, client, graph, body.parts if body else None
+                )
+        except exporter.ExportError as exc:
+            raise export_problem(exc) from None
+        except logseq_api.LogseqError as exc:
+            refused = isinstance(exc, (logseq_api.LogseqConfigError, logseq_api.GraphGuardError))
+            raise HTTPException(409 if refused else 503, str(exc)) from None
+        finally:
+            db.close()
+        return m.LogseqDbExport(
+            graph=result.graph,
+            page=result.plan.page,
+            action=result.plan.action,
+            blocks=result.plan.blocks,
+            warning=result.warning(),
+        )
+
     @app.post("/export/batch", operation_id="exportMeetings", tags=["export"], responses=EXPORT_PROBLEMS)
     async def export_meetings(body: m.BatchExportRequest) -> m.BatchExportResult:
         """Exports every meeting in the space, with the tag and in the date range, as files or to
@@ -1951,12 +2005,17 @@ def create_app(
         """Where exports go, and whether the Logseq folder is set and looks like a graph."""
         settings = deps.settings
         problem = exporter.logseq_problem(settings.logseq_graph_dir)
+        try:
+            db_graph = logseq_api.chosen_graph(settings)
+        except logseq_api.LogseqConfigError:
+            db_graph = ""
         return m.ExportFolders(
             export_dir=str(exporter.export_dir(settings)),
             default_export_dir=str(exporter.export_dir(Settings())),
             logseq_graph_dir=settings.logseq_graph_dir,
             logseq_ready=problem is None,
             logseq_problem=problem,
+            logseq_db_graph=db_graph,
         )
 
     # Where in the code

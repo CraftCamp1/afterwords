@@ -2094,6 +2094,20 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json({ path, folder: exportFolder(), replaced })
     }),
 
+    http.post(url('/meetings/:id/export/logseq-db'), ({ params }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const { chosen, open } = db.logseqDb
+      if (!chosen) return problem(409, 'No Logseq graph is chosen.')
+      if (unfinished(m)) return problem(409, BUSY)
+      if (open !== chosen) {
+        return problem(409, `The graph "${open}" is open in Logseq, but the chosen graph is "${chosen}". Nothing was written.`)
+      }
+      if (db.exportFailure) return problem(db.exportFailure.status, db.exportFailure.detail)
+      const { replaced } = mockWrite(m, 'logseq')
+      return json({ graph: chosen, page: fileName(m), action: replaced ? 'replace' : 'create', blocks: 12, warning: null })
+    }),
+
     http.post(url('/meetings/:id/export/logseq'), ({ params }) => {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
@@ -2311,6 +2325,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         logseq_graph_dir: db.settings.logseq_graph_dir,
         logseq_ready: reason == null,
         logseq_problem: reason,
+        logseq_db_graph: db.logseqDb.chosen,
       })
     }),
 

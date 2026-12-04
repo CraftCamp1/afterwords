@@ -1140,6 +1140,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meetings/{meeting_id}/export/logseq-db": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Meeting Logseq Db
+         * @description Writes the meeting as one page in the chosen Logseq database graph, through Logseq's API
+         *     server; a re-export replaces the app's own blocks on that page. 409 when no token or graph is
+         *     set, when the chosen graph is not the one open in Logseq (or Logseq does not answer), or
+         *     while the meeting is recording or being processed; 503 when Logseq fails during the export.
+         */
+        post: operations["exportMeetingLogseqDb"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/export/batch": {
         parameters: {
             query?: never;
@@ -2570,6 +2593,11 @@ export interface components {
              * @description Why Send to Logseq cannot run now
              */
             logseq_problem: string | null;
+            /**
+             * Logseq Db Graph
+             * @description The chosen Logseq database graph; empty when none is chosen
+             */
+            logseq_db_graph: string;
         };
         /** ExportRequest */
         ExportRequest: {
@@ -2722,6 +2750,28 @@ export interface components {
             start: number;
             /** End */
             end: number;
+        };
+        /** LogseqDbExport */
+        LogseqDbExport: {
+            /** Graph */
+            graph: string;
+            /**
+             * Page
+             * @description The page title in Logseq
+             */
+            page: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "create" | "replace" | "restore";
+            /** Blocks */
+            blocks: number;
+            /**
+             * Warning
+             * @description Set when the open graph changed during the export
+             */
+            warning: string | null;
         };
         /** LogseqExport */
         LogseqExport: {
@@ -7657,6 +7707,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogseqExport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exportMeetingLogseqDb: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogseqDbExport"];
                 };
             };
             /** @description Unauthorized */
