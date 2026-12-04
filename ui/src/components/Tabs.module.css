@@ -1,11 +1,33 @@
+.fit {
+  container: tabs / inline-size;
+  flex: 1;
+  min-width: 0;
+}
+
 /* Scrolls sideways when the names do not fit, so no tab goes missing. */
 .tabs {
   display: flex;
-  flex: 1;
   gap: var(--space-5);
-  min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+/* Names that still do not fit fade out at the edge they continue past. */
+@supports (animation-timeline: scroll()) {
+  .tabs {
+    animation: edge linear both;
+    animation-timeline: scroll(self x);
+  }
+
+  @keyframes edge {
+    from {
+      mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+    }
+
+    to {
+      mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent);
+    }
+  }
 }
 
 .tab {
@@ -41,4 +63,27 @@
   font-size: var(--fs-meta);
   font-weight: 500;
   color: var(--muted);
+}
+
+.short {
+  display: none;
+}
+
+/* Too narrow for the full names: the short ones show, and the full ones stay for screen readers. */
+@container tabs (max-width: 540px) {
+  .tabs {
+    gap: var(--space-4);
+  }
+
+  .short {
+    display: inline;
+  }
+
+  .long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
 }

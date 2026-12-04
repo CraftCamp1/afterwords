@@ -190,13 +190,14 @@ function MeetingView({
   const itemsTab: TabItem<Part | 'comparison'> = {
     key: 'actions',
     label: 'Action items',
+    short: 'Actions',
     count: openItems,
     countLabel: `${String(openItems)} open`,
     id: tabId('actions'),
   }
   const noteTabs: TabItem<Part | 'comparison'>[] = [
-    { key: 'notes', label: 'Your notes', id: tabId('notes') },
-    { key: 'others', label: 'Notes from others', count: detail.other_notes?.length, id: tabId('others') },
+    { key: 'notes', label: 'Your notes', short: 'Notes', id: tabId('notes') },
+    { key: 'others', label: 'Notes from others', short: 'Others', count: detail.other_notes?.length, id: tabId('others') },
   ]
   // While recording there is only the notepad.
   const tabs: TabItem<Part | 'comparison'>[] =

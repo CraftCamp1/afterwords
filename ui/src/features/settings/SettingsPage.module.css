@@ -39,8 +39,11 @@
   flex: none;
   gap: var(--space-4);
   width: 168px;
+  /* A low window: the menu scrolls by itself. */
+  max-height: calc(100vh - 100px);
   margin-left: -10px;
   padding-top: 8px;
+  overflow-y: auto;
 }
 
 .navGroup {
@@ -69,6 +72,11 @@
 
 .navItem:hover {
   background: var(--hover);
+}
+
+/* The menu clips its overflow, so the ring sits inside. */
+.navItem:focus-visible {
+  outline-offset: -2px;
 }
 
 .navItemOn,
