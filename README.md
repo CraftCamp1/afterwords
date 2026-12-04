@@ -46,6 +46,8 @@ sign-in engine; the installed app does not include it.
 - For work meetings, and for meetings with people outside your organisation, check what your employer
   allows, both for recording and for sending the text to an engine that is not on your PC. If in
   doubt, use the engine that stays on the PC.
+- You are responsible for what you record and where you send the text. `PRIVACY.md` lists what
+  leaves your PC and when.
 
 ## Where things are kept
 
@@ -83,4 +85,5 @@ done by hand.
 - `packaging/`: how the installer is built, see `packaging/README.md`.
 - `THIRD_PARTY.md`: the libraries and models the app uses, with their licences.
 
-The code is under the Apache License 2.0, see `LICENSE`.
+The code is under the Apache License 2.0, see `LICENSE`. It is provided as is, without warranty, and
+nothing in this repository is legal advice.

@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent } from 'react'
-import { useRecordingControls, useSettings, useSetup, useSpeakersStatus } from '../../api/queries'
+import { useEngines, useRecordingControls, useSettings, useSetup, useSpeakersStatus } from '../../api/queries'
 import { errorText } from '../../api/errors'
 import type { EngineName, Space } from '../../api/types'
 import { Button } from '../../components/Button'
@@ -8,7 +8,7 @@ import { CloudNotice } from '../../components/CloudNotice'
 import { Dialog } from '../../components/Dialog'
 import { EngineSelect } from '../../components/EngineSelect'
 import { Field } from '../../components/Field'
-import { SPACES } from '../../lib/engines'
+import { findEngine, participantNotice, SPACES } from '../../lib/engines'
 import { speakerDownloadNote } from '../../lib/speakers'
 import { speechDownloadNote } from '../../lib/speechModel'
 import controls from '../../styles/controls.module.css'
@@ -47,6 +47,17 @@ function StartForm({ onCancel, onStarted }: { onCancel: () => void; onStarted: P
   const chosenLabels = labelSpeakers ?? settings.data?.label_speakers_default ?? false
   const downloadNote = speakerDownloadNote(useSpeakersStatus().data)
   const speechNote = speechDownloadNote(useSetup().data)
+  const engines = useEngines()
+  const [copied, setCopied] = useState<'yes' | 'failed' | null>(null)
+
+  const copyNotice = () => {
+    // Before the settings are here the engine is not known, so the sentence must not say it stays on the PC.
+    const status = ready ? findEngine(engines.data, chosenEngine) : undefined
+    navigator.clipboard.writeText(participantNotice(status)).then(
+      () => setCopied('yes'),
+      () => setCopied('failed'),
+    )
+  }
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault()
@@ -96,7 +107,10 @@ function StartForm({ onCancel, onStarted }: { onCancel: () => void; onStarted: P
             <EngineSelect
               id={id}
               value={chosenEngine}
-              onChange={setEngine}
+              onChange={(next) => {
+                setEngine(next)
+                setCopied(null)
+              }}
               describedBy="new-recording-engine-note"
               disabled={!ready}
             />
@@ -116,7 +130,17 @@ function StartForm({ onCancel, onStarted }: { onCancel: () => void; onStarted: P
           </>
         }
       />
-      <p className={styles.consent}>Tell the other participants that the meeting is recorded.</p>
+      <p className={styles.consent}>
+        Tell the other participants that the meeting is recorded, and ask if that is OK. They see no sign of it
+        on their side.{' '}
+        <Button size="sm" variant="accent" onClick={copyNotice}>
+          Copy a sentence for the chat
+        </Button>{' '}
+        <span role="status">
+          {copied === 'yes' && 'Copied.'}
+          {copied === 'failed' && 'Not copied: the clipboard could not be written.'}
+        </span>
+      </p>
       {speechNote && <p className={styles.consent}>{speechNote}</p>}
       {settings.isPending && <p className={styles.consent}>Loading your default space and engine…</p>}
       {settings.isError && (

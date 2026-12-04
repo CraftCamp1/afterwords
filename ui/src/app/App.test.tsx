@@ -125,6 +125,22 @@ describe('the app against the mock service', () => {
     await waitFor(() => expect(within(recorder).getByRole('status')).toHaveTextContent('Recording stopped'), WAIT)
   })
 
+  it('copies a sentence for the other participants that fits the chosen engine', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    const { user } = renderApp('empty')
+    await user.click(await screen.findByRole('button', { name: 'New recording' }))
+    const dialog = screen.getByRole('dialog', { name: 'New recording' })
+    await within(dialog).findByText(/are sent to/, undefined, WAIT)
+    await user.click(within(dialog).getByRole('button', { name: 'Copy a sentence for the chat' }))
+    expect(await within(dialog).findByText('Copied.')).toBeInTheDocument()
+    expect(writeText).toHaveBeenLastCalledWith(expect.stringMatching(/is sent to .+ to write a summary/))
+    await user.selectOptions(within(dialog).getByLabelText('Summary engine'), 'ollama')
+    expect(within(dialog).queryByText('Copied.')).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Copy a sentence for the chat' }))
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('written on my PC too')))
+    expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('Is that OK for everyone?'))
+  })
+
   it('starts a recording with a title, space and engine', async () => {
     const { user, db } = renderApp('empty')
     await user.click(await screen.findByRole('button', { name: 'New recording' }))

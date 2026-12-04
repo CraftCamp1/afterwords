@@ -75,6 +75,15 @@ export function cloudNotice(status: EngineStatus): string | null {
   return status.is_local ? null : `The transcript and your notes are sent to ${destinationName(status)} to write the summary.`
 }
 
+/** A sentence for the meeting chat or invite, so the others know before the recording starts. */
+export function participantNotice(status: EngineStatus | undefined): string {
+  const summary =
+    status?.is_local === true
+      ? 'The summary is written on my PC too.'
+      : `The text, not the sound, is sent to ${status ? destinationName(status) : 'an AI service'} to write a summary.`
+  return `I would like to record this meeting to write notes. The recording stays on my PC and is transcribed there. ${summary} Is that OK for everyone?`
+}
+
 /** Readiness in words: "Ready." or the missing thing the service names. */
 export function readyText(status: EngineStatus): string {
   return status.usable ? 'Ready.' : (status.reason ?? 'Not ready.')

@@ -65,7 +65,7 @@ describe('the speech model download', () => {
     const next = renderApp('default')
     await next.user.click(await screen.findByRole('button', { name: 'New recording' }))
     const dialog = screen.getByRole('dialog', { name: 'New recording' })
-    await within(dialog).findByText('Tell the other participants that the meeting is recorded.')
+    await within(dialog).findByText(/Tell the other participants that the meeting is recorded/)
     expect(within(dialog).queryByText(/speech model/)).not.toBeInTheDocument()
   })
 

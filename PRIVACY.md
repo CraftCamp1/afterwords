@@ -1,0 +1,47 @@
+# What leaves your PC
+
+Meeting notes has no server, no accounts and no usage reporting. The people who make the app receive
+nothing from it: no meetings, no statistics, no crash reports.
+
+## Stays on your PC
+
+- The recording (your microphone and the computer's audio), until it is deleted. By default that is
+  24 hours after it has been transcribed.
+- Turning speech into text. This runs on your PC.
+- Telling speakers apart ("Label speakers"). This runs on your PC. It only separates the voices in one
+  meeting into "Speaker 1", "Speaker 2" and so on. No voice profile is kept, and nothing about a voice
+  is carried from one meeting to the next.
+- Your notes, transcripts, summaries, action items, the search index and the settings, in one folder
+  (`%LOCALAPPDATA%\MeetingNotes`).
+- Keys, in Windows Credential Manager.
+
+## Leaves your PC, and when
+
+| What | Goes to | When |
+| --- | --- | --- |
+| The transcript, your notes and notes you added from others, as text | The summary engine you chose | When a summary or a comparison is written |
+| Your question, earlier questions and answers, your notes, the summary and the transcript (or parts of it), as text | The summary engine you chose | When you ask a question about a meeting |
+| Pieces of code from folders you linked, and the summary | The summary engine you chose | Only when you press "Write code insights" |
+| A request for the speech model files | Hugging Face | Once, the first time a meeting is transcribed |
+| A request for the speaker model files | GitHub | Once, the first time you use "Label speakers" |
+| Pages you export, and backups (which include the audio) | The folder or Logseq graph you chose, which may be a shared or synced drive | When you export or back up |
+
+The app never sends sound to a service. With an engine on this PC, such as Ollama, the text is not sent
+anywhere either.
+
+The app shows where the text goes on every meeting and when you start a recording. For questions,
+comparisons and code insights it also asks you once before text goes to an address it has not been
+sent to before. What the service at that address does with the text is set by that
+service's own terms and by your agreement with it, not by this app.
+
+## Your part
+
+You decide what is recorded and where the text is sent. Before you record, tell the other participants
+and ask if it is OK. For work meetings, and for meetings with people outside your organisation, follow
+your employer's rules, both for recording and for sending text to a service outside your PC. The people
+you record can ask you what you hold about them and ask you to delete it; deleting a meeting in the app
+removes its recording, transcript, notes and summaries. It does not remove the app's last few automatic
+copies of the database in its data folder, which are replaced over time, nor a backup or export you
+made.
+
+This page describes what the app does. It is not legal advice.
