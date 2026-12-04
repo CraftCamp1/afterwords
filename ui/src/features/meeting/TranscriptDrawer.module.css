@@ -17,7 +17,7 @@
     position: absolute;
     top: 60px;
     right: 0;
-    bottom: 78px;
+    bottom: 72px;
     z-index: 20;
     max-width: calc(100% - 20px);
   }
@@ -179,6 +179,14 @@
 .speaker {
   font-size: var(--fs-label);
   font-weight: 600;
+}
+
+/* The piece a search hit or a citation points at, inside its paragraph. */
+.cited {
+  border-radius: 4px;
+  background: var(--accent-tint);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
 .focused .speaker {

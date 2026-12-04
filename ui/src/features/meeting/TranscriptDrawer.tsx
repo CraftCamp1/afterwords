@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type SubmitEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useMeeting, useRenameSpeaker, useTranscript } from '../../api/queries'
 import type { Job, Meeting, Speaker } from '../../api/types'
@@ -9,6 +9,7 @@ import { cx } from '../../lib/cx'
 import { formatTimestamp } from '../../lib/format'
 import { markWords, type Phrase } from '../../lib/search'
 import { meetingState } from '../../lib/status'
+import { paragraphs, type Line } from '../../lib/transcript'
 import controls from '../../styles/controls.module.css'
 import { SpeakerLabels } from './SpeakerLabels'
 import styles from './TranscriptDrawer.module.css'
@@ -132,12 +133,13 @@ function Lines({
   focusLine,
   searchPhrases,
 }: {
-  segments: { id: number; start_ms: number; text: string; speaker: string | null }[]
+  segments: readonly Line[]
   focusLine: number | null
   searchPhrases: readonly Phrase[]
 }) {
-  const focusRef = useRef<HTMLLIElement>(null)
+  const focusRef = useRef<HTMLSpanElement>(null)
   const hasFocus = segments.some((s) => s.id === focusLine)
+  const groups = useMemo(() => paragraphs(segments), [segments])
 
   // Again for each new line: a comparison's chips open lines of the same meeting one after another.
   useEffect(() => {
@@ -146,31 +148,40 @@ function Lines({
 
   return (
     <ol className={styles.lines}>
-      {segments.map((segment, i) => {
-        const sameSpeaker = segments[i - 1]?.speaker === segment.speaker
-        const focused = segment.id === focusLine
+      {groups.map((group, i) => {
+        const sameSpeaker = groups[i - 1]?.speaker === group.speaker
+        const focused = group.lines.some((l) => l.id === focusLine)
         return (
           <li
-            key={segment.id}
-            ref={focused ? focusRef : undefined}
-            data-segment={segment.id}
+            key={group.lines[0]?.id}
             className={cx(styles.line, focused && styles.focused)}
             aria-current={focused ? 'true' : undefined}
           >
             <div className={styles.lineHead}>
               {sameSpeaker ? (
-                <span className="visually-hidden">{segment.speaker ?? 'Unknown'}</span>
+                <span className="visually-hidden">{group.speaker ?? 'Unknown'}</span>
               ) : (
-                <span className={styles.speaker}>{segment.speaker ?? 'Unknown'}</span>
+                <span className={styles.speaker}>{group.speaker ?? 'Unknown'}</span>
               )}
-              <span className={cx(styles.time, 'num')}>{formatTimestamp(segment.start_ms)}</span>
+              <span className={cx(styles.time, 'num')}>{formatTimestamp(group.start_ms)}</span>
             </div>
             <div className={styles.text}>
-              {searchPhrases.length > 0
-                ? markWords(segment.text, searchPhrases).map((part, j) =>
-                    part.match ? <mark key={j}>{part.text}</mark> : <span key={j}>{part.text}</span>,
-                  )
-                : segment.text}
+              {group.lines.map((line, j) => (
+                <Fragment key={line.id}>
+                  {j > 0 && ' '}
+                  <span
+                    ref={line.id === focusLine ? focusRef : undefined}
+                    data-segment={line.id}
+                    className={line.id === focusLine && group.lines.length > 1 ? styles.cited : undefined}
+                  >
+                    {searchPhrases.length > 0
+                      ? markWords(line.text, searchPhrases).map((part, k) =>
+                          part.match ? <mark key={k}>{part.text}</mark> : <span key={k}>{part.text}</span>,
+                        )
+                      : line.text}
+                  </span>
+                </Fragment>
+              ))}
             </div>
           </li>
         )

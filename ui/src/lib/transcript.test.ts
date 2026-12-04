@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest'
+import { paragraphs, type Line } from './transcript'
+
+const line = (id: number, start: number, end: number, speaker: string | null, text = 'words here'): Line => ({
+  id,
+  start_ms: start,
+  end_ms: end,
+  speaker,
+  text,
+})
+
+describe('paragraphs', () => {
+  it('joins one person talking on, and starts anew at a pause or another speaker', () => {
+    const result = paragraphs([
+      line(1, 0, 1800, 'Me'),
+      line(2, 1900, 3600, 'Me'),
+      line(3, 3700, 5000, 'Others'),
+      line(4, 5100, 6000, 'Me'),
+      line(5, 8000, 9000, 'Me'),
+    ])
+    expect(result.map((p) => [p.speaker, p.start_ms, p.lines.map((l) => l.id)])).toEqual([
+      ['Me', 0, [1, 2]],
+      ['Others', 3700, [3]],
+      ['Me', 5100, [4]],
+      ['Me', 8000, [5]],
+    ])
+  })
+
+  it('starts a new paragraph when one would get too long', () => {
+    const long = 'x'.repeat(250)
+    const result = paragraphs([line(1, 0, 1000, 'Me', long), line(2, 1000, 2000, 'Me', long), line(3, 2000, 3000, 'Me', long)])
+    expect(result.map((p) => p.lines.length)).toEqual([2, 1])
+  })
+
+  it('treats lines without a speaker as one speaker and joins overlapping lines', () => {
+    const result = paragraphs([line(1, 0, 5000, null), line(2, 3000, 4000, null), line(3, 5500, 6000, null), line(4, 6100, 7000, 'Me')])
+    expect(result.map((p) => p.lines.map((l) => l.id))).toEqual([[1, 2, 3], [4]])
+  })
+
+  it('gives nothing for no lines', () => {
+    expect(paragraphs([])).toEqual([])
+  })
+})
