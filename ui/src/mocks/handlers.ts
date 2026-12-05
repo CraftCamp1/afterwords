@@ -16,6 +16,7 @@ import type {
   EngineStatus,
   ExportFormat,
   ExportPart,
+  ImportAudio,
   Job,
   Meeting,
   MeetingDetail,
@@ -1325,6 +1326,40 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       bump()
       const created = find(id)
       return created ? json(meetingOut(created), 201) : problem(500, 'not created')
+    }),
+
+    http.post(url('/meetings/import'), async ({ request }) => {
+      const body = (await request.json()) as ImportAudio
+      const name = body.path.split(/[\\/]/).at(-1) ?? ''
+      if (!/\.(wav|mp3|flac|ogg)$/i.test(name)) {
+        return problem(409, 'Only WAV, MP3, FLAC, OGG files can be imported. Convert the file to MP3 or WAV first.')
+      }
+      const id = db.nextId++
+      db.meetings.push({
+        id,
+        title: body.title ?? `Import ${name.replace(/\.[^.]+$/, '')}`,
+        started_at: iso(new Date()),
+        ended_at: iso(new Date()),
+        duration_ms: 48 * 60_000,
+        language: null,
+        space: body.space ?? db.settings.default_space,
+        status: 'processing',
+        recorded: true,
+        engine: body.engine ?? db.settings.default_engine,
+        label_speakers: body.label_speakers ?? db.settings.label_speakers_default,
+        labels_state: null,
+        labels_reason: null,
+        has_audio: true,
+        tagIds: [],
+        note: '',
+        otherNotes: [],
+        speakers: [],
+        segments: [],
+      })
+      newJob(id, {})
+      bump()
+      const created = find(id)
+      return created ? json(meetingOut(created), 201) : problem(500, 'not imported')
     }),
 
     http.get(url('/meetings/:id/other-notes'), ({ params }) => {

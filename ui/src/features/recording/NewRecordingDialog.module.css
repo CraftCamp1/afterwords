@@ -47,3 +47,13 @@
   gap: var(--space-2);
   margin-top: var(--space-2);
 }
+
+.fileRow {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.fileRow > input {
+  flex: 1;
+  min-width: 0;
+}

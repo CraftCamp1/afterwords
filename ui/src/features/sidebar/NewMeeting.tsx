@@ -17,11 +17,12 @@ const LABEL = 'New meeting without a recording'
 interface Props {
   /** Null while a recording cannot be started from here. */
   onRecord: (() => void) | null
+  onImport: () => void
   onCreated: (meetingId: number) => void
 }
 
-/** The side menu's main button: a recorded meeting, or one that holds notes only. */
-export function StartMeeting({ onRecord, onCreated }: Props) {
+/** The side menu's main button: a recorded meeting, one that holds notes only, or one from an audio file. */
+export function StartMeeting({ onRecord, onImport, onCreated }: Props) {
   const [formOpen, setFormOpen] = useState(false)
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -49,6 +50,7 @@ export function StartMeeting({ onRecord, onCreated }: Props) {
             onSelect: () => onRecord?.(),
           },
           { key: 'notes', label: 'Notes only', hint: 'A meeting without a recording', onSelect: () => setFormOpen(true) },
+          { key: 'import', label: 'Import an audio file', hint: 'Transcript and summary from a file', onSelect: onImport },
         ]}
       />
       {formOpen && (

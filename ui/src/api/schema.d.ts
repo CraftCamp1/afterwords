@@ -92,6 +92,29 @@ export interface paths {
         patch: operations["updateMeeting"];
         trace?: never;
     };
+    "/meetings/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Audio
+         * @description An audio file from this PC as a meeting: copied in as one 16 kHz track and queued like a
+         *     recording. The answer comes when the copy is done, which takes seconds for an hour of sound.
+         *     409 with a plain sentence when the file is missing, not WAV, MP3, FLAC or OGG, unreadable,
+         *     empty or longer than 8 hours.
+         */
+        post: operations["importAudio"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/{meeting_id}/retry": {
         parameters: {
             query?: never;
@@ -2736,6 +2759,39 @@ export interface components {
             /** Worker */
             worker: boolean;
         };
+        /** ImportAudio */
+        ImportAudio: {
+            /**
+             * Path
+             * @description Full path of a WAV, MP3, FLAC or OGG file on this PC; it is read, never changed
+             */
+            path: string;
+            /**
+             * Title
+             * @description null uses the file's name
+             */
+            title?: string | null;
+            /**
+             * Started At
+             * @description With a UTC offset; null counts back from when the file was last changed
+             */
+            started_at?: string | null;
+            /**
+             * Space
+             * @description null uses default_space
+             */
+            space?: ("work" | "personal") | null;
+            /**
+             * Engine
+             * @description null uses default_engine
+             */
+            engine?: ("ollama" | "claude" | "claude_api" | "openai") | null;
+            /**
+             * Label Speakers
+             * @description null uses label_speakers_default
+             */
+            label_speakers?: boolean | null;
+        };
         /** Job */
         Job: {
             /** Id */
@@ -4502,6 +4558,57 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    importAudio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportAudio"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meeting"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

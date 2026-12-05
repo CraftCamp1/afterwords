@@ -82,6 +82,8 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
 - Automatic stop: a recording can stop by itself when the computer audio has been silent for a set time (off by default, 5 to 120 minutes, only after the call has had sound, never while paused). Windows shows a notification that says why it stopped.
 - Speech device: the app lists the devices OpenVINO finds and the first-run setup picks a discrete graphics card, else the integrated one, else the processor; the choice is a list in Settings.
 
+- Import an audio file: "Import an audio file" under Start new meeting takes a WAV, MP3, FLAC or OGG file from this PC (picked with the Windows file dialog in the desktop app, a typed path in a browser tab), copies it in as one 16 kHz track without touching the original, and queues it like a recording, with the same choice of title, space, engine and speaker labels. M4A and MP4 are refused with a plain sentence, because reading them needs a codec the app does not ship.
+
 ## Not verified
 - The Ollama engine against a real Ollama (not installed).
 - Recording on real devices (`service/scripts/record_smoke.py` is the manual check), device changes
@@ -121,6 +123,7 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
 - Interface round: the Windows folder dialog in the real window, the settings menu in the side menu in the desktop window and with a screen reader. Right after folding the side menu in or out, the marked section was only checked in a browser.
 - Automatic stop: real audio devices and a real call (tests use stand-ins), the notification on screen. It listens to the computer audio only, so a meeting in the room without a call never stops by itself.
 - Speech device: a PC with a discrete graphics card or without any (only this Intel PC was seen). Listing the devices at setup has no time limit.
+- Import an audio file: the Windows file dialog in the real window, a real meeting file from start to summary (tests use tones and a stand-in transcriber), a file of several hours (the request waits up to 10 minutes for the copy), a file on a network share. A copy left behind by a crash in the data folder's `import` folder is not cleaned up.
 - Installer: never run. Not checked on a clean PC: the SmartScreen warning, first start, the model download, WebView2 missing, uninstall, and installing over an older version (the upgrade hook is compiled but has never run). Not checked on a non-Intel GPU. Whether the ONNX Runtime library inside sherpa-onnx reports anything through Windows event tracing is not known; no network attempt was seen.
 
 ## Phase 1 "done when"
@@ -166,8 +169,8 @@ before that check, as agreed.
 - Asked for by the owner, to look at later:
   - Spaces that can be added, renamed and removed, not only Work and Personal (today a fixed pair
     in the data model, the filter pills, settings and the export folders).
-  - A "new" button that starts more than a recording: a meeting without a recording (planned with
-    compare notes), and importing an audio file from the interface.
+  - M4A and MP4 files for the audio import (the usual format of phone and Teams recordings): needs a
+    decoder with a licence that fits.
   - Sort or group the meeting list by tag, with tags visible in the sidebar again.
   - Meeting details as labelled rows under the title (speakers, tags, and later a calendar event).
     Lower priority.

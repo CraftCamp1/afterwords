@@ -1,0 +1,130 @@
+import os
+from datetime import UTC, datetime
+
+import numpy as np
+import pytest
+import soundfile as sf
+from fastapi.testclient import TestClient
+
+from meetingnotes import audio_import, store
+from test_api import client_for, client_with_worker, wait_for_status
+
+
+def tone(path, *, seconds=2.0, rate=44_100, channels=2, **kwargs):
+    t = np.arange(round(seconds * rate)) / rate
+    wave = (0.2 * np.sin(2 * np.pi * 440 * t)).astype(np.float32)
+    sf.write(path, np.stack([wave] * channels, axis=1), rate, **kwargs)
+    return path
+
+
+def test_route_needs_the_token(deps):
+    with client_for(deps) as client:
+        assert TestClient(client.app).post("/meetings/import", json={"path": "C:/a.wav"}).status_code == 401
+
+
+@pytest.mark.parametrize("name", ["call.wav", "call.flac", "call.ogg", "call.mp3"])
+def test_imports_a_file_as_one_16k_track_and_queues_it(deps, tmp_path, name):
+    source = tone(tmp_path / name)
+    stamp = datetime(2026, 11, 28, 10, 0, 2, tzinfo=UTC).timestamp()
+    os.utime(source, (stamp, stamp))
+    before = source.read_bytes()
+    with client_for(deps) as client:
+        response = client.post("/meetings/import", json={"path": str(source), "space": "personal"})
+    assert response.status_code == 201
+    meeting = response.json()
+    assert meeting["title"] == "Import call" and meeting["space"] == "personal"
+    assert meeting["status"] == "queued" and meeting["recorded"] is True
+    assert meeting["started_at"].startswith("2026-11-28T10:00:00")
+    assert abs(meeting["duration_ms"] - 2000) < 100
+    track = deps.audio_dir_for(meeting["id"]) / "system.wav"
+    info = sf.info(str(track))
+    assert (info.samplerate, info.channels, info.subtype) == (16_000, 1, "PCM_16")
+    assert not (deps.audio_dir_for(meeting["id"]) / "mic.wav").exists()
+    assert source.read_bytes() == before
+    assert list((deps.data_dir / audio_import.TEMP_DIR).iterdir()) == []
+    conn = deps.connect()
+    try:
+        assert [job.meeting_id for job in store.active_jobs(conn)] == [meeting["id"]]
+    finally:
+        conn.close()
+
+
+def test_takes_title_start_and_speaker_labels_from_the_request(deps, tmp_path):
+    source = tone(tmp_path / "call.wav", rate=16_000, channels=1)
+    body = {
+        "path": str(source),
+        "title": "Board meeting",
+        "started_at": "2026-11-20T09:00:00+01:00",
+        "label_speakers": True,
+    }
+    with client_for(deps) as client:
+        meeting = client.post("/meetings/import", json=body).json()
+    assert meeting["title"] == "Board meeting" and meeting["label_speakers"] is True
+    assert meeting["started_at"].startswith("2026-11-20T08:00:00")
+
+
+def test_an_imported_file_is_processed_like_a_recording(deps, tmp_path):
+    source = tone(tmp_path / "call.wav")
+    with client_with_worker(deps) as client:
+        meeting = client.post("/meetings/import", json={"path": str(source)}).json()
+        wait_for_status(client, meeting["id"], "done")
+
+
+@pytest.mark.parametrize(
+    "make, sentence",
+    [
+        (lambda folder: folder / "missing.wav", "The file was not found."),
+        (lambda folder: folder, "The file was not found."),
+        (lambda folder: _text(folder / "call.m4a"), "Only WAV, MP3, FLAC, OGG files can be imported."),
+        (lambda folder: _text(folder / "call.wav"), "The file could not be read as audio."),
+        (lambda folder: tone(folder / "empty.wav", seconds=0), "The file holds no audio."),
+    ],
+)
+def test_refuses_what_it_cannot_import_without_leaving_a_meeting(deps, tmp_path, make, sentence):
+    path = make(tmp_path)
+    with client_for(deps) as client:
+        response = client.post("/meetings/import", json={"path": str(path)})
+        assert response.status_code == 409
+        detail = response.json()["detail"]
+        assert detail.startswith(sentence) and str(tmp_path) not in detail
+        assert client.get("/meetings").json() == []
+    assert not (deps.data_dir / "audio").exists()
+
+
+def test_refuses_a_relative_path_and_a_file_that_is_too_long(deps, tmp_path, monkeypatch):
+    source = tone(tmp_path / "call.wav")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(audio_import, "MAX_HOURS", 0)
+    with client_for(deps) as client:
+        relative = client.post("/meetings/import", json={"path": "call.wav"})
+        assert relative.json()["detail"] == "The file was not found."
+        long = client.post("/meetings/import", json={"path": str(source)})
+        assert long.status_code == 409 and "longer than 0 hours" in long.json()["detail"]
+
+
+def test_stops_reading_at_the_cap_when_the_header_says_less(tmp_path, monkeypatch):
+    source = tone(tmp_path / "call.wav")
+    monkeypatch.setattr(audio_import, "MAX_HOURS", 0)
+    with pytest.raises(audio_import.AudioImportError, match="longer than 0 hours"):
+        audio_import._convert(source, tmp_path / "out.wav")
+
+
+def test_a_failure_after_the_move_leaves_no_meeting_and_no_track(deps, tmp_path, monkeypatch):
+    source = tone(tmp_path / "call.wav")
+
+    def broken(*args, **kwargs):
+        raise OSError("disk gone")
+
+    monkeypatch.setattr(store, "enqueue_job", broken)
+    with client_for(deps) as client:
+        response = client.post("/meetings/import", json={"path": str(source)})
+        assert response.status_code == 409
+        assert response.json()["detail"] == "The audio could not be copied into the app."
+        assert client.get("/meetings").json() == []
+    assert list((deps.data_dir / "audio").rglob("*.wav")) == []
+    assert list((deps.data_dir / audio_import.TEMP_DIR).iterdir()) == []
+
+
+def _text(path):
+    path.write_text("not audio", encoding="utf-8")
+    return path

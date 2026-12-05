@@ -515,6 +515,68 @@
         }
       }
     },
+    "/meetings/import": {
+      "post": {
+        "tags": [
+          "meetings"
+        ],
+        "summary": "Import Audio",
+        "description": "An audio file from this PC as a meeting: copied in as one 16 kHz track and queued like a\nrecording. The answer comes when the copy is done, which takes seconds for an hour of sound.\n409 with a plain sentence when the file is missing, not WAV, MP3, FLAC or OGG, unreadable,\nempty or longer than 8 hours.",
+        "operationId": "importAudio",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportAudio"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meeting"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/meetings/{meeting_id}/retry": {
       "post": {
         "tags": [
@@ -9528,6 +9590,96 @@
           "worker"
         ],
         "title": "Health"
+      },
+      "ImportAudio": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Path",
+            "description": "Full path of a WAV, MP3, FLAC or OGG file on this PC; it is read, never changed"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "null uses the file's name"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At",
+            "description": "With a UTC offset; null counts back from when the file was last changed"
+          },
+          "space": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "work",
+                  "personal"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space",
+            "description": "null uses default_space"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ollama",
+                  "claude",
+                  "claude_api",
+                  "openai"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine",
+            "description": "null uses default_engine"
+          },
+          "label_speakers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Speakers",
+            "description": "null uses label_speakers_default"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ImportAudio"
       },
       "Job": {
         "properties": {

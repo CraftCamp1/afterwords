@@ -1,0 +1,88 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { resetClient } from '../api/client'
+import { createMockServer } from '../mocks/node'
+import { App } from './App'
+import { Providers } from './Providers'
+import { createQueryClient } from './queryClient'
+
+const shell = vi.hoisted(() => ({ canPickFile: vi.fn(() => false), pickAudioFile: vi.fn<() => Promise<string | null>>() }))
+vi.mock('../shell/shell', async (original) => ({ ...(await original<typeof import('../shell/shell')>()), ...shell }))
+
+let stop: (() => void) | null = null
+
+afterEach(() => {
+  stop?.()
+  stop = null
+  window.location.hash = ''
+  localStorage.clear()
+  shell.canPickFile.mockReturnValue(false)
+  shell.pickAudioFile.mockReset()
+})
+
+function renderApp() {
+  const { server, db } = createMockServer('default')
+  server.listen({ onUnhandledFrame: 'error' })
+  resetClient()
+  window.location.hash = '#/'
+  const client = createQueryClient()
+  const view = render(
+    <Providers client={client}>
+      <App />
+    </Providers>,
+  )
+  stop = () => {
+    view.unmount()
+    client.clear()
+    server.close()
+  }
+  return { db, user: userEvent.setup() }
+}
+
+async function openImport(user: ReturnType<typeof userEvent.setup>) {
+  await screen.findByText('Weekly sync: release planning')
+  await user.click(screen.getByRole('button', { name: 'Start new meeting' }))
+  await user.click(screen.getByRole('menuitem', { name: /^Import an audio file/ }))
+}
+
+describe('importing an audio file', () => {
+  it('imports the file picked in the desktop window and opens the meeting', async () => {
+    shell.canPickFile.mockReturnValue(true)
+    shell.pickAudioFile.mockResolvedValue('C:/Recordings/board.mp3')
+    const { user, db } = renderApp()
+    await openImport(user)
+    const dialog = await screen.findByRole('dialog', { name: 'Import an audio file' })
+    expect(within(dialog).getByLabelText('File')).toHaveValue('C:/Recordings/board.mp3')
+    await user.type(within(dialog).getByLabelText('Title'), 'Board meeting')
+    await user.click(within(dialog).getByRole('radio', { name: 'Personal' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Import and transcribe' }))
+
+    expect(await screen.findByRole('heading', { name: 'Board meeting', level: 1 })).toBeInTheDocument()
+    const meeting = db.meetings.find((m) => m.title === 'Board meeting')
+    expect(meeting).toMatchObject({ space: 'personal', recorded: true })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import an audio file' })).not.toBeInTheDocument())
+  })
+
+  it('opens nothing when the file dialog is cancelled', async () => {
+    shell.canPickFile.mockReturnValue(true)
+    shell.pickAudioFile.mockResolvedValue(null)
+    const { user } = renderApp()
+    await openImport(user)
+    await waitFor(() => expect(shell.pickAudioFile).toHaveBeenCalled())
+    expect(screen.queryByRole('dialog', { name: 'Import an audio file' })).not.toBeInTheDocument()
+  })
+
+  it('takes a typed path in a browser tab and shows why a file is refused', async () => {
+    const { user, db } = renderApp()
+    const before = db.meetings.length
+    await openImport(user)
+    const dialog = await screen.findByRole('dialog', { name: 'Import an audio file' })
+    expect(within(dialog).queryByRole('button', { name: 'Choose file' })).not.toBeInTheDocument()
+    const start = within(dialog).getByRole('button', { name: 'Import and transcribe' })
+    expect(start).toBeDisabled()
+    await user.type(within(dialog).getByLabelText('File'), 'C:/Recordings/call.m4a')
+    await user.click(start)
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not imported: Only WAV, MP3, FLAC, OGG files can be imported.')
+    expect(db.meetings).toHaveLength(before)
+  })
+})

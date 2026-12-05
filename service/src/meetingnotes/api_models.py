@@ -415,6 +415,19 @@ class NewMeeting(Request):
     engine: EngineName | None = Field(default=None, description="null uses default_engine")
 
 
+class ImportAudio(Request):
+    path: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)] = Field(
+        description="Full path of a WAV, MP3, FLAC or OGG file on this PC; it is read, never changed"
+    )
+    title: Title | None = Field(default=None, description="null uses the file's name")
+    started_at: AwareDatetime | None = Field(
+        default=None, description="With a UTC offset; null counts back from when the file was last changed"
+    )
+    space: SpaceName | None = Field(default=None, description="null uses default_space")
+    engine: EngineName | None = Field(default=None, description="null uses default_engine")
+    label_speakers: bool | None = Field(default=None, description="null uses label_speakers_default")
+
+
 class RedoSummary(Request):
     engine: EngineName | None = Field(
         default=None, description="Engine for this redo only; null uses the meeting's"

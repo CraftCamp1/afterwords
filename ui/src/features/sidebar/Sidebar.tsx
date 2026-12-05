@@ -30,6 +30,7 @@ interface Props {
   onFold: (() => void) | null
   /** Null while a recording cannot be started. */
   onRecord: (() => void) | null
+  onImport: () => void
   meetingsOpen: boolean
   onOpenMeetings: () => void
   filters: Filters
@@ -88,7 +89,7 @@ export function Sidebar(props: Props) {
         )}
       </div>
 
-      <StartMeeting onRecord={props.onRecord} onCreated={(id) => props.onOpen(id)} />
+      <StartMeeting onRecord={props.onRecord} onImport={props.onImport} onCreated={(id) => props.onOpen(id)} />
 
       {props.search}
 

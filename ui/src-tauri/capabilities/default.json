@@ -11,6 +11,7 @@
     "allow-service-status",
     "allow-restart-service",
     "allow-notes-flushed",
-    "allow-pick-folder"
+    "allow-pick-folder",
+    "allow-pick-audio-file"
   ]
 }

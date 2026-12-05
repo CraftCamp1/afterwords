@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { withChoices } from '../lib/compare'
 import { liveLink, type LiveLink } from '../lib/status'
-import { api, timedFetch } from './client'
+import { api, IMPORT_TIMEOUT_MS, timedFetch } from './client'
 import type {
   ActionItem,
   ActionItemCreate,
@@ -21,6 +21,7 @@ import type {
   EngineStatus,
   ExportFormat,
   ExportPart,
+  ImportAudio,
   MeetingDetail,
   MeetingPatch,
   MeetingsQuery,
@@ -447,6 +448,14 @@ export function useCreateMeeting() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: NewMeeting) => api((c) => c.POST('/meetings', { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.meetings() }),
+  })
+}
+
+export function useImportAudio() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ImportAudio) => api((c) => c.POST('/meetings/import', { body, fetch: timedFetch(IMPORT_TIMEOUT_MS) })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.meetings() }),
   })
 }

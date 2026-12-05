@@ -16,6 +16,12 @@ export const canPickFolder = isTauri
 /** The folder chosen in Windows' folder dialog, opened at `start` when that exists; null when cancelled. */
 export const pickFolder = (start: string | null) => invoke<string | null>('pick_folder', { start })
 
+/** As for folders: only the desktop window has Windows' file dialog. */
+export const canPickFile = isTauri
+
+/** The audio file chosen in Windows' file dialog; null when cancelled. */
+export const pickAudioFile = () => invoke<string | null>('pick_audio_file')
+
 export function onServiceStatus(handler: (status: ServiceStatus) => void): Promise<UnlistenFn> {
   return listen<ServiceStatus>('service-status', (event) => handler(event.payload))
 }

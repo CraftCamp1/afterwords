@@ -28,6 +28,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from meetingnotes import api_models as m
 from meetingnotes import (
+    audio_import,
     backup,
     coderepos,
     config,
@@ -752,6 +753,37 @@ def create_app(
         )
         log.info("meeting %d created without a recording", meeting.id)
         return one_meeting(meeting.id)
+
+    @app.post(
+        "/meetings/import",
+        operation_id="importAudio",
+        tags=["meetings"],
+        status_code=201,
+        responses=CONFLICT,
+    )
+    def import_audio(body: m.ImportAudio) -> m.Meeting:
+        """An audio file from this PC as a meeting: copied in as one 16 kHz track and queued like a
+        recording. The answer comes when the copy is done, which takes seconds for an hour of sound.
+        409 with a plain sentence when the file is missing, not WAV, MP3, FLAC or OGG, unreadable,
+        empty or longer than 8 hours."""
+        # Its own connection: this runs in a thread, and the shared one belongs to the loop.
+        db = deps.connect()
+        try:
+            meeting = audio_import.import_file(
+                deps,
+                db,
+                Path(body.path),
+                title=body.title,
+                space=body.space,
+                engine=body.engine,
+                label_speakers=body.label_speakers,
+                started_at=body.started_at,
+            )
+            return _meetings(db, [meeting])[0]
+        except audio_import.AudioImportError as exc:
+            raise HTTPException(409, str(exc)) from None
+        finally:
+            db.close()
 
     @app.patch(
         "/meetings/{meeting_id}",

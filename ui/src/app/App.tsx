@@ -10,6 +10,7 @@ import { TranscriptDrawer } from '../features/meeting/TranscriptDrawer'
 import { DRAWER_OVERLAY_QUERY } from '../features/meeting/transcriptToggle'
 import { usePendingDeletes, usePendingDeletesState } from '../features/meeting/pendingDeletesContext'
 import { RecordingPill } from '../features/recording/RecordingPill'
+import { ImportAudioDialog } from '../features/recording/ImportAudioDialog'
 import { SettingsPage } from '../features/settings/SettingsPage'
 import { showSettingsSection } from '../features/settings/settingsSections'
 import { SearchBox } from '../features/sidebar/SearchBox'
@@ -30,6 +31,7 @@ import { liveJobsByMeeting } from '../lib/status'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { useStoredFlag } from '../lib/useStoredFlag'
 import { cx } from '../lib/cx'
+import { canPickFile, pickAudioFile } from '../shell/shell'
 import styles from './App.module.css'
 import { OpenSettingsContext } from './openSettings'
 import { meetingsRoute, parseRoute } from './route'
@@ -61,6 +63,7 @@ export function App() {
   const [foldChoice, setFolded] = useStoredFlag(SIDEBAR_FOLDED_KEY, false)
   const folded = foldChoice && !sidebarOverlay
   const [recordDialog, setRecordDialog] = useState(false)
+  const [importFile, setImportFile] = useState<string | null>(null)
   // An overlay left open must not come back by itself when the window narrows again.
   if (sidebarWanted && !sidebarOverlay) setSidebarOpen(false)
   if (overlayDrawer && !drawerOverlay) setOverlayDrawer(false)
@@ -217,6 +220,18 @@ export function App() {
     setSidebarOpen(false)
     setRecordDialog(true)
   }
+  const startImport = () => {
+    if (sidebarOpen) sidebarTrigger.current?.focus()
+    setSidebarOpen(false)
+    // The desktop window asks for the file first; a browser tab has only the typed path.
+    if (!canPickFile()) setImportFile('')
+    else
+      void pickAudioFile()
+        .then((picked) => {
+          if (picked) setImportFile(picked)
+        })
+        .catch(() => setImportFile(''))
+  }
   const showView = (view: 'comparison' | 'ask' | null) => {
     // Ask and the overlay transcript share a place: neither comes back when the other closes.
     if (view === 'ask' || askShown) setOverlayDrawer(false)
@@ -257,6 +272,7 @@ export function App() {
               onClose={() => setSidebarOpen(false)}
               onFold={sidebarOverlay ? null : () => fold(true, SIDEBAR_SHOW_ID)}
               onRecord={canRecord ? startRecording : null}
+              onImport={startImport}
               meetingsOpen={route.view === 'meetings'}
               onOpenMeetings={openMeetings}
               filters={filters}
@@ -353,6 +369,14 @@ export function App() {
                 onDialog={setRecordDialog}
               />
             )}
+            <ImportAudioDialog
+              file={importFile}
+              onClose={() => setImportFile(null)}
+              onImported={(id) => {
+                setImportFile(null)
+                openMeeting(id)
+              }}
+            />
             <DeleteToast
               onUndone={(ids) => {
                 if (ids.length === 1 && ids[0] != null) openMeeting(ids[0])

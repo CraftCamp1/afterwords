@@ -6,6 +6,7 @@ fn main() {
         "restart_service",
         "notes_flushed",
         "pick_folder",
+        "pick_audio_file",
     ]);
     if let Err(e) = tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest)) {
         panic!("tauri build step failed: {e:#}");

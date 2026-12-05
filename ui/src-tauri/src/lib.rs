@@ -81,6 +81,20 @@ async fn pick_folder(window: tauri::WebviewWindow, start: Option<String>) -> Opt
     Some(picked.to_string_lossy().into_owned())
 }
 
+/// The audio file picked in the Windows file dialog, or nothing when it was cancelled.
+#[tauri::command]
+async fn pick_audio_file(window: tauri::WebviewWindow) -> Option<String> {
+    let picked = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .add_filter("Audio", &["wav", "mp3", "flac", "ogg"])
+        .blocking_pick_file()?
+        .into_path()
+        .ok()?;
+    Some(picked.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 fn notes_flushed(shell: State<'_, Shell>, id: u64, ok: bool) {
     let mut waiting = shell.flush_reply.lock().unwrap_or_else(|p| p.into_inner());
@@ -113,7 +127,8 @@ pub fn run() {
             service_status,
             restart_service,
             notes_flushed,
-            pick_folder
+            pick_folder,
+            pick_audio_file
         ])
         .setup(|app| {
             install_panic_hook();

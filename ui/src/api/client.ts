@@ -24,6 +24,8 @@ export function getClient(): Promise<ApiClient> {
 }
 
 export const REQUEST_TIMEOUT_MS = 20_000
+/** An import answers when the audio is copied in: seconds for an hour, more for a long file on a slow disk. */
+export const IMPORT_TIMEOUT_MS = 10 * 60_000
 
 export class TimeoutError extends Error {
   constructor() {
