@@ -1,6 +1,6 @@
 import type { UseQueryResult } from '@tanstack/react-query'
-import { use, type ReactNode } from 'react'
-import { useActionItems, useSettings, useTags } from '../../api/queries'
+import { use, useMemo, type ReactNode } from 'react'
+import { useActionItems, useMeetings, useSettings, useTags } from '../../api/queries'
 import type { Job, Meeting, RecordingStatus } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { Menu } from '../../components/Menu'
@@ -9,6 +9,7 @@ import { cx } from '../../lib/cx'
 import { filtersToQuery, type Filters, type SpaceFilter } from '../../lib/filters'
 import { hasRetention } from '../../lib/retention'
 import type { HitFocus } from '../../lib/search'
+import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
 import { MeetingList } from '../meetings/MeetingList'
 import { SearchResults } from '../search/SearchResults'
 import { SettingsNav } from '../settings/SettingsNav'
@@ -61,6 +62,18 @@ export function Sidebar(props: Props) {
   const tags = useTags()
   const searching = query.trim() !== ''
   const archiving = hasRetention(useSettings().data)
+  // The list without its tag filter; with no tag chosen this is the list's own request.
+  const taggable = useMeetings(filtersToQuery({ ...filters, tagId: null }), !settingsOpen).data
+  const { pending } = usePendingDeletesState()
+  const tagCounts = useMemo(() => {
+    if (!taggable) return null
+    const counts = new Map<number, number>()
+    for (const meeting of taggable) {
+      if (pending.some((p) => p.id === meeting.id)) continue
+      for (const tag of meeting.tags) counts.set(tag.id, (counts.get(tag.id) ?? 0) + 1)
+    }
+    return counts
+  }, [taggable, pending])
   const count = props.meetings.data?.length
   const listTitle = searching
     ? 'Search results'
@@ -113,8 +126,8 @@ export function Sidebar(props: Props) {
         <ActionItemsEntry space={filters.space} open={props.actionItemsOpen} onOpen={props.onOpenActionItems} />
       </div>
 
-      {!settingsOpen && tags.data && (
-        <SideTags tags={tags.data} activeId={filters.tagId} onPick={(tagId) => onFiltersChange({ ...filters, tagId })} />
+      {!settingsOpen && tags.data && tagCounts && (
+        <SideTags tags={tags.data} counts={tagCounts} activeId={filters.tagId} onPick={(tagId) => onFiltersChange({ ...filters, tagId })} />
       )}
 
       {!settingsOpen && (

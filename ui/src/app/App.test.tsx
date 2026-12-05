@@ -352,6 +352,7 @@ describe('the app against the mock service', () => {
     const tag = db.tags.find((t) => row.textContent.startsWith(t.name))
     const tagged = db.meetings.filter((m) => tag && m.tagIds.includes(tag.id) && !m.archived_at).length
     expect(tagged).toBeGreaterThan(0)
+    expect(row).toHaveAccessibleName(`${tag?.name}, ${tagged} ${tagged === 1 ? 'meeting' : 'meetings'}`)
     await user.click(await within(tags).findByRole('button', { name: /^Show all/ }))
     expect(within(tags).getAllByRole('button', { pressed: false }).length).toBeGreaterThan(4)
     expect(row).toHaveAttribute('aria-pressed', 'false')
