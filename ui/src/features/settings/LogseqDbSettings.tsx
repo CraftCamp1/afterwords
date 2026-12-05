@@ -14,8 +14,7 @@ export function LogseqDbSettings() {
     <>
       <h3 className={styles.subTitle}>Logseq database graph</h3>
       <p className={styles.engineText}>
-        For a graph without page files. The meeting goes to Logseq through its own API server on this PC, and only
-        while the chosen graph is the one open.
+        For a graph without page files. Exports go through Logseq's API server on this PC.
       </p>
       {s ? (
         <>
@@ -68,7 +67,7 @@ function TokenForm({ stored }: { stored: boolean }) {
     <form className={styles.form} onSubmit={submit}>
       <Field
         label="Logseq API token"
-        hint={`${stored ? 'A token is stored.' : 'No token stored.'} You set it yourself in Logseq's API server settings. It is kept in the Windows Credential Manager.`}
+        hint={`${stored ? 'A token is stored.' : 'No token stored.'} You set it in Logseq's API server settings.`}
       >
         {(id, describedBy) => (
           <input
@@ -127,7 +126,7 @@ function GraphForm({ chosen, open }: { chosen: string; open: string | null }) {
     <form className={styles.form} onSubmit={submit}>
       <Field
         label="Graph to export to"
-        hint="The name as Logseq shows it. Exports are refused while any other graph is open. Empty turns the export off."
+        hint="The name as Logseq shows it. It must be the graph open in Logseq."
       >
         {(id, describedBy) => (
           <input

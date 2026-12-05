@@ -23,14 +23,14 @@ export function ExportSettings({ settings }: { settings: Settings }) {
       title="Export"
       settings={settings}
       keys={['export_dir', 'logseq_graph_dir']}
-      description="Where Save as Markdown file and Send to Logseq write. A file the app did not write is never overwritten: the export gets a numbered name instead."
+      description="Where exports are written. Files the app did not write are never overwritten."
     >
       {(d) => (
         <>
           <div className={styles.folders}>
             <TextField
               label="Folder for Markdown files"
-              hint="Empty uses a Meeting notes folder in your Documents, shown in the box."
+              hint="Empty uses the folder shown in the box."
               placeholder={fallback}
               value={d.get('export_dir')}
               onChange={(v) => d.set('export_dir', v)}
@@ -39,14 +39,14 @@ export function ExportSettings({ settings }: { settings: Settings }) {
             />
             <TextField
               label="Logseq graph folder"
-              hint="The folder that holds pages and journals. Empty turns Send to Logseq off."
+              hint="For a graph with page files. Leave empty for a database graph."
               value={d.get('logseq_graph_dir')}
               onChange={(v) => d.set('logseq_graph_dir', v)}
               onBlur={d.commit}
               after={<ChooseFolder start={d.get('logseq_graph_dir')} onPick={(v) => d.choose('logseq_graph_dir', v)} />}
             />
+            {problem && <p className={styles.warning}>{problem}</p>}
           </div>
-          {problem && <p className={styles.warning}>{problem}</p>}
           <LogseqDbSettings />
           <BatchExport logseqProblem={folders.data?.logseq_problem ?? null} />
         </>

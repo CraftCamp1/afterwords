@@ -259,6 +259,8 @@ def test_logseq_needs_a_folder_that_looks_like_a_graph(tmp_path):
         exporter.logseq_graph(str(tmp_path / "plain"))
     (tmp_path / "plain" / "pages").write_text("a file, not a folder")
     assert exporter.logseq_problem(str(tmp_path / "plain")) is not None
+    (tmp_path / "plain" / "db.sqlite").write_bytes(b"")
+    assert "database graph" in (exporter.logseq_problem(str(tmp_path / "plain")) or "")
     with pytest.raises(exporter.ExportConfigError, match="full path"):
         exporter.logseq_graph("graph")
     for marker in exporter.GRAPH_MARKERS:

@@ -76,6 +76,11 @@ def logseq_graph(folder: str) -> Path:
     if not path.is_dir():
         raise ExportConfigError("The Logseq folder does not exist.")
     if not any((path / name).is_dir() for name in GRAPH_MARKERS):
+        if (path / "db.sqlite").is_file():
+            raise ExportConfigError(
+                "The Logseq folder is a database graph. Leave it empty and set up the Logseq database "
+                "graph in Settings instead."
+            )
         raise ExportConfigError(
             "The Logseq folder does not look like a graph: it has no pages, journals or logseq folder."
         )
