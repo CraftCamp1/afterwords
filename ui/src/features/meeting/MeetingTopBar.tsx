@@ -22,7 +22,6 @@ import { cx } from '../../lib/cx'
 import {
   cloudNotice,
   destinationName,
-  engineName,
   findEngine,
   movedDestination,
   WHERE_UNCHECKED,
@@ -241,7 +240,6 @@ function MoreMenu({
   const exportLogseqDb = useExportLogseqDb(meeting.id)
   const folders = useExportFolders()
   const engines = useEngines().data
-  const engineStatus = findEngine(engines, meeting.engine)
   const logseqProblem = folders.data && !folders.data.logseq_ready ? (folders.data.logseq_problem ?? '') : null
 
   const comparing = state.kind === 'comparing'
@@ -400,7 +398,6 @@ function MoreMenu({
     items.push({
       key: 'redo',
       label: 'Redo summary',
-      hint: `A new version with ${engineName(meeting.engine, engineStatus)}. Earlier ones are kept.`,
       disabled: busy,
       onSelect: () => {
         onError(null)
@@ -419,26 +416,22 @@ function MoreMenu({
         ? {
             key: 'archive',
             label: 'Unarchive',
-            hint: 'Back in the meeting list. The archive rule leaves it alone from now on.',
             onSelect: () => change({ archived: false }, 'Unarchived'),
           }
         : {
             key: 'archive',
             label: 'Archive',
-            hint: 'Leaves the meeting list. Search and the Archived filter still find it.',
             onSelect: () => change({ archived: true }, 'Archived'),
           },
       meeting.keep
         ? {
             key: 'keep',
             label: 'Stop keeping',
-            hint: 'The rules for old meetings may archive or delete it again.',
             onSelect: () => change({ keep: false }, 'No longer kept'),
           }
         : {
             key: 'keep',
             label: 'Keep',
-            hint: 'Never archived or deleted by the rules for old meetings.',
             onSelect: () => change({ keep: true }, 'Kept'),
           },
     )

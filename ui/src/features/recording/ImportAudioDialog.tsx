@@ -1,20 +1,18 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useImportAudio, useSettings, useSetup, useSpeakersStatus } from '../../api/queries'
-import type { EngineName, Space } from '../../api/types'
+import type { EngineName } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Checkbox } from '../../components/Checkbox'
-import { CloudNotice } from '../../components/CloudNotice'
 import { Dialog } from '../../components/Dialog'
 import { EngineSelect } from '../../components/EngineSelect'
 import { Field } from '../../components/Field'
 import { cx } from '../../lib/cx'
-import { useSpaceChoices } from '../../lib/spaces'
 import { speakerDownloadNote } from '../../lib/speakers'
 import { speechDownloadNote } from '../../lib/speechModel'
 import { canPickFile, onFileDrag, pickAudioFile } from '../../shell/shell'
 import controls from '../../styles/controls.module.css'
-import styles from './NewRecordingDialog.module.css'
+import styles from './ImportAudioDialog.module.css'
 
 interface Props {
   /** The file to start with, as picked in Windows' dialog; null while closed. */
@@ -35,16 +33,13 @@ export function ImportAudioDialog({ file, onClose, onImported }: Props) {
 
 function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: () => void; onImported: Props['onImported'] }) {
   const settings = useSettings()
-  const spaces = useSpaceChoices()
   const importAudio = useImportAudio()
   const [path, setPath] = useState(file)
   const [title, setTitle] = useState('')
-  const [space, setSpace] = useState<Space | null>(null)
   const [engine, setEngine] = useState<EngineName | null>(null)
   const [labelSpeakers, setLabelSpeakers] = useState<boolean | null>(null)
   // As for a recording: nothing starts before the defaults are here, so a missing answer can never pick the cloud engine.
   const ready = settings.data != null
-  const chosenSpace = space ?? spaces.defaultKey
   const chosenEngine = engine ?? settings.data?.default_engine ?? 'ollama'
   const chosenLabels = labelSpeakers ?? settings.data?.label_speakers_default ?? false
   const downloadNote = speakerDownloadNote(useSpeakersStatus().data)
@@ -91,7 +86,7 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
     event.preventDefault()
     if (!ready || !path.trim() || importAudio.isPending) return
     importAudio.mutate(
-      { path: path.trim(), title: title.trim() || null, space: chosenSpace, engine: chosenEngine, label_speakers: chosenLabels },
+      { path: path.trim(), title: title.trim() || null, engine: chosenEngine, label_speakers: chosenLabels },
       { onSuccess: (meeting) => onImported(meeting.id) },
     )
   }
@@ -131,31 +126,8 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
           />
         )}
       </Field>
-      <fieldset className={styles.spaces}>
-        <legend className={styles.legend}>Space</legend>
-        <div className={styles.radios}>
-          {spaces.options.map((s) => (
-            <label key={s.value} className={styles.radio}>
-              <input
-                type="radio"
-                className={controls.radio}
-                name="import-space"
-                value={s.value}
-                checked={chosenSpace === s.value}
-                onChange={() => setSpace(s.value)}
-              />
-              {s.label}
-            </label>
-          ))}
-        </div>
-      </fieldset>
       <Field label="Summary engine">
-        {(id) => (
-          <>
-            <EngineSelect id={id} value={chosenEngine} onChange={setEngine} describedBy="import-audio-engine-note" disabled={!ready} />
-            {ready && <CloudNotice engine={chosenEngine} id="import-audio-engine-note" />}
-          </>
-        )}
+        {(id) => <EngineSelect id={id} value={chosenEngine} onChange={setEngine} disabled={!ready} />}
       </Field>
       <Checkbox
         label="Label speakers"
@@ -165,7 +137,7 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
         hint={chosenLabels ? downloadNote : null}
       />
       {speechNote && <p className={styles.consent}>{speechNote}</p>}
-      {settings.isPending && <p className={styles.consent}>Loading your default space and engine…</p>}
+      {settings.isPending && <p className={styles.consent}>Loading your default engine…</p>}
       {settings.isError && (
         <p className={styles.error} role="alert">
           Your settings could not be loaded, so the import cannot start yet. {errorText(settings.error)}{' '}

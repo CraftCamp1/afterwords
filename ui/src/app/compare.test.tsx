@@ -806,7 +806,7 @@ describe('the comparison view', () => {
 
 describe('templates', () => {
   it('lists the compare template', async () => {
-    renderApp('#/settings')
+    renderApp('#/settings/templates')
     expect(await screen.findByText('Compare and combine notes', undefined, WAIT)).toBeInTheDocument()
   })
 })

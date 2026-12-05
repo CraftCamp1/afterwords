@@ -11,7 +11,7 @@ import { ErrorState, Loading } from '../../components/States'
 import { acceptHost, hostKey, storedHosts } from '../../lib/cloudHosts'
 import { reasonText } from '../../lib/compare'
 import { cx } from '../../lib/cx'
-import { engineName, findEngine, writerName } from '../../lib/engines'
+import { engineName, findEngine } from '../../lib/engines'
 import { formatTimestamp } from '../../lib/format'
 import { FLASH_MS } from '../../lib/useSavedFlash'
 import styles from './AskView.module.css'
@@ -199,7 +199,6 @@ export function AskPanel({ meetingId, queueBusy, overlay, onClose, onOpenLine }:
                   <Exchange
                     key={q.id}
                     question={q}
-                    engines={engines}
                     retrying={retry.isPending && retry.variables === q.id}
                     queueBusy={queueBusy}
                     consent={confirming === q.id ? retryConsent(q) : null}
@@ -288,12 +287,6 @@ export function AskPanel({ meetingId, queueBusy, overlay, onClose, onOpenLine }:
                 {reason}
               </p>
             )}
-            {!data.is_local && !reason && confirming !== 'ask' && (
-              <p className={styles.cloudNotice}>
-                <Icon name="cloud" size={15} />
-                <span>{sentText(data, data.destination)}</span>
-              </p>
-            )}
             {problem && (
               <p className={styles.error} role="alert">
                 {problem}
@@ -308,7 +301,6 @@ export function AskPanel({ meetingId, queueBusy, overlay, onClose, onOpenLine }:
 
 interface ExchangeProps {
   question: Question
-  engines: readonly EngineStatus[] | undefined
   retrying: boolean
   queueBusy: boolean
   /** The cloud consent for asking again, shown over Retry; given the way to close it. */
@@ -319,7 +311,7 @@ interface ExchangeProps {
   onOpenLine: (segmentId: number) => void
 }
 
-function Exchange({ question: q, engines, retrying, queueBusy, consent, onCancelRetry, onRetry, onDelete, onOpenLine }: ExchangeProps) {
+function Exchange({ question: q, retrying, queueBusy, consent, onCancelRetry, onRetry, onDelete, onOpenLine }: ExchangeProps) {
   const [copied, setCopied] = useState(false)
   const retryAnchor = useRef<HTMLDivElement>(null)
   const retryButton = useRef<HTMLButtonElement>(null)
@@ -390,10 +382,7 @@ function Exchange({ question: q, engines, retrying, queueBusy, consent, onCancel
             </div>
           )}
           <div className={styles.byline}>
-            <span>
-              {q.engine ? `Answered with ${writerName({ ...q, engine: q.engine }, engines)}` : 'Answered'}
-              {q.partial ? ', from parts of the transcript: the meeting is too long to send whole' : ''}
-            </span>
+            <span>{q.partial ? 'From parts of the transcript: the meeting is too long to send whole.' : ''}</span>
             <span className={styles.actions}>
               <Button size="sm" variant="ghost" onClick={() => copy(q.answer_markdown ?? '')} aria-label="Copy this answer">
                 {copied ? 'Copied' : 'Copy'}

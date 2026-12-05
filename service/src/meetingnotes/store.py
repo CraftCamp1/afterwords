@@ -431,6 +431,27 @@ def rename_speaker(
     return next(s for s in list_speakers(conn, meeting_id) if s.label == label)
 
 
+def remove_speaker(conn: sqlite3.Connection, meeting_id: int, label: str) -> int:
+    """Put one speaker's lines back under "others" and remove the speaker with its name. The user's
+    own speaker and "others" itself stay. Returns the number of lines changed."""
+    row = conn.execute(
+        "SELECT id, is_me FROM speakers WHERE meeting_id = ? AND label = ?", (meeting_id, label)
+    ).fetchone()
+    if row is None:
+        raise KeyError("speaker")
+    if row["is_me"] or label == OTHERS_LABEL:
+        raise ValueError("that speaker cannot be removed")
+    segment_ids = [
+        r[0]
+        for r in conn.execute(
+            "SELECT id FROM segments WHERE meeting_id = ? AND speaker_id = ?", (meeting_id, row["id"])
+        )
+    ]
+    # With no lines left to move, the unused speaker goes all the same.
+    set_segment_speakers(conn, meeting_id, dict.fromkeys(segment_ids, OTHERS_LABEL))
+    return len(segment_ids)
+
+
 def set_segment_speakers(conn: sqlite3.Connection, meeting_id: int, labels: dict[int, str]) -> None:
     """Give segments (by id) a speaker label in place, creating speakers for new labels. Speakers no
     segment uses any more are removed, except the user's own. Text and ids stay, so the search index

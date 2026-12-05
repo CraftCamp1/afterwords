@@ -22,7 +22,7 @@ function renderSettings(scenario: Scenario, prepare?: (db: ReturnType<typeof cre
   prepare?.(db)
   server.listen({ onUnhandledFrame: 'error' })
   resetClient()
-  window.location.hash = '#/settings'
+  window.location.hash = '#/settings/backup'
   const client = createQueryClient()
   const view = render(
     <Providers client={client}>

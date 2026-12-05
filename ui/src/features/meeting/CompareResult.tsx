@@ -52,8 +52,7 @@ export function CompareResult({ detail, liveJob, version, onOpenComparison, paus
           <CombinedNotes meetingId={meetingId} comparison={shown} older={older} paused={paused} updating={updating} />
           <div className={styles.byline}>
             <span>
-              Written {formatDateTime(new Date(shown.created_at))} with {writerName(shown, engines)}
-              {shown.model ? `, ${shown.model}` : ''}
+              Written {formatDateTime(new Date(shown.created_at))}
             </span>
             {versions.data && versions.data.length > 1 && (
               <Menu

@@ -80,7 +80,7 @@ describe('ask about a meeting', () => {
     expect(items[1]).toHaveTextContent('And who owns what before the release?')
     // The answer is Markdown, as the summary is.
     expect(within(exchange(1)).getByText('Release page:').tagName).toBe('STRONG')
-    expect(items[0]).toHaveTextContent(/Answered with Claude/)
+    expect(items[0]).not.toHaveTextContent(/Answered with/)
 
     await user.click(within(exchange(0)).getByRole('button', { name: 'Open the transcript at 0:15' }))
     // The transcript takes the panel's place, at the line.

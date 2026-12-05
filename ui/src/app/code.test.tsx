@@ -53,7 +53,7 @@ function row(section: HTMLElement, name: string) {
 
 describe('code folders in settings', () => {
   it('lists each folder with its state in words and its counts', async () => {
-    renderApp('#/settings')
+    renderApp('#/settings/code')
     const section = await codeSection()
     expect(await within(section).findByText('C:\\code\\release-tools')).toBeInTheDocument()
     expect(within(row(section, 'release-tools')).getByText('Indexed.')).toBeInTheDocument()
@@ -65,7 +65,7 @@ describe('code folders in settings', () => {
   })
 
   it('links a pasted folder, which starts indexing', async () => {
-    const { user, db } = renderApp('#/settings')
+    const { user, db } = renderApp('#/settings/code')
     const section = await codeSection()
     const folder = within(section).getByRole('textbox', { name: 'Folder' })
     await user.click(folder)
@@ -82,7 +82,7 @@ describe('code folders in settings', () => {
   })
 
   it('shows why the service refused a folder next to the field', async () => {
-    const { user, db } = renderApp('#/settings')
+    const { user, db } = renderApp('#/settings/code')
     const section = await codeSection()
     const folder = within(section).getByRole('textbox', { name: 'Folder' })
     await user.type(folder, 'C:\\code\\release-tools')
@@ -102,7 +102,7 @@ describe('code folders in settings', () => {
   })
 
   it('removes a folder after a confirm, and puts focus on the heading', async () => {
-    const { user, db } = renderApp('#/settings')
+    const { user, db } = renderApp('#/settings/code')
     const section = await codeSection()
     const remove = await within(section).findByRole('button', { name: 'Remove release-tools' })
     await user.click(remove)
@@ -122,7 +122,7 @@ describe('code folders in settings', () => {
   })
 
   it('indexes again and follows the state until it is ready', async () => {
-    const { user, db } = renderApp('#/settings', (d) => {
+    const { user, db } = renderApp('#/settings/code', (d) => {
       d.indexMs = 300
     })
     const section = await codeSection()

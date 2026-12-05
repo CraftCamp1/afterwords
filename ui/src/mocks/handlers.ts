@@ -1813,6 +1813,17 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json(speaker)
     }),
 
+    http.delete(url('/meetings/:id/speakers/:label'), ({ params }) => {
+      const m = find(params.id)
+      const speaker = m?.speakers.find((s) => s.label === params.label)
+      if (!m || !speaker) return problem(404, `meeting ${String(params.id)} has no such speaker`)
+      if (speaker.is_me || speaker.label === 'others') return problem(409, 'that speaker cannot be removed')
+      for (const segment of m.segments) if (segment.speaker === speaker.label) segment.speaker = 'others'
+      m.speakers = m.speakers.filter((s) => s !== speaker)
+      if (!m.speakers.some((s) => s.label === 'others')) m.speakers.push({ label: 'others', display_name: null, is_me: false })
+      return json(m.speakers)
+    }),
+
     http.post(url('/meetings/:id/speaker-labels'), async ({ params, request }) => {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)

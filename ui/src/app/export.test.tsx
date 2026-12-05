@@ -271,7 +271,7 @@ describe('save and send', () => {
 
 describe('export settings', () => {
   it('sets up a Logseq database graph: token, then the open graph', async () => {
-    const { user, db } = renderApp('default', '#/settings')
+    const { user, db } = renderApp('default', '#/settings/export')
     const section = await screen.findByRole('region', { name: 'Export' })
     await within(section).findByText(/^Logseq did not answer\. .* The app asks at http:\/\/127\.0\.0\.1:12315\/api\.$/)
     db.logseqDb.running = true
@@ -299,7 +299,7 @@ describe('export settings', () => {
   })
 
   it('saves the folders and shows the default and a folder that is not a graph', async () => {
-    const { user, db } = renderApp('default', '#/settings')
+    const { user, db } = renderApp('default', '#/settings/export')
     const section = await screen.findByRole('region', { name: 'Export' })
     const files = within(section).getByRole('textbox', { name: 'Folder for Markdown files' })
     await waitFor(() => expect(files).toHaveAttribute('placeholder', 'C:\\Users\\you\\Documents\\Meeting notes'))
@@ -311,7 +311,7 @@ describe('export settings', () => {
   })
 
   it('exports several meetings by tag and shows the result', async () => {
-    const { user, db } = renderApp('default', '#/settings')
+    const { user, db } = renderApp('default', '#/settings/export')
     const section = await screen.findByRole('region', { name: 'Export' })
     const button = within(section).getByRole('button', { name: 'Export' })
     expect(button).toBeDisabled()
@@ -329,7 +329,7 @@ describe('export settings', () => {
   })
 
   it('exports from the default space unless All is chosen, and then counts each', async () => {
-    const { user, db } = renderApp('default', '#/settings')
+    const { user, db } = renderApp('default', '#/settings/export')
     const section = await screen.findByRole('region', { name: 'Export' })
     const space = within(section).getByRole('combobox', { name: 'Space' })
     expect(space).toHaveValue('work')
@@ -345,7 +345,7 @@ describe('export settings', () => {
   })
 
   it('checks the dates and the Logseq folder before exporting several meetings', async () => {
-    const { user } = renderApp('default', '#/settings')
+    const { user } = renderApp('default', '#/settings/export')
     const section = await screen.findByRole('region', { name: 'Export' })
     const from = within(section).getByLabelText('From')
     const to = within(section).getByLabelText('To')
@@ -359,7 +359,7 @@ describe('export settings', () => {
   })
 
   it('shows why several meetings were not exported', async () => {
-    const { user, db } = renderApp('default', '#/settings')
+    const { user, db } = renderApp('default', '#/settings/export')
     db.exportFailure = { status: 503, detail: 'The export could not be written (PermissionError).' }
     const section = await screen.findByRole('region', { name: 'Export' })
     await user.type(within(section).getByLabelText('From'), '2020-01-01')

@@ -1,4 +1,4 @@
-import { use } from 'react'
+import { useEffect, useRef } from 'react'
 import { useDevices, useSettings, useSpeechDevices } from '../../api/queries'
 import type { Settings } from '../../api/types'
 import { ErrorState, Loading } from '../../components/States'
@@ -7,18 +7,15 @@ import { hasRetention } from '../../lib/retention'
 import { speechDeviceOptions } from '../../lib/speechDevices'
 import type { ThemePreference } from '../../lib/theme'
 import { SidebarButton } from '../sidebar/Sidebar'
-import { SidebarToggleContext } from '../sidebar/sidebarToggle'
 import { BackupSettings } from './BackupSettings'
 import { CodeSettings } from './CodeSettings'
 import { EnginesSettings } from './EnginesSettings'
 import { ExportSettings } from './ExportSettings'
 import { NumberField, SelectField, TextField, type Option } from './fields'
 import { RetentionSettings } from './RetentionSettings'
-import { SettingsNav } from './SettingsNav'
 import styles from './SettingsPage.module.css'
 import { SettingsSection } from './SettingsSection'
 import { SpacesSettings } from './SpacesSettings'
-import { SETTINGS_SCROLL_ID } from './settingsSections'
 import { SpeakersSettings } from './SpeakersSettings'
 import { TagsSettings } from './TagsSettings'
 import { TemplatesSettings } from './TemplatesSettings'
@@ -45,37 +42,40 @@ const COMPUTE_TYPES = ['int8', 'int8_float32', 'int8_float16', 'int16', 'float16
 
 interface Props {
   theme: { preference: ThemePreference; choose: (value: ThemePreference) => void }
+  /** The one section shown; the side menu picks it. */
+  section: string
 }
 
-export function SettingsPage({ theme }: Props) {
+export function SettingsPage({ theme, section }: Props) {
   const settings = useSettings()
-  // The menu stands in the side menu; folded away, it comes beside the sections.
-  const { away } = use(SidebarToggleContext)
+  const loaded = settings.data != null
+  // A section picked in the menu takes focus on its heading; the first one shown leaves focus alone.
+  const shown = useRef(section)
+  useEffect(() => {
+    if (shown.current === section || !loaded) return
+    shown.current = section
+    document.getElementById(`${section}-title`)?.focus()
+  }, [section, loaded])
   return (
     <div className={styles.page}>
       <div className={styles.bar}>
         <SidebarButton />
       </div>
-      <div id={SETTINGS_SCROLL_ID} className={styles.scroll}>
-        <div className={styles.layout}>
-          {away === 'folded' && settings.data && (
-            <SettingsNav place="page" absent={hasRetention(settings.data) ? [] : ['old-meetings']} />
+      <div className={styles.scroll}>
+        <div className={styles.reading}>
+          <h1 className="visually-hidden">Settings</h1>
+          {settings.isPending && <Loading label="Loading settings" />}
+          {settings.isError && (
+            <ErrorState title="Settings could not be loaded" error={settings.error} onRetry={() => void settings.refetch()} />
           )}
-          <div className={styles.reading}>
-            <h1 className={styles.pageTitle}>Settings</h1>
-            {settings.isPending && <Loading label="Loading settings" />}
-            {settings.isError && (
-              <ErrorState title="Settings could not be loaded" error={settings.error} onRetry={() => void settings.refetch()} />
-            )}
-            {settings.data && <Sections settings={settings.data} theme={theme} />}
-          </div>
+          {settings.data && <Section key={section} id={section} settings={settings.data} theme={theme} />}
         </div>
       </div>
     </div>
   )
 }
 
-function Sections({ settings, theme }: { settings: Settings; theme: Props['theme'] }) {
+function Section({ id, settings, theme }: { id: string; settings: Settings; theme: Props['theme'] }) {
   const devices = useDevices()
   const speech = useSpeechDevices().data
   const deviceOptions = (names: readonly string[] | undefined): Option[] => [
@@ -83,17 +83,24 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
     ...(names ?? []).map((name) => ({ value: name, label: name })),
   ]
 
-  return (
-    <>
-      <EnginesSettings settings={settings} />
-      <TemplatesSettings />
-
+  if (id === 'templates') return <TemplatesSettings />
+  if (id === 'speakers') return <SpeakersSettings settings={settings} />
+  if (id === 'words') return <WordsSettings />
+  if (id === 'spaces') return <SpacesSettings />
+  if (id === 'tags') return <TagsSettings />
+  if (id === 'code') return <CodeSettings />
+  // Without rules for old meetings that section does not exist; its address shows the one beside it.
+  if (id === 'old-meetings' && hasRetention(settings)) return <RetentionSettings settings={settings} />
+  if (id === 'old-meetings') return <Section id="retention" settings={settings} theme={theme} />
+  if (id === 'backup') return <BackupSettings />
+  if (id === 'export') return <ExportSettings settings={settings} />
+  if (id === 'recording')
+    return (
       <SettingsSection
         id="recording"
         title="Recording"
         settings={settings}
         keys={['mic_device', 'system_device', 'stop_after_silence_min']}
-        description="Which devices are recorded, and when a recording stops by itself."
         extra={
           devices.data && !devices.data.available ? (
             <p className={styles.warning}>No devices listed: {devices.data.reason ?? 'audio support is missing.'}</p>
@@ -117,7 +124,7 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
             />
             <SelectField
               label="Stop when the computer has been silent"
-              hint="Listens only to the computer's sound: stops the recording when it has been silent this long, after at least a minute of sound. Talk in the room does not count, so keep this off for hybrid or in-person meetings."
+              hint="Only the computer's sound counts, so keep this off for in-person meetings."
               value={String(d.get('stop_after_silence_min'))}
               onChange={(v) => d.choose('stop_after_silence_min', Number(v))}
               options={silenceStops(d.get('stop_after_silence_min'))}
@@ -125,7 +132,9 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
           </div>
         )}
       </SettingsSection>
-
+    )
+  if (id === 'transcription')
+    return (
       <SettingsSection
         id="transcription"
         title="Transcription"
@@ -141,7 +150,7 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
           'whisper_compute_type',
           'whisper_batch_size',
         ]}
-        description="The language is detected per meeting; the default is used when there is no speech to detect it from."
+        description="The language is detected per meeting. The default is for when it cannot be."
       >
         {(d) => (
           <div className={styles.grid}>
@@ -164,11 +173,6 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
               <>
                 <SelectField
                   label="Device"
-                  hint={
-                    speech?.devices.length
-                      ? 'What this PC has. The processor is used when the chosen device cannot load the model.'
-                      : 'GPU is the graphics built into the processor.'
-                  }
                   value={d.get('openvino_device')}
                   onChange={(v) => d.choose('openvino_device', v)}
                   options={speechDeviceOptions(speech, d.get('openvino_device'))}
@@ -223,19 +227,15 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
           </div>
         )}
       </SettingsSection>
-
-      <SpeakersSettings settings={settings} />
-      <WordsSettings />
-      <SpacesSettings />
-      <TagsSettings />
-      <CodeSettings />
-
+    )
+  if (id === 'retention')
+    return (
       <SettingsSection
         id="retention"
         title="Audio retention"
         settings={settings}
         keys={['audio_retention_hours']}
-        description="Audio is deleted this many hours after transcription. 0 deletes it right away. Transcripts, summaries and notes are kept."
+        description="Audio is deleted this long after transcription. Transcripts, summaries and notes are kept."
       >
         {(d) => (
           <NumberField
@@ -249,18 +249,15 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
           />
         )}
       </SettingsSection>
-
-      {hasRetention(settings) && <RetentionSettings settings={settings} />}
-
-      <BackupSettings />
-      <ExportSettings settings={settings} />
-
+    )
+  if (id === 'appearance')
+    return (
       <section id="appearance" className={styles.section} aria-labelledby="appearance-title">
         <h2 id="appearance-title" className={styles.sectionTitle} tabIndex={-1}>
           Appearance
         </h2>
         <fieldset className={styles.themes}>
-          <legend className={styles.sectionText}>Follows Windows unless you pick light or dark. Remembered on this PC.</legend>
+          <legend className="visually-hidden">Theme</legend>
           {(['system', 'light', 'dark'] as const).map((value) => (
             <label key={value} className={styles.radio}>
               <input
@@ -275,6 +272,6 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
           ))}
         </fieldset>
       </section>
-    </>
-  )
+    )
+  return <EnginesSettings settings={settings} />
 }

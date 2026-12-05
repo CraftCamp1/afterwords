@@ -1602,6 +1602,29 @@ def create_app(
             raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
         return m.Speaker.model_validate(asdict(speaker))
 
+    @app.delete(
+        "/meetings/{meeting_id}/speakers/{label}",
+        operation_id="removeSpeaker",
+        tags=["transcript"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def remove_speaker(meeting_id: m.DbId, label: str) -> list[m.Speaker]:
+        """Puts one speaker's lines back under "others" and forgets the speaker and its name; the
+        summary is not changed. 409 for the user's own speaker, "others", or while the meeting is
+        being processed."""
+        meeting_or_404(meeting_id)
+        latest = store.latest_job(conn(), meeting_id)
+        if latest is not None and latest.state in ("queued", "running"):
+            raise HTTPException(409, f"meeting {meeting_id} is being processed; try again when it is done")
+        try:
+            changed = store.remove_speaker(conn(), meeting_id, label)
+        except KeyError:
+            raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d: a speaker removed from %d lines", meeting_id, changed)
+        return _speakers(conn(), meeting_id)
+
     # Tags
 
     @app.get("/tags", operation_id="listTags", tags=["tags"])

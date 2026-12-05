@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { useEngines, useUpdateSettings } from '../../api/queries'
 import { errorText } from '../../api/errors'
-import type { EngineStatus, Settings } from '../../api/types'
+import type { EngineName, EngineStatus, Settings } from '../../api/types'
 import { ENGINES_SECTION_ID } from '../../app/openSettings'
 import { Button } from '../../components/Button'
 import { Icon } from '../../components/Icon'
@@ -8,12 +9,15 @@ import { ErrorState, Loading } from '../../components/States'
 import { ENGINE_ORDER, engineName, findEngine } from '../../lib/engines'
 import { EngineLines, EngineSetup } from '../engines/EngineSetup'
 import engineStyles from '../engines/Engines.module.css'
+import { SelectField } from './fields'
 import styles from './SettingsPage.module.css'
 
-/** One card per summary engine; first in Settings, since nothing gets summarized without one. */
+/** Pick an engine, then set that one up; first in Settings, since nothing gets summarized without one. */
 export function EnginesSettings({ settings }: { settings: Settings }) {
   const engines = useEngines()
   const title = `${ENGINES_SECTION_ID}-title`
+  const [picked, setPicked] = useState<EngineName | null>(null)
+  const shown = findEngine(engines.data, picked ?? settings.default_engine) ?? engines.data?.[0]
   return (
     <section id={ENGINES_SECTION_ID} className={styles.section} aria-labelledby={title}>
       <div className={styles.sectionHead}>
@@ -22,24 +26,27 @@ export function EnginesSettings({ settings }: { settings: Settings }) {
         </h2>
       </div>
       <p className={styles.sectionText}>
-        Recordings are always transcribed on this PC. The engine writes the summary from the transcript and your
-        notes, and each one below says where that text goes. Keys are kept in Windows Credential Manager on this PC.
+        Recordings are transcribed on this PC. The engine writes the summary from the transcript and your notes.
       </p>
       {engines.isPending && <Loading label="Checking the engines" />}
       {engines.isError && (
         <ErrorState title="The engines could not be loaded" error={engines.error} onRetry={() => void engines.refetch()} />
       )}
-      {engines.data && (
-        <ul className={engineStyles.cards}>
-          {ENGINE_ORDER.map((name) => {
-            const status = findEngine(engines.data, name)
-            return status ? (
-              <li key={name}>
-                <EngineCard status={status} isDefault={settings.default_engine === name} />
-              </li>
-            ) : null
-          })}
-        </ul>
+      {engines.data && shown && (
+        <>
+          <SelectField
+            label="Engine"
+            value={shown.name}
+            onChange={(value) => setPicked(ENGINE_ORDER.find((name) => name === value) ?? null)}
+            options={ENGINE_ORDER.flatMap((name) => {
+              const status = findEngine(engines.data, name)
+              if (!status) return []
+              const mark = settings.default_engine === name ? ' (default)' : status.usable ? '' : ' (not set up)'
+              return [{ value: name, label: `${engineName(name, status)}${mark}` }]
+            })}
+          />
+          <EngineCard key={shown.name} status={shown} isDefault={settings.default_engine === shown.name} />
+        </>
       )}
     </section>
   )

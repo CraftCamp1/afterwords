@@ -82,16 +82,6 @@ describe('speaker labels', () => {
     })
   })
 
-  it('starts a recording with labels on', async () => {
-    const { user, db } = renderApp('empty')
-    await user.click(await screen.findByRole('button', { name: 'New recording' }))
-    const dialog = screen.getByRole('dialog', { name: 'New recording' })
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Label speakers' }))
-    await user.click(within(dialog).getByRole('button', { name: 'Start recording' }))
-    await waitFor(() => expect(db.recording).not.toBeNull())
-    expect(db.meetings.at(-1)?.label_speakers).toBe(true)
-  })
-
   it('says once that the built-in models are downloaded, and not after', async () => {
     const { user, db } = renderApp('default', '#/meetings/5')
     const meeting = db.meetings.find((m) => m.id === 5)
@@ -111,7 +101,7 @@ describe('speaker labels', () => {
   })
 
   it('uses the built-in model by default and asks for a token only for pyannote', async () => {
-    const { user, db } = renderApp('default', '#/settings')
+    const { user, db } = renderApp('default', '#/settings/speakers')
     const section = await screen.findByRole('region', { name: 'Speaker labels' })
     expect(await within(section).findByRole('radio', { name: 'Built in (no account)' })).toBeChecked()
     expect(await within(section).findByText(/about 33 MB, from GitHub/)).toBeInTheDocument()
@@ -123,7 +113,7 @@ describe('speaker labels', () => {
   })
 
   it('saves the token write-only and never shows it again', async () => {
-    const { user, db, client } = renderApp('default', '#/settings')
+    const { user, db, client } = renderApp('default', '#/settings/speakers')
     db.settings.speaker_backend = 'pyannote'
     const section = await screen.findByRole('region', { name: 'Speaker labels' })
     await within(section).findByText(/No Hugging Face token is set/)
@@ -143,7 +133,7 @@ describe('speaker labels', () => {
   })
 
   it('shows why a token was refused', async () => {
-    const { user, db, client } = renderApp('default', '#/settings')
+    const { user, db, client } = renderApp('default', '#/settings/speakers')
     db.settings.speaker_backend = 'pyannote'
     const section = await screen.findByRole('region', { name: 'Speaker labels' })
     await user.type(await within(section).findByLabelText('Hugging Face token'), 'hf_bad-token')
@@ -155,7 +145,7 @@ describe('speaker labels', () => {
   })
 
   it('saves the default for new meetings', async () => {
-    const { user, db } = renderApp('default', '#/settings')
+    const { user, db } = renderApp('default', '#/settings/speakers')
     const section = await screen.findByRole('region', { name: 'Speaker labels' })
     await user.click(within(section).getByRole('checkbox', { name: 'Label speakers in new meetings' }))
     await within(section).findByText('Saved')

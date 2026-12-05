@@ -1,3 +1,4 @@
+import { SETTINGS_SECTION_IDS } from '../features/settings/settingsSections'
 import type { HitTab } from '../lib/search'
 
 export interface MeetingsRoute {
@@ -12,7 +13,12 @@ export interface MeetingsRoute {
   focus: { tab: HitTab; line: number | null } | null
 }
 
-export type Route = MeetingsRoute | { view: 'settings' } | { view: 'action-items' }
+export type Route = MeetingsRoute | { view: 'settings'; section: string } | { view: 'action-items' }
+
+/** Settings show one section at a time; without one in the address it is the first. */
+export function settingsRoute(section?: string): Route {
+  return { view: 'settings', section: SETTINGS_SECTION_IDS.find((id) => id === section) ?? SETTINGS_SECTION_IDS[0] ?? '' }
+}
 
 const TABS: readonly HitTab[] = ['summary', 'transcript', 'notes', 'others', 'combined', 'comparison', 'ask']
 const WITH_LINE: readonly HitTab[] = ['transcript', 'others', 'comparison', 'ask']
@@ -23,7 +29,7 @@ export function meetingsRoute(meetingId: number | null, q = '', focus: MeetingsR
 
 export function parseRoute(hash: string): Route {
   const [path = '', search = ''] = hash.replace(/^#\/?/, '').split('?', 2)
-  if (path === 'settings') return { view: 'settings' }
+  if (path === 'settings' || path.startsWith('settings/')) return settingsRoute(path.slice('settings/'.length))
   if (path === 'action-items') return { view: 'action-items' }
   const match = /^meetings\/(\d+)$/.exec(path)
   const meetingId = match ? Number(match[1]) : null
@@ -35,7 +41,7 @@ export function parseRoute(hash: string): Route {
 }
 
 export function routeHash(route: Route): string {
-  if (route.view === 'settings') return '#/settings'
+  if (route.view === 'settings') return route.section === SETTINGS_SECTION_IDS[0] ? '#/settings' : `#/settings/${route.section}`
   if (route.view === 'action-items') return '#/action-items'
   const params = new URLSearchParams()
   if (route.q) params.set('q', route.q)

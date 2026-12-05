@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useDevices, useLiveState, useMeeting, useMeetings, useSettings, useSetup, useSpaces, useTags } from '../api/queries'
+import { useDevices, useLiveState, useMeeting, useMeetings, useRecordingControls, useSettings, useSetup, useSpaces, useTags } from '../api/queries'
 import { ResizeHandle } from '../components/ResizeHandle'
 import { ActionItemsPage } from '../features/actionItems/ActionItemsPage'
 import { FirstRunSetup } from '../features/engines/FirstRunSetup'
@@ -12,7 +12,6 @@ import { usePendingDeletes, usePendingDeletesState } from '../features/meeting/p
 import { RecordingPill } from '../features/recording/RecordingPill'
 import { ImportAudioDialog } from '../features/recording/ImportAudioDialog'
 import { SettingsPage } from '../features/settings/SettingsPage'
-import { showSettingsSection } from '../features/settings/settingsSections'
 import { SearchBox } from '../features/sidebar/SearchBox'
 import { SEARCH_INPUT_ID } from '../features/sidebar/searchFocus'
 import { Sidebar } from '../features/sidebar/Sidebar'
@@ -34,7 +33,7 @@ import { cx } from '../lib/cx'
 import { canPickFile, pickAudioFile } from '../shell/shell'
 import styles from './App.module.css'
 import { OpenSettingsContext } from './openSettings'
-import { meetingsRoute, parseRoute } from './route'
+import { meetingsRoute, parseRoute, settingsRoute } from './route'
 import { useRoute } from './useRoute'
 import { useTheme } from './useTheme'
 
@@ -61,8 +60,9 @@ export function App() {
   const sidebarOpen = sidebarWanted && sidebarOverlay
   // Folded away in a wide window; an overlay does not use the choice.
   const [foldChoice, setFolded] = useStoredFlag(SIDEBAR_FOLDED_KEY, false)
-  const folded = foldChoice && !sidebarOverlay
-  const [recordDialog, setRecordDialog] = useState(false)
+  // Settings keep their menu there: it is the only way between the sections.
+  const folded = foldChoice && !sidebarOverlay && route.view !== 'settings'
+  const { start: startRecorder } = useRecordingControls()
   const [importFile, setImportFile] = useState<string | null>(null)
   // An overlay left open must not come back by itself when the window narrows again.
   if (sidebarWanted && !sidebarOverlay) setSidebarOpen(false)
@@ -81,7 +81,7 @@ export function App() {
   )
   const sidebarTrigger = useRef<HTMLElement | null>(null)
   const sidebarWasOpen = useRef(false)
-  // A settings section chosen in the overlay: shown once the page can take focus again.
+  // A settings section chosen in the overlay: its heading takes focus once the page can.
   const settingsSection = useRef<string | null>(null)
   const theme = useTheme()
   const live = useLiveState()
@@ -146,10 +146,9 @@ export function App() {
       document.getElementById(SEARCH_INPUT_ID)?.focus()
     } else if (sidebarWasOpen.current) {
       const trigger = sidebarTrigger.current
-      const section = settingsSection.current
+      const heading = settingsSection.current && document.getElementById(`${settingsSection.current}-title`)
       settingsSection.current = null
-      // While settings still load there is no section to show yet.
-      if (section && document.getElementById(section)) showSettingsSection(section)
+      if (heading) heading.focus()
       else if (trigger?.isConnected) trigger.focus()
       else if (!overlayDrawer) focusMain()
     }
@@ -218,12 +217,12 @@ export function App() {
   const recorderShown = !showSetup || recording?.active === true
   // As the recorder's own button: only with the service in touch, a microphone, and nothing recording.
   const canRecord =
-    recorderShown && live.link === 'fresh' && micAvailable !== false && !(recording?.active === true && recording.state !== 'stopped')
+    recorderShown && live.link === 'fresh' && micAvailable !== false && !startRecorder.isPending && !(recording?.active === true && recording.state !== 'stopped')
   const startRecording = () => {
-    // The dialog gives focus back to what had it, and the overlay's menu button is about to be hidden.
     if (sidebarOpen) sidebarTrigger.current?.focus()
     setSidebarOpen(false)
-    setRecordDialog(true)
+    // No questions first: title, space, engine and speaker labels can all be changed on the meeting.
+    startRecorder.mutate(undefined, { onSuccess: (status) => status.meeting_id != null && openMeeting(status.meeting_id) })
   }
   const startImport = () => {
     if (sidebarOpen) sidebarTrigger.current?.focus()
@@ -250,8 +249,7 @@ export function App() {
   }
   const openSettings = (section?: string) => {
     setSidebarOpen(false)
-    navigate({ view: 'settings' })
-    if (section) window.setTimeout(() => document.getElementById(section)?.scrollIntoView({ block: 'start' }), 0)
+    navigate(settingsRoute(section))
   }
 
   const changeFilters = (next: Filters) => {
@@ -282,12 +280,15 @@ export function App() {
               onOpenMeetings={openMeetings}
               filters={filters}
               onFiltersChange={changeFilters}
-              settingsOpen={route.view === 'settings'}
               onOpenSettings={() => openSettings()}
+              settingsSection={route.view === 'settings' ? route.section : null}
+              // Replaced, so Back leaves Settings instead of walking through its sections.
               onSettingsSection={(id) => {
-                settingsSection.current = id
+                if (sidebarOpen) settingsSection.current = id
                 setSidebarOpen(false)
+                navigate(settingsRoute(id), { replace: true })
               }}
+              onLeaveSettings={() => openMeeting(selectedId)}
               actionItemsOpen={route.view === 'action-items'}
               onOpenActionItems={openActionItems}
               search={sidebarOverlay ? <SearchBox {...searchProps} place="side" /> : null}
@@ -323,7 +324,7 @@ export function App() {
             {!sidebarOverlay && <SearchBox {...searchProps} place="top" aboveDrawer={drawerBeside} />}
             <div className={styles.column}>
               {route.view === 'settings' ? (
-                <SettingsPage theme={theme} />
+                <SettingsPage theme={theme} section={route.section} />
               ) : route.view === 'action-items' ? (
                 <ActionItemsPage space={filters.space} />
               ) : setupLoading ? null : showSetup && setup.data ? (
@@ -368,10 +369,10 @@ export function App() {
               <RecordingPill
                 live={live}
                 firstRun={firstRun}
-                onOpenMeeting={openMeeting}
                 onOpenSettings={openSettings}
-                dialog={recordDialog}
-                onDialog={setRecordDialog}
+                onStart={startRecording}
+                starting={startRecorder.isPending}
+                startError={startRecorder.error}
               />
             )}
             <ImportAudioDialog

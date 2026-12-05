@@ -11,7 +11,7 @@ import { acceptHost, CODE_CLOUD_HOSTS_KEY, hostKey, storedHosts } from '../../li
 import { codeSentText, fileCount, referencedFile, sentLocation } from '../../lib/codeInsights'
 import { reasonText } from '../../lib/compare'
 import { cx } from '../../lib/cx'
-import { engineName, findEngine, writerName } from '../../lib/engines'
+import { engineName, findEngine } from '../../lib/engines'
 import styles from './CodeSection.module.css'
 import bar from './MeetingTopBar.module.css'
 import type { Flash } from './MeetingTopBar'
@@ -133,17 +133,10 @@ export function CodeInsights({ meetingId, queueBusy, onFlash, onError }: Props) 
               </Popover>
             )}
           </div>
-          {reason ? (
+          {reason && (
             <p id={reasonId} className={styles.muted}>
               {reason}
             </p>
-          ) : (
-            !data.is_local && (
-              <p className={styles.cloudNotice}>
-                <Icon name="cloud" size={15} />
-                <span>{codeSentText(data.destination)}</span>
-              </p>
-            )
           )}
         </div>
       ) : (
@@ -164,7 +157,6 @@ export function CodeInsights({ meetingId, queueBusy, onFlash, onError }: Props) 
             <Version
               key={v.id}
               insight={v}
-              engines={engines}
               retrying={retry.isPending && retry.variables === v.id}
               queueBusy={queueBusy}
               consent={confirming === v.id ? retryConsent(v) : null}
@@ -187,7 +179,6 @@ export function CodeInsights({ meetingId, queueBusy, onFlash, onError }: Props) 
 
 interface VersionProps {
   insight: CodeInsight
-  engines: readonly EngineStatus[] | undefined
   retrying: boolean
   queueBusy: boolean
   /** The cloud consent for writing again, shown over Retry. */
@@ -198,7 +189,7 @@ interface VersionProps {
   onCopy: (file: SentFile) => void
 }
 
-function Version({ insight: v, engines, retrying, queueBusy, consent, onCancelRetry, onRetry, onDelete, onCopy }: VersionProps) {
+function Version({ insight: v, retrying, queueBusy, consent, onCancelRetry, onRetry, onDelete, onCopy }: VersionProps) {
   const retryAnchor = useRef<HTMLDivElement>(null)
   const retryButton = useRef<HTMLButtonElement>(null)
   const closeConsent = () => {
@@ -254,7 +245,6 @@ function Version({ insight: v, engines, retrying, queueBusy, consent, onCancelRe
     )
   }
 
-  const writer = v.engine ? `Written with ${writerName({ ...v, engine: v.engine }, engines)}` : 'Written'
   return (
     <div className={styles.version}>
       {v.nothing_found ? (
@@ -265,7 +255,7 @@ function Version({ insight: v, engines, retrying, queueBusy, consent, onCancelRe
       {v.note && <p className={styles.muted}>{v.note}</p>}
       <div className={styles.byline}>
         <span>
-          {`${writer} from ${fileCount(v.files.length)}`}
+          {`Written from ${fileCount(v.files.length)}`}
           {v.partial ? ', some left out to fit the engine' : ''}
           {v.summary_changed ? '. The summary has changed since.' : ''}
         </span>

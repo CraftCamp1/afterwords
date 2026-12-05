@@ -80,7 +80,7 @@ describe('code insights on a meeting', () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
     const section = await codeSection()
     const insights = await within(section).findByRole('region', { name: 'Code insights' }, WAIT)
-    expect(within(insights).getByText(/^Written with .* from 1 file$/)).toBeInTheDocument()
+    expect(within(insights).getByText('Written from 1 file')).toBeInTheDocument()
     // Named in the answer but never sent: plain code, no link.
     expect(within(insights).getByText('src/migrate/notes.py').closest('button')).toBeNull()
     await user.click(within(insights).getByRole('button', { name: 'Copy path docs/migration/checklist.md:1' }))
@@ -92,7 +92,6 @@ describe('code insights on a meeting', () => {
     localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
     const { user, db } = renderApp('#/meetings/1')
     const section = await codeSection()
-    expect(await within(section).findByText(/code snippets from the linked folders are sent to/, undefined, WAIT)).toBeInTheDocument()
     await user.click(await within(section).findByRole('button', { name: WRITE }, WAIT))
     const notice = screen.getByRole('dialog', { name: CLAUDE })
     expect(within(notice).getByText(/^The summary, its topics and code snippets from the linked folders are sent to .+\. The transcript and your notes are not sent. Obvious secrets are left out by pattern, which cannot catch them all: with a cloud engine, do not link a repo that has secrets in its code\.$/)).toBeInTheDocument()
@@ -204,7 +203,7 @@ describe('code insights on a meeting', () => {
 
 describe('the code insights template', () => {
   it('can be edited and reset in Settings', async () => {
-    const { user, db } = renderApp('#/settings')
+    const { user, db } = renderApp('#/settings/templates')
     const field = await screen.findByRole('textbox', { name: /^Code insights/ }, WAIT)
     expect(screen.getByText(/the transcript and your notes are never sent/)).toBeInTheDocument()
     expect(field).toHaveValue(DEFAULT_CODE_PROMPT)

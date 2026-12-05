@@ -9,7 +9,9 @@ describe('routes', () => {
   it('reads the list, a meeting, action items and settings', () => {
     expect(parseRoute('')).toEqual(meetingsRoute(null))
     expect(parseRoute('#/meetings/12')).toEqual(meetingsRoute(12))
-    expect(parseRoute('#/settings')).toEqual({ view: 'settings' })
+    expect(parseRoute('#/settings')).toEqual({ view: 'settings', section: 'engines' })
+    expect(parseRoute('#/settings/backup')).toEqual({ view: 'settings', section: 'backup' })
+    expect(parseRoute('#/settings/nothing')).toEqual({ view: 'settings', section: 'engines' })
     expect(parseRoute('#/action-items')).toEqual({ view: 'action-items' })
     expect(routeHash({ view: 'action-items' })).toBe('#/action-items')
   })

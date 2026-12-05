@@ -1,6 +1,9 @@
 import { useId, useMemo, useState } from 'react'
 import { useActionItemActions, useActionItems } from '../../api/queries'
+import { errorText } from '../../api/errors'
 import type { ActionItem } from '../../api/types'
+import { Button } from '../../components/Button'
+import { Dialog } from '../../components/Dialog'
 import { Icon } from '../../components/Icon'
 import { ErrorState, Loading } from '../../components/States'
 import {
@@ -51,6 +54,9 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
   const groups = groupItems(shown, today, ticks.doneAs)
   const spaces = useSpaceChoices()
   const spaceName = space === 'all' ? null : spaces.nameOf(space) || null
+  // Picking several to delete: null while the list is the usual one.
+  const [picked, setPicked] = useState<ReadonlySet<number> | null>(null)
+  const pickedItems = picked ? shown.filter((i) => picked.has(i.id)) : []
 
   return (
     <div className={styles.page}>
@@ -96,7 +102,24 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
               </div>
             )}
             {spaceName && <p className={styles.spaceNote}>{spaceName} meetings only</p>}
+            {shown.length > 0 && !picked && (
+              <Button size="sm" variant="ghost" className={styles.selectStart} onClick={() => setPicked(new Set())}>
+                Select
+              </Button>
+            )}
           </div>
+          {picked && (
+            <SelectBar
+              shown={shown}
+              picked={pickedItems}
+              onPick={setPicked}
+              onDone={(deleted) => {
+                setPicked(null)
+                if (deleted > 0) setAnnouncement(`${deleted} ${deleted === 1 ? 'action item' : 'action items'} deleted.`)
+                focusTitle()
+              }}
+            />
+          )}
 
           {ticks.error && (
             <p className={styles.error} role="alert">
@@ -106,7 +129,31 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
           {items.isPending && <Loading label="Loading action items" />}
           {items.isError && <ErrorState title="Action items could not be loaded" error={items.error} onRetry={() => void items.refetch()} />}
           {items.data && groups.length === 0 && <p className={styles.empty}>{emptyText(all, state, shownOwner, spaceName)}</p>}
-          {groups.map((group) => (
+          {picked && (
+            <ul className={styles.list} aria-label="Action items to select">
+              {shown.map((item) => (
+                <li key={item.id}>
+                  <label className={styles.selectRow}>
+                    <input
+                      type="checkbox"
+                      className={controls.check}
+                      aria-label={`Select: ${item.task}`}
+                      checked={picked.has(item.id)}
+                      onChange={(e) => {
+                        const next = new Set(picked)
+                        if (e.target.checked) next.add(item.id)
+                        else next.delete(item.id)
+                        setPicked(next)
+                      }}
+                    />
+                    <span className={styles.selectTask}>{item.task}</span>
+                    {item.owner && <span className={styles.selectOwner}>{item.owner}</span>}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!picked && groups.map((group) => (
             <GroupView
               key={group.key}
               group={group}
@@ -123,6 +170,74 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
           </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+interface SelectBarProps {
+  shown: readonly ActionItem[]
+  picked: readonly ActionItem[]
+  onPick: (ids: ReadonlySet<number>) => void
+  /** Selecting is over; with how many were deleted. */
+  onDone: (deleted: number) => void
+}
+
+function SelectBar({ shown, picked, onPick, onDone }: SelectBarProps) {
+  const { remove } = useActionItemActions()
+  const [confirming, setConfirming] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const all = picked.length === shown.length
+  const count = `${picked.length} ${picked.length === 1 ? 'action item' : 'action items'}`
+
+  const deletePicked = async () => {
+    setDeleting(true)
+    setProblem(null)
+    const results = await Promise.allSettled(picked.map((item) => remove.mutateAsync(item)))
+    const failed = results.find((r) => r.status === 'rejected')
+    const deleted = results.length - results.filter((r) => r.status === 'rejected').length
+    setDeleting(false)
+    setConfirming(false)
+    if (failed) setProblem(`${results.length - deleted} could not be deleted: ${errorText(failed.reason)}`)
+    else onDone(deleted)
+  }
+
+  return (
+    <div className={styles.selectBar} role="group" aria-label="Selected action items">
+      <span className={`${styles.selectCount} num`} role="status">
+        {picked.length} selected
+      </span>
+      <Button size="sm" variant="ghost" onClick={() => onPick(all ? new Set() : new Set(shown.map((i) => i.id)))}>
+        {all ? 'Select none' : 'Select all'}
+      </Button>
+      <Button size="sm" variant="danger" disabled={picked.length === 0} onClick={() => setConfirming(true)}>
+        Delete
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => onDone(0)}>
+        Cancel
+      </Button>
+      {problem && (
+        <p className={styles.error} role="alert">
+          {problem}
+        </p>
+      )}
+      <Dialog
+        open={confirming}
+        title={`Delete ${count}?`}
+        onClose={() => setConfirming(false)}
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => setConfirming(false)} autoFocus>
+              Cancel
+            </Button>
+            <Button variant="danger" disabled={deleting} onClick={() => void deletePicked()}>
+              {deleting ? 'Deleting…' : 'Delete'}
+            </Button>
+          </>
+        }
+      >
+        <p>They are removed from this page and from their meetings. This cannot be undone.</p>
+      </Dialog>
     </div>
   )
 }

@@ -238,6 +238,28 @@ def test_search_still_finds_labelled_lines_with_the_new_name(conn, tmp_path):
     assert [(h.source, h.speaker) for h in hits] == [("transcript", "Kari")]
 
 
+def test_removing_one_speaker_puts_its_lines_under_others_and_keeps_the_rest(conn, tmp_path):
+    meeting = processed_without_labels(conn, tmp_path)
+    jobqueue.add_speaker_labels(conn, meeting.id)
+    runner(make_ctx(conn, diarizer=FakeDiarizer(TURNS))).run_next()
+    store.rename_speaker(conn, meeting.id, "Speaker 2", "Kari")
+    before = {s.id: s.speaker for s in store.get_segments(conn, meeting.id)}
+    moved = [i for i, speaker in before.items() if speaker == "Kari"]
+
+    assert store.remove_speaker(conn, meeting.id, "Speaker 2") == len(moved) > 0
+    after = {s.id: s.speaker for s in store.get_segments(conn, meeting.id)}
+    assert all(after[i] == "others" for i in moved)
+    assert all(after[i] == before[i] for i in before if i not in moved)
+    labels = [s.label for s in store.list_speakers(conn, meeting.id)]
+    assert "Speaker 2" not in labels and "Speaker 1" in labels and "others" in labels
+
+    with pytest.raises(KeyError):
+        store.remove_speaker(conn, meeting.id, "Speaker 2")
+    for kept in ("me", "others"):
+        with pytest.raises(ValueError, match="cannot be removed"):
+            store.remove_speaker(conn, meeting.id, kept)
+
+
 def test_renames_survive_labelling_again_when_the_diarizer_renumbers(conn, tmp_path):
     meeting = processed_without_labels(conn, tmp_path)
     jobqueue.add_speaker_labels(conn, meeting.id)

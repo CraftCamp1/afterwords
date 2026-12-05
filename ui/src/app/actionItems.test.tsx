@@ -380,3 +380,38 @@ describe('action items on a meeting', () => {
     expect(within(items).queryByRole('checkbox')).not.toBeInTheDocument()
   })
 })
+
+describe('deleting several action items', () => {
+  it('deletes the selected items after asking, and leaves the rest', async () => {
+    const { user, db } = renderApp('#/action-items')
+    await pageTitle()
+    await waitFor(() => box(OVERDUE))
+    const before = db.actionItems.length
+    await user.click(screen.getByRole('button', { name: 'Select' }))
+    const bar = screen.getByRole('group', { name: 'Selected action items' })
+    expect(within(bar).getByRole('button', { name: 'Delete' })).toBeDisabled()
+    await user.click(box(`Select: ${OVERDUE}`))
+    await user.click(box(`Select: ${NO_DATE}`))
+    expect(within(bar).getByRole('status')).toHaveTextContent('2 selected')
+    await user.click(within(bar).getByRole('button', { name: 'Delete' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete 2 action items?' })).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(db.actionItems).toHaveLength(before - 2))
+    expect(db.actionItems.some((i) => i.task === OVERDUE || i.task === NO_DATE)).toBe(false)
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Selected action items' })).not.toBeInTheDocument())
+    expect(screen.queryByRole('checkbox', { name: OVERDUE })).not.toBeInTheDocument()
+  })
+
+  it('selects everything shown, and Cancel deletes nothing', async () => {
+    const { user, db } = renderApp('#/action-items')
+    await pageTitle()
+    await waitFor(() => box(OVERDUE))
+    const before = db.actionItems.length
+    await user.click(screen.getByRole('button', { name: 'Select' }))
+    const bar = screen.getByRole('group', { name: 'Selected action items' })
+    await user.click(within(bar).getByRole('button', { name: 'Select all' }))
+    expect(screen.getAllByRole('checkbox').every((c) => (c as HTMLInputElement).checked)).toBe(true)
+    await user.click(within(bar).getByRole('button', { name: 'Cancel' }))
+    expect(db.actionItems).toHaveLength(before)
+    expect(more(OVERDUE)).toBeInTheDocument()
+  })
+})

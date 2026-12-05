@@ -1,28 +1,13 @@
+/* In the side menu, where the meeting list stands otherwise. */
 .nav {
   display: grid;
   align-content: start;
   gap: var(--space-4);
-  overflow-y: auto;
-}
-
-/* In the side menu, where the meeting list stands otherwise. */
-.side {
   flex: 1;
   min-height: 0;
   margin: 0 -4px;
   padding-top: 4px;
-}
-
-/* Beside the sections, while the side menu is folded away. */
-.page {
-  position: sticky;
-  top: 0;
-  flex: none;
-  width: 168px;
-  /* A low window: the menu scrolls by itself. */
-  max-height: calc(100vh - 100px);
-  margin-left: -10px;
-  padding-top: 8px;
+  overflow-y: auto;
 }
 
 .navGroup {
@@ -63,11 +48,4 @@
   background: var(--accent-tint);
   color: var(--accent-text);
   font-weight: 500;
-}
-
-/* A narrow page: the sections alone. */
-@container main (max-width: 760px) {
-  .page {
-    display: none;
-  }
 }

@@ -278,7 +278,7 @@ speakers" from 0 (`src/lib/status.ts`). Mock mode downloads for a few seconds at
 ## Speech model
 
 The first transcription downloads the speech model once (828 MB for the default model). While
-`GET /setup` says `speech_model.present` is false, the first-run setup and the New recording dialog say
+`GET /setup` says `speech_model.present` is false, the first-run setup and the import dialog say
 so in one line, with the size when the service gives it; after the download nothing is said. While the
 transcribe step downloads, the live job carries `activity: "downloading_speech_model"`: the status line
 reads "Downloading the speech model (one time), step 1 of 5, 312 of 828 MB" (the percent when the size is

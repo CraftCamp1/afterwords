@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { QueryClient } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
@@ -46,7 +46,16 @@ function renderApp(scenario: Scenario, hash: string, ...overrides: Handlers) {
 const WAIT = { timeout: 4000 }
 const FAKE_KEY = 'fake-test-key-0000'
 
-const card = (name: string | RegExp) => screen.findByRole('region', { name }, WAIT)
+// Settings show one engine at a time: the one picked in the Engine list.
+const card = async (name: string) => {
+  const list = await screen.findByLabelText('Engine', { selector: 'select' }, WAIT)
+  const option = within(list)
+    .getAllByRole<HTMLOptionElement>('option')
+    .find((o) => o.textContent.startsWith(name))
+  if (!option) throw new Error(`no engine ${name}`)
+  fireEvent.change(list, { target: { value: option.value } })
+  return screen.findByRole('region', { name }, WAIT)
+}
 
 /** Everything the query client keeps: query data, keys, and mutation variables. */
 function cached(client: QueryClient): string {
@@ -95,7 +104,6 @@ describe('where the text goes', () => {
     expect(within(await card('llm.example.test')).getByText('Sent to llm.example.test')).toBeInTheDocument()
     expect(within(await card('Ollama on this PC')).getByText('Stays on this PC')).toBeInTheDocument()
     expect(within(await card('Ollama on this PC')).getByText('Ollama is not running at http://127.0.0.1:11434.')).toBeInTheDocument()
-    expect(screen.getByText(/Keys are kept in Windows Credential Manager on this PC/)).toBeInTheDocument()
   })
 })
 
@@ -286,7 +294,6 @@ describe('first-run setup', () => {
     expect(localStorage).toHaveLength(0)
     const recorder = screen.getByRole('region', { name: /^Recorder/ })
     await user.click(await within(recorder).findByRole('button', { name: 'New recording' }))
-    await user.click(within(screen.getByRole('dialog', { name: 'New recording' })).getByRole('button', { name: 'Start recording' }))
     await waitFor(() => expect(db.recording).not.toBeNull())
   })
 
@@ -329,42 +336,9 @@ describe('first-run setup, more', () => {
   })
 })
 
-describe('who wrote a text', () => {
-  it('names the engine as it was when the summary was written', async () => {
-    const { db } = renderApp('default', '#/meetings/1')
-    const latest = db.summaries.findLast((s) => s.meeting_id === 1)
-    if (!latest) throw new Error('no summary')
-    latest.engine = 'openai'
-    latest.engine_display_name = 'Old LLM'
-    latest.destination = 'Old LLM (old.example.test)'
-    expect(await screen.findByText(/^Written .* with Old LLM, /, undefined, WAIT)).toBeInTheDocument()
-  })
-
-  it('falls back to the engine as it is now for an older summary', async () => {
-    const { db } = renderApp('default', '#/meetings/1')
-    const latest = db.summaries.findLast((s) => s.meeting_id === 1)
-    if (!latest) throw new Error('no summary')
-    latest.engine = 'openai'
-    expect(await screen.findByText(/^Written .* with llm\.example\.test, /, undefined, WAIT)).toBeInTheDocument()
-  })
-})
-
 describe('when the engine list could not be loaded', () => {
-  const broken = http.get(url('/engines'), () => HttpResponse.json({ detail: 'broken' }, { status: 500 }))
-  const UNCHECKED = 'Where the text goes could not be checked.'
-
-  it('says so in the new recording dialog instead of naming no destination', async () => {
-    const { user } = renderApp('default', '#/', broken)
-    const recorder = await screen.findByRole('region', { name: /^Recorder/ }, WAIT)
-    await user.click(await within(recorder).findByRole('button', { name: 'New recording' }))
-    const dialog = screen.getByRole('dialog', { name: 'New recording' })
-    expect(await within(dialog).findByText(UNCHECKED, undefined, WAIT)).toBeInTheDocument()
-  })
-
-  it('says so next to a retry', async () => {
-    renderApp('default', '#/meetings/3', broken)
-    const status = await screen.findByRole('region', { name: 'Status' }, WAIT)
-    expect(within(status).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
-    expect(await within(status).findByText(UNCHECKED, undefined, WAIT)).toBeInTheDocument()
+  it('says on the meeting that where the text goes could not be checked', async () => {
+    renderApp('default', '#/meetings/3', http.get(url('/engines'), () => HttpResponse.json({ detail: 'broken' }, { status: 500 })))
+    expect(await screen.findByText('Where the text goes could not be checked.', undefined, WAIT)).toBeInTheDocument()
   })
 })

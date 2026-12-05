@@ -36,7 +36,17 @@ const scrollPageTo = (locator) =>
     if (page) page.scrollTop += el.getBoundingClientRect().top - page.getBoundingClientRect().top - 16
   })
 
-const scrollSettingsTo = (page, selector) => page.locator(selector).evaluate((el) => el.scrollIntoView({ block: 'start' }))
+// Settings show one section at a time; an engine's card is picked in the Engine list.
+const scrollSettingsTo = async (page, selector) => {
+  if (selector.startsWith('#engine-')) {
+    await page.getByLabel('Engine', { exact: true }).selectOption(selector.slice('#engine-'.length))
+  } else {
+    await page.evaluate((id) => {
+      globalThis.location.hash = `#/settings/${id}`
+    }, selector.slice(1))
+  }
+  await page.locator(selector).waitFor()
+}
 
 const startCompare = async (page) => {
   await page.getByRole('button', { name: 'Compare and combine' }).click()
@@ -59,6 +69,7 @@ const retentionMenu = async (page) => {
 }
 
 const generalEngineErrors = async (page) => {
+  await scrollSettingsTo(page, '#engine-openai')
   const card = page.getByRole('region', { name: 'llm.example.test' })
   const address = card.getByRole('textbox', { name: 'Address' })
   await address.fill('http://llm.example.test/v1')
@@ -66,7 +77,6 @@ const generalEngineErrors = async (page) => {
   await card.getByRole('textbox', { name: 'Context size (tokens)' }).fill('100')
   await card.getByRole('textbox', { name: 'Context size (tokens)' }).press('Enter')
   await card.getByText('At least 4096 tokens.', { exact: true }).waitFor()
-  await scrollSettingsTo(page, '#engine-openai')
 }
 
 const firstRunGeneral = async (page) => {
@@ -109,18 +119,16 @@ const SHOTS = [
   { name: 'recording-no-signal', path: '/?scenario=nosignal#/meetings/9' },
   { name: 'processing', path: '/#/meetings/2' },
   { name: 'speech-download', path: '/?scenario=newpc#/meetings/2' },
-  {
-    name: 'speech-download-new-recording',
-    path: '/?scenario=newpc#/',
-    act: (page) => page.getByRole('button', { name: 'New recording' }).click(),
-  },
   { name: 'summary-failed', path: '/#/meetings/3' },
   { name: 'queued', path: '/#/meetings/7' },
   { name: 'empty-first-run', path: '/?scenario=empty#/' },
   { name: 'no-microphone', path: '/?scenario=nomic#/' },
   { name: 'search-results', path: '/#/meetings/1?q=migration' },
   { name: 'search-none', path: '/#/?q=zebra' },
-  { name: 'settings', path: '/#/settings' },
+  { name: 'settings', path: '/#/settings/recording' },
+  { name: 'settings-transcription', path: '/#/settings/transcription' },
+  { name: 'action-items-select', path: '/#/action-items', act: (page) => page.getByRole('button', { name: 'Select', exact: true }).click() },
+  { name: 'meeting-list-day-folded', path: '/#/meetings/1', act: (page) => page.locator('button[data-day]').first().click() },
   { name: 'settings-export-logseq', path: '/#/settings', act: (page) => scrollSettingsTo(page, '#export') },
   { name: 'menu-settings-1100', path: '/#/settings', size: { width: 1100, height: 800 } },
   {
@@ -179,12 +187,12 @@ const SHOTS = [
     name: 'settings-export',
     path: '/#/settings',
     act: async (page) => {
+      await scrollSettingsTo(page, '#export')
       const section = page.getByRole('region', { name: 'Export' })
       await section.getByRole('combobox', { name: 'Space' }).selectOption({ label: 'All' })
       await section.getByRole('combobox', { name: 'Tag' }).selectOption({ label: 'Team' })
       await section.getByRole('button', { name: 'Export' }).click()
       await section.getByText(/^Exported /).waitFor()
-      await page.locator('#export').evaluate((el) => el.scrollIntoView({ block: 'start' }))
     },
   },
   { name: 'settings-spaces', path: '/#/settings', act: (page) => scrollSettingsTo(page, '#spaces') },
@@ -219,11 +227,11 @@ const SHOTS = [
     name: 'settings-code-refused',
     path: '/#/settings',
     act: async (page) => {
+      await scrollSettingsTo(page, '#code')
       const section = page.getByRole('region', { name: 'Code' })
       await section.getByRole('textbox', { name: 'Folder' }).fill('C:\\code\\release-tools')
       await section.getByRole('button', { name: 'Link folder' }).click()
       await section.getByText('This folder is linked already.').waitFor()
-      await scrollSettingsTo(page, '#code')
     },
   },
   {
@@ -267,7 +275,7 @@ const SHOTS = [
   },
   {
     name: 'code-insights-template',
-    path: '/#/settings',
+    path: '/#/settings/templates',
     act: (page) => page.getByRole('textbox', { name: /^Code insights/ }).evaluate((el) => el.scrollIntoView({ block: 'center' })),
   },
   {

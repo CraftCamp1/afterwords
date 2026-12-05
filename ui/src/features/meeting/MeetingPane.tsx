@@ -8,7 +8,7 @@ import { Tabs, type TabItem } from '../../components/Tabs'
 import { ProgressBar } from '../../components/ProgressBar'
 import { openCount } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
-import { cloudNotice, findEngine, movedDestination, retryLabel, WHERE_UNCHECKED, whereUnchecked } from '../../lib/engines'
+import { findEngine, movedDestination, retryLabel } from '../../lib/engines'
 import { openChoices, otherNoteId } from '../../lib/compare'
 import { formatLength } from '../../lib/format'
 import type { HitFocus, HitTab, Phrase } from '../../lib/search'
@@ -425,14 +425,12 @@ function Retry({ meetingId, engine, failedDestination }: { meetingId: number; en
   const engines = useEngines()
   const status = findEngine(engines.data, engine)
   const moved = movedDestination(failedDestination, status)
-  const notice = status ? cloudNotice(status) : whereUnchecked(engines) ? WHERE_UNCHECKED : null
   return (
     <>
       <div className={styles.failureActions}>
         <Button size="sm" variant="accent" onClick={() => retry.mutate()} disabled={retry.isPending}>
           {retry.isPending ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
         </Button>
-        {notice && <span className={styles.failureNote}>{notice}</span>}
       </div>
       {retry.error && <p className={styles.problem}>{errorText(retry.error)}</p>}
     </>
@@ -444,9 +442,6 @@ function RedoAgain({ detail, failedEngine }: { detail: MeetingDetail; failedEngi
   const redo = useRedoSummary(detail.meeting.id)
   const [picked, setPicked] = useState<EngineName | null>(null)
   const engine = picked ?? failedEngine
-  const engines = useEngines()
-  const status = findEngine(engines.data, engine)
-  const notice = status ? cloudNotice(status) : whereUnchecked(engines) ? WHERE_UNCHECKED : null
   return (
     <>
       <div className={styles.failureActions}>
@@ -454,7 +449,6 @@ function RedoAgain({ detail, failedEngine }: { detail: MeetingDetail; failedEngi
           {redo.isPending ? 'Queuing…' : 'Try again'}
         </Button>
         <EngineMenu value={engine} onChange={setPicked} label="Engine for the new try" />
-        {notice && <span className={styles.failureNote}>{notice}</span>}
       </div>
       {redo.error && <p className={styles.problem}>{errorText(redo.error)}</p>}
     </>

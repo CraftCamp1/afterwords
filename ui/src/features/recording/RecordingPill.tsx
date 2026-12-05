@@ -9,18 +9,17 @@ import { barScales, noSignalText } from '../../lib/levels'
 import { recordedTracks } from '../../lib/status'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { formatClock, formatTime } from '../../lib/format'
-import { NewRecordingDialog } from './NewRecordingDialog'
 import styles from './RecordingPill.module.css'
 
 interface Props {
   live: Live
   /** No meetings yet: the pill points at itself once. */
   firstRun: boolean
-  onOpenMeeting: (id: number) => void
   onOpenSettings: (section: string) => void
-  /** The new-recording dialog, which the side menu opens too. */
-  dialog: boolean
-  onDialog: (open: boolean) => void
+  /** Starts with the defaults from the settings; the side menu starts one too. */
+  onStart: () => void
+  starting: boolean
+  startError: unknown
 }
 
 type Kind = 'connecting' | 'unknown' | 'idle' | 'recording' | 'paused'
@@ -30,7 +29,7 @@ const LEVELS_MS = 100
 const LEVELS_REDUCED_MS = 500
 
 /** The one place on the page that starts, shows and stops a recording. */
-export function RecordingPill({ live, firstRun, onOpenMeeting, onOpenSettings, dialog, onDialog: setDialog }: Props) {
+export function RecordingPill({ live, firstRun, onOpenSettings, onStart, starting, startError }: Props) {
   const recording = live.snapshot?.recording
   const wasRecording = recording?.active === true && recording.state !== 'stopped'
   const kind: Kind =
@@ -69,9 +68,9 @@ export function RecordingPill({ live, firstRun, onOpenMeeting, onOpenSettings, d
         ) : (
           <div key={`idle-${kind}-${String(noMic)}`} className={styles.content}>
             {kind === 'idle' && !noMic && (
-              <button type="button" className={cx(styles.start, 'press')} onClick={() => setDialog(true)}>
+              <button type="button" className={cx(styles.start, 'press')} onClick={onStart} disabled={starting}>
                 <span className={styles.dot} aria-hidden="true" />
-                New recording
+                {starting ? 'Starting…' : 'New recording'}
               </button>
             )}
             {noMic && (
@@ -97,14 +96,11 @@ export function RecordingPill({ live, firstRun, onOpenMeeting, onOpenSettings, d
           </div>
         )}
       </div>
-      <NewRecordingDialog
-        open={dialog}
-        onClose={() => setDialog(false)}
-        onStarted={(id) => {
-          setDialog(false)
-          if (id != null) onOpenMeeting(id)
-        }}
-      />
+      {!active && startError != null && (
+        <p className={styles.error} role="alert">
+          {errorText(startError)}
+        </p>
+      )}
       <span className="visually-hidden" role="status">
         {announcement}
       </span>

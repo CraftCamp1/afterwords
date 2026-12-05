@@ -24,10 +24,60 @@
 
 .dayHeading {
   margin: 0 0 4px;
-  padding: 0 12px;
   font-size: var(--fs-meta);
   font-weight: 500;
+}
+
+/* The chevron hangs in the gutter, so the day's name stays in line with the titles under it. */
+.dayButton {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 24px;
+  padding: 0 12px 0 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
   color: var(--muted);
+  font: inherit;
+  text-align: left;
+}
+
+.dayButton:hover {
+  color: var(--text);
+}
+
+.dayButton:focus-visible {
+  outline-offset: -2px;
+}
+
+.dayChevron {
+  display: inline-flex;
+  justify-content: center;
+  width: 8px;
+  margin-left: 2px;
+  opacity: 0;
+  transition: transform 120ms ease;
+}
+
+.dayButton:hover .dayChevron,
+.dayButton:focus-visible .dayChevron,
+.dayChevronFolded {
+  opacity: 1;
+}
+
+.dayChevronFolded {
+  transform: rotate(-90deg);
+}
+
+.dayCount {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.items[hidden] {
+  display: none;
 }
 
 .items {

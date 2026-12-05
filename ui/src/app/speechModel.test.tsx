@@ -56,19 +56,6 @@ describe('the speech model download', () => {
     expect(screen.queryByText(/Downloading the speech model/)).not.toBeInTheDocument()
   })
 
-  it('says before the first recording that the model is downloaded once, and not once it is here', async () => {
-    const { user } = renderApp('newpc')
-    await user.click(await screen.findByRole('button', { name: 'New recording' }))
-    expect(await within(screen.getByRole('dialog', { name: 'New recording' })).findByText(NOTE)).toBeInTheDocument()
-    stop?.()
-
-    const next = renderApp('default')
-    await next.user.click(await screen.findByRole('button', { name: 'New recording' }))
-    const dialog = screen.getByRole('dialog', { name: 'New recording' })
-    await within(dialog).findByText(/Tell the other participants that the meeting is recorded/)
-    expect(within(dialog).queryByText(/speech model/)).not.toBeInTheDocument()
-  })
-
   it('says it in the first-run setup of a new install', async () => {
     renderApp('firstrun')
     await screen.findByRole('heading', { name: 'Choose a summary engine' })

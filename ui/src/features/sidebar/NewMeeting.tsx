@@ -1,14 +1,12 @@
 import { useId, useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useCreateMeeting } from '../../api/queries'
-import type { Space } from '../../api/types'
 import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
 import { Menu } from '../../components/Menu'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
-import { useSpaceChoices } from '../../lib/spaces'
 import controls from '../../styles/controls.module.css'
 import styles from './NewMeeting.module.css'
 
@@ -44,12 +42,12 @@ export function StartMeeting({ onRecord, onImport, onCreated }: Props) {
           {
             key: 'record',
             label: 'Record now',
-            hint: onRecord ? 'Microphone and computer audio' : 'Not available right now',
+            hint: onRecord ? undefined : 'Not available right now',
             disabled: !onRecord,
             onSelect: () => onRecord?.(),
           },
-          { key: 'notes', label: 'Notes only', hint: 'For notes you compare and combine', onSelect: () => setFormOpen(true) },
-          { key: 'import', label: 'From an audio file', hint: 'WAV, MP3, FLAC or OGG from this PC', onSelect: onImport },
+          { key: 'notes', label: 'Notes only', onSelect: () => setFormOpen(true) },
+          { key: 'import', label: 'From an audio file', onSelect: onImport },
         ]}
       />
       {formOpen && (
@@ -72,13 +70,10 @@ export function StartMeeting({ onRecord, onImport, onCreated }: Props) {
 }
 
 function NewMeetingForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: (meetingId: number) => void }) {
-  const spaces = useSpaceChoices()
   const create = useCreateMeeting()
   const [title, setTitle] = useState('')
-  const [space, setSpace] = useState<Space | null>(null)
   const [missing, setMissing] = useState(false)
   const id = useId()
-  const chosenSpace = space ?? spaces.defaultKey
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault()
@@ -87,7 +82,7 @@ function NewMeetingForm({ onCancel, onCreated }: { onCancel: () => void; onCreat
       setMissing(true)
       return
     }
-    create.mutate({ title: name, space: chosenSpace }, { onSuccess: (meeting) => onCreated(meeting.id) })
+    create.mutate({ title: name }, { onSuccess: (meeting) => onCreated(meeting.id) })
   }
 
   return (
@@ -116,24 +111,6 @@ function NewMeetingForm({ onCancel, onCreated }: { onCancel: () => void; onCreat
           </p>
         )}
       </div>
-      <fieldset className={styles.spaces}>
-        <legend className={styles.label}>Space</legend>
-        <div className={styles.radios}>
-          {spaces.options.map((s) => (
-            <label key={s.value} className={styles.radio}>
-              <input
-                type="radio"
-                className={controls.radio}
-                name={`${id}-space`}
-                value={s.value}
-                checked={chosenSpace === s.value}
-                onChange={() => setSpace(s.value)}
-              />
-              {s.label}
-            </label>
-          ))}
-        </div>
-      </fieldset>
       {create.error && (
         <p className={styles.error} role="alert">
           Not created: {errorText(create.error)}

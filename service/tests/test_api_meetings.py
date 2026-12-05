@@ -427,6 +427,17 @@ def test_rename_speaker_validates_and_answers_404(deps):
         assert client.get("/meetings/99/speakers").status_code == 404
 
 
+def test_remove_speaker_answers_404_and_409(deps):
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        assert client.delete(f"/meetings/{meeting_id}/speakers/S9").status_code == 404
+        assert client.delete("/meetings/99/speakers/me").status_code == 404
+        response = client.delete(f"/meetings/{meeting_id}/speakers/me")
+        assert response.status_code == 409
+        assert response.json()["detail"] == "that speaker cannot be removed"
+        assert [s["label"] for s in client.get(f"/meetings/{meeting_id}/speakers").json()][0] == "me"
+
+
 # Live state
 
 

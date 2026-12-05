@@ -39,11 +39,3 @@ export const SETTINGS_GROUPS: { title: string; items: { id: string; label: strin
 ]
 
 export const SETTINGS_SECTION_IDS = SETTINGS_GROUPS.flatMap((group) => group.items.map((item) => item.id))
-/** The element that scrolls the sections. */
-export const SETTINGS_SCROLL_ID = 'settings-scroll'
-
-/** Scrolls a section to the top and puts focus on its heading. */
-export function showSettingsSection(id: string) {
-  document.getElementById(id)?.scrollIntoView({ block: 'start' })
-  document.getElementById(`${id}-title`)?.focus({ preventScroll: true })
-}

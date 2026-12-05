@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
-import { useMeeting, useRenameSpeaker, useTranscript } from '../../api/queries'
+import { useMeeting, useRemoveSpeaker, useRenameSpeaker, useTranscript } from '../../api/queries'
 import type { Job, Meeting, Speaker } from '../../api/types'
 import { Button } from '../../components/Button'
+import { Dialog } from '../../components/Dialog'
 import { Icon } from '../../components/Icon'
 import { ErrorState, Loading } from '../../components/States'
 import { cx } from '../../lib/cx'
@@ -213,8 +214,12 @@ export function SpeakerNames({ meetingId, speakers }: { meetingId: number; speak
 
 function SpeakerName({ meetingId, speaker }: { meetingId: number; speaker: Speaker }) {
   const rename = useRenameSpeaker(meetingId)
+  const remove = useRemoveSpeaker(meetingId)
   const [draft, setDraft] = useState<string | null>(null)
+  const [removing, setRemoving] = useState(false)
   const name = speaker.display_name ?? speaker.label
+  // The lines of a removed speaker go to "others", so that one and the user's own stay.
+  const removable = !speaker.is_me && speaker.label !== 'others'
 
   if (draft == null) {
     return (
@@ -224,7 +229,44 @@ function SpeakerName({ meetingId, speaker }: { meetingId: number; speaker: Speak
         <Button size="sm" variant="ghost" onClick={() => setDraft(name)} aria-label={`Rename ${name}`}>
           Rename
         </Button>
+        {removable && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              remove.reset()
+              setRemoving(true)
+            }}
+            aria-label={`Remove ${name}`}
+          >
+            Remove
+          </Button>
+        )}
         {rename.error && <span className={styles.error}>{errorText(rename.error)}</span>}
+        {removing && (
+          <Dialog
+            open
+            title={`Remove the speaker “${name}”?`}
+            onClose={() => setRemoving(false)}
+            actions={
+              <>
+                <Button variant="ghost" onClick={() => setRemoving(false)} autoFocus>
+                  Cancel
+                </Button>
+                <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(speaker.label)}>
+                  {remove.isPending ? 'Removing…' : 'Remove'}
+                </Button>
+              </>
+            }
+          >
+            <p>Their lines go back to “others”. The summary stays as it is.</p>
+            {remove.error && (
+              <p className={styles.error} role="alert">
+                {errorText(remove.error)}
+              </p>
+            )}
+          </Dialog>
+        )}
       </span>
     )
   }

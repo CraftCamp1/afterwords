@@ -154,11 +154,6 @@
   flex-basis: 100%;
 }
 
-.failureNote {
-  font-size: var(--fs-label);
-  color: var(--muted);
-}
-
 .problem,
 .error {
   margin-top: 8px;

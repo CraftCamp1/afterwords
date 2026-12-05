@@ -200,6 +200,33 @@
   color: inherit;
 }
 
+/* Between the parts of the side menu: pages, tags, the list. */
+.rule {
+  flex: none;
+  width: 100%;
+  height: 1px;
+  margin: -4px 0;
+  border: 0;
+  background: var(--divider);
+}
+
+/* Settings: the way back stands where the app's name does otherwise. */
+.backRow {
+  margin: -6px -4px 0;
+  color: var(--muted);
+}
+
+.backRow:hover {
+  color: var(--text);
+}
+
+.settingsTitle {
+  margin: 0 0 -6px;
+  padding: 0 8px;
+  font-size: var(--fs-section);
+  font-weight: 600;
+}
+
 /* Under the list, at the foot of the side menu. */
 .settingsRow {
   margin: 0 -4px;

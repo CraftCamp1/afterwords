@@ -137,55 +137,62 @@ describe('the app against the mock service', () => {
   })
 
   it('starts a recording from the side menu', async () => {
-    const { user } = renderApp('default', '#/meetings/1')
+    const { user, db } = renderApp('default', '#/meetings/1')
     await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 })
     // Offered once the recorder's own button is.
     await screen.findByRole('button', { name: 'New recording' })
     await user.click(screen.getByRole('button', { name: 'New meeting' }))
     await user.click(screen.getByRole('menuitem', { name: /^Record now/ }))
-    expect(screen.getByRole('dialog', { name: 'New recording' })).toBeInTheDocument()
+    await waitFor(() => expect(db.recording).not.toBeNull())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('jumps to a settings section from the settings menu', async () => {
+  it('shows one settings section at a time, picked in the settings menu', async () => {
     const { user } = renderApp('default', '#/settings')
     const menu = await screen.findByRole('navigation', { name: 'Settings sections' })
-    expect(within(menu).getByRole('button', { name: 'Engines' })).toHaveAttribute('aria-current', 'location')
+    expect(within(menu).getByRole('button', { name: 'Engines' })).toHaveAttribute('aria-current', 'page')
+    await screen.findByRole('heading', { name: 'Engines', level: 2 })
     const backup = within(menu).getByRole('button', { name: 'Backup' })
     await user.click(backup)
-    expect(screen.getByRole('heading', { name: 'Backup', level: 2 })).toHaveFocus()
-    expect(backup).toHaveAttribute('aria-current', 'location')
-    // Every entry leads to a section on the page.
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Backup', level: 2 })).toHaveFocus())
+    expect(backup).toHaveAttribute('aria-current', 'page')
+    expect(window.location.hash).toBe('#/settings/backup')
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+    // Every entry leads to a section.
     for (const entry of within(menu).getAllByRole('button')) {
-      expect(screen.getByRole('heading', { name: entry.textContent, level: 2 })).toBeInTheDocument()
+      await user.click(entry)
+      expect(await screen.findByRole('heading', { level: 2 })).toHaveFocus()
     }
   })
 
-  it('puts the settings menu in the place of the meeting list', async () => {
-    const { user } = renderApp('default', '#/settings')
+  it('gives Settings the whole side menu, with a way back to the meeting that was open', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
     const side = await screen.findByRole('navigation', { name: 'Meetings and settings' })
+    await user.click(within(side).getByRole('button', { name: 'Settings' }))
     await within(side).findByRole('navigation', { name: 'Settings sections' })
     expect(within(side).queryByRole('region', { name: 'All meetings' })).not.toBeInTheDocument()
-    expect(within(side).queryByRole('button', { name: /^Meetings shown/ })).not.toBeInTheDocument()
+    expect(within(side).queryByRole('button', { name: 'New meeting' })).not.toBeInTheDocument()
+    await user.click(within(side).getByRole('button', { name: 'Tags' }))
 
-    await user.click(within(side).getByRole('button', { name: 'Meetings' }))
+    await user.click(within(side).getByRole('button', { name: 'Back to meetings' }))
     expect(await within(side).findByRole('region', { name: 'All meetings' })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Settings sections' })).not.toBeInTheDocument()
+    expect(window.location.hash).toBe('#/')
   })
 
-  it('keeps the settings menu beside the sections while the side menu is folded away', async () => {
+  it('shows the side menu in Settings even when it was folded away', async () => {
     localStorage.setItem('meetingnotes.sidebarFolded', 'true')
-    const { user } = renderApp('default', '#/settings')
-    const menu = await screen.findByRole('navigation', { name: 'Settings sections' })
-    expect(screen.queryByRole('navigation', { name: 'Meetings and settings' })).not.toBeInTheDocument()
-    await user.click(within(menu).getByRole('button', { name: 'Tags' }))
-    expect(screen.getByRole('heading', { name: 'Tags', level: 2 })).toHaveFocus()
+    renderApp('default', '#/settings')
+    const side = await screen.findByRole('navigation', { name: 'Meetings and settings' })
+    expect(within(side).getByRole('button', { name: 'Back to meetings' })).toBeInTheDocument()
+    expect(within(side).queryByRole('button', { name: 'Hide the side menu' })).not.toBeInTheDocument()
   })
 
   it('closes the narrow side menu on a settings section and moves focus to it', async () => {
     const media = mockWidth(600)
     try {
       const { user } = renderApp('default', '#/settings')
-      await screen.findByRole('heading', { name: 'Backup', level: 2 })
+      await screen.findByRole('heading', { name: 'Engines', level: 2 })
       await user.click(screen.getByRole('button', { name: 'Show meetings' }))
       const menu = screen.getByRole('navigation', { name: 'Settings sections' })
       await user.click(within(menu).getByRole('button', { name: 'Backup' }))
@@ -194,6 +201,23 @@ describe('the app against the mock service', () => {
     } finally {
       media.mockRestore()
     }
+  })
+
+  it('folds a day in the meeting list away and brings it back', async () => {
+    const { user } = renderApp()
+    const title = await screen.findByText('Weekly sync: release planning')
+    const day = title.closest('section')
+    if (!day) throw new Error('no day')
+    const heading = within(day).getByRole('button', { expanded: true })
+    await user.click(heading)
+    expect(heading).toHaveAttribute('aria-expanded', 'false')
+    expect(title).not.toBeVisible()
+    // The arrow keys step over what is folded away.
+    await user.keyboard('{ArrowDown}')
+    expect(document.activeElement).not.toBe(heading)
+    expect(day).not.toContainElement(document.activeElement as HTMLElement)
+    await user.click(heading)
+    expect(title).toBeVisible()
   })
 
   it('filters by space', async () => {
@@ -246,46 +270,26 @@ describe('the app against the mock service', () => {
     const { user } = renderApp('empty')
     const recorder = await screen.findByRole('region', { name: /^Recorder/ })
     await user.click(await within(recorder).findByRole('button', { name: 'New recording' }))
-    await user.click(within(screen.getByRole('dialog', { name: 'New recording' })).getByRole('button', { name: 'Start recording' }))
     await waitFor(() => expect(within(recorder).getByRole('status')).toHaveTextContent('Recording started'), WAIT)
     await user.click(within(recorder).getByRole('button', { name: 'Stop' }))
     await waitFor(() => expect(within(recorder).getByRole('status')).toHaveTextContent('Recording stopped'), WAIT)
   })
 
-  it('copies a sentence for the other participants that fits the chosen engine', async () => {
-    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
-    const { user } = renderApp('empty')
-    await user.click(await screen.findByRole('button', { name: 'New recording' }))
-    const dialog = screen.getByRole('dialog', { name: 'New recording' })
-    await within(dialog).findByText(/are sent to/, undefined, WAIT)
-    await user.click(within(dialog).getByRole('button', { name: 'Copy a sentence for the chat' }))
-    expect(await within(dialog).findByText('Copied.')).toBeInTheDocument()
-    expect(writeText).toHaveBeenLastCalledWith(expect.stringMatching(/is sent to .+ to write a summary/))
-    await user.selectOptions(within(dialog).getByLabelText('Summary engine'), 'ollama')
-    expect(within(dialog).queryByText('Copied.')).not.toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'Copy a sentence for the chat' }))
-    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('written on my PC too')))
-    expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('Is that OK for everyone?'))
-  })
-
-  it('starts a recording with a title, space and engine', async () => {
+  it('starts a recording at once, with the defaults from the settings, and opens it', async () => {
     const { user, db } = renderApp('empty')
     await user.click(await screen.findByRole('button', { name: 'New recording' }))
-    const dialog = screen.getByRole('dialog', { name: 'New recording' })
-    await user.type(within(dialog).getByLabelText('Title'), 'Planning poker')
-    await user.click(within(dialog).getByLabelText('Personal'))
-    await user.selectOptions(within(dialog).getByLabelText('Summary engine'), 'ollama')
-    expect(within(dialog).getByText(/Nothing is sent anywhere/)).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'Start recording' }))
     await waitFor(() => expect(db.recording).not.toBeNull())
-    expect(db.meetings.at(-1)).toMatchObject({ title: 'Planning poker', space: 'personal', engine: 'ollama' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    const meeting = db.meetings.at(-1)
+    expect(meeting).toMatchObject({ space: db.settings.default_space, engine: db.settings.default_engine })
+    await waitFor(() => expect(window.location.hash).toBe(`#/meetings/${meeting?.id}`))
   })
 
   it('sends a missing microphone to the recording settings', async () => {
     const { user } = renderApp('nomic')
     await user.click(await screen.findByRole('button', { name: 'Microphone not available' }, WAIT))
     expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeInTheDocument()
-    expect(window.location.hash).toBe('#/settings')
+    expect(window.location.hash).toBe('#/settings/recording')
     expect(screen.getByText(/No devices listed: No microphone was found/)).toBeInTheDocument()
   })
 
@@ -461,8 +465,32 @@ describe('the app against the mock service', () => {
     expect((await screen.findAllByText('Product owner')).length).toBeGreaterThan(1)
   })
 
+  it('removes a speaker after asking, and puts its lines under others', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    const meeting = db.meetings.find((m) => m.id === 1)
+    expect(meeting?.segments.some((s) => s.speaker === 'Speaker 1')).toBe(true)
+    await user.click(await screen.findByRole('button', { name: 'Remove Speaker 1' }))
+    const dialog = screen.getByRole('dialog', { name: 'Remove the speaker “Speaker 1”?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Speaker 1' })).not.toBeInTheDocument())
+    expect(meeting?.speakers.some((s) => s.label === 'Speaker 1')).toBe(false)
+    expect(meeting?.segments.some((s) => s.speaker === 'Speaker 1')).toBe(false)
+  })
+
+  it('removes one speaker after asking, and never the user or “others”', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    await user.click(await screen.findByRole('button', { name: 'Remove Speaker 2' }, WAIT))
+    expect(screen.queryByRole('button', { name: 'Remove me' })).not.toBeInTheDocument()
+    const dialog = screen.getByRole('dialog', { name: 'Remove the speaker “Speaker 2”?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(db.meetings.find((m) => m.id === 1)?.speakers.map((s) => s.label)).toEqual(['me', 'Speaker 1', 'others']))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Speaker 2' })).not.toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Remove others' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove Speaker 1' })).toBeInTheDocument()
+  })
+
   it('saves a setting when the field is left and shows it saved', async () => {
-    const { user, db } = renderApp('default', '#/settings')
+    const { user, db } = renderApp('default', '#/settings/retention')
     const input = await screen.findByLabelText('Hours to keep audio')
     await user.clear(input)
     await user.type(input, '12')
@@ -472,7 +500,7 @@ describe('the app against the mock service', () => {
   })
 
   it('saves a choice at once', async () => {
-    const { user, db } = renderApp('default', '#/settings')
+    const { user, db } = renderApp('default', '#/settings/recording')
     await user.selectOptions(await screen.findByLabelText('Stop when the computer has been silent'), '10')
     await within(screen.getByRole('region', { name: 'Recording' })).findByText('Saved')
     expect(db.settings.stop_after_silence_min).toBe(10)
@@ -618,12 +646,12 @@ describe('the app against the mock service', () => {
     expect(rows[0]).toHaveFocus()
     await user.keyboard('{ArrowUp}')
     expect(rows[0]).toHaveFocus()
-    await user.keyboard('{Enter}')
+    await user.keyboard('{End}{Enter}')
     await waitFor(() => expect(window.location.hash).not.toBe('#/meetings/1'))
   })
 
   it('does not save a number outside its range, and says why', async () => {
-    const { user, db } = renderApp('default', '#/settings')
+    const { user, db } = renderApp('default', '#/settings/retention')
     const hours = await screen.findByLabelText('Hours to keep audio')
     const before = db.settings.audio_retention_hours
     await user.clear(hours)
@@ -641,7 +669,7 @@ describe('the app against the mock service', () => {
   })
 
   it('saves after how many silent minutes a call recording stops', async () => {
-    const { user, db } = renderApp('default', '#/settings')
+    const { user, db } = renderApp('default', '#/settings/recording')
     const stop = await screen.findByLabelText('Stop when the computer has been silent')
     expect(stop).toHaveValue('0')
     await user.selectOptions(stop, 'After 10 minutes')
@@ -649,7 +677,7 @@ describe('the app against the mock service', () => {
   })
 
   it('names a silent-minutes value that is not one of the choices', async () => {
-    const { db } = renderApp('default', '#/settings')
+    const { db } = renderApp('default', '#/settings/recording')
     db.settings.stop_after_silence_min = 45
     const stop = await screen.findByLabelText('Stop when the computer has been silent')
     expect(within(stop).getByRole('option', { name: 'After 45 minutes', selected: true })).toBeInTheDocument()

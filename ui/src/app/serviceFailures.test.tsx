@@ -161,16 +161,7 @@ describe('closing the app', () => {
   })
 })
 
-const CLOUD_NOTICE = 'The transcript and your notes are sent to Anthropic (Claude) to write the summary.'
-
 describe('engines and failures', () => {
-  it('says what a retry sends with the engine the failed job used', async () => {
-    const { db } = renderApp('default', '#/meetings/3')
-    for (const job of db.jobs) if (job.meeting_id === 3) job.engine = 'claude'
-    const status = await screen.findByRole('region', { name: 'Status' })
-    expect(await within(status).findByText(CLOUD_NOTICE)).toBeInTheDocument()
-  })
-
   it('names where a retry sends the text when the engine moved since the failed try', async () => {
     const { db, user } = renderApp('default', '#/meetings/3')
     for (const job of db.jobs) {
@@ -180,7 +171,6 @@ describe('engines and failures', () => {
     }
     const status = await screen.findByRole('region', { name: 'Status' })
     const retry = await within(status).findByRole('button', { name: 'Retry with llm.example.test' })
-    expect(within(status).getByText(/sent to llm\.example\.test to write the summary/)).toBeInTheDocument()
     await user.click(retry)
     await waitFor(() => expect(db.jobs.filter((j) => j.meeting_id === 3).at(-1)?.destination).toBe('https://llm.example.test:443'))
   })
@@ -193,7 +183,9 @@ describe('engines and failures', () => {
       job.destination = 'https://llm.example.test:443'
     }
     const status = await screen.findByRole('region', { name: 'Status' })
-    await within(status).findByText(/sent to llm\.example\.test/)
+    expect(await within(status).findByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    // Once the engines are known, the button still names no new address.
+    await new Promise((resolve) => setTimeout(resolve, 300))
     expect(within(status).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 
@@ -201,10 +193,8 @@ describe('engines and failures', () => {
     const { db, user } = renderApp('default', '#/meetings/8')
     const status = await screen.findByRole('region', { name: 'Status' })
     const engine = await within(status).findByRole('button', { name: 'Engine for the new try: Ollama on this PC' })
-    expect(within(status).queryByText(CLOUD_NOTICE)).not.toBeInTheDocument()
     await user.click(engine)
     await user.click(screen.getByRole('menuitemradio', { name: /^Claude \(Claude Code sign-in\)/ }))
-    expect(within(status).getByText(CLOUD_NOTICE)).toBeInTheDocument()
     await user.click(within(status).getByRole('button', { name: 'Try again' }))
     await waitFor(() => {
       const last = db.jobs.filter((j) => j.meeting_id === 8).at(-1)
@@ -212,16 +202,15 @@ describe('engines and failures', () => {
     })
   })
 
-  it('does not start a recording before the settings are loaded', async () => {
+  it('says why a recording could not start', async () => {
     const { user } = renderApp(
       'default',
       '#/',
-      http.get(url('/settings'), () => HttpResponse.json({ detail: 'settings file is broken' }, { status: 500 })),
+      http.post(url('/recording/start'), () => HttpResponse.json({ detail: 'no microphone was found' }, { status: 503 })),
     )
-    await user.click(await screen.findByRole('button', { name: 'New recording' }))
-    const dialog = screen.getByRole('dialog', { name: 'New recording' })
-    expect(await within(dialog).findByText(/settings could not be loaded/, undefined, { timeout: 3000 })).toBeInTheDocument()
-    expect(within(dialog).getByRole('button', { name: 'Start recording' })).toBeDisabled()
+    const recorder = await screen.findByRole('region', { name: /^Recorder/ })
+    await user.click(await within(recorder).findByRole('button', { name: 'New recording' }))
+    expect(await within(recorder).findByRole('alert')).toHaveTextContent(/no microphone was found/i)
   })
 
   it('keeps a title that could not be saved, with the reason', async () => {

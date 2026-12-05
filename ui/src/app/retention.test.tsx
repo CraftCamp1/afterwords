@@ -4,7 +4,6 @@ import { resetClient } from '../api/client'
 import type { MockDb, Scenario } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
-import { pickSpace } from './openTab'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
 
@@ -44,7 +43,7 @@ const meetingList = () => screen.getByRole('region', { name: /meetings$/i })
 
 describe('old meetings in settings', () => {
   it('shows the count before saving and the last run', async () => {
-    renderApp('retention', '#/settings')
+    renderApp('retention', '#/settings/old-meetings')
     const s = await section()
     expect(within(s).getByRole('checkbox', { name: 'Archive old meetings' })).toBeChecked()
     expect(within(s).getByRole('checkbox', { name: 'Delete old meetings' })).not.toBeChecked()
@@ -53,7 +52,7 @@ describe('old meetings in settings', () => {
   })
 
   it('asks to confirm turning delete on, repeating the number, and saves only then', async () => {
-    const { db, user } = renderApp('retention', '#/settings')
+    const { db, user } = renderApp('retention', '#/settings/old-meetings')
     const s = await section()
     await user.click(within(s).getByRole('checkbox', { name: 'Delete old meetings' }))
     const confirm = await within(s).findByRole('group', { name: 'Confirm deleting old meetings' })
@@ -68,7 +67,7 @@ describe('old meetings in settings', () => {
   })
 
   it('asks again for deleting sooner, not for later; cancel puts the saved days back', async () => {
-    const { db, user } = renderApp('retention', '#/settings', (d) => {
+    const { db, user } = renderApp('retention', '#/settings/old-meetings', (d) => {
       d.settings = { ...d.settings, delete_after_days: 730 }
     })
     const s = await section()
@@ -92,7 +91,7 @@ describe('old meetings in settings', () => {
   })
 
   it('refuses delete days not after archive days with a plain sentence', async () => {
-    const { db, user } = renderApp('retention', '#/settings')
+    const { db, user } = renderApp('retention', '#/settings/old-meetings')
     const s = await section()
     await user.click(within(s).getByRole('checkbox', { name: 'Delete old meetings' }))
     const days = within(s).getByRole('spinbutton', { name: 'Delete after (days)' })
@@ -107,7 +106,7 @@ describe('old meetings in settings', () => {
   })
 
   it('turns the archive rule off at once', async () => {
-    const { db, user } = renderApp('retention', '#/settings')
+    const { db, user } = renderApp('retention', '#/settings/old-meetings')
     const s = await section()
     await user.click(within(s).getByRole('checkbox', { name: 'Archive old meetings' }))
     await waitFor(() => expect(db.settings.archive_after_days).toBeNull())
@@ -133,11 +132,12 @@ describe('archive and keep', () => {
     await waitFor(() => expect(db.meetings.find((m) => m.id === 1)?.keep).toBe(true))
     expect(await within(details).findByText('Kept')).toBeInTheDocument()
 
-    await pickSpace(user, 'Show archived meetings')
+    await user.click(screen.getByRole('button', { name: 'Archived' }))
+    expect(screen.getByRole('button', { name: 'Archived' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByText('Archived meetings', { selector: 'span' })).toBeInTheDocument()
     const shown = await within(meetingList()).findByRole('button', { name: /Weekly sync: release planning/ }, WAIT)
     expect(shown).toBeInTheDocument()
-    expect(within(meetingList()).getAllByRole('button', { name: /./ })).toHaveLength(1)
+    expect(meetingList().querySelectorAll('button[data-meeting]')).toHaveLength(1)
 
     await user.click(screen.getByRole('button', { name: 'More actions' }))
     await user.click(screen.getByRole('menuitem', { name: /^Unarchive/ }))
@@ -189,7 +189,7 @@ describe('archive and keep', () => {
 
 describe('a run held back', () => {
   it('says the clock looks wrong', async () => {
-    renderApp('retention', '#/settings', (db) => {
+    renderApp('retention', '#/settings/old-meetings', (db) => {
       db.retentionRuns.push({ ran_at: new Date().toISOString(), outcome: 'skipped_clock', archived: 0, deleted: 0, reason: null })
     })
     const s = await section()
@@ -198,7 +198,7 @@ describe('a run held back', () => {
   })
 
   it('deletes the held-back meetings once the number is confirmed', async () => {
-    const { db, user } = renderApp('retention', '#/settings', (d) => {
+    const { db, user } = renderApp('retention', '#/settings/old-meetings', (d) => {
       d.settings = { ...d.settings, delete_after_days: 730 }
       d.retentionRuns.push({
         ran_at: new Date(Date.now() - 3_600_000).toISOString(),
@@ -236,7 +236,7 @@ describe('against an older service', () => {
     expect(screen.queryByRole('menuitem', { name: /^Keep/ })).not.toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: /^Delete/ })).toBeInTheDocument()
 
-    window.location.hash = '#/settings'
+    window.location.hash = '#/settings/old-meetings'
     await screen.findByRole('region', { name: 'Audio retention' }, WAIT)
     expect(screen.queryByRole('region', { name: 'Old meetings' })).not.toBeInTheDocument()
   })

@@ -157,12 +157,6 @@ export function CompareControls({ detail, liveJob, addButton }: Props) {
               {unavailable}
             </p>
           )}
-          {cloud && !unavailable && info.data && (
-            <p className={styles.cloudNotice}>
-              <Icon name="cloud" size={15} />
-              <span>{cloudText(info.data)}</span>
-            </p>
-          )}
           <CompareRunStatus detail={detail} liveJob={liveJob} starting={compare.isPending} />
           {problem && (
             <p className={styles.error} role="alert">

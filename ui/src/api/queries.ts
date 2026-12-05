@@ -32,7 +32,6 @@ import type {
   SearchResults,
   Settings,
   SettingsPatch,
-  Space,
   StateSnapshot,
 } from './types'
 
@@ -829,6 +828,20 @@ function invalidateTagged(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: ['meeting'] })
 }
 
+/** One speaker's lines go back under "others". */
+export function useRemoveSpeaker(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (label: string) =>
+      api((c) => c.DELETE('/meetings/{meeting_id}/speakers/{label}', { params: { path: { meeting_id: id, label } } })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.transcript(id) })
+      void queryClient.invalidateQueries({ queryKey: keys.meeting(id) })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
+    },
+  })
+}
+
 export function useRenameSpeaker(id: number) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -950,14 +963,6 @@ export function useUpdateTemplate() {
   })
 }
 
-export interface StartRecordingInput {
-  title: string | null
-  /** Null for the default space. */
-  space: Space | null
-  engine: EngineName
-  label_speakers: boolean
-}
-
 function invalidateCode(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: keys.codeRepos })
   void queryClient.invalidateQueries({ queryKey: ['codeMatches'] })
@@ -1076,7 +1081,8 @@ export function useRecordingControls() {
     void queryClient.invalidateQueries({ queryKey: keys.meetings() })
   }
   const start = useMutation({
-    mutationFn: (input: StartRecordingInput) => api((c) => c.POST('/recording/start', { body: input })),
+    // No body: the service takes space, engine and speaker labels from the settings.
+    mutationFn: () => api((c) => c.POST('/recording/start')),
     onSuccess: settle,
   })
   const pause = useMutation({ mutationFn: () => api((c) => c.POST('/recording/pause')), onSuccess: settle })

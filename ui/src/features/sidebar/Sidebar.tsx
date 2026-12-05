@@ -1,5 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query'
-import { use, useMemo, type ReactNode } from 'react'
+import { use, useMemo, type KeyboardEvent, type ReactNode } from 'react'
 import { useActionItems, useMeetings, useSettings, useTags } from '../../api/queries'
 import type { Job, Meeting, RecordingStatus } from '../../api/types'
 import { Icon } from '../../components/Icon'
@@ -32,10 +32,11 @@ interface Props {
   onOpenMeetings: () => void
   filters: Filters
   onFiltersChange: (filters: Filters) => void
-  settingsOpen: boolean
   onOpenSettings: () => void
-  /** Shows a settings section from the overlay, which closes first. */
+  /** The settings section shown; null outside Settings. */
+  settingsSection: string | null
   onSettingsSection: (id: string) => void
+  onLeaveSettings: () => void
   actionItemsOpen: boolean
   onOpenActionItems: () => void
   /** The search field, while it lives in the side menu: in a narrow window. */
@@ -53,7 +54,8 @@ interface Props {
 }
 
 export function Sidebar(props: Props) {
-  const { open, onClose, filters, onFiltersChange, settingsOpen, onOpenSettings, query } = props
+  const { open, onClose, filters, onFiltersChange, onOpenSettings, query } = props
+  const settingsOpen = props.settingsSection != null
   const tags = useTags()
   const spaces = useSpaceChoices()
   const searching = query.trim() !== ''
@@ -81,16 +83,43 @@ export function Sidebar(props: Props) {
   const spaceItems: { value: SpaceFilter; label: string }[] = [{ value: 'all', label: 'All spaces' }, ...spaces.options]
   const spaceLabel = spaceItems.find((item) => item.value === filters.space)?.label ?? ''
 
+  // Archived meetings are a list of their own, one row from the usual one.
+  const showArchived = (archived: boolean) => {
+    if (filters.archived !== archived) onFiltersChange({ ...filters, archived })
+    props.onOpenMeetings()
+  }
+
+  const frame = {
+    id: SIDEBAR_ID,
+    className: styles.sidebar,
+    'data-open': open || undefined,
+    'aria-label': 'Meetings and settings',
+    onKeyDown: (event: KeyboardEvent) => {
+      if (open && event.key === 'Escape' && !event.defaultPrevented) onClose()
+    },
+  }
+
+  // Settings take the whole side menu: the way back, then the sections.
+  if (props.settingsSection != null)
+    return (
+      <nav {...frame}>
+        <button type="button" className={cx(styles.navRow, styles.backRow, 'press')} onClick={props.onLeaveSettings}>
+          <span className={styles.rowLead}>
+            <Icon name="back" size={16} />
+            Back to meetings
+          </span>
+        </button>
+        <p className={styles.settingsTitle}>Settings</p>
+        <SettingsNav
+          current={props.settingsSection}
+          absent={archiving ? [] : ['old-meetings']}
+          onOpen={props.onSettingsSection}
+        />
+      </nav>
+    )
+
   return (
-    <nav
-      id={SIDEBAR_ID}
-      className={styles.sidebar}
-      data-open={open || undefined}
-      aria-label="Meetings and settings"
-      onKeyDown={(event) => {
-        if (open && event.key === 'Escape' && !event.defaultPrevented) onClose()
-      }}
-    >
+    <nav {...frame}>
       <div className={styles.header}>
         <span className={styles.brand}>Meeting notes</span>
         {props.onFold && (
@@ -114,61 +143,60 @@ export function Sidebar(props: Props) {
       <div className={styles.nav}>
         <button
           type="button"
-          className={cx(styles.navRow, props.meetingsOpen && styles.navRowOn, 'press')}
-          aria-current={props.meetingsOpen ? 'page' : undefined}
-          onClick={props.onOpenMeetings}
+          className={cx(styles.navRow, props.meetingsOpen && !filters.archived && styles.navRowOn, 'press')}
+          aria-current={props.meetingsOpen && !filters.archived ? 'page' : undefined}
+          onClick={() => showArchived(false)}
         >
           <span>Meetings</span>
         </button>
         <ActionItemsEntry space={filters.space} open={props.actionItemsOpen} onOpen={props.onOpenActionItems} />
+        {archiving && (
+          <button
+            type="button"
+            className={cx(styles.navRow, props.meetingsOpen && filters.archived && styles.navRowOn, 'press')}
+            aria-current={props.meetingsOpen && filters.archived ? 'page' : undefined}
+            onClick={() => showArchived(true)}
+          >
+            <span>Archived</span>
+          </button>
+        )}
       </div>
 
-      {!settingsOpen && tags.data && tagCounts && (
-        <SideTags tags={tags.data} counts={tagCounts} activeId={filters.tagId} onPick={(tagId) => onFiltersChange({ ...filters, tagId })} />
-      )}
+      <div className={styles.rule} />
 
-      {!settingsOpen && (
-        <div className={styles.listHead}>
-          <span className={styles.listTitle}>{listTitle}</span>
-          <Menu
-            align="end"
-            label="Meetings shown"
-            buttonLabel={`Meetings shown: ${spaceLabel}`}
-            buttonClassName={styles.spaceButton}
-            button={
-              <>
-                <span>{spaceLabel}</span>
-                <Icon name="chevron" size={12} />
-              </>
-            }
-            items={[
-              ...spaceItems.map((item) => ({
-                key: item.value,
-                label: item.label,
-                checked: filters.space === item.value,
-                onSelect: () => onFiltersChange({ ...filters, space: item.value }),
-              })),
-              ...(archiving
-                ? [
-                    {
-                      key: 'archived',
-                      label: filters.archived ? 'Back to recent meetings' : 'Show archived meetings',
-                      onSelect: () => onFiltersChange({ ...filters, archived: !filters.archived }),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-        </div>
-      )}
-
-      {settingsOpen ? (
-        <SettingsNav
-          place="side"
-          absent={archiving ? [] : ['old-meetings']}
-          onJump={open ? props.onSettingsSection : undefined}
+      {tags.data && tagCounts && (
+        <SideTags
+          tags={tags.data}
+          counts={tagCounts}
+          activeId={filters.tagId}
+          onPick={(tagId) => onFiltersChange({ ...filters, tagId })}
+          after={<div className={styles.rule} />}
         />
-      ) : searching ? (
+      )}
+
+      <div className={styles.listHead}>
+        <span className={styles.listTitle}>{listTitle}</span>
+        <Menu
+          align="end"
+          label="Meetings shown"
+          buttonLabel={`Meetings shown: ${spaceLabel}`}
+          buttonClassName={styles.spaceButton}
+          button={
+            <>
+              <span>{spaceLabel}</span>
+              <Icon name="chevron" size={12} />
+            </>
+          }
+          items={spaceItems.map((item) => ({
+            key: item.value,
+            label: item.label,
+            checked: filters.space === item.value,
+            onSelect: () => onFiltersChange({ ...filters, space: item.value }),
+          }))}
+        />
+      </div>
+
+      {searching ? (
         <SearchResults
           q={query}
           query={filtersToQuery(filters)}
@@ -183,7 +211,7 @@ export function Sidebar(props: Props) {
         <MeetingList
           meetings={props.meetings}
           archivedCount={props.archivedCount}
-          onShowArchived={() => onFiltersChange({ ...filters, archived: true })}
+          onShowArchived={() => showArchived(true)}
           filters={filters}
           liveJobs={props.liveJobs}
           recording={props.recording}
@@ -194,8 +222,7 @@ export function Sidebar(props: Props) {
 
       <button
         type="button"
-        className={cx(styles.navRow, styles.settingsRow, settingsOpen && styles.navRowOn, 'press')}
-        aria-current={settingsOpen ? 'page' : undefined}
+        className={cx(styles.navRow, styles.settingsRow, 'press')}
         onClick={onOpenSettings}
       >
         <span className={styles.rowLead}>

@@ -19,7 +19,7 @@ function renderSettings() {
   const { server, db } = createMockServer('default')
   server.listen({ onUnhandledFrame: 'error' })
   resetClient()
-  window.location.hash = '#/settings'
+  window.location.hash = '#/settings/spaces'
   const client = createQueryClient()
   const view = render(
     <Providers client={client}>

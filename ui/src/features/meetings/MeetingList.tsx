@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { Job, Meeting, RecordingStatus } from '../../api/types'
 import { Button } from '../../components/Button'
+import { Icon } from '../../components/Icon'
 import { ErrorState, Loading } from '../../components/States'
 import { cx } from '../../lib/cx'
 import { dayLabel, groupByDay } from '../../lib/dates'
@@ -38,11 +39,22 @@ export function MeetingList({ meetings, archivedCount, onShowArchived, filters, 
   const updating = meetings.isPlaceholderData
   const filtered = filters.space !== 'all' || filters.tagId != null || filters.archived
   const [focusedId, setFocusedId] = useState<number | null>(null)
-  const tabStop = [focusedId, selectedId].find((id) => id != null && shown.some((m) => m.id === id)) ?? groups[0]?.items[0]?.id
+  // Days folded away, until the app starts again.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
+  const toggleDay = (key: string) => {
+    const next = new Set(folded)
+    if (!next.delete(key)) next.add(key)
+    setFolded(next)
+  }
+  const open = groups.filter((g) => !folded.has(g.key)).flatMap((g) => g.items)
+  // With every day folded away, the first day's heading is the list's Tab stop.
+  const tabStop = [focusedId, selectedId].find((id) => id != null && open.some((m) => m.id === id)) ?? open[0]?.id
 
-  // Up, Down, Home and End move between meetings, like a list in a mail client.
+  // Up, Down, Home and End move between meetings and day headings, like a list in a mail client.
   const onKeyDown = (event: KeyboardEvent) => {
-    const items = [...(listRef.current?.querySelectorAll<HTMLButtonElement>('button[data-meeting]') ?? [])]
+    const items = [...(listRef.current?.querySelectorAll<HTMLButtonElement>('button[data-meeting], button[data-day]') ?? [])].filter(
+      (el) => !el.closest('[hidden]'),
+    )
     const index = items.findIndex((el) => el === document.activeElement)
     if (index < 0) return
     const target = {
@@ -85,9 +97,22 @@ export function MeetingList({ meetings, archivedCount, onShowArchived, filters, 
         {groups.map((group) => (
           <section key={group.key} data-day={group.key} className={styles.day} aria-labelledby={`day-${group.key}`}>
             <h2 id={`day-${group.key}`} className={styles.dayHeading}>
-              {dayLabel(group.key, now)}
+              <button
+                type="button"
+                className={styles.dayButton}
+                data-day
+                tabIndex={tabStop == null && group === groups[0] ? 0 : -1}
+                aria-expanded={!folded.has(group.key)}
+                onClick={() => toggleDay(group.key)}
+              >
+                <span className={cx(styles.dayChevron, folded.has(group.key) && styles.dayChevronFolded)}>
+                  <Icon name="chevron" size={12} />
+                </span>
+                {dayLabel(group.key, now)}
+                {folded.has(group.key) && <span className={styles.dayCount}>{group.items.length}</span>}
+              </button>
             </h2>
-            <ul className={styles.items}>
+            <ul className={styles.items} hidden={folded.has(group.key)}>
               {group.items.map((meeting) => (
                 <li key={meeting.id}>
                   <MeetingItem
