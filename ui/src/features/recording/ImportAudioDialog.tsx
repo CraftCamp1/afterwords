@@ -144,6 +144,11 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
           </Button>
         </p>
       )}
+      {importAudio.isPending && (
+        <p className={styles.consent} role="status">
+          Closing this window does not stop the import. The meeting shows up in the list when the copy is done.
+        </p>
+      )}
       {importAudio.error && (
         <p className={styles.error} role="alert">
           Not imported: {errorText(importAudio.error)}
@@ -151,7 +156,7 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
       )}
       <div className={styles.actions}>
         <Button variant="ghost" onClick={onCancel}>
-          Cancel
+          {importAudio.isPending ? 'Close' : 'Cancel'}
         </Button>
         <Button type="submit" variant="primary" disabled={!ready || !path.trim() || importAudio.isPending}>
           {importAudio.isPending ? 'Copying the audio…' : 'Import and transcribe'}

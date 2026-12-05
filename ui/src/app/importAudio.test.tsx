@@ -1,5 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http } from 'msw'
+import { MOCK_CONNECTION } from '../api/connection'
 import { resetClient } from '../api/client'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
@@ -10,6 +12,7 @@ const shell = vi.hoisted(() => ({ canPickFile: vi.fn(() => false), pickAudioFile
 vi.mock('../shell/shell', async (original) => ({ ...(await original<typeof import('../shell/shell')>()), ...shell }))
 
 let stop: (() => void) | null = null
+const url = (path: string) => `${MOCK_CONNECTION.baseUrl}${path}`
 
 afterEach(() => {
   stop?.()
@@ -36,7 +39,7 @@ function renderApp() {
     client.clear()
     server.close()
   }
-  return { db, user: userEvent.setup() }
+  return { db, server, user: userEvent.setup() }
 }
 
 async function openImport(user: ReturnType<typeof userEvent.setup>) {
@@ -84,5 +87,24 @@ describe('importing an audio file', () => {
     await user.click(start)
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not imported: Only WAV, MP3, FLAC, OGG files can be imported.')
     expect(db.meetings).toHaveLength(before)
+  })
+
+  it('keeps copying after the dialog is closed and lists the meeting without opening it', async () => {
+    const { user, server } = renderApp()
+    let finish: () => void = () => undefined
+    const copying = new Promise<void>((resolve) => (finish = resolve))
+    server.use(http.post(url('/meetings/import'), () => copying.then(() => undefined)))
+    await openImport(user)
+    const dialog = await screen.findByRole('dialog', { name: 'Import an audio file' })
+    await user.type(within(dialog).getByLabelText('File'), 'C:/Recordings/late.wav')
+    await user.click(within(dialog).getByRole('button', { name: 'Import and transcribe' }))
+
+    expect(await within(dialog).findByRole('status')).toHaveTextContent('Closing this window does not stop the import.')
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import an audio file' })).not.toBeInTheDocument())
+
+    finish()
+    expect(await screen.findByText('Import late')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Import late', level: 1 })).not.toBeInTheDocument()
   })
 })
