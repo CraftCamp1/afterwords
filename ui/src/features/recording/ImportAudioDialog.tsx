@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from 'react'
+import { useEffect, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useImportAudio, useSettings, useSetup, useSpeakersStatus } from '../../api/queries'
 import type { EngineName, Space } from '../../api/types'
@@ -8,10 +8,11 @@ import { CloudNotice } from '../../components/CloudNotice'
 import { Dialog } from '../../components/Dialog'
 import { EngineSelect } from '../../components/EngineSelect'
 import { Field } from '../../components/Field'
+import { cx } from '../../lib/cx'
 import { SPACES } from '../../lib/engines'
 import { speakerDownloadNote } from '../../lib/speakers'
 import { speechDownloadNote } from '../../lib/speechModel'
-import { canPickFile, pickAudioFile } from '../../shell/shell'
+import { canPickFile, onFileDrag, pickAudioFile } from '../../shell/shell'
 import controls from '../../styles/controls.module.css'
 import styles from './NewRecordingDialog.module.css'
 
@@ -21,6 +22,8 @@ interface Props {
   onClose: () => void
   onImported: (meetingId: number) => void
 }
+
+const AUDIO_FILE = /\.(wav|mp3|flac|ogg)$/i
 
 export function ImportAudioDialog({ file, onClose, onImported }: Props) {
   return (
@@ -46,10 +49,38 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
   const downloadNote = speakerDownloadNote(useSpeakersStatus().data)
   const speechNote = speechDownloadNote(useSetup().data)
 
+  const [dragging, setDragging] = useState(false)
+  const [dropProblem, setDropProblem] = useState<string | null>(null)
+  const desktop = canPickFile()
+  useEffect(() => {
+    if (!desktop) return
+    let stop: (() => void) | null = null
+    let gone = false
+    void onFileDrag((state, paths) => {
+      setDragging(state === 'over')
+      if (state !== 'dropped') return
+      const audio = paths.find((p) => AUDIO_FILE.test(p))
+      if (audio) setPath(audio)
+      setDropProblem(audio ? null : 'That is not a WAV, MP3, FLAC or OGG file.')
+    })
+      .then((unlisten) => {
+        if (gone) unlisten()
+        else stop = unlisten
+      })
+      // Choose file and the typed path still work.
+      .catch(() => undefined)
+    return () => {
+      gone = true
+      stop?.()
+    }
+  }, [desktop])
+
   const choose = () => {
     void pickAudioFile()
       .then((picked) => {
-        if (picked) setPath(picked)
+        if (!picked) return
+        setPath(picked)
+        setDropProblem(null)
       })
       // The typed path still works.
       .catch(() => undefined)
@@ -66,9 +97,9 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
 
   return (
     <form onSubmit={submit} className={styles.form}>
-      <Field label="File" hint="WAV, MP3, FLAC or OGG. The file is copied into the app and your own file is left alone.">
+      <Field label="File" hint={desktop ? 'Drop a WAV, MP3, FLAC or OGG file on this window, or choose one.' : 'WAV, MP3, FLAC or OGG.'}>
         {(id, hint) => (
-          <div className={styles.fileRow}>
+          <div className={cx(styles.fileRow, dragging && styles.fileRowDrop)}>
             <input
               id={id}
               aria-describedby={hint}
@@ -77,9 +108,12 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
               maxLength={1000}
               spellCheck={false}
               autoFocus={!file}
-              onChange={(e) => setPath(e.target.value)}
+              onChange={(e) => {
+                setPath(e.target.value)
+                setDropProblem(null)
+              }}
             />
-            {canPickFile() && <Button onClick={choose}>Choose file</Button>}
+            {desktop && <Button onClick={choose}>Choose file</Button>}
           </div>
         )}
       </Field>
@@ -127,12 +161,7 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
         checked={chosenLabels}
         onChange={setLabelSpeakers}
         disabled={!ready}
-        hint={
-          <>
-            Tells the voices in the file apart. Nobody is marked as you, since the file is one track.
-            {chosenLabels && downloadNote && <> {downloadNote}</>}
-          </>
-        }
+        hint={chosenLabels ? downloadNote : null}
       />
       {speechNote && <p className={styles.consent}>{speechNote}</p>}
       {settings.isPending && <p className={styles.consent}>Loading your default space and engine…</p>}
@@ -146,7 +175,12 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
       )}
       {importAudio.isPending && (
         <p className={styles.consent} role="status">
-          Closing this window does not stop the import. The meeting shows up in the list when the copy is done.
+          Closing this dialog does not stop the import. The meeting shows up in the list when the copy is done.
+        </p>
+      )}
+      {dropProblem && (
+        <p className={styles.error} role="alert">
+          {dropProblem}
         </p>
       )}
       {importAudio.error && (

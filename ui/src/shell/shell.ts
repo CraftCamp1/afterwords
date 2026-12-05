@@ -22,6 +22,16 @@ export const canPickFile = isTauri
 /** The audio file chosen in Windows' file dialog; null when cancelled. */
 export const pickAudioFile = () => invoke<string | null>('pick_audio_file')
 
+/** Files dragged over or dropped on the desktop window; `paths` is empty except on a drop. */
+export function onFileDrag(handler: (state: 'over' | 'left' | 'dropped', paths: string[]) => void): Promise<UnlistenFn> {
+  const stops = [
+    listen('tauri://drag-enter', () => handler('over', [])),
+    listen('tauri://drag-leave', () => handler('left', [])),
+    listen<{ paths: string[] }>('tauri://drag-drop', (event) => handler('dropped', event.payload.paths)),
+  ]
+  return Promise.all(stops).then((all) => () => all.forEach((stop) => stop()))
+}
+
 export function onServiceStatus(handler: (status: ServiceStatus) => void): Promise<UnlistenFn> {
   return listen<ServiceStatus>('service-status', (event) => handler(event.payload))
 }

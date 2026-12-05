@@ -58,7 +58,6 @@
 
 /* The side menu's main button. */
 .start {
-  container: start / inline-size;
   display: flex;
   margin: -4px -4px 0;
 }
@@ -83,19 +82,4 @@
   color: var(--on-accent);
   font-weight: 600;
   white-space: nowrap;
-}
-
-.startShort {
-  display: none;
-}
-
-/* A narrow side menu: the shorter words. */
-@container start (max-width: 250px) {
-  .startLong {
-    display: none;
-  }
-
-  .startShort {
-    display: inline;
-  }
 }

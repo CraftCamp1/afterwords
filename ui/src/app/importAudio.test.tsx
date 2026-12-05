@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw'
 import { MOCK_CONNECTION } from '../api/connection'
@@ -8,7 +8,12 @@ import { App } from './App'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
 
-const shell = vi.hoisted(() => ({ canPickFile: vi.fn(() => false), pickAudioFile: vi.fn<() => Promise<string | null>>() }))
+type DragHandler = (state: 'over' | 'left' | 'dropped', paths: string[]) => void
+const shell = vi.hoisted(() => ({
+  canPickFile: vi.fn(() => false),
+  pickAudioFile: vi.fn<() => Promise<string | null>>(),
+  onFileDrag: vi.fn<(handler: DragHandler) => Promise<() => void>>(() => Promise.resolve(() => undefined)),
+}))
 vi.mock('../shell/shell', async (original) => ({ ...(await original<typeof import('../shell/shell')>()), ...shell }))
 
 let stop: (() => void) | null = null
@@ -21,6 +26,7 @@ afterEach(() => {
   localStorage.clear()
   shell.canPickFile.mockReturnValue(false)
   shell.pickAudioFile.mockReset()
+  shell.onFileDrag.mockClear()
 })
 
 function renderApp() {
@@ -44,11 +50,33 @@ function renderApp() {
 
 async function openImport(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByText('Weekly sync: release planning')
-  await user.click(screen.getByRole('button', { name: 'Start new meeting' }))
-  await user.click(screen.getByRole('menuitem', { name: /^Import an audio file/ }))
+  await user.click(screen.getByRole('button', { name: 'New meeting' }))
+  await user.click(screen.getByRole('menuitem', { name: /^From an audio file/ }))
 }
 
 describe('importing an audio file', () => {
+  it('takes a file dropped on the desktop window and refuses other kinds', async () => {
+    shell.canPickFile.mockReturnValue(true)
+    shell.pickAudioFile.mockResolvedValue('C:/Recordings/board.mp3')
+    const { user } = renderApp()
+    await openImport(user)
+    const dialog = await screen.findByRole('dialog', { name: 'Import an audio file' })
+    const drag = shell.onFileDrag.mock.calls.at(-1)?.[0]
+    if (!drag) throw new Error('the dialog does not listen for drops')
+
+    act(() => drag('dropped', ['C:/Recordings/notes.docx']))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('That is not a WAV, MP3, FLAC or OGG file.')
+    expect(within(dialog).getByLabelText('File')).toHaveValue('C:/Recordings/board.mp3')
+
+    act(() => drag('dropped', ['C:/Recordings/retro.OGG']))
+    expect(within(dialog).getByLabelText('File')).toHaveValue('C:/Recordings/retro.OGG')
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+
+    act(() => drag('dropped', ['C:/Recordings/notes.docx']))
+    await user.type(within(dialog).getByLabelText('File'), 'x')
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('imports the file picked in the desktop window and opens the meeting', async () => {
     shell.canPickFile.mockReturnValue(true)
     shell.pickAudioFile.mockResolvedValue('C:/Recordings/board.mp3')
@@ -99,7 +127,7 @@ describe('importing an audio file', () => {
     await user.type(within(dialog).getByLabelText('File'), 'C:/Recordings/late.wav')
     await user.click(within(dialog).getByRole('button', { name: 'Import and transcribe' }))
 
-    expect(await within(dialog).findByRole('status')).toHaveTextContent('Closing this window does not stop the import.')
+    expect(await within(dialog).findByRole('status')).toHaveTextContent('Closing this dialog does not stop the import.')
     await user.click(within(dialog).getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import an audio file' })).not.toBeInTheDocument())
 

@@ -32,25 +32,24 @@ export function StartMeeting({ onRecord, onImport, onCreated }: Props) {
         className={styles.startMenu}
         buttonClassName={styles.startButton}
         triggerRef={trigger}
-        label="Start new meeting"
+        label="New meeting"
         button={
           <>
             <Icon name="plus" size={16} />
-            <span className={styles.startLong}>Start new meeting</span>
-            <span className={styles.startShort}>New meeting</span>
+            <span>New meeting</span>
           </>
         }
-        buttonLabel="Start new meeting"
+        buttonLabel="New meeting"
         items={[
           {
             key: 'record',
-            label: 'Record a meeting',
-            hint: onRecord ? 'Sound, transcript and summary' : 'Not available right now',
+            label: 'Record now',
+            hint: onRecord ? 'Microphone and computer audio' : 'Not available right now',
             disabled: !onRecord,
             onSelect: () => onRecord?.(),
           },
-          { key: 'notes', label: 'Notes only', hint: 'A meeting without a recording', onSelect: () => setFormOpen(true) },
-          { key: 'import', label: 'Import an audio file', hint: 'Transcript and summary from a file', onSelect: onImport },
+          { key: 'notes', label: 'Notes only', hint: 'For notes you compare and combine', onSelect: () => setFormOpen(true) },
+          { key: 'import', label: 'From an audio file', hint: 'WAV, MP3, FLAC or OGG from this PC', onSelect: onImport },
         ]}
       />
       {formOpen && (

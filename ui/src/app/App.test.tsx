@@ -141,8 +141,8 @@ describe('the app against the mock service', () => {
     await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 })
     // Offered once the recorder's own button is.
     await screen.findByRole('button', { name: 'New recording' })
-    await user.click(screen.getByRole('button', { name: 'Start new meeting' }))
-    await user.click(screen.getByRole('menuitem', { name: /^Record a meeting/ }))
+    await user.click(screen.getByRole('button', { name: 'New meeting' }))
+    await user.click(screen.getByRole('menuitem', { name: /^Record now/ }))
     expect(screen.getByRole('dialog', { name: 'New recording' })).toBeInTheDocument()
   })
 
@@ -309,6 +309,11 @@ describe('the app against the mock service', () => {
     await waitFor(() => expect(within(pills).getAllByRole('listitem')).toHaveLength(4))
     expect(within(pills).queryByText(/^\+\d/)).not.toBeInTheDocument()
     await user.keyboard('{Escape}')
+
+    const removed = names[0] ?? ''
+    await user.click(within(pills).getByRole('button', { name: `Remove tag ${removed}` }))
+    await waitFor(() => expect(within(pills).getAllByRole('listitem')).toHaveLength(3))
+    expect(within(pills).queryByText(removed)).not.toBeInTheDocument()
 
     const speakers = db.meetings.find((m) => m.id === 1)?.speakers ?? []
     expect(speakers.length).toBeGreaterThan(0)

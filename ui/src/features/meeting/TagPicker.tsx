@@ -14,6 +14,7 @@ import styles from './TagPicker.module.css'
 /** The meeting's tags as pills, with a plus button that opens a popover to find, tick or create tags. */
 export function TagPicker({ meeting }: { meeting: Meeting }) {
   const [open, setOpen] = useState(false)
+  const assign = useMeetingTag(meeting.id)
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const tagged = meeting.tags.length > 0
@@ -24,7 +25,16 @@ export function TagPicker({ meeting }: { meeting: Meeting }) {
         <ul className={styles.pills} aria-label="Tags">
           {meeting.tags.map((tag) => (
             <li key={tag.id} className={styles.pill} title={tag.name}>
-              {tag.name}
+              <span className={styles.pillName}>{tag.name}</span>
+              <button
+                type="button"
+                className={styles.remove}
+                aria-label={`Remove tag ${tag.name}`}
+                disabled={assign.isPending}
+                onClick={() => assign.mutate({ tagId: tag.id, assigned: false })}
+              >
+                <Icon name="close" size={12} />
+              </button>
             </li>
           ))}
         </ul>
