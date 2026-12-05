@@ -21,6 +21,7 @@ import { CompareResult } from './CompareResult'
 import { CodeSection } from './CodeSection'
 import { ComparisonView } from './ComparisonView'
 import { MeetingActions, MeetingTopBar, type Flash } from './MeetingTopBar'
+import { MeetingDetails } from './MeetingDetails'
 import bar from './MeetingTopBar.module.css'
 import { NotesSection } from './NotesSection'
 import { OtherNotesSection } from './OtherNotesSection'
@@ -275,6 +276,7 @@ function MeetingView({
             {meeting.archived && <span>Archived</span>}
             {meeting.keep && <span title="Never archived or deleted by the rules for old meetings">Kept</span>}
           </div>
+          <MeetingDetails detail={detail} />
           {state.kind === 'processing' && (
             <div className={styles.progress}>
               <ProgressBar value={state.progress} label="Processing progress" working={!state.measured} />

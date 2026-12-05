@@ -199,7 +199,7 @@ function scrollToMiddle(line: HTMLElement) {
   pane.scrollTop += offset - (pane.clientHeight - line.offsetHeight) / 2
 }
 
-function SpeakerNames({ meetingId, speakers }: { meetingId: number; speakers: Speaker[] }) {
+export function SpeakerNames({ meetingId, speakers }: { meetingId: number; speakers: Speaker[] }) {
   return (
     <ul className={styles.speakerList} aria-label="Speakers">
       {speakers.map((speaker) => (
@@ -247,8 +247,9 @@ function SpeakerName({ meetingId, speaker }: { meetingId: number; speaker: Speak
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
-            // Handled here, so the drawer stays open.
+            // Handled here, so the drawer or popover stays open.
             e.preventDefault()
+            e.stopPropagation()
             setDraft(null)
           }
         }}

@@ -293,7 +293,7 @@ describe('the app against the mock service', () => {
     })
   })
 
-  it('shows the meeting tags as pills, counting those past the third', async () => {
+  it('shows every meeting tag as a pill under the title, and the speakers with a rename', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     const meeting = db.meetings.find((m) => m.id === 1)
     if (!meeting) throw new Error('no meeting 1')
@@ -306,8 +306,22 @@ describe('the app against the mock service', () => {
     for (const tag of db.tags.filter((t) => !meeting.tagIds.includes(t.id)).slice(0, 4 - names.length)) {
       await user.click(within(popover).getByRole('checkbox', { name: tag.name }))
     }
-    await waitFor(() => expect(within(pills).getAllByRole('listitem').at(-1)).toHaveTextContent('+1'))
-    expect(within(pills).getAllByRole('listitem')).toHaveLength(4)
+    await waitFor(() => expect(within(pills).getAllByRole('listitem')).toHaveLength(4))
+    expect(within(pills).queryByText(/^\+\d/)).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+
+    const speakers = db.meetings.find((m) => m.id === 1)?.speakers ?? []
+    expect(speakers.length).toBeGreaterThan(0)
+    expect(screen.getByText('Speakers')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    const rename = screen.getByRole('dialog', { name: 'Rename speakers' })
+    expect(within(rename).getAllByRole('listitem')).toHaveLength(speakers.length)
+    const [first] = within(rename).getAllByRole('button', { name: /^Rename / })
+    if (!first) throw new Error('no speaker to rename')
+    await user.click(first)
+    await user.keyboard('{Escape}')
+    expect(within(rename).queryByRole('textbox')).not.toBeInTheDocument()
+    expect(rename).toBeInTheDocument()
   })
 
   it('filters by a tag picked from the search suggestions', async () => {

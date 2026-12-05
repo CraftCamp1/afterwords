@@ -37,7 +37,6 @@ import { CopyForLlm } from './CopyForLlm'
 import { EngineMenu } from './EngineMenu'
 import { combinedKey, saveTypedText, useCombinedDraft, useCombinedDrafts } from './combinedDraftsContext'
 import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
-import { TagPicker } from './TagPicker'
 import styles from './MeetingTopBar.module.css'
 import { TriggerText } from './TriggerText'
 import { ASK_TOGGLE_ID, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
@@ -99,7 +98,6 @@ export function MeetingTopBar({ detail, onError, flash, onFlash }: Props) {
           onChange={(engine) => change({ engine })}
           label={meeting.recorded ? 'Summary engine' : 'Engine'}
         />
-        <TagPicker meeting={meeting} />
         {cloud && (
           <span className={styles.cloud} title={cloud.title}>
             <Icon name="cloud" size={15} />

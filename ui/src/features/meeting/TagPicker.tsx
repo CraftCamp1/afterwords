@@ -11,31 +11,22 @@ import controls from '../../styles/controls.module.css'
 import bar from './MeetingTopBar.module.css'
 import styles from './TagPicker.module.css'
 
-// The rest are only counted, so the bar keeps room for the cloud notice and save status.
-const PILLS_SHOWN = 3
-
 /** The meeting's tags as pills, with a plus button that opens a popover to find, tick or create tags. */
 export function TagPicker({ meeting }: { meeting: Meeting }) {
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const tagged = meeting.tags.length > 0
-  const more = meeting.tags.length - PILLS_SHOWN
 
   return (
-    <div className={cx(floating.anchor, bar.shrink, styles.picker)} ref={anchor}>
+    <div className={cx(floating.anchor, styles.picker)} ref={anchor}>
       {tagged && (
         <ul className={styles.pills} aria-label="Tags">
-          {meeting.tags.slice(0, PILLS_SHOWN).map((tag) => (
+          {meeting.tags.map((tag) => (
             <li key={tag.id} className={styles.pill} title={tag.name}>
               {tag.name}
             </li>
           ))}
-          {more > 0 && (
-            <li className={styles.more} title={meeting.tags.slice(PILLS_SHOWN).map((t) => t.name).join(', ')}>
-              +{more}
-            </li>
-          )}
         </ul>
       )}
       <button
