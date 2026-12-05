@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useDevices, useLiveState, useMeeting, useMeetings, useSettings, useSetup, useTags } from '../api/queries'
+import { useDevices, useLiveState, useMeeting, useMeetings, useSettings, useSetup, useSpaces, useTags } from '../api/queries'
 import { ResizeHandle } from '../components/ResizeHandle'
 import { ActionItemsPage } from '../features/actionItems/ActionItemsPage'
 import { FirstRunSetup } from '../features/engines/FirstRunSetup'
@@ -23,7 +23,7 @@ import {
   SIDEBAR_SHOW_ID,
   SidebarToggleContext,
 } from '../features/sidebar/sidebarToggle'
-import { filtersToQuery, NO_FILTERS, withoutMissingTag, type Filters } from '../lib/filters'
+import { filtersToQuery, NO_FILTERS, withoutMissingSpace, withoutMissingTag, type Filters } from '../lib/filters'
 import { PANE_LIMITS, usePaneWidths } from '../lib/paneWidths'
 import { hasRetention } from '../lib/retention'
 import { parsePhrases, type HitFocus } from '../lib/search'
@@ -86,10 +86,15 @@ export function App() {
   const theme = useTheme()
   const live = useLiveState()
   const tags = useTags()
+  const spaces = useSpaces()
   const deletes = usePendingDeletes()
   const { pending } = usePendingDeletesState()
   const tagIds = useMemo(() => tags.data?.map((t) => t.id), [tags.data])
-  const filters = useMemo(() => withoutMissingTag(chosenFilters, tagIds), [chosenFilters, tagIds])
+  const spaceKeys = useMemo(() => spaces.data?.map((s) => s.key), [spaces.data])
+  const filters = useMemo(
+    () => withoutMissingSpace(withoutMissingTag(chosenFilters, tagIds), spaceKeys),
+    [chosenFilters, tagIds, spaceKeys],
+  )
   const query = useMemo(() => filtersToQuery(filters), [filters])
   const meetings = useMeetings(query)
   const liveJobs = useMemo(() => liveJobsByMeeting(live.snapshot?.jobs), [live.snapshot?.jobs])

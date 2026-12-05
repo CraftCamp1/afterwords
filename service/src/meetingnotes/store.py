@@ -2,6 +2,7 @@
 import hashlib
 import json
 import logging
+import re
 import sqlite3
 import threading
 from collections.abc import Callable, Iterator
@@ -36,6 +37,7 @@ from meetingnotes.models import (
     SearchPage,
     Segment,
     SentSnippet,
+    Space,
     Speaker,
     StoredCodeMatch,
     Summary,
@@ -69,6 +71,15 @@ def _check_engine(engine: str | None) -> None:
         raise ValueError(f"unknown summary engine {engine[:40]!r}; valid names: {', '.join(ENGINE_NAMES)}")
 
 
+class UnknownSpaceError(ValueError):
+    """The message is safe to show."""
+
+
+def _check_space(conn: sqlite3.Connection, space: str) -> None:
+    if conn.execute("SELECT 1 FROM spaces WHERE key = ?", (space,)).fetchone() is None:
+        raise UnknownSpaceError("that space does not exist")
+
+
 def _job(row: sqlite3.Row) -> Job:
     data = {k: row[k] for k in _JOB_COLUMNS}
     data["with_summary"] = bool(data["with_summary"])
@@ -89,6 +100,7 @@ def create_meeting(
     audio_dir: str | None = None,
 ) -> Meeting:
     _check_engine(engine)
+    _check_space(conn, space)
     cur = conn.execute(
         "INSERT INTO meetings"
         " (title, started_at, space, status, engine, label_speakers, audio_dir, created_at)"
@@ -103,6 +115,7 @@ def create_notes_meeting(
 ) -> Meeting:
     """A meeting without a recording: done from the start, with no audio and no job."""
     _check_engine(engine)
+    _check_space(conn, space)
     cur = conn.execute(
         "INSERT INTO meetings (title, started_at, space, status, engine, recorded, created_at)"
         " VALUES (?, ?, ?, 'done', ?, 0, ?)",
@@ -229,6 +242,8 @@ def update_meeting(conn: sqlite3.Connection, meeting_id: int, **fields) -> Meeti
         raise ValueError(f"cannot update {sorted(unknown)}")
     if "engine" in fields:
         _check_engine(fields["engine"])
+    if "space" in fields:
+        _check_space(conn, fields["space"])
     if fields:
         sets = ", ".join(f"{k} = ?" for k in fields)
         conn.execute(f"UPDATE meetings SET {sets} WHERE id = ?", (*fields.values(), meeting_id))
@@ -475,6 +490,94 @@ def has_transcript(conn: sqlite3.Connection, meeting_id: int) -> bool:
     """True when any segment holds text; the summarize step skips a meeting without."""
     rows = conn.execute("SELECT text FROM segments WHERE meeting_id = ?", (meeting_id,))
     return any(r[0].strip() for r in rows)
+
+
+# Spaces
+
+_SPACE_SELECT = (
+    "SELECT s.key, s.name, s.export_dir,"
+    " (SELECT COUNT(*) FROM meetings m WHERE m.space = s.key) AS meeting_count,"
+    " (SELECT COUNT(*) FROM repos r WHERE r.space = s.key AND r.deleting = 0) AS repo_count"
+    " FROM spaces s"
+)
+_NOT_KEY_CHARS = re.compile(r"[^a-z0-9]+")
+MAX_SPACE_KEY_CHARS = 40
+
+
+def _space(row: sqlite3.Row) -> Space:
+    return Space(**dict(row))
+
+
+def list_spaces(conn: sqlite3.Connection) -> list[Space]:
+    """In the order they were added."""
+    return [_space(r) for r in conn.execute(_SPACE_SELECT + " ORDER BY s.created_at, s.rowid")]
+
+
+def get_space(conn: sqlite3.Connection, key: str) -> Space:
+    row = conn.execute(_SPACE_SELECT + " WHERE s.key = ?", (key,)).fetchone()
+    if row is None:
+        raise KeyError("space")  # not the key: it is made from a name the person chose
+    return _space(row)
+
+
+def space_or_first(conn: sqlite3.Connection, key: str) -> str:
+    """The key when that space exists, else the first space: a default_space setting can name a space
+    that is gone."""
+    if conn.execute("SELECT 1 FROM spaces WHERE key = ?", (key,)).fetchone():
+        return key
+    return list_spaces(conn)[0].key
+
+
+def create_space(conn: sqlite3.Connection, name: str) -> Space:
+    """Raises sqlite3.IntegrityError when the name exists already, in any letter case."""
+    base = _NOT_KEY_CHARS.sub("-", name.lower()).strip("-")[: MAX_SPACE_KEY_CHARS - 4] or "space"
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        # "all" is what a filter over every space is called.
+        taken = {r["key"] for r in conn.execute("SELECT key FROM spaces")} | {"all"}
+        key = next(k for k in (base, *(f"{base}-{n}" for n in range(2, 1000))) if k not in taken)
+        conn.execute("INSERT INTO spaces (key, name, created_at) VALUES (?, ?, ?)", (key, name, now_iso()))
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    conn.execute("COMMIT")
+    return get_space(conn, key)
+
+
+def update_space(conn: sqlite3.Connection, key: str, **fields) -> Space:
+    """Raises sqlite3.IntegrityError when the new name exists already."""
+    unknown = set(fields) - {"name", "export_dir"}
+    if unknown:
+        raise ValueError(f"cannot update {sorted(unknown)}")
+    get_space(conn, key)
+    if fields:
+        assignments = ", ".join(f"{name} = ?" for name in fields)
+        conn.execute(f"UPDATE spaces SET {assignments} WHERE key = ?", (*fields.values(), key))
+    return get_space(conn, key)
+
+
+def delete_space(conn: sqlite3.Connection, key: str, move_to: str) -> int:
+    """Removes the space after moving its meetings and repos to move_to, and returns how many meetings
+    moved. KeyError when either is missing, ValueError when they are the same."""
+    if key == move_to:
+        raise ValueError("a space cannot move its meetings to itself")
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        get_space(conn, key)
+        get_space(conn, move_to)
+        # The matches were made against the old space's repos only.
+        conn.execute("DELETE FROM code_match_runs WHERE space = ?", (key,))
+        moved = conn.execute("UPDATE meetings SET space = ? WHERE space = ?", (move_to, key)).rowcount
+        # changed_at: meetings already in move_to were matched without these repos.
+        conn.execute(
+            "UPDATE repos SET space = ?, changed_at = ? WHERE space = ?", (move_to, now_iso(), key)
+        )
+        conn.execute("DELETE FROM spaces WHERE key = ?", (key,))
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    conn.execute("COMMIT")
+    return moved
 
 
 # Tags
@@ -1404,6 +1507,7 @@ def _repo(row: sqlite3.Row) -> Repo:
 
 def add_repo(conn: sqlite3.Connection, *, path: str, name: str, space: str) -> Repo:
     """Raises sqlite3.IntegrityError when the path is linked already."""
+    _check_space(conn, space)
     cur = conn.execute(
         "INSERT INTO repos (path, name, space, created_at) VALUES (?, ?, ?, ?)",
         (path, name, space, now_iso()),

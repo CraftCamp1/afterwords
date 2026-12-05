@@ -1,6 +1,7 @@
 import type { MeetingsQuery, Space } from '../api/types'
 
-export type SpaceFilter = Space | 'all'
+/** A space's key, or all for every space. */
+export type SpaceFilter = Space
 
 export interface Filters {
   space: SpaceFilter
@@ -15,6 +16,12 @@ export const NO_FILTERS: Filters = { space: 'all', tagId: null, archived: false 
 export function withoutMissingTag(filters: Filters, tagIds: readonly number[] | undefined): Filters {
   if (filters.tagId == null || !tagIds || tagIds.includes(filters.tagId)) return filters
   return filters.space === 'all' && !filters.archived ? NO_FILTERS : { ...filters, tagId: null }
+}
+
+/** Shows every space again when the chosen one was removed. */
+export function withoutMissingSpace(filters: Filters, spaceKeys: readonly Space[] | undefined): Filters {
+  if (filters.space === 'all' || !spaceKeys || spaceKeys.includes(filters.space)) return filters
+  return { ...filters, space: 'all' }
 }
 
 export function filtersToQuery(filters: Filters): MeetingsQuery {

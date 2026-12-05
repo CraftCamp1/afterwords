@@ -341,7 +341,7 @@ describe('export settings', () => {
     await within(section).findByText(new RegExp(`^Exported ${work} meetings? to `))
     await user.selectOptions(space, 'all')
     await user.click(within(section).getByRole('button', { name: 'Export' }))
-    await within(section).findByText(new RegExp(`: ${work} work, ${personal} personal[;.]`))
+    await within(section).findByText(new RegExp(`: ${work} Work, ${personal} Personal[;.]`))
   })
 
   it('checks the dates and the Logseq folder before exporting several meetings', async () => {

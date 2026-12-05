@@ -119,8 +119,3 @@ export function movedDestination(jobDestination: string | null | undefined, stat
 export function retryLabel(status: EngineStatus): string {
   return status.is_local ? 'Retry on this PC' : `Retry with ${status.host ?? destinationName(status)}`
 }
-
-export const SPACES = [
-  { value: 'work', label: 'Work' },
-  { value: 'personal', label: 'Personal' },
-] as const

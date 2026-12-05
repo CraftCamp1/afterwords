@@ -9,7 +9,7 @@ import { Dialog } from '../../components/Dialog'
 import { EngineSelect } from '../../components/EngineSelect'
 import { Field } from '../../components/Field'
 import { cx } from '../../lib/cx'
-import { SPACES } from '../../lib/engines'
+import { useSpaceChoices } from '../../lib/spaces'
 import { speakerDownloadNote } from '../../lib/speakers'
 import { speechDownloadNote } from '../../lib/speechModel'
 import { canPickFile, onFileDrag, pickAudioFile } from '../../shell/shell'
@@ -35,6 +35,7 @@ export function ImportAudioDialog({ file, onClose, onImported }: Props) {
 
 function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: () => void; onImported: Props['onImported'] }) {
   const settings = useSettings()
+  const spaces = useSpaceChoices()
   const importAudio = useImportAudio()
   const [path, setPath] = useState(file)
   const [title, setTitle] = useState('')
@@ -43,7 +44,7 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
   const [labelSpeakers, setLabelSpeakers] = useState<boolean | null>(null)
   // As for a recording: nothing starts before the defaults are here, so a missing answer can never pick the cloud engine.
   const ready = settings.data != null
-  const chosenSpace = space ?? settings.data?.default_space ?? 'work'
+  const chosenSpace = space ?? spaces.defaultKey
   const chosenEngine = engine ?? settings.data?.default_engine ?? 'ollama'
   const chosenLabels = labelSpeakers ?? settings.data?.label_speakers_default ?? false
   const downloadNote = speakerDownloadNote(useSpeakersStatus().data)
@@ -133,7 +134,7 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
       <fieldset className={styles.spaces}>
         <legend className={styles.legend}>Space</legend>
         <div className={styles.radios}>
-          {SPACES.map((s) => (
+          {spaces.options.map((s) => (
             <label key={s.value} className={styles.radio}>
               <input
                 type="radio"

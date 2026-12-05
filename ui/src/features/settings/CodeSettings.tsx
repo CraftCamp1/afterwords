@@ -9,17 +9,15 @@ import { Popover } from '../../components/Popover'
 import { ErrorState, Loading } from '../../components/States'
 import { cleanFolder, repoChangeText, repoCounts, repoStateText } from '../../lib/code'
 import { cx } from '../../lib/cx'
-import { SPACES } from '../../lib/engines'
 import { formatDateTime } from '../../lib/format'
+import { useSpaceChoices } from '../../lib/spaces'
 import controls from '../../styles/controls.module.css'
 import bar from '../meeting/MeetingTopBar.module.css'
 import { ChooseFolder } from './ChooseFolder'
 import { SelectField } from './fields'
 import styles from './SettingsPage.module.css'
 
-const spaceLabel = (space: Space) => (space === 'personal' ? 'Personal' : 'Work')
-
-export function CodeSettings({ defaultSpace }: { defaultSpace: Space }) {
+export function CodeSettings() {
   const repos = useCodeRepos()
   const heading = useRef<HTMLHeadingElement>(null)
   const [message, setMessage] = useState('')
@@ -66,13 +64,14 @@ export function CodeSettings({ defaultSpace }: { defaultSpace: Space }) {
       <p className="visually-hidden" role="status">
         {message}
       </p>
-      <AddRepo defaultSpace={defaultSpace} />
+      <AddRepo />
     </section>
   )
 }
 
 function RepoRow({ repo, onRemoved }: { repo: CodeRepo; onRemoved: () => void }) {
   const index = useIndexCodeRepo()
+  const spaces = useSpaceChoices()
   const remove = useRemoveCodeRepo()
   const [confirming, setConfirming] = useState(false)
   const anchor = useRef<HTMLDivElement>(null)
@@ -90,7 +89,7 @@ function RepoRow({ repo, onRemoved }: { repo: CodeRepo; onRemoved: () => void })
       <div className={styles.repoText}>
         <p className={styles.repoName}>
           {repo.name}
-          <span className={styles.repoSpace}>{spaceLabel(repo.space)}</span>
+          <span className={styles.repoSpace}>{spaces.nameOf(repo.space)}</span>
         </p>
         <p className={styles.repoPath}>{repo.path}</p>
         <p className={cx(styles.repoState, trouble && styles.repoTrouble)}>{repoStateText(repo)}</p>
@@ -174,10 +173,12 @@ function problems(error: unknown): Problems {
   return path || name ? { path, name } : { other: error.message }
 }
 
-function AddRepo({ defaultSpace }: { defaultSpace: Space }) {
+function AddRepo() {
   const add = useAddCodeRepo()
+  const spaces = useSpaceChoices()
   const [path, setPath] = useState('')
-  const [space, setSpace] = useState<Space>(defaultSpace)
+  const [chosen, setSpace] = useState<Space | null>(null)
+  const space = chosen ?? spaces.defaultKey ?? ''
   const [name, setName] = useState('')
   const [empty, setEmpty] = useState(false)
   const found = problems(add.error)
@@ -246,9 +247,9 @@ function AddRepo({ defaultSpace }: { defaultSpace: Space }) {
           value={space}
           onChange={(v) => {
             add.reset()
-            setSpace(v === 'personal' ? 'personal' : 'work')
+            setSpace(v)
           }}
-          options={SPACES}
+          options={spaces.options}
         />
         <Field
           label="Name (optional)"

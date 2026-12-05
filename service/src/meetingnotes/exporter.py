@@ -19,7 +19,7 @@ from platformdirs import user_documents_dir
 from meetingnotes import store
 from meetingnotes.config import Settings, is_local_folder, replace_file
 from meetingnotes.core import export
-from meetingnotes.models import ExportTarget, Meeting
+from meetingnotes.models import ExportTarget, Meeting, Space
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +51,19 @@ def documents_dir() -> Path:
 
 def export_dir(settings: Settings) -> Path:
     return Path(settings.export_dir) if settings.export_dir else documents_dir() / EXPORT_FOLDER_NAME
+
+
+def space_folder(root: Path, space: Space) -> Path:
+    """Where a space's files go: its own folder when it has one, else a folder named after it in the
+    export folder."""
+    if space.export_dir:
+        return Path(space.export_dir)
+    return root / export.safe_stem(space.name)
+
+
+def space_folders(conn: sqlite3.Connection, settings: Settings) -> list[Path]:
+    root = export_dir(settings)
+    return [space_folder(root, s) for s in store.list_spaces(conn)]
 
 
 def logseq_graph(folder: str) -> Path:
@@ -100,7 +113,7 @@ def _load(conn: sqlite3.Connection, meeting: Meeting) -> export.MeetingExport:
         title=meeting.title,
         started_at=datetime.fromisoformat(meeting.started_at).astimezone(),
         duration_ms=meeting.duration_ms,
-        space=meeting.space,
+        space=store.get_space(conn, meeting.space).name,
         tags=tuple(t.name for t in store.tags_by_meeting(conn, [meeting_id])[meeting_id]),
         summary=summary.body_markdown if summary else None,
         notes=store.get_note(conn, meeting_id),
@@ -130,16 +143,21 @@ class LogseqResult:
 def export_file(
     conn: sqlite3.Connection, meeting_id: int, folder: Path, parts: Iterable[str] | None = None
 ) -> FileResult:
-    """Writes <folder>/<Space>/<date title>.md. A meeting moved to the other space is written there;
-    the file in the old space's folder is left as it is."""
+    """Writes <folder>/<Space>/<date title>.md, or <date title>.md in the space's own folder when it
+    has one. A meeting moved to another space is written there; the file in the old space's folder is
+    left as it is."""
     meeting = load_finished(conn, meeting_id)
+    space = store.get_space(conn, store.get_meeting(conn, meeting_id).space)
     text = export.render_markdown(meeting, parts)
     with _writing():
-        root = _prepare(folder)
-        space = _inside(root, root / export.space_title(meeting.space))
-        space.mkdir(exist_ok=True)
+        if space.export_dir:
+            root = target = _prepare(Path(space.export_dir))
+        else:
+            root = _prepare(folder)
+            target = _inside(root, space_folder(root, space))
+            target.mkdir(exist_ok=True)
         path, replaced = _write_owned(
-            conn, meeting_id, "file", root, space, export.file_stem(meeting), lambda _: text
+            conn, meeting_id, "file", root, target, export.file_stem(meeting), lambda _: text
         )
     log.info("meeting %d exported to a file (%s)", meeting_id, "replaced" if replaced else "new")
     return FileResult(path=path, folder=root, replaced=replaced)
@@ -184,9 +202,8 @@ class BatchResult:
     replaced: int
     skipped: int
     failed: int
-    # Meetings written, per space.
-    work: int
-    personal: int
+    # Meetings written, by space key.
+    spaces: dict[str, int]
 
 
 class Batch:
@@ -206,7 +223,7 @@ class Batch:
         self.parts = export.choose_parts(parts)
         self.root = _writing_folder(folder) if target == "file" else folder
         self.matched = self.created = self.replaced = self.skipped = self.failed = 0
-        self.spaces = {"work": 0, "personal": 0}
+        self.spaces: dict[str, int] = {}
 
     def add(self, meeting_id: int) -> None:
         try:
@@ -245,8 +262,7 @@ class Batch:
             replaced=self.replaced,
             skipped=self.skipped,
             failed=self.failed,
-            work=self.spaces["work"],
-            personal=self.spaces["personal"],
+            spaces=dict(self.spaces),
         )
 
 

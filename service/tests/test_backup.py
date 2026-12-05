@@ -15,7 +15,7 @@ from meetingnotes.config import Settings
 from meetingnotes.db import safety
 from meetingnotes.db.connection import connect, migrate
 
-LATEST = 14
+LATEST = 15
 
 
 def old_database(path, monkeypatch, version=3):
@@ -228,6 +228,10 @@ def data(tmp_path, monkeypatch):
     return make_deps(tmp_path / "data", monkeypatch)
 
 
+def spaces(deps, settings=None):
+    return backup.stored_space_folders(deps.data_dir, settings or deps.settings)
+
+
 @pytest.fixture
 def target(tmp_path):
     folder = tmp_path / "Kopiør"
@@ -386,7 +390,7 @@ def test_unusable_folders_are_refused_with_a_sentence(data, tmp_path, monkeypatc
         os.makedirs(folder, exist_ok=True)
 
     with pytest.raises(backup.BackupRefused) as caught:
-        backup.check_folder(str(folder), data.data_dir, settings)
+        backup.check_folder(str(folder), data.data_dir, settings, spaces(data, settings))
 
     message = str(caught.value)
     assert message.endswith(".") and "\\" not in message.replace("D:\\Backups", "")
@@ -395,12 +399,12 @@ def test_unusable_folders_are_refused_with_a_sentence(data, tmp_path, monkeypatc
 @pytest.mark.skipif(sys.platform != "win32", reason="extended-length paths are a Windows form")
 def test_the_data_folder_written_as_an_extended_length_path_is_refused(data):
     text = "\\\\?\\" + str(data.data_dir.resolve())
-    assert "data folder" in backup.rule_problem(text, data.data_dir, data.settings)
+    assert "data folder" in backup.rule_problem(text, data.data_dir, data.settings, spaces(data))
 
 
 def test_a_folder_on_another_drive_or_share_is_allowed_by_the_rules(data):
-    assert backup.rule_problem("\\\\nas\\backups\\me", data.data_dir, data.settings) is None
-    assert backup.rule_problem("E:\\", data.data_dir, data.settings) is None
+    assert backup.rule_problem("\\\\nas\\backups\\me", data.data_dir, data.settings, spaces(data)) is None
+    assert backup.rule_problem("E:\\", data.data_dir, data.settings, spaces(data)) is None
 
 
 def test_not_enough_free_space_is_refused_before_anything_is_written(data, target, monkeypatch):

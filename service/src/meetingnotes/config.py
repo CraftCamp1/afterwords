@@ -11,7 +11,7 @@ from typing import Any
 
 from platformdirs import user_data_dir
 
-from meetingnotes.models import ENGINE_NAMES, SPACES
+from meetingnotes.models import ENGINE_NAMES
 
 log = logging.getLogger(__name__)
 
@@ -232,6 +232,17 @@ def _any_folder(value: Any) -> Any:
     return value if not value or Path(value).is_absolute() else _INVALID
 
 
+_SPACE_KEY = re.compile(r"[a-z0-9-]{1,40}")
+
+
+def _space_key(value: Any) -> Any:
+    # Whether the space exists is the database's to say; a missing one falls back to the first space.
+    if not isinstance(value, str):
+        return _INVALID
+    value = value.strip().lower()
+    return value if _SPACE_KEY.fullmatch(value) else _INVALID
+
+
 def _base_url(value: Any) -> Any:
     if not isinstance(value, str):
         return _INVALID
@@ -254,7 +265,7 @@ def _models_by_language(value: Any) -> Any:
 
 
 _CHECKS: dict[str, Callable[[Any], Any]] = {
-    "default_space": _choice(SPACES),
+    "default_space": _space_key,
     "default_engine": _choice(ENGINE_NAMES),
     "transcriber": _choice(TRANSCRIBERS),
     "speaker_backend": _choice(SPEAKER_BACKENDS),

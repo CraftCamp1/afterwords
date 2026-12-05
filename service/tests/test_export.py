@@ -13,7 +13,7 @@ MEETING = MeetingExport(
     title="Weekly sync",
     started_at=datetime(2026, 3, 2, 9, 30, tzinfo=OSLO_WINTER),
     duration_ms=45 * 60_000,
-    space="work",
+    space="Work",
     tags=("Team", "Budget"),
     summary="## Summary\nWe agreed to ship.\n\n## Action items\n- [ ] Write the checklist - me - Thursday",
     notes="Ask about the budget\n",
@@ -90,7 +90,7 @@ def test_markdown_without_summary_notes_length_or_tags():
     meeting = replace(MEETING, summary=None, notes="", duration_ms=None, tags=())
     text = export.render_markdown(meeting, ["summary", "notes"])
     assert blocks(text) == ["# Weekly sync", "- Date: 2026-03-02 09:30\n- Space: Work"]
-    personal = export.render_markdown(replace(meeting, space="personal"), [])
+    personal = export.render_markdown(replace(meeting, space="Personal"), [])
     assert "- Space: Personal" in personal
 
 
@@ -122,7 +122,7 @@ def test_llm_block_is_a_short_header_then_the_markdown():
     assert rest == export.render_markdown(MEETING)
     assert header.startswith(
         "Below is one meeting exported from my meeting notes app as Markdown, from 2026-03-02 09:30 in my"
-        " work space."
+        " Work space."
     )
     assert "the summary" in header and "my own notes" in header and "the transcript" in header
     assert '"Me" is me' in header

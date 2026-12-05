@@ -170,7 +170,7 @@ def test_patch_with_only_a_title_keeps_the_rest(deps):
         {"title": ""},
         {"title": "   "},
         {"title": None},
-        {"space": "office"},
+        {"space": "Not a key"},
         {"engine": "gpt"},
         {"engine": None},
         {"started_at": "2026-03-02T09:00:00"},
@@ -566,7 +566,7 @@ def plant_settings(deps, **values):
 def test_bad_values_in_settings_json_never_break_the_api(tmp_path, monkeypatch, caplog):
     deps = make_deps(tmp_path, monkeypatch, settings=None)
     plant_settings(
-        deps, default_engine="Claude ", default_space="Arbeid", transcriber="whisper.cpp",
+        deps, default_engine="Claude ", default_space="Mitt Arbeid", transcriber="whisper.cpp",
         audio_retention_hours="soon", whisper_batch_size=True, ollama_model=7,
     )
     deps = make_deps(tmp_path, monkeypatch)

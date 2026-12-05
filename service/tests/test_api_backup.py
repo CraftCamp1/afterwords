@@ -56,7 +56,8 @@ def test_choosing_a_folder_checks_it_and_keeps_it(deps, target, tmp_path):
         chosen = client.put("/backup/folder", json={"folder": f"  {target}  "}).json()
         assert chosen["folder"] == str(target) and chosen["folder_problem"] is None
     assert Settings.load(deps.data_dir).backup_dir == str(target)
-    assert "backup_dir" not in client_for(deps).get("/settings").json()
+    with client_for(deps) as client:
+        assert "backup_dir" not in client.get("/settings").json()
 
 
 def test_back_up_now_runs_in_the_background_and_is_remembered(deps, target):

@@ -7,6 +7,7 @@ import { Menu } from '../../components/Menu'
 import { openCount } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import { filtersToQuery, type Filters, type SpaceFilter } from '../../lib/filters'
+import { useSpaceChoices } from '../../lib/spaces'
 import { hasRetention } from '../../lib/retention'
 import type { HitFocus } from '../../lib/search'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
@@ -17,12 +18,6 @@ import { StartMeeting } from './NewMeeting'
 import { SideTags } from './SideTags'
 import styles from './Sidebar.module.css'
 import { SIDEBAR_FOLD_ID, SIDEBAR_ID, SIDEBAR_SHOW_ID, SidebarToggleContext } from './sidebarToggle'
-
-const SPACE_ITEMS: { value: SpaceFilter; label: string }[] = [
-  { value: 'all', label: 'All spaces' },
-  { value: 'work', label: 'Work' },
-  { value: 'personal', label: 'Personal' },
-]
 
 interface Props {
   /** Shown as an overlay; only matters in a narrow window. */
@@ -60,6 +55,7 @@ interface Props {
 export function Sidebar(props: Props) {
   const { open, onClose, filters, onFiltersChange, settingsOpen, onOpenSettings, query } = props
   const tags = useTags()
+  const spaces = useSpaceChoices()
   const searching = query.trim() !== ''
   const archiving = hasRetention(useSettings().data)
   // The list without its tag filter; with no tag chosen this is the list's own request.
@@ -82,7 +78,8 @@ export function Sidebar(props: Props) {
       : filters.tagId != null && count != null
         ? `${count} ${count === 1 ? 'meeting' : 'meetings'}`
         : 'Recent meetings'
-  const spaceLabel = SPACE_ITEMS.find((item) => item.value === filters.space)?.label ?? ''
+  const spaceItems: { value: SpaceFilter; label: string }[] = [{ value: 'all', label: 'All spaces' }, ...spaces.options]
+  const spaceLabel = spaceItems.find((item) => item.value === filters.space)?.label ?? ''
 
   return (
     <nav
@@ -145,7 +142,7 @@ export function Sidebar(props: Props) {
               </>
             }
             items={[
-              ...SPACE_ITEMS.map((item) => ({
+              ...spaceItems.map((item) => ({
                 key: item.value,
                 label: item.label,
                 checked: filters.space === item.value,

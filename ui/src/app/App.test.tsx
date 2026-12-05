@@ -206,6 +206,23 @@ describe('the app against the mock service', () => {
     expect(within(list).getByText('Kaffeprat om flytting')).toBeInTheDocument()
   })
 
+  it('offers a space that was added, names it on its meetings and forgets it when it is removed', async () => {
+    const { user, db } = renderApp()
+    db.spaces.push({ key: 'side', name: 'Side project', export_dir: '' })
+    const moved = db.meetings.find((m) => m.title === 'Kaffeprat om flytting')
+    if (moved) moved.space = 'side'
+    expect((await screen.findByText('Kaffeprat om flytting')).closest('button')).toHaveTextContent('Side project')
+    await pickSpace(user, 'Side project')
+    const list = await screen.findByRole('region', { name: 'Side project' })
+    await waitFor(() => expect(within(list).queryByText('Weekly sync: release planning')).not.toBeInTheDocument())
+
+    if (moved) moved.space = 'work'
+    db.spaces = db.spaces.filter((s) => s.key !== 'side')
+    db.revision += 1
+    expect(await screen.findByRole('button', { name: 'Meetings shown: All spaces' }, WAIT)).toBeInTheDocument()
+    expect(await screen.findByText('Weekly sync: release planning')).toBeInTheDocument()
+  })
+
   it('shows the empty state on a new install', async () => {
     renderApp('empty')
     expect(await screen.findByText('Your meetings will appear here. Start one with New recording.')).toBeInTheDocument()
@@ -456,9 +473,9 @@ describe('the app against the mock service', () => {
 
   it('saves a choice at once', async () => {
     const { user, db } = renderApp('default', '#/settings')
-    await user.selectOptions(await screen.findByLabelText('Default space'), 'personal')
+    await user.selectOptions(await screen.findByLabelText('Stop when the computer has been silent'), '10')
     await within(screen.getByRole('region', { name: 'Recording' })).findByText('Saved')
-    expect(db.settings.default_space).toBe('personal')
+    expect(db.settings.stop_after_silence_min).toBe(10)
   })
 
   it('says so when the computer audio is not being recorded', async () => {

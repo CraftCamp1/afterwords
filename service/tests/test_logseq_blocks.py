@@ -16,7 +16,7 @@ def meeting(**changes):
         title="Planning",
         started_at=datetime(2026, 3, 2, 9, 0, tzinfo=UTC),
         duration_ms=30 * 60_000,
-        space="work",
+        space="Work",
         tags=("Team",),
         summary="# Decisions\n- [ ] Book the room\n- Ship it\n  - next week",
         notes="```python\nkey:: value\n```\nplain line",

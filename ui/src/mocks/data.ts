@@ -21,6 +21,7 @@ import type {
   RetentionRun,
   Settings,
   Space,
+  SpaceInfo,
   Speaker,
   Summary,
   Template,
@@ -104,10 +105,14 @@ export type MockCodeInsight = CodeInsight & { summary_id: number | null }
 /** An action item as stored; the meeting's title, start and space are joined in when it is sent. */
 export type MockActionItem = Omit<ActionItem, 'meeting_title' | 'meeting_started_at' | 'meeting_space'>
 
+export type MockSpace = Pick<SpaceInfo, 'key' | 'name' | 'export_dir'>
+
 export interface MockDb {
   revision: number
   meetings: MockMeeting[]
   tags: MockTag[]
+  /** In the order they were added. */
+  spaces: MockSpace[]
   summaries: Summary[]
   /** Every comparison version, oldest first. */
   comparisons: Comparison[]
@@ -1262,6 +1267,10 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     revision: 1,
     meetings: [],
     tags: TAGS.map((t) => ({ ...t })),
+    spaces: [
+      { key: 'work', name: 'Work', export_dir: '' },
+      { key: 'personal', name: 'Personal', export_dir: '' },
+    ],
     summaries: [],
     comparisons: [],
     questions: [],

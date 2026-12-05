@@ -73,7 +73,9 @@ export type RetentionStatus = S['RetentionStatus']
 export type RetentionRun = S['RetentionRun']
 export type RetentionPreview = S['RetentionPreview']
 
+/** A space's key. */
 export type Space = Meeting['space']
+export type SpaceInfo = S['Space']
 export type EngineName = Meeting['engine']
 export type MeetingsQuery = NonNullable<operations['listMeetings']['parameters']['query']>
 export type ActionItemsQuery = NonNullable<operations['listActionItems']['parameters']['query']>

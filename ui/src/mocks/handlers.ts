@@ -30,6 +30,7 @@ import type {
   SearchMeeting,
   SearchRequest,
   Settings,
+  SpaceInfo,
   Summary,
   Tag,
   Template,
@@ -57,6 +58,7 @@ import {
   type MockDb,
   type MockMeeting,
   type MockRepo,
+  type MockSpace,
 } from './data'
 
 const STEPS = ['transcribe', 'label', 'merge', 'summarize', 'cleanup']
@@ -1043,7 +1045,18 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       retention_keep: 3,
     }
   }
-  const spaceTitle = (m: MockMeeting) => (m.space === 'personal' ? 'Personal' : 'Work')
+  const spaceTitle = (m: MockMeeting) => db.spaces.find((s) => s.key === m.space)?.name ?? ''
+  const defaultSpace = () => (db.spaces.some((s) => s.key === db.settings.default_space) ? db.settings.default_space : (db.spaces[0]?.key ?? ''))
+  const spaceFolder = (s: MockSpace) => s.export_dir || `${exportFolder()}\\${s.name}`
+  const spaceOut = (s: MockSpace): SpaceInfo => ({
+    ...s,
+    folder: spaceFolder(s),
+    is_default: s.key === defaultSpace(),
+    meeting_count: db.meetings.filter((m) => m.space === s.key).length,
+    repo_count: db.repos.filter((r) => r.space === s.key).length,
+  })
+  const NO_SPACE = 'that space does not exist'
+  const spaceMissing = (key: string | null | undefined) => key != null && !db.spaces.some((s) => s.key === key)
   const unfinished = (m: MockMeeting) => m.status === 'recording' || m.status === 'queued' || m.status === 'processing'
   const BUSY = 'The meeting is still being recorded or processed.'
 
@@ -1069,7 +1082,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   const mockWrite = (m: MockMeeting, target: 'file' | 'logseq') => {
     const key = `${target}:${m.id}:${target === 'file' ? m.space : ''}`
     const replaced = db.exported.has(key)
-    const folder = target === 'file' ? `${exportFolder()}\\${spaceTitle(m)}` : `${db.settings.logseq_graph_dir}\\pages`
+    const space = db.spaces.find((s) => s.key === m.space)
+    const folder = target === 'file' ? (space ? spaceFolder(space) : exportFolder()) : `${db.settings.logseq_graph_dir}\\pages`
     const path = db.exported.get(key) ?? `${folder}\\${fileName(m)}.md`
     db.exported.set(key, path)
     return { path, replaced }
@@ -1309,7 +1323,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         ended_at: null,
         duration_ms: null,
         language: null,
-        space: body.space ?? db.settings.default_space,
+        space: body.space ?? defaultSpace(),
         status: 'done',
         recorded: false,
         engine: body.engine ?? db.settings.default_engine,
@@ -1342,7 +1356,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         ended_at: iso(new Date()),
         duration_ms: 48 * 60_000,
         language: null,
-        space: body.space ?? db.settings.default_space,
+        space: body.space ?? defaultSpace(),
         status: 'processing',
         recorded: true,
         engine: body.engine ?? db.settings.default_engine,
@@ -1847,6 +1861,56 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json(speakersStatus())
     }),
 
+    http.get(url('/spaces'), () => json(db.spaces.map(spaceOut))),
+
+    http.post(url('/spaces'), async ({ request }) => {
+      const name = ((await request.json()) as { name: string }).name.trim()
+      if (db.spaces.some((s) => s.name.toLowerCase() === name.toLowerCase())) return problem(409, 'a space with that name exists already')
+      if (db.spaces.length >= 20) return problem(409, 'there can be at most 20 spaces')
+      const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'space'
+      const taken = new Set(['all', ...db.spaces.map((s) => s.key)])
+      let key = base
+      for (let n = 2; taken.has(key); n += 1) key = `${base}-${n}`
+      const space = { key, name, export_dir: '' }
+      db.spaces.push(space)
+      bump()
+      return json(spaceOut(space), 201)
+    }),
+
+    http.patch(url('/spaces/:key'), async ({ params, request }) => {
+      const space = db.spaces.find((s) => s.key === params.key)
+      if (!space) return problem(404, NO_SPACE)
+      const body = (await request.json()) as { name?: string; export_dir?: string }
+      const name = body.name?.trim()
+      if (name !== undefined && db.spaces.some((s) => s !== space && s.name.toLowerCase() === name.toLowerCase())) {
+        return problem(409, 'a space with that name exists already')
+      }
+      if (body.export_dir !== undefined) {
+        const folder = body.export_dir.trim()
+        if (folder && !/^[a-z]:[\\/]/i.test(folder)) {
+          return json({ detail: [{ loc: ['body', 'export_dir'], msg: 'Value error, must be empty or a full path to a folder on this PC, not a network path', type: 'value_error' }] }, 422)
+        }
+        space.export_dir = folder
+      }
+      if (name !== undefined) space.name = name
+      bump()
+      return json(spaceOut(space))
+    }),
+
+    http.delete(url('/spaces/:key'), ({ params, request }) => {
+      const space = db.spaces.find((s) => s.key === params.key)
+      if (!space) return problem(404, NO_SPACE)
+      const moveTo = new URL(request.url).searchParams.get('move_to')
+      if (moveTo === space.key || spaceMissing(moveTo) || moveTo == null) return problem(409, 'choose another space for the meetings to move to')
+      const wasDefault = defaultSpace() === space.key
+      for (const m of db.meetings) if (m.space === space.key) m.space = moveTo
+      for (const r of db.repos) if (r.space === space.key) r.space = moveTo
+      db.spaces = db.spaces.filter((s) => s !== space)
+      if (wasDefault) db.settings = { ...db.settings, default_space: moveTo }
+      bump()
+      return new HttpResponse(null, { status: 204 })
+    }),
+
     http.get(url('/tags'), () => json([...db.tags].sort((a, b) => a.name.localeCompare(b.name)).map(tagOut))),
 
     http.post(url('/tags'), async ({ request }) => {
@@ -1890,6 +1954,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         )
         if (days) return problem(409, days)
       }
+      if (spaceMissing(body.default_space)) return problem(404, NO_SPACE)
       db.settings = { ...db.settings, ...body }
       if (body.default_engine !== undefined) db.engines.setupDone = true
       return json(settingsOut())
@@ -2032,7 +2097,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (db.recording) return problem(409, `meeting ${db.recording.meetingId} is already recording`)
       const body = (await request.json().catch(() => null)) as {
         title?: string | null
-        space?: 'work' | 'personal' | null
+        space?: string | null
         engine?: EngineName | null
         label_speakers?: boolean | null
       } | null
@@ -2045,7 +2110,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         ended_at: null,
         duration_ms: null,
         language: null,
-        space: body?.space ?? db.settings.default_space,
+        space: body?.space ?? defaultSpace(),
         status: 'recording',
         recorded: true,
         engine: body?.engine ?? db.settings.default_engine,
@@ -2202,7 +2267,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       let created = 0
       let replaced = 0
       let skipped = 0
-      const spaces = { work: 0, personal: 0 }
+      const written = new Map<string, number>()
       for (const m of found) {
         if (unfinished(m)) {
           skipped += 1
@@ -2210,10 +2275,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         }
         if (mockWrite(m, body.target).replaced) replaced += 1
         else created += 1
-        spaces[m.space] += 1
+        written.set(m.space, (written.get(m.space) ?? 0) + 1)
       }
       const folder = body.target === 'file' ? exportFolder() : db.settings.logseq_graph_dir
-      return json({ target: body.target, folder, matched: found.length, created, replaced, skipped, failed: 0, ...spaces })
+      const spaces = db.spaces.filter((s) => written.has(s.key)).map((s) => ({ space: s.key, name: s.name, count: written.get(s.key) ?? 0 }))
+      return json({ target: body.target, folder, matched: found.length, created, replaced, skipped, failed: 0, spaces })
     }),
 
     http.get(url('/code/repos'), ({ request }) => {

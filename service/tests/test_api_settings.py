@@ -56,7 +56,6 @@ def test_patch_settings_saves_and_applies_at_once(deps):
         {"nonsense": 1},
         {"default_engine": "gpt"},
         {"default_engine": None},
-        {"default_space": "office"},
         {"audio_retention_hours": -1},
         {"audio_retention_hours": 48},
         {"default_language": "Norsk"},
@@ -69,6 +68,7 @@ def test_patch_settings_saves_and_applies_at_once(deps):
         {"ollama_url": "http://192.168.1.5:11434"},
         {"ollama_url": "ftp://127.0.0.1"},
         {"mic_device": "x" * 301},
+        {"default_space": "Not a key"},
     ],
 )
 def test_patch_settings_rejects_invalid_and_non_editable_values(deps, body):

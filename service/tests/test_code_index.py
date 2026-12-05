@@ -122,7 +122,7 @@ def test_add_repo_refuses_relative_network_missing_and_root_paths(conn, tmp_path
 
 def test_add_repo_refuses_the_data_and_export_folders(conn, tmp_path, documents):
     settings = Settings(logseq_graph_dir=str(tmp_path / "graph"))
-    keep_out = coderepos.app_folders(tmp_path / "data", settings)
+    keep_out = coderepos.app_folders(conn, tmp_path / "data", settings)
     for folder in (tmp_path / "data", documents, documents / "Meeting notes" / "x", tmp_path / "graph"):
         folder.mkdir(parents=True, exist_ok=True)
         with pytest.raises(coderepos.RepoError, match="data, export or Logseq folder"):
@@ -607,7 +607,7 @@ def test_migration_7_keeps_a_version_6_database(tmp_path, monkeypatch):
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 14
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 15
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert store.get_meeting(conn, 1).title == "Kept"

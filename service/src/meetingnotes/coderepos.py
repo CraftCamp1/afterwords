@@ -18,7 +18,7 @@ from pathlib import Path, PurePosixPath
 from meetingnotes import exporter, store
 from meetingnotes.config import Settings, is_local_folder
 from meetingnotes.core import code_index, code_match
-from meetingnotes.models import SPACES, Repo, StoredCodeMatch
+from meetingnotes.models import Repo, StoredCodeMatch
 from meetingnotes.paths import is_link, within
 
 log = logging.getLogger(__name__)
@@ -73,10 +73,10 @@ def check_folder(path_text: str) -> Path:
     return folder
 
 
-def app_folders(data_dir: Path | None, settings: Settings) -> list[Path]:
-    """Folders holding meetings of both spaces, which a repo must neither be nor hold, and whose files
+def app_folders(conn: sqlite3.Connection, data_dir: Path | None, settings: Settings) -> list[Path]:
+    """Folders holding meetings of every space, which a repo must neither be nor hold, and whose files
     are never indexed or sent, also when a setting moves one into a linked repo later."""
-    folders = [exporter.export_dir(settings)]
+    folders = [exporter.export_dir(settings), *exporter.space_folders(conn, settings)]
     if data_dir is not None:
         folders.insert(0, data_dir)
     if settings.logseq_graph_dir:
@@ -111,8 +111,10 @@ def add_repo(
     *,
     keep_out: Iterable[Path] = (),
 ) -> Repo:
-    if space not in SPACES:
-        raise RepoError(f"space must be one of {', '.join(SPACES)}")
+    try:
+        store.get_space(conn, space)
+    except KeyError:
+        raise RepoError("that space does not exist") from None
     folder = check_folder(path_text)
     key = os.path.normcase(str(folder))
     if any(_overlap(key, other) for other in _folder_keys(keep_out)):
@@ -125,7 +127,7 @@ def add_repo(
         repo = store.add_repo(conn, path=str(folder), name=(name or "").strip() or folder.name, space=space)
     except sqlite3.IntegrityError:
         raise RepoError("this folder is linked already") from None
-    log.info("repo %d linked to the %s space", repo.id, space)
+    log.info("repo %d linked", repo.id)
     return repo
 
 

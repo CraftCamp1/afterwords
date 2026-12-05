@@ -6,6 +6,7 @@ import { ErrorState, Loading } from '../../components/States'
 import { cx } from '../../lib/cx'
 import { dayLabel, groupByDay } from '../../lib/dates'
 import type { Filters } from '../../lib/filters'
+import { useSpaceChoices } from '../../lib/spaces'
 import { useToday } from '../../lib/useToday'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
 import { MeetingItem } from './MeetingItem'
@@ -22,11 +23,11 @@ interface Props {
   onSelect: (id: number) => void
 }
 
-const SPACE_TITLE = { all: 'All meetings', work: 'Work', personal: 'Personal' } as const
-const ARCHIVED_TITLE = { all: 'Archived meetings', work: 'Archived work meetings', personal: 'Archived personal meetings' } as const
-
 export function MeetingList({ meetings, archivedCount, onShowArchived, filters, liveJobs, recording, selectedId, onSelect }: Props) {
   const listRef = useRef<HTMLDivElement>(null)
+  const spaces = useSpaceChoices()
+  const spaceName = filters.space === 'all' ? null : spaces.nameOf(filters.space)
+  const title = spaceName == null ? (filters.archived ? 'Archived meetings' : 'All meetings') : filters.archived ? `Archived ${spaceName} meetings` : spaceName
   const { pending } = usePendingDeletesState()
   const shown = useMemo(
     () => (meetings.data ?? []).filter((m) => !pending.some((p) => p.id === m.id)),
@@ -58,7 +59,7 @@ export function MeetingList({ meetings, archivedCount, onShowArchived, filters, 
   return (
     <section className={styles.list} aria-labelledby="list-title">
       <h1 id="list-title" className="visually-hidden">
-        {(filters.archived ? ARCHIVED_TITLE : SPACE_TITLE)[filters.space]}
+        {title}
       </h1>
       <div className={cx(styles.scroll, updating && styles.updating)} ref={listRef} onKeyDown={onKeyDown} aria-busy={updating}>
         {meetings.isPending && <Loading label="Loading meetings" />}
@@ -94,7 +95,7 @@ export function MeetingList({ meetings, archivedCount, onShowArchived, filters, 
                     liveJob={liveJobs.get(meeting.id)}
                     paused={recording?.meeting_id === meeting.id && recording.state === 'paused'}
                     selected={meeting.id === selectedId}
-                    showSpace={filters.space === 'all'}
+                    spaceName={filters.space === 'all' && meeting.space !== spaces.defaultKey ? spaces.nameOf(meeting.space) : null}
                     tabStop={meeting.id === tabStop}
                     onSelect={() => onSelect(meeting.id)}
                     onFocus={() => setFocusedId(meeting.id)}

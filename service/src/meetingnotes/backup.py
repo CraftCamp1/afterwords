@@ -18,7 +18,7 @@ import sqlite3
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from importlib import metadata
@@ -145,8 +145,11 @@ def _is_or_within(path_key: str, folder_key: str) -> bool:
     return path_key == folder_key or within(path_key, folder_key)
 
 
-def rule_problem(text: str, data_dir: Path, settings: Settings) -> str | None:
-    """Why the folder may not hold backups, without looking at whether it exists; None when it may."""
+def rule_problem(
+    text: str, data_dir: Path, settings: Settings, space_folders: Iterable[Path]
+) -> str | None:
+    """Why the folder may not hold backups, without looking at whether it exists; None when it may.
+    space_folders are the folders the spaces' exports go to."""
     text = text.strip()
     if not text:
         return "Choose a folder for backups first."
@@ -162,8 +165,7 @@ def rule_problem(text: str, data_dir: Path, settings: Settings) -> str | None:
         value = os.environ.get(name)
         if value and Path(value).is_absolute() and _is_or_within(key, _key(value)):
             return "The backup folder is a Windows system folder. Choose another folder."
-    export_root = exporter.export_dir(settings)
-    app_areas = [export_root / "Work", export_root / "Personal"]
+    app_areas = list(space_folders)
     if settings.logseq_graph_dir:
         app_areas.append(Path(settings.logseq_graph_dir))
     if any(_is_or_within(key, _key(area)) for area in app_areas):
@@ -171,15 +173,35 @@ def rule_problem(text: str, data_dir: Path, settings: Settings) -> str | None:
     return None
 
 
-def folder_problem(text: str, data_dir: Path, settings: Settings) -> str | None:
-    problem = rule_problem(text, data_dir, settings)
+def stored_space_folders(data_dir: Path, settings: Settings) -> list[Path]:
+    """The folders the spaces' exports go to, read without upgrading or creating the database. One from
+    before spaces were stored has the two it started with."""
+    root = exporter.export_dir(settings)
+    database = data_dir / DB_NAME
+    if _regular_file(database):
+        try:
+            conn = sqlite3.connect(f"{database.absolute().as_uri()}?mode=ro", uri=True)
+            conn.row_factory = sqlite3.Row
+            try:
+                return exporter.space_folders(conn, settings)
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            pass
+    return [root / "Work", root / "Personal"]
+
+
+def folder_problem(
+    text: str, data_dir: Path, settings: Settings, space_folders: Iterable[Path]
+) -> str | None:
+    problem = rule_problem(text, data_dir, settings, space_folders)
     if problem is None and not Path(text.strip()).is_dir():
         problem = "The backup folder does not exist. Connect its drive or choose another folder."
     return problem
 
 
-def check_folder(text: str, data_dir: Path, settings: Settings) -> Path:
-    problem = folder_problem(text, data_dir, settings)
+def check_folder(text: str, data_dir: Path, settings: Settings, space_folders: Iterable[Path]) -> Path:
+    problem = folder_problem(text, data_dir, settings, space_folders)
     if problem:
         raise BackupRefused(problem)
     return Path(text.strip())

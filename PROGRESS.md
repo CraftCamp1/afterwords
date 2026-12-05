@@ -83,6 +83,7 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
 - Speech device: the app lists the devices OpenVINO finds and the first-run setup picks a discrete graphics card, else the integrated one, else the processor; the choice is a list in Settings.
 
 - Import an audio file: "From an audio file" under New meeting takes a WAV, MP3, FLAC or OGG file from this PC (picked with the Windows file dialog or dropped on the open dialog in the desktop app, a typed path in a browser tab), copies it in as one 16 kHz track without touching the original, and queues it like a recording, with the same choice of title, space, engine and speaker labels. M4A and MP4 are refused with a plain sentence, because reading them needs a codec the app does not ship.
+- Spaces that can be added, renamed and removed: Work and Personal are now two rows in a spaces table (migration 015, which rebuilds the three tables that only allowed those two names and keeps every row), and Settings has a Spaces part to add a space, rename it, make it the default, give it its own export folder and remove it. Removing asks which space the meetings and linked repos move to; files already exported stay where they are. Every menu, filter, dialog and the batch export read the spaces from the service. A meeting's space is stored as a key that a rename does not change. The upgrade was run on a scratch copy of a real database: every table had the same content before and after.
 
 ## Not verified
 - The Ollama engine against a real Ollama (not installed).
@@ -167,8 +168,6 @@ before that check, as agreed.
   have run for real.
 - The date-range filter and "Go to date" stay out; bring a date search back if the list gets long.
 - Asked for by the owner, to look at later:
-  - Spaces that can be added, renamed and removed, not only Work and Personal (today a fixed pair
-    in the data model, the filter pills, settings and the export folders).
   - M4A and MP4 files for the audio import (the usual format of phone and Teams recordings): needs a
     decoder with a licence that fits.
   - Sort or group the meeting list by tag, with tags visible in the sidebar again.

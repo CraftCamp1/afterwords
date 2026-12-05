@@ -158,7 +158,8 @@ def test_meetings_list_and_space_filter(deps):
         work = client.get("/meetings", params={"space": "work"}).json()
         assert [m["title"] for m in work] == ["Work one"]
         assert work[0]["duration_ms"] is None
-        assert client.get("/meetings", params={"space": "office"}).status_code == 422
+        assert client.get("/meetings", params={"space": "office"}).json() == []
+        assert client.get("/meetings", params={"space": "Not a key"}).status_code == 422
 
 
 def test_meeting_detail_has_summary_job_and_timings(deps):
@@ -281,7 +282,8 @@ def test_recording_start_pause_resume_stop_is_processed_by_the_worker(deps):
 
 def test_recording_start_validates_the_body(deps):
     with client_for(deps) as client:
-        assert client.post("/recording/start", json={"space": "office"}).status_code == 422
+        assert client.post("/recording/start", json={"space": "office"}).status_code == 409
+        assert client.post("/recording/start", json={"space": "Not a key"}).status_code == 422
         assert client.post("/recording/start", json={"engine": "gpt"}).status_code == 422
         response = client.post("/recording/start", json={"engine": "ollama"})
         assert response.status_code == 200

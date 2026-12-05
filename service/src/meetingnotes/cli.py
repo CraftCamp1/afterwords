@@ -21,7 +21,7 @@ from meetingnotes.core import compare, export
 from meetingnotes.core.merge import format_timestamp, format_transcript
 from meetingnotes.db import safety
 from meetingnotes.engines.keys import KEY_ENGINES
-from meetingnotes.models import ENGINE_NAMES, SPACES
+from meetingnotes.models import ENGINE_NAMES
 from meetingnotes.pipeline import TRACK_FILES, delete_audio, iso
 from meetingnotes.recorder import RecorderStatus
 
@@ -87,7 +87,7 @@ def main(
     except KeyboardInterrupt:
         sys.stderr.write("Interrupted.\n")
         return EXIT_INTERRUPTED
-    except (safety.DatabaseTooNewError, safety.UpgradeBackupError) as exc:
+    except (safety.DatabaseTooNewError, safety.UpgradeBackupError, store.UnknownSpaceError) as exc:
         # One line: the desktop app shows the service's last line when it cannot start.
         sys.stderr.write(f"Error: {exc}\n")
         sys.stderr.flush()
@@ -131,7 +131,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     def meeting_options(p: argparse.ArgumentParser) -> None:
         p.add_argument("--title", help="meeting title (default: date and time)")
-        p.add_argument("--space", choices=SPACES, help="default from settings")
+        p.add_argument("--space", help="a space's key; default from settings")
         p.add_argument("--engine", choices=ENGINE_NAMES, help="summary engine; default from settings")
         p.add_argument(
             "--label-speakers",
@@ -154,7 +154,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("new", help="create a meeting without a recording, for notes only")
     p.add_argument("--title", required=True, help="meeting title")
-    p.add_argument("--space", choices=SPACES, help="default from settings")
+    p.add_argument("--space", help="a space's key; default from settings")
     p.add_argument(
         "--start", help="start time, such as 2026-03-02T09:00 (local time) or with a UTC offset; default now"
     )
@@ -184,7 +184,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_compare)
 
     p = sub.add_parser("list", help="list meetings, newest first")
-    p.add_argument("--space", choices=SPACES)
+    p.add_argument("--space", help="a space's key")
     p.set_defaults(func=cmd_list)
 
     p = sub.add_parser("show", help="show a meeting's summary")
@@ -308,9 +308,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("code", help="where in the code: linked repo folders, their index, meeting matches")
     code_sub = p.add_subparsers(dest="code_command", required=True)
-    q = code_sub.add_parser("add", help="link a repo folder to the work or personal space and index it")
+    q = code_sub.add_parser("add", help="link a repo folder to a space and index it")
     q.add_argument("path", help="full path of the repo folder on this PC")
-    q.add_argument("--space", choices=SPACES, required=True, help="only meetings of this space use it")
+    q.add_argument("--space", required=True, help="a space's key; only its meetings use the repo")
     q.add_argument("--name", help="shown name (default: the folder name)")
     q.add_argument("--no-index", action="store_true", help="link only; run `code index` later")
     q.set_defaults(func=cmd_code_add)
@@ -512,7 +512,7 @@ def cmd_import(args: argparse.Namespace, io: Io) -> int:
         meeting = store.create_meeting(
             conn,
             title=args.title or f"Import {files[0].stem}",
-            space=args.space or settings.default_space,
+            space=args.space or store.space_or_first(conn, settings.default_space),
             engine=args.engine or settings.default_engine,
             label_speakers=(
                 settings.label_speakers_default if args.label_speakers is None else args.label_speakers
@@ -798,7 +798,7 @@ def cmd_new(args: argparse.Namespace, io: Io) -> int:
         meeting = store.create_notes_meeting(
             conn,
             title=title,
-            space=args.space or settings.default_space,
+            space=args.space or store.space_or_first(conn, settings.default_space),
             engine=args.engine or settings.default_engine,
             started_at=started_at,
         )
@@ -1380,7 +1380,7 @@ def cmd_code_add(args: argparse.Namespace, io: Io) -> int:
         try:
             repo = coderepos.add_repo(
                 conn, args.path, args.space, args.name,
-                keep_out=coderepos.app_folders(io.deps.data_dir, io.deps.settings),
+                keep_out=coderepos.app_folders(conn, io.deps.data_dir, io.deps.settings),
             )
         except coderepos.RepoError as exc:
             io.fail(str(exc))
@@ -1455,7 +1455,7 @@ def _index_and_report(io: Io, conn, repo_ids: list[int]) -> int:
     for repo_id in repo_ids:
         try:
             result = coderepos.index_repo(
-                conn, repo_id, keep_out=coderepos.app_folders(io.deps.data_dir, io.deps.settings)
+                conn, repo_id, keep_out=coderepos.app_folders(conn, io.deps.data_dir, io.deps.settings)
             )
         except coderepos.IndexBusy:
             io.fail(f"repo {repo_id} is being indexed by another run; try again when it is done")
@@ -1540,7 +1540,9 @@ def cmd_backup(args: argparse.Namespace, io: Io) -> int:
     deps = io.deps
     text = str(args.folder) if args.folder is not None else deps.settings.backup_dir
     try:
-        target = backup.check_folder(text, deps.data_dir, deps.settings)
+        target = backup.check_folder(
+            text, deps.data_dir, deps.settings, backup.stored_space_folders(deps.data_dir, deps.settings)
+        )
         plan = backup.make_plan(deps.data_dir)
         run = backup.BackupRun(plan, deps.data_dir, target)
     except backup.BackupRefused as exc:

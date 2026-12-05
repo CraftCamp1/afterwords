@@ -84,6 +84,7 @@ NOT_FOUND = {404: _PROBLEM}
 CONFLICT = {409: _PROBLEM}
 NOT_FOUND_OR_CONFLICT = {404: _PROBLEM, 409: _PROBLEM}
 EXPORT_PROBLEMS = {404: _PROBLEM, 409: _PROBLEM, 503: _PROBLEM}
+MAX_SPACES = 20
 
 # The level meters' rate while recording: enough for bars that follow speech.
 LEVELS_INTERVAL_S = 0.1
@@ -318,8 +319,11 @@ def _record(model: type[RecordT], value: dict[str, Any] | None) -> RecordT | Non
         return None
 
 
-def _settings(settings: Settings) -> m.SettingsOut:
-    return m.SettingsOut.model_validate({k: getattr(settings, k) for k in EDITABLE_SETTINGS})
+def _settings(settings: Settings, conn: sqlite3.Connection) -> m.SettingsOut:
+    values = {k: getattr(settings, k) for k in EDITABLE_SETTINGS}
+    # The saved default can name a space that is gone.
+    values["default_space"] = store.space_or_first(conn, settings.default_space)
+    return m.SettingsOut.model_validate(values)
 
 
 def _summary(conn: sqlite3.Connection, summary: models.Summary) -> m.Summary:
@@ -609,6 +613,10 @@ def create_app(
         issues = [{"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
         return JSONResponse({"detail": issues}, status_code=422)
 
+    @app.exception_handler(store.UnknownSpaceError)
+    async def unknown_space(request: Any, exc: store.UnknownSpaceError) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=409)
+
     def conn() -> sqlite3.Connection:
         assert state.conn is not None
         return state.conn
@@ -624,6 +632,23 @@ def create_app(
             return store.get_tag(conn(), tag_id)
         except KeyError:
             raise HTTPException(404, f"tag {tag_id} not found") from None
+
+    def space_or_404(key: str) -> models.Space:
+        try:
+            return store.get_space(conn(), key)
+        except KeyError:
+            raise HTTPException(404, "that space does not exist") from None
+
+    def space_out(space: models.Space) -> m.Space:
+        return m.Space(
+            key=space.key,
+            name=space.name,
+            export_dir=space.export_dir or "",
+            folder=str(exporter.space_folder(exporter.export_dir(deps.settings), space)),
+            is_default=space.key == store.space_or_first(conn(), deps.settings.default_space),
+            meeting_count=space.meeting_count,
+            repo_count=space.repo_count,
+        )
 
     def template_or_404(template_id: int) -> models.Template:
         try:
@@ -747,7 +772,7 @@ def create_app(
         meeting = store.create_notes_meeting(
             conn(),
             title=body.title,
-            space=body.space or deps.settings.default_space,
+            space=body.space or store.space_or_first(conn(), deps.settings.default_space),
             engine=body.engine or deps.settings.default_engine,
             started_at=iso(body.started_at) if body.started_at else None,
         )
@@ -1616,11 +1641,78 @@ def create_app(
             raise HTTPException(404, f"tag {tag_id} not found")
         return Response(status_code=204)
 
+    # Spaces
+
+    @app.get("/spaces", operation_id="listSpaces", tags=["spaces"])
+    async def list_spaces() -> list[m.Space]:
+        """The spaces meetings and linked repos are grouped by, in the order they were added."""
+        return [space_out(s) for s in store.list_spaces(conn())]
+
+    @app.post("/spaces", operation_id="createSpace", tags=["spaces"], status_code=201, responses=CONFLICT)
+    async def create_space(body: m.SpaceCreate) -> m.Space:
+        """409 when a space has that name already, in any letter case, or there are 20 spaces."""
+        if len(store.list_spaces(conn())) >= MAX_SPACES:
+            raise HTTPException(409, f"there can be at most {MAX_SPACES} spaces")
+        try:
+            space = store.create_space(conn(), body.name)
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "a space with that name exists already") from None
+        log.info("space added")
+        return space_out(space)
+
+    @app.patch(
+        "/spaces/{key}", operation_id="updateSpace", tags=["spaces"], responses=NOT_FOUND_OR_CONFLICT
+    )
+    async def update_space(key: m.SpaceName, body: m.SpacePatch) -> m.Space:
+        """Rename the space or choose its own export folder. Files exported earlier stay where they
+        are. 409 when the name is taken, or the folder is, holds or sits in a linked repo folder."""
+        space_or_404(key)
+        changes = body.model_dump()
+        if "export_dir" in changes:
+            folder = changes["export_dir"]
+            if folder and coderepos.linked_repo_clash(conn(), Path(folder)):
+                raise HTTPException(
+                    409, "the export folder is, holds or sits in a linked repo folder; choose another folder"
+                )
+            changes["export_dir"] = folder or None
+        try:
+            space = store.update_space(conn(), key, **changes)
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "a space with that name exists already") from None
+        log.info("space updated: %s", ", ".join(sorted(changes)))
+        return space_out(space)
+
+    @app.delete(
+        "/spaces/{key}",
+        operation_id="deleteSpace",
+        tags=["spaces"],
+        status_code=204,
+        response_class=Response,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def delete_space(
+        key: m.SpaceName,
+        move_to: Annotated[m.SpaceName, Query(description="The space its meetings and repos move to")],
+    ) -> Response:
+        """Removes the space. Its meetings and linked repos move to another space first, and that
+        space becomes the default when the removed one was. Exported files stay where they are. 409
+        when move_to is this space or does not exist."""
+        space_or_404(key)
+        was_default = key == store.space_or_first(conn(), deps.settings.default_space)
+        try:
+            moved = store.delete_space(conn(), key, move_to)
+        except (KeyError, ValueError):
+            raise HTTPException(409, "choose another space for the meetings to move to") from None
+        if was_default:
+            save_settings({"default_space": move_to})
+        log.info("space removed: %d meetings moved", moved)
+        return Response(status_code=204)
+
     # Settings
 
     @app.get("/settings", operation_id="getSettings", tags=["settings"])
     async def get_settings() -> m.SettingsOut:
-        return _settings(deps.settings)
+        return _settings(deps.settings, conn())
 
     @app.patch("/settings", operation_id="updateSettings", tags=["settings"], responses={
         409: _PROBLEM, 503: _PROBLEM,
@@ -1628,8 +1720,8 @@ def create_app(
     async def update_settings(body: m.SettingsPatch) -> m.SettingsOut:
         """Change some settings. Unknown or non-editable keys are refused (422). Choosing the default
         engine also finishes the first-run setup. 409 with a sentence when delete_after_days would not be
-        more than archive_after_days, and when the export or Logseq folder would be, hold or sit in a
-        linked repo folder."""
+        more than archive_after_days, when the export or Logseq folder would be, hold or sit in a linked
+        repo folder, and when default_space names no space."""
         changes = body.model_dump()
         if "archive_after_days" in changes or "delete_after_days" in changes:
             problem = retention.days_problem(
@@ -1640,13 +1732,18 @@ def create_app(
                 raise HTTPException(409, problem)
         if (problem := app_folder_problem(changes)) is not None:
             raise HTTPException(409, problem)
+        if "default_space" in changes:
+            try:
+                store.get_space(conn(), changes["default_space"])
+            except KeyError:
+                raise HTTPException(409, "that space does not exist") from None
         if "default_engine" in changes:
             changes["setup_done"] = True
         old_default = deps.settings.default_engine
         save_settings(changes)
         if "default_engine" in changes:
             follow_default(old_default)
-        return _settings(deps.settings)
+        return _settings(deps.settings, conn())
 
     def app_folder_problem(changes: dict[str, Any]) -> str | None:
         # Exported meetings must never become part of a linked repo, nor a repo part of an export.
@@ -1970,9 +2067,9 @@ def create_app(
         responses=EXPORT_PROBLEMS,
     )
     async def export_meeting_file(meeting_id: m.DbId, body: m.ExportRequest | None = None) -> m.ExportedFile:
-        """Writes the meeting as a Markdown file in its space's folder (Work or Personal) in the export
-        folder. A re-export replaces its own earlier file while that is unchanged; any other file with
-        the name gets a numbered name. 409 while the meeting is recording or being processed."""
+        """Writes the meeting as a Markdown file in its space's folder (see listSpaces). A re-export
+        replaces its own earlier file while that is unchanged; any other file with the name gets a
+        numbered name. 409 while the meeting is recording or being processed."""
         meeting_or_404(meeting_id)
         try:
             result = exporter.export_file(
@@ -2075,8 +2172,14 @@ def create_app(
             batch.add(meeting.id)
             await asyncio.sleep(BATCH_PAUSE_S)
         result = batch.result()
+        names = {s.key: s.name for s in store.list_spaces(conn())}
+        written = [
+            m.SpaceExportCount(space=key, name=names[key], count=count)
+            for key, count in result.spaces.items()
+            if key in names
+        ]
         return m.BatchExportResult.model_validate(
-            asdict(result) | {"target": body.target, "folder": str(result.folder)}
+            asdict(result) | {"target": body.target, "folder": str(result.folder), "spaces": written}
         )
 
     @app.get("/export/folders", operation_id="getExportFolders", tags=["export"])
@@ -2162,7 +2265,7 @@ def create_app(
             try:
                 coderepos.index_repo(
                     db, repo_id, claimed=True, stop=state.stop_indexing,
-                    keep_out=coderepos.app_folders(deps.data_dir, deps.settings),
+                    keep_out=coderepos.app_folders(db, deps.data_dir, deps.settings),
                 )
             except BaseException:
                 pass  # index_repo recorded the reason on the repo and logged it
@@ -2187,7 +2290,7 @@ def create_app(
         try:
             repo = coderepos.add_repo(
                 conn(), body.path, body.space, body.name,
-                keep_out=coderepos.app_folders(deps.data_dir, deps.settings),
+                keep_out=coderepos.app_folders(conn(), deps.data_dir, deps.settings),
             )
         except coderepos.RepoError as exc:
             raise HTTPException(409, str(exc)) from None
@@ -2372,6 +2475,10 @@ def create_app(
 
     # Backup
 
+    def space_folders() -> list[Path]:
+        # Its own read: these handlers run in the thread pool, and the shared connection is the loop's.
+        return backup.stored_space_folders(deps.data_dir, deps.settings)
+
     def backup_status() -> m.BackupStatus:
         settings = deps.settings
         current = state.backup
@@ -2379,7 +2486,7 @@ def create_app(
         # While a run goes on the folder is not looked at: polled each second, a share that dropped
         # away would hold up every answer. The run itself fails with a sentence then.
         problem = None if current is not None else backup.folder_problem(
-            settings.backup_dir, deps.data_dir, settings
+            settings.backup_dir, deps.data_dir, settings, space_folders()
         )
         if current is not None:
             p = current.run.progress
@@ -2425,7 +2532,9 @@ def create_app(
         folder, or the export or Logseq folders. A folder that does not exist yet (an unplugged drive)
         is kept, and folder_problem says so."""
         if body.folder:
-            problem = backup.rule_problem(body.folder, deps.data_dir, deps.settings)
+            problem = backup.rule_problem(
+                body.folder, deps.data_dir, deps.settings, space_folders()
+            )
             if problem:
                 raise HTTPException(409, problem)
         save_settings({"backup_dir": body.folder})
@@ -2443,7 +2552,9 @@ def create_app(
             if state.backup is not None:
                 raise HTTPException(409, "A backup is already running.")
             try:
-                target = backup.check_folder(deps.settings.backup_dir, deps.data_dir, deps.settings)
+                target = backup.check_folder(
+                    deps.settings.backup_dir, deps.data_dir, deps.settings, space_folders()
+                )
                 plan = backup.make_plan(deps.data_dir)
                 run = backup.BackupRun(plan, deps.data_dir, target)
             except backup.BackupRefused as exc:

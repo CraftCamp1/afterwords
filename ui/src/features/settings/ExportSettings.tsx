@@ -5,7 +5,7 @@ import type { Settings } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Field } from '../../components/Field'
 import { batchRequest, batchResultText, type BatchChoice } from '../../lib/batchExport'
-import { SPACES } from '../../lib/engines'
+import { useSpaceChoices } from '../../lib/spaces'
 import controls from '../../styles/controls.module.css'
 import { ChooseFolder } from './ChooseFolder'
 import { SelectField, TextField } from './fields'
@@ -48,20 +48,23 @@ export function ExportSettings({ settings }: { settings: Settings }) {
           </div>
           {problem && <p className={styles.warning}>{problem}</p>}
           <LogseqDbSettings />
-          <BatchExport defaultSpace={settings.default_space} logseqProblem={folders.data?.logseq_problem ?? null} />
+          <BatchExport logseqProblem={folders.data?.logseq_problem ?? null} />
         </>
       )}
     </SettingsSection>
   )
 }
 
-function BatchExport({ defaultSpace, logseqProblem }: { defaultSpace: Settings['default_space']; logseqProblem: string | null }) {
+function BatchExport({ logseqProblem }: { logseqProblem: string | null }) {
+  const spaces = useSpaceChoices()
   const tags = useTags()
   const batch = useBatchExport()
-  const [choice, setChoice] = useState<BatchChoice>({ space: defaultSpace, tagId: null, from: '', to: '', target: 'file' })
+  const [chosen, setChoice] = useState<BatchChoice>({ space: '', tagId: null, from: '', to: '', target: 'file' })
+  // The default space until another is chosen.
+  const choice = { ...chosen, space: chosen.space || (spaces.defaultKey ?? 'all') }
   const change = (next: Partial<BatchChoice>) => {
     batch.reset()
-    setChoice({ ...choice, ...next })
+    setChoice({ ...chosen, ...next })
   }
   const built = batchRequest(choice)
   const blocked = 'problem' in built ? built.problem : choice.target === 'logseq' ? logseqProblem : null
@@ -70,13 +73,13 @@ function BatchExport({ defaultSpace, logseqProblem }: { defaultSpace: Settings['
   return (
     <div className={styles.batch}>
       <h3 className={styles.subTitle}>Export several meetings</h3>
-      <p className={styles.hint}>From one space or both, by tag, by dates or both. Meetings still being processed are left out.</p>
+      <p className={styles.hint}>From one space or all, by tag, by dates or both. Meetings still being processed are left out.</p>
       <div className={styles.batchFields}>
         <SelectField
           label="Space"
           value={choice.space}
-          onChange={(v) => change({ space: v === 'all' ? 'all' : v === 'personal' ? 'personal' : 'work' })}
-          options={[...SPACES, { value: 'all', label: 'All' }]}
+          onChange={(v) => change({ space: v })}
+          options={[...spaces.options, { value: 'all', label: 'All' }]}
         />
         <SelectField
           label="Tag"

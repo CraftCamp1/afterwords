@@ -42,15 +42,14 @@ describe('batchResultText', () => {
     replaced: 0,
     skipped: 0,
     failed: 0,
-    work: 0,
-    personal: 0,
+    spaces: [],
     ...r,
   })
 
   it('says what was written and where', () => {
     expect(batchResultText(result({}), 'work')).toBe('No meetings match.')
-    expect(batchResultText(result({ matched: 1, created: 1, work: 1 }), 'work')).toBe('Exported 1 meeting to D:\\Exports.')
-    expect(batchResultText(result({ matched: 4, created: 2, replaced: 1, skipped: 1, work: 3 }), 'work')).toBe(
+    expect(batchResultText(result({ matched: 1, created: 1 }), 'work')).toBe('Exported 1 meeting to D:\\Exports.')
+    expect(batchResultText(result({ matched: 4, created: 2, replaced: 1, skipped: 1 }), 'work')).toBe(
       'Exported 3 meetings to D:\\Exports: 2 new, 1 updated; 1 meeting still being processed left out.',
     )
     expect(batchResultText(result({ target: 'logseq', matched: 2, failed: 2 }), 'personal')).toBe(
@@ -58,9 +57,9 @@ describe('batchResultText', () => {
     )
   })
 
-  it('counts each space when both were chosen', () => {
-    expect(batchResultText(result({ matched: 3, created: 3, work: 2, personal: 1 }), 'all')).toBe(
-      'Exported 3 meetings to D:\\Exports: 2 work, 1 personal.',
+  it('counts each space when all were chosen', () => {
+    expect(batchResultText(result({ matched: 3, created: 3, spaces: [{ space: 'work', name: 'Work', count: 2 }, { space: 'side', name: 'Side project', count: 1 }] }), 'all')).toBe(
+      'Exported 3 meetings to D:\\Exports: 2 Work, 1 Side project.',
     )
   })
 })

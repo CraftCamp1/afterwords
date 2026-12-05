@@ -45,7 +45,8 @@ from meetingnotes.models import (
 )
 from meetingnotes.speakers import check_token_format
 
-SpaceName = Literal["work", "personal"]
+# A space's key, as getSpaces lists them. It stays the same when the space is renamed.
+SpaceName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,40}$")]
 # "ollama" is shown as "free", "claude" and "claude_api" as "fast", and "openai" (any OpenAI-compatible
 # service) as "custom" (see EngineStatus.label).
 EngineName = Literal["ollama", "claude", "claude_api", "openai"]
@@ -689,6 +690,41 @@ class SpeakerRename(Request):
     display_name: SpeakerName | None = Field(description="null goes back to the label")
 
 
+# Spaces
+
+
+def _one_line(value: str) -> str:
+    if any(ord(c) < 32 or c == "\x7f" for c in value):
+        raise ValueError("a name is one line of text")
+    return value
+
+
+SpaceTitle = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), AfterValidator(_one_line)
+]
+
+
+class Space(BaseModel):
+    key: SpaceName
+    name: str
+    export_dir: str = Field(description="The space's own export folder; empty when it has none")
+    folder: str = Field(description="Where its Markdown exports go")
+    is_default: bool = Field(description="New meetings go here unless another space is chosen")
+    meeting_count: int
+    repo_count: int
+
+
+class SpaceCreate(Request):
+    name: SpaceTitle
+
+
+class SpacePatch(Request):
+    name: SpaceTitle | MISSING = MISSING
+    export_dir: FolderSetting | MISSING = Field(
+        default=MISSING, description="Empty goes back to a folder named after the space in the export folder"
+    )
+
+
 # Tags
 
 
@@ -1172,7 +1208,7 @@ class LogseqDbExport(BaseModel):
 
 class BatchExportRequest(Request):
     target: ExportTargetName
-    space: Literal["work", "personal", "all"] = Field(description="Both spaces only when chosen as all")
+    space: SpaceName = Field(description="A space's key, or all for every space")
     tag_id: DbId | None = None
     started_from: AwareDatetime | None = Field(
         default=None, alias="from", description="Inclusive, with a UTC offset"
@@ -1189,6 +1225,12 @@ class BatchExportRequest(Request):
         return self
 
 
+class SpaceExportCount(BaseModel):
+    space: SpaceName
+    name: str
+    count: int
+
+
 class BatchExportResult(BaseModel):
     target: ExportTargetName
     folder: str
@@ -1197,8 +1239,7 @@ class BatchExportResult(BaseModel):
     replaced: int = Field(description="Earlier exports updated in place")
     skipped: int = Field(description="Still recording or being processed")
     failed: int
-    work: int = Field(description="Meetings written from the work space")
-    personal: int = Field(description="Meetings written from the personal space")
+    spaces: list[SpaceExportCount] = Field(description="Meetings written, for each space that had any")
 
 
 class LogseqStatus(BaseModel):

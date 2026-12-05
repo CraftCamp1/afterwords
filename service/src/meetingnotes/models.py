@@ -1,8 +1,6 @@
 from dataclasses import dataclass, field
 from typing import Literal
 
-Space = Literal["work", "personal"]
-SPACES = ("work", "personal")
 # Summary engines; the interface calls them "free" (ollama), "fast" (claude, and claude_api with the
 # person's own key) and "custom" (openai: any OpenAI-compatible service).
 ENGINE_NAMES = ("ollama", "claude", "claude_api", "openai")
@@ -54,7 +52,7 @@ class Meeting:
     started_at: str
     ended_at: str | None
     language: str | None
-    space: Space
+    space: str
     status: MeetingStatus
     engine: str
     label_speakers: bool
@@ -128,6 +126,17 @@ class Summary:
     job_id: int | None = None
     engine_display_name: str | None = None
     destination: str | None = None
+
+
+@dataclass(frozen=True)
+class Space:
+    """What meetings and repos are grouped by. The key is stored on them and never changes."""
+
+    key: str
+    name: str
+    export_dir: str | None
+    meeting_count: int = 0
+    repo_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -313,7 +322,7 @@ class Repo:
     id: int
     path: str
     name: str
-    space: Space
+    space: str
     created_at: str
     index_state: RepoIndexState
     index_error: str | None
@@ -329,7 +338,7 @@ class Repo:
 class CodeMatchRun:
     meeting_id: int
     summary_id: int | None
-    space: Space
+    space: str
     computed_at: str
     topic_count: int
 
@@ -385,7 +394,7 @@ class ActionItem:
     updated_at: str
     meeting_title: str
     meeting_started_at: str
-    meeting_space: Space
+    meeting_space: str
 
 
 RetentionOutcome = Literal[

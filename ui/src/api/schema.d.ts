@@ -754,6 +754,57 @@ export interface paths {
         patch: operations["updateTag"];
         trace?: never;
     };
+    "/spaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Spaces
+         * @description The spaces meetings and linked repos are grouped by, in the order they were added.
+         */
+        get: operations["listSpaces"];
+        put?: never;
+        /**
+         * Create Space
+         * @description 409 when a space has that name already, in any letter case, or there are 20 spaces.
+         */
+        post: operations["createSpace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Space
+         * @description Removes the space. Its meetings and linked repos move to another space first, and that
+         *     space becomes the default when the removed one was. Exported files stay where they are. 409
+         *     when move_to is this space or does not exist.
+         */
+        delete: operations["deleteSpace"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Space
+         * @description Rename the space or choose its own export folder. Files exported earlier stay where they
+         *     are. 409 when the name is taken, or the folder is, holds or sits in a linked repo folder.
+         */
+        patch: operations["updateSpace"];
+        trace?: never;
+    };
     "/settings": {
         parameters: {
             query?: never;
@@ -772,8 +823,8 @@ export interface paths {
          * Update Settings
          * @description Change some settings. Unknown or non-editable keys are refused (422). Choosing the default
          *     engine also finishes the first-run setup. 409 with a sentence when delete_after_days would not be
-         *     more than archive_after_days, and when the export or Logseq folder would be, hold or sit in a
-         *     linked repo folder.
+         *     more than archive_after_days, when the export or Logseq folder would be, hold or sit in a linked
+         *     repo folder, and when default_space names no space.
          */
         patch: operations["updateSettings"];
         trace?: never;
@@ -1151,9 +1202,9 @@ export interface paths {
         put?: never;
         /**
          * Export Meeting File
-         * @description Writes the meeting as a Markdown file in its space's folder (Work or Personal) in the export
-         *     folder. A re-export replaces its own earlier file while that is unchanged; any other file with
-         *     the name gets a numbered name. 409 while the meeting is recording or being processed.
+         * @description Writes the meeting as a Markdown file in its space's folder (see listSpaces). A re-export
+         *     replaces its own earlier file while that is unchanged; any other file with the name gets a
+         *     numbered name. 409 while the meeting is recording or being processed.
          */
         post: operations["exportMeetingFile"];
         delete?: never;
@@ -1656,11 +1707,8 @@ export interface components {
              * Format: date-time
              */
             meeting_started_at: string;
-            /**
-             * Meeting Space
-             * @enum {string}
-             */
-            meeting_space: "work" | "personal";
+            /** Meeting Space */
+            meeting_space: string;
             /**
              * Position
              * @description Order within the meeting: the summary's order, then the rest
@@ -1884,10 +1932,9 @@ export interface components {
             target: "file" | "logseq";
             /**
              * Space
-             * @description Both spaces only when chosen as all
-             * @enum {string}
+             * @description A space's key, or all for every space
              */
-            space: "work" | "personal" | "all";
+            space: string;
             /** Tag Id */
             tag_id?: number | null;
             /**
@@ -1935,15 +1982,10 @@ export interface components {
             /** Failed */
             failed: number;
             /**
-             * Work
-             * @description Meetings written from the work space
+             * Spaces
+             * @description Meetings written, for each space that had any
              */
-            work: number;
-            /**
-             * Personal
-             * @description Meetings written from the personal space
-             */
-            personal: number;
+            spaces: components["schemas"]["SpaceExportCount"][];
         };
         /** ChoiceBody */
         ChoiceBody: {
@@ -2152,11 +2194,8 @@ export interface components {
         CodeMatches: {
             /** Meeting Id */
             meeting_id: number;
-            /**
-             * Space
-             * @enum {string}
-             */
-            space: "work" | "personal";
+            /** Space */
+            space: string;
             /**
              * Repo Count
              * @description Repos linked to the meeting's space; 0 means none to search
@@ -2209,9 +2248,8 @@ export interface components {
             /**
              * Space
              * @description Only meetings of this space are matched against this repo
-             * @enum {string}
              */
-            space: "work" | "personal";
+            space: string;
             /** Created At */
             created_at: string;
             /**
@@ -2248,11 +2286,8 @@ export interface components {
         CodeRepoCreate: {
             /** Path */
             path: string;
-            /**
-             * Space
-             * @enum {string}
-             */
-            space: "work" | "personal";
+            /** Space */
+            space: string;
             /**
              * Name
              * @description Shown name; the folder name when missing
@@ -2780,7 +2815,7 @@ export interface components {
              * Space
              * @description null uses default_space
              */
-            space?: ("work" | "personal") | null;
+            space?: string | null;
             /**
              * Engine
              * @description null uses default_engine
@@ -3009,11 +3044,8 @@ export interface components {
             duration_ms: number | null;
             /** Language */
             language: string | null;
-            /**
-             * Space
-             * @enum {string}
-             */
-            space: "work" | "personal";
+            /** Space */
+            space: string;
             /**
              * Status
              * @enum {string}
@@ -3103,11 +3135,8 @@ export interface components {
              * @description With a UTC offset; ended_at moves by the same amount
              */
             started_at?: string;
-            /**
-             * Space
-             * @enum {string}
-             */
-            space?: "work" | "personal";
+            /** Space */
+            space?: string;
             /**
              * Engine
              * @enum {string}
@@ -3142,7 +3171,7 @@ export interface components {
              * Space
              * @description null uses default_space
              */
-            space?: ("work" | "personal") | null;
+            space?: string | null;
             /**
              * Engine
              * @description null uses default_engine
@@ -3553,7 +3582,7 @@ export interface components {
              */
             q: string;
             /** Space */
-            space?: ("work" | "personal") | null;
+            space?: string | null;
             /** Tag Id */
             tag_id?: number | null;
             /** Status */
@@ -3661,11 +3690,8 @@ export interface components {
         };
         /** SettingsOut */
         SettingsOut: {
-            /**
-             * Default Space
-             * @enum {string}
-             */
-            default_space: "work" | "personal";
+            /** Default Space */
+            default_space: string;
             /**
              * Default Engine
              * @enum {string}
@@ -3746,11 +3772,8 @@ export interface components {
         };
         /** SettingsPatch */
         SettingsPatch: {
-            /**
-             * Default Space
-             * @enum {string}
-             */
-            default_space?: "work" | "personal";
+            /** Default Space */
+            default_space?: string;
             /**
              * Default Engine
              * @enum {string}
@@ -3896,6 +3919,56 @@ export interface components {
              */
             signal: boolean;
         };
+        /** Space */
+        Space: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Export Dir
+             * @description The space's own export folder; empty when it has none
+             */
+            export_dir: string;
+            /**
+             * Folder
+             * @description Where its Markdown exports go
+             */
+            folder: string;
+            /**
+             * Is Default
+             * @description New meetings go here unless another space is chosen
+             */
+            is_default: boolean;
+            /** Meeting Count */
+            meeting_count: number;
+            /** Repo Count */
+            repo_count: number;
+        };
+        /** SpaceCreate */
+        SpaceCreate: {
+            /** Name */
+            name: string;
+        };
+        /** SpaceExportCount */
+        SpaceExportCount: {
+            /** Space */
+            space: string;
+            /** Name */
+            name: string;
+            /** Count */
+            count: number;
+        };
+        /** SpacePatch */
+        SpacePatch: {
+            /** Name */
+            name?: string;
+            /**
+             * Export Dir
+             * @description Empty goes back to a folder named after the space in the export folder
+             */
+            export_dir?: string;
+        };
         /** Speaker */
         Speaker: {
             /** Label */
@@ -4020,7 +4093,7 @@ export interface components {
             /** Title */
             title?: string | null;
             /** Space */
-            space?: ("work" | "personal") | null;
+            space?: string | null;
             /** Engine */
             engine?: ("ollama" | "claude" | "claude_api" | "openai") | null;
             /**
@@ -4331,7 +4404,7 @@ export interface operations {
     listMeetings: {
         parameters: {
             query?: {
-                space?: ("work" | "personal") | null;
+                space?: string | null;
                 tag_id?: number | null;
                 status?: ("recording" | "queued" | "processing" | "done" | "failed") | null;
                 /** @description Inclusive, with a UTC offset */
@@ -5800,7 +5873,7 @@ export interface operations {
     listActionItems: {
         parameters: {
             query?: {
-                space?: ("work" | "personal") | null;
+                space?: string | null;
                 state?: "open" | "done" | "all";
                 /** @description The whole name, any case */
                 owner?: string | null;
@@ -6793,6 +6866,216 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Tag"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    listSpaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Space"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    createSpace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Space"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    deleteSpace: {
+        parameters: {
+            query: {
+                /** @description The space its meetings and repos move to */
+                move_to: string;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    updateSpace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpacePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Space"];
                 };
             };
             /** @description Unauthorized */
@@ -8455,7 +8738,7 @@ export interface operations {
     listCodeRepos: {
         parameters: {
             query?: {
-                space?: ("work" | "personal") | null;
+                space?: string | null;
             };
             header?: never;
             path?: never;

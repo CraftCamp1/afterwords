@@ -96,7 +96,7 @@ def import_file(
             meeting = store.create_meeting(
                 conn,
                 title=title or f"Import {path.stem}"[:300],
-                space=space or settings.default_space,
+                space=space or store.space_or_first(conn, settings.default_space),
                 engine=engine or settings.default_engine,
                 label_speakers=settings.label_speakers_default if label_speakers is None else label_speakers,
                 started_at=iso(started_at),

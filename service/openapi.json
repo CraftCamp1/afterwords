@@ -104,11 +104,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "work",
-                    "personal"
-                  ],
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]{1,40}$"
                 },
                 {
                   "type": "null"
@@ -2286,11 +2283,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "work",
-                    "personal"
-                  ],
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]{1,40}$"
                 },
                 {
                   "type": "null"
@@ -3813,6 +3807,273 @@
         }
       }
     },
+    "/spaces": {
+      "get": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "List Spaces",
+        "description": "The spaces meetings and linked repos are grouped by, in the order they were added.",
+        "operationId": "listSpaces",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Space"
+                  },
+                  "type": "array",
+                  "title": "Response Listspaces"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "Create Space",
+        "description": "409 when a space has that name already, in any letter case, or there are 20 spaces.",
+        "operationId": "createSpace",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Space"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/spaces/{key}": {
+      "patch": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "Update Space",
+        "description": "Rename the space or choose its own export folder. Files exported earlier stay where they\nare. 409 when the name is taken, or the folder is, holds or sits in a linked repo folder.",
+        "operationId": "updateSpace",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,40}$",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpacePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Space"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "Delete Space",
+        "description": "Removes the space. Its meetings and linked repos move to another space first, and that\nspace becomes the default when the removed one was. Exported files stay where they are. 409\nwhen move_to is this space or does not exist.",
+        "operationId": "deleteSpace",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,40}$",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "move_to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,40}$",
+              "description": "The space its meetings and repos move to",
+              "title": "Move To"
+            },
+            "description": "The space its meetings and repos move to"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/settings": {
       "get": {
         "tags": [
@@ -3858,7 +4119,7 @@
           "settings"
         ],
         "summary": "Update Settings",
-        "description": "Change some settings. Unknown or non-editable keys are refused (422). Choosing the default\nengine also finishes the first-run setup. 409 with a sentence when delete_after_days would not be\nmore than archive_after_days, and when the export or Logseq folder would be, hold or sit in a\nlinked repo folder.",
+        "description": "Change some settings. Unknown or non-editable keys are refused (422). Choosing the default\nengine also finishes the first-run setup. 409 with a sentence when delete_after_days would not be\nmore than archive_after_days, when the export or Logseq folder would be, hold or sit in a linked\nrepo folder, and when default_space names no space.",
         "operationId": "updateSettings",
         "requestBody": {
           "content": {
@@ -5257,7 +5518,7 @@
           "export"
         ],
         "summary": "Export Meeting File",
-        "description": "Writes the meeting as a Markdown file in its space's folder (Work or Personal) in the export\nfolder. A re-export replaces its own earlier file while that is unchanged; any other file with\nthe name gets a numbered name. 409 while the meeting is recording or being processed.",
+        "description": "Writes the meeting as a Markdown file in its space's folder (see listSpaces). A re-export\nreplaces its own earlier file while that is unchanged; any other file with the name gets a\nnumbered name. 409 while the meeting is recording or being processed.",
         "operationId": "exportMeetingFile",
         "parameters": [
           {
@@ -5912,11 +6173,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "work",
-                    "personal"
-                  ],
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]{1,40}$"
                 },
                 {
                   "type": "null"
@@ -7183,10 +7441,7 @@
           },
           "meeting_space": {
             "type": "string",
-            "enum": [
-              "work",
-              "personal"
-            ],
+            "pattern": "^[a-z0-9-]{1,40}$",
             "title": "Meeting Space"
           },
           "position": {
@@ -7687,13 +7942,9 @@
           },
           "space": {
             "type": "string",
-            "enum": [
-              "work",
-              "personal",
-              "all"
-            ],
+            "pattern": "^[a-z0-9-]{1,40}$",
             "title": "Space",
-            "description": "Both spaces only when chosen as all"
+            "description": "A space's key, or all for every space"
           },
           "tag_id": {
             "anyOf": [
@@ -7803,15 +8054,13 @@
             "type": "integer",
             "title": "Failed"
           },
-          "work": {
-            "type": "integer",
-            "title": "Work",
-            "description": "Meetings written from the work space"
-          },
-          "personal": {
-            "type": "integer",
-            "title": "Personal",
-            "description": "Meetings written from the personal space"
+          "spaces": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceExportCount"
+            },
+            "type": "array",
+            "title": "Spaces",
+            "description": "Meetings written, for each space that had any"
           }
         },
         "type": "object",
@@ -7823,8 +8072,7 @@
           "replaced",
           "skipped",
           "failed",
-          "work",
-          "personal"
+          "spaces"
         ],
         "title": "BatchExportResult"
       },
@@ -8289,10 +8537,7 @@
           },
           "space": {
             "type": "string",
-            "enum": [
-              "work",
-              "personal"
-            ],
+            "pattern": "^[a-z0-9-]{1,40}$",
             "title": "Space"
           },
           "repo_count": {
@@ -8384,10 +8629,7 @@
           },
           "space": {
             "type": "string",
-            "enum": [
-              "work",
-              "personal"
-            ],
+            "pattern": "^[a-z0-9-]{1,40}$",
             "title": "Space",
             "description": "Only meetings of this space are matched against this repo"
           },
@@ -8481,10 +8723,7 @@
           },
           "space": {
             "type": "string",
-            "enum": [
-              "work",
-              "personal"
-            ],
+            "pattern": "^[a-z0-9-]{1,40}$",
             "title": "Space"
           },
           "name": {
@@ -9631,10 +9870,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "work",
-                  "personal"
-                ]
+                "pattern": "^[a-z0-9-]{1,40}$"
               },
               {
                 "type": "null"
@@ -10169,10 +10405,7 @@
           },
           "space": {
             "type": "string",
-            "enum": [
-              "work",
-              "personal"
-            ],
+            "pattern": "^[a-z0-9-]{1,40}$",
             "title": "Space"
           },
           "status": {
@@ -10407,10 +10640,7 @@
           },
           "space": {
             "type": "string",
-            "enum": [
-              "work",
-              "personal"
-            ],
+            "pattern": "^[a-z0-9-]{1,40}$",
             "title": "Space"
           },
           "engine": {
@@ -10468,10 +10698,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "work",
-                  "personal"
-                ]
+                "pattern": "^[a-z0-9-]{1,40}$"
               },
               {
                 "type": "null"
@@ -11491,10 +11718,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "work",
-                  "personal"
-                ]
+                "pattern": "^[a-z0-9-]{1,40}$"
               },
               {
                 "type": "null"
@@ -11748,10 +11972,7 @@
         "properties": {
           "default_space": {
             "type": "string",
-            "enum": [
-              "work",
-              "personal"
-            ],
+            "pattern": "^[a-z0-9-]{1,40}$",
             "title": "Default Space"
           },
           "default_engine": {
@@ -11925,10 +12146,7 @@
         "properties": {
           "default_space": {
             "type": "string",
-            "enum": [
-              "work",
-              "personal"
-            ],
+            "pattern": "^[a-z0-9-]{1,40}$",
             "title": "Default Space"
           },
           "default_engine": {
@@ -12258,6 +12476,112 @@
         ],
         "title": "SourceLevel"
       },
+      "Space": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,40}$",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "export_dir": {
+            "type": "string",
+            "title": "Export Dir",
+            "description": "The space's own export folder; empty when it has none"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder",
+            "description": "Where its Markdown exports go"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "description": "New meetings go here unless another space is chosen"
+          },
+          "meeting_count": {
+            "type": "integer",
+            "title": "Meeting Count"
+          },
+          "repo_count": {
+            "type": "integer",
+            "title": "Repo Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "export_dir",
+          "folder",
+          "is_default",
+          "meeting_count",
+          "repo_count"
+        ],
+        "title": "Space"
+      },
+      "SpaceCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SpaceCreate"
+      },
+      "SpaceExportCount": {
+        "properties": {
+          "space": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,40}$",
+            "title": "Space"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "space",
+          "name",
+          "count"
+        ],
+        "title": "SpaceExportCount"
+      },
+      "SpacePatch": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "export_dir": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Export Dir",
+            "description": "Empty goes back to a folder named after the space in the export folder"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SpacePatch"
+      },
       "Speaker": {
         "properties": {
           "label": {
@@ -12524,10 +12848,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "work",
-                  "personal"
-                ]
+                "pattern": "^[a-z0-9-]{1,40}$"
               },
               {
                 "type": "null"

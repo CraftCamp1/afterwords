@@ -281,7 +281,7 @@ class RecordingSession:
             meeting = store.create_meeting(
                 conn,
                 title=title or default_title(),
-                space=space or deps.settings.default_space,
+                space=space or store.space_or_first(conn, deps.settings.default_space),
                 engine=engine or deps.settings.default_engine,
                 label_speakers=(
                     deps.settings.label_speakers_default if label_speakers is None else label_speakers

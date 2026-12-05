@@ -8,7 +8,8 @@ import { CloudNotice } from '../../components/CloudNotice'
 import { Dialog } from '../../components/Dialog'
 import { EngineSelect } from '../../components/EngineSelect'
 import { Field } from '../../components/Field'
-import { findEngine, participantNotice, SPACES } from '../../lib/engines'
+import { findEngine, participantNotice } from '../../lib/engines'
+import { useSpaceChoices } from '../../lib/spaces'
 import { speakerDownloadNote } from '../../lib/speakers'
 import { speechDownloadNote } from '../../lib/speechModel'
 import controls from '../../styles/controls.module.css'
@@ -34,6 +35,7 @@ export function NewRecordingDialog({ open, onClose, onStarted }: Props) {
 
 function StartForm({ onCancel, onStarted }: { onCancel: () => void; onStarted: Props['onStarted'] }) {
   const settings = useSettings()
+  const spaces = useSpaceChoices()
   const { start } = useRecordingControls()
   const [title, setTitle] = useState('')
   const [space, setSpace] = useState<Space | null>(null)
@@ -42,7 +44,7 @@ function StartForm({ onCancel, onStarted }: { onCancel: () => void; onStarted: P
   // The defaults come from the settings; until they are here nothing can start, so a missing answer
   // can never pick the cloud engine.
   const ready = settings.data != null
-  const chosenSpace = space ?? settings.data?.default_space ?? 'work'
+  const chosenSpace = space ?? spaces.defaultKey
   const chosenEngine = engine ?? settings.data?.default_engine ?? 'ollama'
   const chosenLabels = labelSpeakers ?? settings.data?.label_speakers_default ?? false
   const downloadNote = speakerDownloadNote(useSpeakersStatus().data)
@@ -86,7 +88,7 @@ function StartForm({ onCancel, onStarted }: { onCancel: () => void; onStarted: P
       <fieldset className={styles.spaces}>
         <legend className={styles.legend}>Space</legend>
         <div className={styles.radios}>
-          {SPACES.map((s) => (
+          {spaces.options.map((s) => (
             <label key={s.value} className={styles.radio}>
               <input
                 type="radio"

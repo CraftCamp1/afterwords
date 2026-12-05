@@ -388,8 +388,11 @@ def test_batch_export_keeps_to_the_chosen_space_and_counts_each(deps, tmp_path):
         configure(client, export_dir=str(tmp_path))
         work = client.post("/export/batch", json={"target": "file", "space": "work", "tag_id": team}).json()
         both = client.post("/export/batch", json={"target": "file", "space": "all", "tag_id": team}).json()
-    assert (work["matched"], work["work"], work["personal"]) == (1, 1, 0)
-    assert (both["matched"], both["work"], both["personal"]) == (2, 1, 1)
+    assert (work["matched"], work["spaces"]) == (1, [{"space": "work", "name": "Work", "count": 1}])
+    assert both["matched"] == 2 and sorted((s["name"], s["count"]) for s in both["spaces"]) == [
+        ("Personal", 1),
+        ("Work", 1),
+    ]
     assert [p.parent.name for p in tmp_path.rglob("*.md")].count("Personal") == 1
 
 
@@ -426,7 +429,7 @@ def test_batch_export_serves_other_requests_between_meetings(deps, tmp_path, mon
     [
         {"target": "file", "space": "all"},
         {"target": "file", "tag_id": 1},
-        {"target": "file", "space": "both", "tag_id": 1},
+        {"target": "file", "space": "Both of them", "tag_id": 1},
         {"target": "pdf", "space": "all", "tag_id": 1},
         {"target": "file", "space": "all", "from": "2026-03-01T00:00:00"},
         {"target": "file", "space": "all", "tag_id": 1, "parts": ["all"]},

@@ -331,7 +331,7 @@ def test_devices_without_audio_support(tmp_path, monkeypatch, capsys):
 
 
 def test_bad_arguments_return_2(deps):
-    assert run(deps, "record", "--space", "office")[0] == 2
+    assert run(deps, "record", "--space", "office")[0] == 1
     assert run(deps)[0] == 2
 
 

@@ -14,6 +14,7 @@ import {
 } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import type { SpaceFilter } from '../../lib/filters'
+import { useSpaceChoices } from '../../lib/spaces'
 import { useToday } from '../../lib/useToday'
 import controls from '../../styles/controls.module.css'
 import { SidebarButton } from '../sidebar/Sidebar'
@@ -27,7 +28,6 @@ const STATES: { value: StateFilter; label: string }[] = [
   { value: 'all', label: 'All' },
 ]
 
-const SPACE_NAMES: Record<SpaceFilter, string | null> = { all: null, work: 'Work', personal: 'Personal' }
 const TITLE_ID = 'action-items-title'
 const focusTitle = () => document.getElementById(TITLE_ID)?.focus()
 
@@ -49,7 +49,8 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
   const shownOwner = owner === null || owner === NO_OWNER || owners.some((o) => o.toLocaleLowerCase() === owner.toLocaleLowerCase()) ? owner : null
   const shown = filterItems(all, state, shownOwner, ticks.doneAs)
   const groups = groupItems(shown, today, ticks.doneAs)
-  const spaceName = SPACE_NAMES[space]
+  const spaces = useSpaceChoices()
+  const spaceName = space === 'all' ? null : spaces.nameOf(space) || null
 
   return (
     <div className={styles.page}>

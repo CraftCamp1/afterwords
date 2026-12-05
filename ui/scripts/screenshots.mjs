@@ -187,6 +187,21 @@ const SHOTS = [
       await page.locator('#export').evaluate((el) => el.scrollIntoView({ block: 'start' }))
     },
   },
+  { name: 'settings-spaces', path: '/#/settings', act: (page) => scrollSettingsTo(page, '#spaces') },
+  {
+    name: 'settings-spaces-remove',
+    path: '/#/settings',
+    act: async (page) => {
+      await scrollSettingsTo(page, '#spaces')
+      await page.getByRole('button', { name: 'Remove the space Personal' }).click()
+    },
+  },
+  {
+    name: 'narrow-720-settings-spaces',
+    path: '/#/settings',
+    size: { width: 720, height: 700 },
+    act: (page) => scrollSettingsTo(page, '#spaces'),
+  },
   { name: 'settings-code', path: '/#/settings', act: (page) => scrollSettingsTo(page, '#code') },
   { name: 'settings-backup', path: '/#/settings', act: (page) => scrollSettingsTo(page, '#backup') },
   { name: 'settings-backup-never', path: '/?scenario=nobackup#/settings', act: (page) => scrollSettingsTo(page, '#backup') },

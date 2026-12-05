@@ -27,8 +27,10 @@ def test_reopening_a_database_keeps_data(tmp_path):
 
 
 def test_space_is_restricted(conn):
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(store.UnknownSpaceError):
         new_meeting(conn, space="other")
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("UPDATE meetings SET space = 'other' WHERE id = ?", (new_meeting(conn).id,))
 
 
 def test_list_meetings_filters_by_space_newest_first(conn):
@@ -315,7 +317,7 @@ INSERT INTO a VALUES (';')"""
 
 
 def test_database_is_at_the_latest_migration(conn):
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 14
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 15
     assert "engine" in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
 
 

@@ -31,14 +31,14 @@ export function batchRequest(choice: BatchChoice): { request: BatchExportRequest
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/** One line on what a batch export did; with both spaces chosen, how many came from each. */
+/** One line on what a batch export did; with every space chosen, how many came from each. */
 export function batchResultText(result: BatchExportResult, space: BatchChoice['space']): string {
   if (result.matched === 0) return 'No meetings match.'
   const written = result.created + result.replaced
   const where = result.target === 'logseq' ? 'Logseq' : result.folder
   const head = written > 0 ? `Exported ${plural(written, 'meeting', 'meetings')} to ${where}` : 'Nothing was exported'
   const details: string[] = []
-  if (space === 'all' && written > 0) details.push(`${result.work} work, ${result.personal} personal`)
+  if (space === 'all' && written > 0) details.push(result.spaces.map((s) => `${s.count} ${s.name}`).join(', '))
   if (result.created > 0 && result.replaced > 0) details.push(`${result.created} new, ${result.replaced} updated`)
   if (result.skipped > 0) details.push(`${plural(result.skipped, 'meeting', 'meetings')} still being processed left out`)
   if (result.failed > 0) details.push(`${plural(result.failed, 'meeting', 'meetings')} could not be written`)

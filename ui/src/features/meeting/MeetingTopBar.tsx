@@ -25,11 +25,11 @@ import {
   engineName,
   findEngine,
   movedDestination,
-  SPACES,
   WHERE_UNCHECKED,
   whereText,
   whereUnchecked,
 } from '../../lib/engines'
+import { useSpaceChoices } from '../../lib/spaces'
 import type { MeetingState } from '../../lib/status'
 import { FLASH_MS, useSavedFlash } from '../../lib/useSavedFlash'
 import { SidebarButton } from '../sidebar/Sidebar'
@@ -52,6 +52,7 @@ interface Props {
 export function MeetingTopBar({ detail, onError, flash, onFlash }: Props) {
   const { meeting } = detail
   const update = useUpdateMeeting(meeting.id)
+  const spaces = useSpaceChoices()
   const engines = useEngines()
   const engine = findEngine(engines.data, meeting.engine)
   const unchecked = !engine && whereUnchecked(engines)
@@ -83,10 +84,10 @@ export function MeetingTopBar({ detail, onError, flash, onFlash }: Props) {
         <SidebarButton />
         <Menu
           label="Space"
-          button={<TriggerText text={SPACES.find((s) => s.value === meeting.space)?.label ?? ''} />}
-          buttonLabel={`Space: ${meeting.space === 'personal' ? 'Personal' : 'Work'}`}
+          button={<TriggerText text={spaces.nameOf(meeting.space)} />}
+          buttonLabel={`Space: ${spaces.nameOf(meeting.space)}`}
           buttonClassName={styles.ghost}
-          items={SPACES.map((s) => ({
+          items={spaces.options.map((s) => ({
             key: s.value,
             label: s.label,
             checked: meeting.space === s.value,

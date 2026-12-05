@@ -110,7 +110,7 @@ def test_a_missing_or_linked_folder_is_409(deps, shop, tmp_path):
         twice = client.post("/code/repos", json={"path": str(shop), "space": "personal"})
         assert twice.status_code == 409 and "linked already" in twice.json()["detail"]
         bad_space = client.post("/code/repos", json={"path": str(shop), "space": "home"})
-        assert bad_space.status_code == 422
+        assert bad_space.status_code == 409 and "space does not exist" in bad_space.json()["detail"]
         for folder in (deps.data_dir, tmp_path, deps.data_dir / "audio"):
             folder.mkdir(parents=True, exist_ok=True)
             app_folder = client.post("/code/repos", json={"path": str(folder), "space": "work"})

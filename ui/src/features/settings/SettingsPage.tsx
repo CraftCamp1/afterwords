@@ -3,7 +3,6 @@ import { useDevices, useSettings, useSpeechDevices } from '../../api/queries'
 import type { Settings } from '../../api/types'
 import { ErrorState, Loading } from '../../components/States'
 import controls from '../../styles/controls.module.css'
-import { SPACES } from '../../lib/engines'
 import { hasRetention } from '../../lib/retention'
 import { speechDeviceOptions } from '../../lib/speechDevices'
 import type { ThemePreference } from '../../lib/theme'
@@ -18,6 +17,7 @@ import { RetentionSettings } from './RetentionSettings'
 import { SettingsNav } from './SettingsNav'
 import styles from './SettingsPage.module.css'
 import { SettingsSection } from './SettingsSection'
+import { SpacesSettings } from './SpacesSettings'
 import { SETTINGS_SCROLL_ID } from './settingsSections'
 import { SpeakersSettings } from './SpeakersSettings'
 import { TagsSettings } from './TagsSettings'
@@ -92,8 +92,8 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
         id="recording"
         title="Recording"
         settings={settings}
-        keys={['mic_device', 'system_device', 'default_space', 'stop_after_silence_min']}
-        description="Which devices are recorded, and the defaults for a new recording."
+        keys={['mic_device', 'system_device', 'stop_after_silence_min']}
+        description="Which devices are recorded, and when a recording stops by itself."
         extra={
           devices.data && !devices.data.available ? (
             <p className={styles.warning}>No devices listed: {devices.data.reason ?? 'audio support is missing.'}</p>
@@ -114,12 +114,6 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
               value={d.get('system_device')}
               onChange={(v) => d.choose('system_device', v)}
               options={deviceOptions(devices.data?.system)}
-            />
-            <SelectField
-              label="Default space"
-              value={d.get('default_space')}
-              onChange={(v) => d.choose('default_space', v === 'personal' ? 'personal' : 'work')}
-              options={SPACES}
             />
             <SelectField
               label="Stop when the computer has been silent"
@@ -232,8 +226,9 @@ function Sections({ settings, theme }: { settings: Settings; theme: Props['theme
 
       <SpeakersSettings settings={settings} />
       <WordsSettings />
+      <SpacesSettings />
       <TagsSettings />
-      <CodeSettings defaultSpace={settings.default_space} />
+      <CodeSettings />
 
       <SettingsSection
         id="retention"

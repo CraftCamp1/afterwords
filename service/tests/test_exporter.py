@@ -357,7 +357,7 @@ def test_batch_exports_finished_meetings_and_skips_busy_ones(conn, tmp_path):
     found = store.list_meetings(conn)
     result = exporter.export_many(conn, found, "file", tmp_path)
     assert (result.matched, result.created, result.replaced, result.skipped, result.failed) == (4, 2, 1, 1, 0)
-    assert (result.work, result.personal) == (3, 0)
+    assert result.spaces == {"work": 3}
     assert result.folder == tmp_path.resolve()
     assert len(list((tmp_path / "Work").glob("*.md"))) == 3
 
@@ -373,7 +373,7 @@ def test_batch_counts_each_space_and_leaves_out_a_meeting_deleted_while_it_runs(
             store.delete_meeting(conn, gone)
         batch.add(meeting.id)
     result = batch.result()
-    assert (result.matched, result.created, result.work, result.personal) == (2, 2, 1, 1)
+    assert (result.matched, result.created, result.spaces) == (2, 2, {"work": 1, "personal": 1})
 
 
 def test_batch_counts_failures_and_goes_on(conn, tmp_path, monkeypatch):

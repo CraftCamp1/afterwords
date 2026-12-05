@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
-import { useCreateMeeting, useSettings } from '../../api/queries'
+import { useCreateMeeting } from '../../api/queries'
 import type { Space } from '../../api/types'
 import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon'
 import { Menu } from '../../components/Menu'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
-import { SPACES } from '../../lib/engines'
+import { useSpaceChoices } from '../../lib/spaces'
 import controls from '../../styles/controls.module.css'
 import styles from './NewMeeting.module.css'
 
@@ -72,13 +72,13 @@ export function StartMeeting({ onRecord, onImport, onCreated }: Props) {
 }
 
 function NewMeetingForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: (meetingId: number) => void }) {
-  const settings = useSettings()
+  const spaces = useSpaceChoices()
   const create = useCreateMeeting()
   const [title, setTitle] = useState('')
   const [space, setSpace] = useState<Space | null>(null)
   const [missing, setMissing] = useState(false)
   const id = useId()
-  const chosenSpace = space ?? settings.data?.default_space ?? 'work'
+  const chosenSpace = space ?? spaces.defaultKey
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault()
@@ -119,7 +119,7 @@ function NewMeetingForm({ onCancel, onCreated }: { onCancel: () => void; onCreat
       <fieldset className={styles.spaces}>
         <legend className={styles.label}>Space</legend>
         <div className={styles.radios}>
-          {SPACES.map((s) => (
+          {spaces.options.map((s) => (
             <label key={s.value} className={styles.radio}>
               <input
                 type="radio"

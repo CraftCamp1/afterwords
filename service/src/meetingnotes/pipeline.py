@@ -491,7 +491,7 @@ def code_insights(ctx: PipelineContext, meeting_id: int, on_progress: Progress) 
     if not picked:
         raise insights.CodeInsightError(NO_STRONG_MATCH)
     repos = {r.id: r for r in store.list_repos(ctx.conn, space=meeting.space)}
-    keep_out = coderepos.app_folders(ctx.data_dir, ctx.settings)
+    keep_out = coderepos.app_folders(ctx.conn, ctx.data_dir, ctx.settings)
     # Ignored files are checked now, one git call per folder; a folder that cannot be checked sends nothing.
     wanted: dict[int, set[str]] = {}
     for m in picked:
@@ -599,7 +599,7 @@ def find_code(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     missing repo or any other trouble here never fails the meeting: the repo records its own status."""
     try:
         coderepos.update_for_meeting(
-            ctx.conn, meeting_id, on_progress, coderepos.app_folders(ctx.data_dir, ctx.settings)
+            ctx.conn, meeting_id, on_progress, coderepos.app_folders(ctx.conn, ctx.data_dir, ctx.settings)
         )
     except Exception as exc:
         if ctx.conn.in_transaction:

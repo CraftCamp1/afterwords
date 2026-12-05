@@ -292,6 +292,20 @@
   min-width: 0;
 }
 
+/* A space's four buttons stay beside its text at the page's full width. */
+.spaceText {
+  flex-basis: 240px;
+}
+
+.dialogFields {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.dialogFields p {
+  margin: 0;
+}
+
 .repoName {
   font-weight: 600;
   overflow-wrap: anywhere;
