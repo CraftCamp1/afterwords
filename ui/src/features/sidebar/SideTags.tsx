@@ -1,0 +1,58 @@
+import { useId, useState } from 'react'
+import type { Tag } from '../../api/types'
+import { cx } from '../../lib/cx'
+import styles from './Sidebar.module.css'
+
+const SHOWN = 4
+
+interface Props {
+  tags: Tag[]
+  activeId: number | null
+  onPick: (tagId: number | null) => void
+}
+
+/** The tags in use, most used first. A click shows only that tag's meetings; a second click shows all again. */
+export function SideTags({ tags, activeId, onPick }: Props) {
+  const [all, setAll] = useState(false)
+  const headingId = useId()
+  const used = tags
+    .filter((t) => t.meeting_count > 0 || t.id === activeId)
+    .sort((a, b) => b.meeting_count - a.meeting_count || a.name.localeCompare(b.name))
+  if (used.length === 0) return null
+  const top = used.slice(0, SHOWN)
+  const active = used.find((t) => t.id === activeId)
+  const shown = all ? used : active && !top.includes(active) ? [...top, active] : top
+
+  return (
+    <section className={styles.tags} aria-labelledby={headingId}>
+      <h2 id={headingId} className={cx(styles.listTitle, styles.tagsTitle)}>
+        Tags
+      </h2>
+      <div className={styles.tagRows}>
+        {shown.map((tag) => (
+          <button
+            key={tag.id}
+            type="button"
+            className={cx(styles.tagRow, tag.id === activeId && styles.tagRowOn, 'press')}
+            aria-pressed={tag.id === activeId}
+            onClick={() => onPick(tag.id === activeId ? null : tag.id)}
+          >
+            <span className={styles.tagName}>
+              <span className={styles.tagDot} style={tag.color ? { background: tag.color } : undefined} aria-hidden="true" />
+              <span className={styles.tagText}>{tag.name}</span>
+            </span>
+            <span className={styles.navCount}>
+              {tag.meeting_count}
+              <span className="visually-hidden"> {tag.meeting_count === 1 ? 'meeting' : 'meetings'}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      {used.length > shown.length || all ? (
+        <button type="button" className={cx(styles.tagsMore, 'press')} aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? 'Show fewer' : `Show all ${used.length}`}
+        </button>
+      ) : null}
+    </section>
+  )
+}

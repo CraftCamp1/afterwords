@@ -13,6 +13,7 @@ import { MeetingList } from '../meetings/MeetingList'
 import { SearchResults } from '../search/SearchResults'
 import { SettingsNav } from '../settings/SettingsNav'
 import { StartMeeting } from './NewMeeting'
+import { SideTags } from './SideTags'
 import styles from './Sidebar.module.css'
 import { SIDEBAR_FOLD_ID, SIDEBAR_ID, SIDEBAR_SHOW_ID, SidebarToggleContext } from './sidebarToggle'
 
@@ -58,9 +59,16 @@ interface Props {
 export function Sidebar(props: Props) {
   const { open, onClose, filters, onFiltersChange, settingsOpen, onOpenSettings, query } = props
   const tags = useTags()
-  const activeTag = tags.data?.find((t) => t.id === filters.tagId)
   const searching = query.trim() !== ''
   const archiving = hasRetention(useSettings().data)
+  const count = props.meetings.data?.length
+  const listTitle = searching
+    ? 'Search results'
+    : filters.archived
+      ? 'Archived meetings'
+      : filters.tagId != null && count != null
+        ? `${count} ${count === 1 ? 'meeting' : 'meetings'}`
+        : 'Recent meetings'
   const spaceLabel = SPACE_ITEMS.find((item) => item.value === filters.space)?.label ?? ''
 
   return (
@@ -93,20 +101,6 @@ export function Sidebar(props: Props) {
 
       {props.search}
 
-      {activeTag && (
-        <div className={styles.activeFilters}>
-          <button
-            type="button"
-            className={cx(styles.tagPill, 'press')}
-            aria-label={`Remove the ${activeTag.name} filter`}
-            onClick={() => onFiltersChange({ ...filters, tagId: null })}
-          >
-            <span>{activeTag.name}</span>
-            <Icon name="close" size={12} />
-          </button>
-        </div>
-      )}
-
       <div className={styles.nav}>
         <button
           type="button"
@@ -119,9 +113,13 @@ export function Sidebar(props: Props) {
         <ActionItemsEntry space={filters.space} open={props.actionItemsOpen} onOpen={props.onOpenActionItems} />
       </div>
 
+      {!settingsOpen && tags.data && (
+        <SideTags tags={tags.data} activeId={filters.tagId} onPick={(tagId) => onFiltersChange({ ...filters, tagId })} />
+      )}
+
       {!settingsOpen && (
         <div className={styles.listHead}>
-          <span className={styles.listTitle}>{searching ? 'Search results' : filters.archived ? 'Archived meetings' : 'Recent meetings'}</span>
+          <span className={styles.listTitle}>{listTitle}</span>
           <Menu
             align="end"
             label="Meetings shown"

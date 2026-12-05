@@ -72,28 +72,91 @@
   height: 34px;
 }
 
-.activeFilters {
+.tags {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: -10px -4px 0;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -4px;
 }
 
-.tagPill {
+.tagsTitle {
+  margin: 0 0 4px;
+  padding-left: 12px;
+}
+
+/* Scrolls when all tags are shown, so the meeting list keeps its room; the padding stops focus rings clipping. */
+.tagRows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 30vh;
+  margin: -4px;
+  padding: 4px;
+  overflow-y: auto;
+}
+
+.tagRow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-label);
+  text-align: left;
+}
+
+.tagRow:hover,
+.tagRowOn {
+  background: var(--hover);
+}
+
+.tagRowOn {
+  font-weight: 600;
+}
+
+.tagName {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px 0 12px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--accent-tint);
-  color: var(--accent-text);
-  font-size: var(--fs-label);
-  font-weight: 500;
+  gap: 9px;
+  min-width: 0;
 }
 
-/* Meetings, Action items */
+.tagText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tagDot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.tagsMore {
+  align-self: flex-start;
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--accent-text);
+  font-size: var(--fs-meta);
+}
+
+.tagsMore:hover {
+  background: var(--hover);
+}
+
 .nav {
   display: flex;
   flex-direction: column;

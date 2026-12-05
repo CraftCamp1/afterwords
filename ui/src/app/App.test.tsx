@@ -334,13 +334,32 @@ describe('the app against the mock service', () => {
     await screen.findByText('Weekly sync: release planning')
     await user.type(screen.getByRole('searchbox', { name: 'Search meetings' }), 'vend')
     await user.click(await screen.findByRole('button', { name: 'Filter by the tag Vendor' }))
-    const pill = await screen.findByRole('button', { name: 'Remove the Vendor filter' })
+    const pill = await within(screen.getByRole('region', { name: 'Tags' })).findByRole('button', { name: /^Vendor/, pressed: true })
     expect(screen.getByRole('searchbox', { name: 'Search meetings' })).toHaveValue('')
     const list = screen.getByRole('region', { name: 'All meetings' })
     await waitFor(() => expect(within(list).queryByText('Weekly sync: release planning')).not.toBeInTheDocument())
     expect(within(list).getByText('Vendor demo: document search')).toBeInTheDocument()
     await user.click(pill)
     await within(list).findByText('Weekly sync: release planning')
+  })
+
+  it('filters by a tag clicked in the side menu and counts its meetings', async () => {
+    const { user, db } = renderApp()
+    await screen.findByText('Weekly sync: release planning')
+    const tags = screen.getByRole('region', { name: 'Tags' })
+    const row = (await within(tags).findAllByRole('button', { pressed: false }))[0]
+    if (!row) throw new Error('no tag rows')
+    const tag = db.tags.find((t) => row.textContent.startsWith(t.name))
+    const tagged = db.meetings.filter((m) => tag && m.tagIds.includes(tag.id) && !m.archived_at).length
+    expect(tagged).toBeGreaterThan(0)
+    await user.click(await within(tags).findByRole('button', { name: /^Show all/ }))
+    expect(within(tags).getAllByRole('button', { pressed: false }).length).toBeGreaterThan(4)
+    expect(row).toHaveAttribute('aria-pressed', 'false')
+    await user.click(row)
+    expect(row).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByText(`${tagged} ${tagged === 1 ? 'meeting' : 'meetings'}`, { selector: 'span' })).toBeInTheDocument()
+    await user.click(row)
+    expect(await screen.findByText('Recent meetings')).toBeInTheDocument()
   })
 
   it('closes a menu with Escape and gives focus back to its button', async () => {
