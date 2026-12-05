@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 TOKEN = "lsq-test-token-" + "Zq9" * 6
 WRITES = {
     "logseq.Editor.createPage",
+    "logseq.Editor.createJournalPage",
     "logseq.Editor.appendBlockInPage",
     "logseq.Editor.insertBatchBlock",
     "logseq.Editor.removeBlock",
@@ -77,6 +78,9 @@ class LogseqStandIn:
     def page_named(self, name: str) -> dict | None:
         return next((p for p in self.pages.values() if p["name"] == name.lower()), None)
 
+    def meeting_pages(self) -> list[dict]:
+        return [p for p in self.pages.values() if not p.get("journal")]
+
     def add_page(self, name: str) -> dict:
         page = {"uuid": str(uuid.uuid4()), "name": name.lower(), "originalName": name, "blocks": []}
         self.pages[page["uuid"]] = page
@@ -112,6 +116,10 @@ class LogseqStandIn:
         if method == "logseq.Editor.createPage":
             existing = self._page(args[0])
             return self._page_entity(existing or self.add_page(args[0]))
+        if method == "logseq.Editor.createJournalPage":
+            page = self._page(args[0]) or self.add_page(args[0])
+            page["journal"] = True
+            return self._page_entity(page)
         if method == "logseq.Editor.appendBlockInPage":
             page = self._page(args[0])
             return None if page is None else _entity(self.add_block(page, args[1]))

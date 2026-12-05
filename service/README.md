@@ -444,7 +444,9 @@ the command line (`--to logseq-db`), or in the app, where the meeting's menu get
    or replace its blocks, and how many blocks. It makes read-only calls only and prints no meeting
    text; the page title only with `--show-title` (else its length). It also says database graph
    yes/no/cannot tell, and takes `--debug-shape` like `status`.
-6. `meetingnotes export ID --to logseq-db` writes.
+6. `meetingnotes export ID --to logseq-db` writes the page and adds one link line to it on that
+   day's journal, unless the journal links the page already. When Logseq cannot add the link (an
+   older Logseq without `createJournalPage`), the page is still written and the message says so.
 
 - **Graph guard**: before the first write, and again after the writes, the app asks Logseq which
   graph is open and compares it with the chosen name (exact, case matters). When another graph is

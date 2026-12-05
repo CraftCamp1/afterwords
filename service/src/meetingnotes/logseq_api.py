@@ -10,6 +10,7 @@ import sqlite3
 import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import date
 from urllib.parse import urlsplit
 
 import httpx
@@ -328,9 +329,13 @@ class DbResult:
     # The graph open after the writes, when it was not the chosen one (None: Logseq did not say).
     graph_after: str | None = None
     graph_changed: bool = False
+    # Whether that day's journal links the page: "added", "there" or "failed".
+    journal: str = "there"
 
     def warning(self) -> str | None:
         if not self.graph_changed:
+            if self.journal == "failed":
+                return "The page was written, but the link on that day's journal could not be added."
             return None
         after = f'"{shown(self.graph_after)}"' if self.graph_after else "another graph or none"
         return (
@@ -413,6 +418,7 @@ def export_to_graph(
     for uuid in survey.old_children:
         client.call("logseq.Editor.removeBlock", uuid)
     store.save_logseq_page(conn, meeting_id, graph, page_uuid, survey.page_name, root_uuid)
+    journal = _link_from_journal(client, meeting.started_at.date(), page_uuid, survey.page_name)
 
     after: str | None
     try:
@@ -421,10 +427,41 @@ def export_to_graph(
         after = None
     changed = after != graph
     log.info(
-        "meeting %d exported to a Logseq database graph (%s, %d blocks%s)",
-        meeting_id, plan.action, plan.blocks, ", graph changed during the export" if changed else "",
+        "meeting %d exported to a Logseq database graph (%s, %d blocks, journal link %s%s)",
+        meeting_id, plan.action, plan.blocks, journal, ", graph changed during the export" if changed else "",
     )
-    return DbResult(plan, graph, after if changed else None, changed)
+    return DbResult(plan, graph, after if changed else None, changed, journal)
+
+
+def _link_from_journal(client: LogseqClient, day: date, page_uuid: str, page_name: str) -> str:
+    """One link line to the page on the day's journal, unless the journal links it already. The page
+    is written by now, so a failure here is reported and does not fail the export."""
+    link = f"[[{page_name}]]"
+    try:
+        # Answers with the existing journal when the day has one.
+        journal = _uuid_of(client.call("logseq.Editor.createJournalPage", day.isoformat()))
+        if journal is None:
+            return "failed"
+        tree = client.call("logseq.Editor.getPageBlocksTree", journal)
+        # Logseq may keep a link as the page's id instead of its name.
+        if _mentions(tree, (link.casefold(), page_uuid.casefold())):
+            return "there"
+        if _uuid_of(client.call("logseq.Editor.appendBlockInPage", journal, link)) is None:
+            return "failed"
+    except LogseqError:
+        log.warning("Logseq export: the journal link was not added")
+        return "failed"
+    return "added"
+
+
+def _mentions(value: object, needles: tuple[str, ...]) -> bool:
+    if isinstance(value, str):
+        return any(n in value.casefold() for n in needles)
+    if isinstance(value, dict):
+        return any(_mentions(v, needles) for v in value.values())
+    if isinstance(value, list):
+        return any(_mentions(v, needles) for v in value)
+    return False
 
 
 def _plan(survey: _Survey, blocks: tuple[lb.Block, ...]) -> lb.Plan:

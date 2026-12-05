@@ -204,6 +204,39 @@ def test_the_guard_runs_before_and_after_the_writes(conn, logseq, client):
 # Writing
 
 
+def journal_links(logseq, day="2026-03-02"):
+    return contents(logseq.page_named(day)["blocks"])
+
+
+def test_the_days_journal_gets_one_link_to_the_page(conn, logseq, client):
+    meeting_id = add_meeting(conn, title=TITLE)
+    first = logseq_api.export_to_graph(conn, meeting_id, client, GRAPH)
+    record, _, _ = app_page(logseq, conn, meeting_id)
+    assert first.journal == "added" and first.warning() is None
+    assert journal_links(logseq) == [f"[[{record.page_name}]]"]
+    again = logseq_api.export_to_graph(conn, meeting_id, client, GRAPH)
+    assert again.journal == "there" and len(journal_links(logseq)) == 1
+
+
+def test_a_journal_that_links_the_page_by_its_id_is_left_alone(conn, logseq, client):
+    meeting_id = add_meeting(conn, title=TITLE)
+    logseq_api.export_to_graph(conn, meeting_id, client, GRAPH)
+    record, _, _ = app_page(logseq, conn, meeting_id)
+    journal = logseq.page_named("2026-03-02")
+    journal["blocks"][:] = []
+    logseq.add_block(journal, f"see [[{record.page_uuid}]]")
+    assert logseq_api.export_to_graph(conn, meeting_id, client, GRAPH).journal == "there"
+    assert len(journal["blocks"]) == 1
+
+
+def test_a_logseq_without_journal_support_still_exports_and_says_so(conn, logseq, client):
+    meeting_id = add_meeting(conn, title=TITLE)
+    logseq.overrides["logseq.Editor.createJournalPage"] = (404, b'{"error": "MethodNotExist"}', {})
+    result = logseq_api.export_to_graph(conn, meeting_id, client, GRAPH)
+    assert result.journal == "failed" and "journal" in result.warning()
+    assert len(logseq.meeting_pages()) == 1 and result.plan.action == "create"
+
+
 def test_the_first_export_creates_a_page_with_the_apps_root_block(conn, logseq, client):
     meeting_id = add_meeting(conn, title=TITLE)
     result = logseq_api.export_to_graph(conn, meeting_id, client, GRAPH)
@@ -546,7 +579,7 @@ def test_a_page_found_only_by_its_stored_name_is_ours_when_the_uuid_matches(conn
     logseq_api.export_to_graph(conn, meeting_id, client, GRAPH)
     logseq.uuid_lookup = "none"
     result = logseq_api.export_to_graph(conn, meeting_id, client, GRAPH)
-    assert result.plan.action == "replace" and len(logseq.pages) == 1
+    assert result.plan.action == "replace" and len(logseq.meeting_pages()) == 1
 
 
 def test_a_page_with_another_uuid_is_never_taken_for_ours(conn, logseq, client):
@@ -585,7 +618,7 @@ def test_a_failed_root_block_keeps_the_page_for_the_next_export(conn, logseq, cl
     assert record.page_uuid in logseq.pages and record.root_uuid is None
     del logseq.overrides["logseq.Editor.appendBlockInPage"]
     result = logseq_api.export_to_graph(conn, meeting_id, client, GRAPH)
-    assert result.plan.action == "restore" and len(logseq.pages) == 1
+    assert result.plan.action == "restore" and len(logseq.meeting_pages()) == 1
     assert store.get_logseq_page(conn, meeting_id, GRAPH).root_uuid is not None
 
 

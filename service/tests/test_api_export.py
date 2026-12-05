@@ -224,7 +224,7 @@ def test_send_to_a_logseq_database_graph_creates_then_replaces(deps, logseq, cap
     assert body["graph"] == DB_GRAPH and body["action"] == "create" and body["warning"] is None
     assert "Weekly sync" in body["page"] and body["blocks"] > 0
     assert again.json()["action"] == "replace" and again.json()["blocks"] < body["blocks"]
-    assert len(logseq.pages) == 1
+    assert len(logseq.meeting_pages()) == 1
     for text in (NOTE, SUMMARY, LINE, TOKEN, "Weekly sync"):
         assert text not in caplog.text
 
@@ -250,7 +250,7 @@ def test_two_logseq_database_exports_at_once_make_one_page(deps, logseq, monkeyp
         for thread in threads:
             thread.join()
     assert sorted(actions) == ["create", "replace"]
-    assert len(logseq.pages) == 1
+    assert len(logseq.meeting_pages()) == 1
 
 
 def test_logseq_database_export_refuses_another_open_graph(deps, logseq):
