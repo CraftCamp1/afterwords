@@ -724,3 +724,13 @@ def test_an_unsure_owner_is_no_owner():
     assert split_line("Send the list - probably Kari - Friday") == ("Send the list", None, "Friday")
     line = "Send the list - ikke oppgitt (Kari ble nevnt) - Friday"
     assert split_line(line) == ("Send the list", None, "Friday")
+
+
+def test_an_owner_is_a_name_alone():
+    assert split_line("Send the list - Kari took the lead - Friday")[1] is None
+    assert split_line("Send the list - Kari, with Ola - Friday")[1] is None
+    assert split_line("Send the list - the chair - Friday")[1] is None
+    assert split_line("Send the list - Kari Nordmann - Friday")[1] == "Kari Nordmann"
+    assert split_line("Send the list - Speaker 2 - Friday")[1] == "Speaker 2"
+    assert split_line("Send the list - me - Friday")[1] == "me"
+    assert split_line("Send the list - J.R. Hansen - Friday")[1] == "J.R. Hansen"

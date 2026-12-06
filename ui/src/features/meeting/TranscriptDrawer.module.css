@@ -54,8 +54,9 @@
 .title {
   flex: 1;
   margin: 0;
-  font-size: var(--fs-ui);
+  font-size: var(--fs-section);
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .count {
@@ -93,10 +94,24 @@
   padding: 4px 10px 16px;
 }
 
+/* Who spoke, set apart from what was said. */
 .speakers {
   display: grid;
   gap: 8px;
-  padding: 0 10px 12px;
+  margin: 0 10px 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.speakers:empty {
+  display: none;
+}
+
+.speakersTitle {
+  margin: 0;
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .speakerList {

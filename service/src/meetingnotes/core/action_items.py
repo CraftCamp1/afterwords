@@ -53,6 +53,8 @@ _UNCLEAR = re.compile(
     re.IGNORECASE,
 )
 
+_SPEAKER_LABEL = re.compile(r"me|meg|jeg|i|others|andre|speaker \d+", re.IGNORECASE)
+
 MISSING = frozenset(
     part.strip()
     for part in """
@@ -294,8 +296,20 @@ def split_line(text: str) -> tuple[str, str | None, str | None]:
 
 
 def _owner(value: str) -> str | None:
-    """An owner the summary was sure of: "Kari (unclear)" or "probably Kari" is no owner."""
-    return None if _UNCLEAR.search(value) else _present(value)
+    """An owner the summary was sure of, as a name alone: "Kari (unclear)", "probably Kari" or
+    "Kari took the lead" is no owner."""
+    owner = None if _UNCLEAR.search(value) else _present(value)
+    return owner if owner and _is_name(owner) else None
+
+
+def _is_name(value: str) -> bool:
+    """One to three capitalised words, or a label a transcript line starts with."""
+    if _SPEAKER_LABEL.fullmatch(value):
+        return True
+    words = value.split()
+    return len(words) <= 3 and all(
+        w[0].isupper() and w.replace(".", "").replace("-", "").isalpha() for w in words
+    )
 
 
 def _present(value: str) -> str | None:

@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import type { Tag } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
+import { tagColor } from '../../lib/tagColor'
 import styles from './Sidebar.module.css'
 
 const SHOWN = 4
@@ -73,7 +74,7 @@ export function SideTags({ tags, counts, activeId, onPick, before }: Props) {
               onClick={() => onPick(tag.id === activeId ? null : tag.id)}
             >
               <span className={styles.tagName}>
-                <span className={styles.tagDot} style={tag.color ? { background: tag.color } : undefined} aria-hidden="true" />
+                <span className={styles.tagDot} style={{ background: tagColor(tag) }} aria-hidden="true" />
                 <span className={styles.tagText}>{tag.name}</span>
               </span>
               <span className={styles.navCount}>{count(tag)}</span>

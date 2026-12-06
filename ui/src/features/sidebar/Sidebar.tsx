@@ -4,7 +4,7 @@ import { use, useMemo, type KeyboardEvent, type ReactNode } from 'react'
 import { useActionItems, useMeetings, useSeries, useSettings, useTags } from '../../api/queries'
 import type { Job, Meeting, RecordingStatus } from '../../api/types'
 import { Icon } from '../../components/Icon'
-import { Menu } from '../../components/Menu'
+import { Menu, type MenuItem } from '../../components/Menu'
 import { openCount } from '../../lib/actionItems'
 import { APP_NAME } from '../../lib/appName'
 import { cx } from '../../lib/cx'
@@ -24,6 +24,8 @@ import { SIDEBAR_FOLD_ID, SIDEBAR_ID, SIDEBAR_SHOW_ID, SidebarToggleContext } fr
 interface Props {
   /** Shown as an overlay; only matters in a narrow window. */
   open: boolean
+  /** Being folded away: it slides out before it is taken off the page. */
+  leaving?: boolean
   onClose: () => void
   /** Folds the side menu away; null where it is an overlay. */
   onFold: (() => void) | null
@@ -87,16 +89,23 @@ export function Sidebar(props: Props) {
   const spaceItems: { value: SpaceFilter; label: string }[] = [{ value: 'all', label: 'All spaces' }, ...spaces.options]
   const spaceLabel = spaceItems.find((item) => item.value === filters.space)?.label ?? ''
 
-  // Archived meetings are a list of their own, one row from the usual one.
   const showArchived = (archived: boolean) => {
     if (filters.archived !== archived) onFiltersChange({ ...filters, archived })
     props.onOpenMeetings()
   }
+  // Archived meetings are a list of their own, chosen where the space is.
+  const shownItems: MenuItem[] = archiving
+    ? [
+        { key: 'recent', group: 'Show', label: 'Recent', checked: !filters.archived, onSelect: () => onFiltersChange({ ...filters, archived: false }) },
+        { key: 'archived', group: 'Show', label: 'Archived', checked: filters.archived, onSelect: () => onFiltersChange({ ...filters, archived: true }) },
+      ]
+    : []
 
   const frame = {
     id: SIDEBAR_ID,
     className: styles.sidebar,
     'data-open': open || undefined,
+    'data-leaving': props.leaving ? true : undefined,
     'aria-label': 'Meetings and settings',
     onKeyDown: (event: KeyboardEvent) => {
       if (open && event.key === 'Escape' && !event.defaultPrevented) onClose()
@@ -153,24 +162,14 @@ export function Sidebar(props: Props) {
       <div className={styles.nav}>
         <button
           type="button"
-          className={cx(styles.navRow, props.meetingsOpen && !filters.archived && styles.navRowOn, 'press')}
-          aria-current={props.meetingsOpen && !filters.archived ? 'page' : undefined}
-          onClick={() => showArchived(false)}
+          className={cx(styles.navRow, props.meetingsOpen && styles.navRowOn, 'press')}
+          aria-current={props.meetingsOpen ? 'page' : undefined}
+          onClick={props.onOpenMeetings}
         >
           <span>Meetings</span>
         </button>
         <ActionItemsEntry space={filters.space} open={props.actionItemsOpen} onOpen={props.onOpenActionItems} />
         <DecisionLogEntry open={props.decisionsOpen} onOpen={props.onOpenDecisions} />
-        {archiving && (
-          <button
-            type="button"
-            className={cx(styles.navRow, props.meetingsOpen && filters.archived && styles.navRowOn, 'press')}
-            aria-current={props.meetingsOpen && filters.archived ? 'page' : undefined}
-            onClick={() => showArchived(true)}
-          >
-            <span>Archived</span>
-          </button>
-        )}
       </div>
 
       <div className={styles.rule} />
@@ -188,12 +187,16 @@ export function Sidebar(props: Props) {
               <Icon name="chevron" size={12} />
             </>
           }
-          items={spaceItems.map((item) => ({
-            key: item.value,
-            label: item.label,
-            checked: filters.space === item.value,
-            onSelect: () => onFiltersChange({ ...filters, space: item.value }),
-          }))}
+          items={[
+            ...shownItems,
+            ...spaceItems.map((item) => ({
+              key: item.value,
+              group: archiving ? 'Space' : undefined,
+              label: item.label,
+              checked: filters.space === item.value,
+              onSelect: () => onFiltersChange({ ...filters, space: item.value }),
+            })),
+          ]}
         />
       </div>
 

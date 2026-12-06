@@ -387,7 +387,7 @@ describe('deleting several action items', () => {
     await pageTitle()
     await waitFor(() => box(OVERDUE))
     const before = db.actionItems.length
-    await user.click(screen.getByRole('button', { name: 'Select' }))
+    await user.click(screen.getByRole('button', { name: 'Select several' }))
     const bar = screen.getByRole('group', { name: 'Selected action items' })
     expect(within(bar).getByRole('button', { name: 'Delete' })).toBeDisabled()
     await user.click(box(`Select: ${OVERDUE}`))
@@ -406,7 +406,7 @@ describe('deleting several action items', () => {
     await pageTitle()
     await waitFor(() => box(OVERDUE))
     const before = db.actionItems.length
-    await user.click(screen.getByRole('button', { name: 'Select' }))
+    await user.click(screen.getByRole('button', { name: 'Select several' }))
     const bar = screen.getByRole('group', { name: 'Selected action items' })
     await user.click(within(bar).getByRole('button', { name: 'Select all' }))
     expect(screen.getAllByRole('checkbox').every((c) => (c as HTMLInputElement).checked)).toBe(true)

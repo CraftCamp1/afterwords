@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type SubmitEvent } from 'react'
+import { useId, useRef, useState, type CSSProperties, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useCreateTag, useMeetingTag, useTags } from '../../api/queries'
 import type { Meeting } from '../../api/types'
@@ -7,6 +7,7 @@ import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
+import { tagColor } from '../../lib/tagColor'
 import controls from '../../styles/controls.module.css'
 import bar from './MeetingTopBar.module.css'
 import styles from './TagPicker.module.css'
@@ -24,7 +25,7 @@ export function TagPicker({ meeting }: { meeting: Meeting }) {
       {tagged && (
         <ul className={styles.pills} aria-label="Tags">
           {meeting.tags.map((tag) => (
-            <li key={tag.id} className={styles.pill} title={tag.name}>
+            <li key={tag.id} className={styles.pill} title={tag.name} style={{ '--tag': tagColor(tag) } as CSSProperties}>
               <span className={styles.pillName}>{tag.name}</span>
               <button
                 type="button"

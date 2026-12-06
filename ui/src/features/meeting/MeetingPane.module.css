@@ -161,11 +161,6 @@
   color: var(--danger-text);
 }
 
-/* The title and the tab row may be wider than the text under them. */
-.page {
-  max-width: 1040px;
-}
-
 .panel {
   max-width: var(--reading-width);
 }

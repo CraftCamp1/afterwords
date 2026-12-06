@@ -138,19 +138,23 @@ describe('the decision log page', () => {
 
   it('exports the log as a Word or Markdown file and says where it went, or why not', async () => {
     const { user, db } = renderApp('#/decisions/900', withLog)
-    await user.click(await screen.findByRole('button', { name: 'Word' }))
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Word file' }))
     expect(await screen.findByText(/^Saved: .*Decision log.*Customer X decisions\.docx$/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Markdown' }))
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Markdown file' }))
     expect(await screen.findByText(/^Saved: .*Customer X decisions\.md$/)).toBeInTheDocument()
     db.exportFailure = { status: 409, detail: 'A file with that name is in the folder.' }
-    await user.click(screen.getByRole('button', { name: 'Markdown' }))
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Markdown file' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Not exported: A file with that name is in the folder.')
   })
 
   it('prints the log from its own page', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined)
     const { user } = renderApp('#/decisions/900', withLog)
-    await user.click(await screen.findByRole('button', { name: 'Print or PDF' }))
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Print or PDF…' }))
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
     expect(document.querySelector('.print-title')).toHaveTextContent('Customer X: decisions')
     print.mockRestore()

@@ -78,6 +78,21 @@ describe('action item groups', () => {
   })
 })
 
+describe('owner as a name alone', () => {
+  it('leaves out what a summary wrote that is not a name, and keeps what a person typed', () => {
+    const items = [
+      item({ id: 1, owner: 'Kari took the lead' }),
+      item({ id: 2, owner: 'Kari, with Ola' }),
+      item({ id: 3, owner: 'the chair' }),
+      item({ id: 4, owner: 'Speaker 2' }),
+      item({ id: 5, owner: 'Kari Nordmann' }),
+      item({ id: 6, owner: 'the team', edited: true }),
+    ]
+    expect(ownersOf(items)).toEqual(['Kari Nordmann', 'Speaker 2', 'the team'])
+    expect(filterItems(items, 'all', NO_OWNER).map((i) => i.id)).toEqual([1, 2, 3])
+  })
+})
+
 describe('due date', () => {
   it('counts a day only when it was chosen or said as a date', () => {
     const friday = item({ id: 1, due_text: 'Friday', due_date: '2026-12-04', due_approximate: true })

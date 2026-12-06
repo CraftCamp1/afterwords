@@ -46,6 +46,7 @@ const focusMain = () => document.getElementById(MAIN_ID)?.focus()
 const opensLine = (tab: HitFocus['tab'] | undefined): tab is 'comparison' | 'ask' => tab === 'comparison' || tab === 'ask'
 
 const ARCHIVED_ONLY = { archived: 'only' } as const
+const SIDE_OUT_MS = 200
 
 export function App() {
   const [route, navigate] = useRoute()
@@ -168,9 +169,19 @@ export function App() {
     if (foldFocus.current) document.getElementById(foldFocus.current)?.focus()
     foldFocus.current = null
   }, [folded])
+  const [leaving, setLeaving] = useState(false)
   const fold = (away: boolean, focusId: string | null) => {
     foldFocus.current = focusId
-    setFolded(away)
+    if (!away || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setFolded(away)
+      return
+    }
+    // The menu slides out first; SIDE_OUT_MS is the length of that in Sidebar.module.css.
+    setLeaving(true)
+    window.setTimeout(() => {
+      setLeaving(false)
+      setFolded(true)
+    }, SIDE_OUT_MS)
   }
   const sidebarToggle = {
     open: sidebarOpen,
@@ -273,6 +284,7 @@ export function App() {
           {!folded && (
             <Sidebar
               open={sidebarOpen}
+              leaving={leaving}
               onClose={() => setSidebarOpen(false)}
               onFold={sidebarOverlay ? null : () => fold(true, SIDEBAR_SHOW_ID)}
               onRecord={canRecord ? startRecording : null}
@@ -306,7 +318,7 @@ export function App() {
               onOpen={openMeeting}
             />
           )}
-          {!sidebarOverlay && !folded && (
+          {!sidebarOverlay && !folded && !leaving && (
             <ResizeHandle
               label="Resize meeting list"
               growsTo="right"

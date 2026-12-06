@@ -1,6 +1,6 @@
 import { useActionItems, useMeetings } from '../../api/queries'
 import type { MeetingsQuery } from '../../api/types'
-import { formatDay, groupItems, ownerName, setDate } from '../../lib/actionItems'
+import { formatDay, groupItems, ownerOf, setDate } from '../../lib/actionItems'
 import type { SpaceFilter } from '../../lib/filters'
 import { formatDateTime } from '../../lib/format'
 import { useToday } from '../../lib/useToday'
@@ -58,7 +58,7 @@ export function HomePage({ query, space }: Props) {
                 <li key={item.id}>
                   <a className={styles.row} href={`#/meetings/${String(item.meeting_id)}`}>
                     <span className={styles.main}>{item.task}</span>
-                    <span className={styles.meta}>{[ownerName(item.owner), setDate(item) ? formatDay(setDate(item) ?? '') : null, item.meeting_title].filter(Boolean).join(' · ')}</span>
+                    <span className={styles.meta}>{[ownerOf(item), setDate(item) ? formatDay(setDate(item) ?? '') : null, item.meeting_title].filter(Boolean).join(' · ')}</span>
                   </a>
                 </li>
               ))}

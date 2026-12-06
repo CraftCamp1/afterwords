@@ -55,7 +55,7 @@ def test_markdown_has_title_date_length_space_tags_then_the_parts():
     text = export.render_markdown(MEETING)
     parts = blocks(text)
     assert parts[0] == "# Weekly sync"
-    assert parts[1] == "- Date: 2026-03-02 09:30\n- Length: 45 min\n- Space: Work\n- Tags: Team, Budget"
+    assert parts[1] == "- Date: 2026-03-02 09:30\n- Space: Work\n- Tags: Team, Budget"
     headings = [p for p in parts if p.startswith("## ")]
     assert headings == ["## Summary", "## My notes", "## Transcript"]
     assert text.endswith("\n") and not text.endswith("\n\n")
@@ -111,13 +111,6 @@ def test_an_empty_title_still_gives_a_heading():
     assert export.render_markdown(replace(MEETING, title="  "), []).startswith("# Meeting\n")
 
 
-@pytest.mark.parametrize(
-    "ms, text", [(None, ""), (20_000, "under 1 min"), (42 * 60_000, "42 min"), (65 * 60_000, "1 h 05 min")]
-)
-def test_length_reads_like_the_interface(ms, text):
-    assert export.format_length(ms) == text
-
-
 # LLM block
 
 
@@ -164,7 +157,7 @@ def test_logseq_page_is_outline_bullets_with_only_a_title_property():
     assert lines[1] == ""
     assert all(line.lstrip("\t").startswith("- ") for line in lines[2:])
     assert sum("::" in line for line in lines) == 1
-    assert lines[2] == "- 2026-03-02 09:30, 45 min"
+    assert lines[2] == "- 2026-03-02 09:30"
     assert lines[3] == "- Space: Work"
     assert lines[4] == "- Tags: [[Team]] [[Budget]]"
 

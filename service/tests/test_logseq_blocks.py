@@ -44,7 +44,7 @@ def test_page_blocks_reuse_the_folder_outline_without_tags():
     page = export.render_logseq_page(m, "x")
     assert "Tags: [[Team]]" in page
     flat = [b.content for b in blocks]
-    assert flat[:2] == ["2026-03-02 09:00, 30 min", "Space: Work"]
+    assert flat[:2] == ["2026-03-02 09:00", "Space: Work"]
     assert not any(c.startswith("Tags:") for c in flat)
     summary = next(b for b in blocks if b.content == "## Summary")
     decisions = summary.children[0]

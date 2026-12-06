@@ -132,8 +132,8 @@ describe('archive and keep', () => {
     await waitFor(() => expect(db.meetings.find((m) => m.id === 1)?.keep).toBe(true))
     expect(await within(details).findByText('Protected')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Archived' }))
-    expect(screen.getByRole('button', { name: 'Archived' })).toHaveAttribute('aria-current', 'page')
+    await user.click(screen.getByRole('button', { name: /^Meetings shown/ }))
+    await user.click(screen.getByRole('menuitemradio', { name: 'Archived' }))
     expect(screen.getByText('Archived meetings', { selector: 'span' })).toBeInTheDocument()
     const shown = await within(meetingList()).findByRole('button', { name: /Weekly sync: release planning/ }, WAIT)
     expect(shown).toBeInTheDocument()

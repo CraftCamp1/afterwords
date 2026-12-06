@@ -31,17 +31,28 @@
   }
 }
 
-/* Unfolding: the menu slides in from its edge, as the transcript does from the other side. */
+/* Folding: the menu slides over its own width, so the page beside it follows. */
 @media (min-width: 820px) and (prefers-reduced-motion: no-preference) {
   .sidebar {
     animation: side-in 240ms var(--ease-out);
+  }
+
+  .sidebar[data-leaving] {
+    animation: side-out 200ms var(--ease-out) forwards;
   }
 }
 
 @keyframes side-in {
   from {
+    margin-left: calc(-1 * var(--sidebar-width));
     opacity: 0;
-    transform: translateX(-12px);
+  }
+}
+
+@keyframes side-out {
+  to {
+    margin-left: calc(-1 * var(--sidebar-width));
+    opacity: 0;
   }
 }
 

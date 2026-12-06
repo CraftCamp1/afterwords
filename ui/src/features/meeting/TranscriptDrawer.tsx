@@ -106,8 +106,13 @@ function Content({
       </div>
       <div className={styles.scroll}>
         <div className={styles.speakers}>
+          {speakers.length > 0 && (
+            <>
+              <h3 className={styles.speakersTitle}>Speakers</h3>
+              <SpeakerNames meetingId={meeting.id} speakers={speakers} />
+            </>
+          )}
           <SpeakerLabels meeting={meeting} state={state} />
-          {speakers.length > 0 && <SpeakerNames meetingId={meeting.id} speakers={speakers} />}
         </div>
         {recording ? (
           <p className={styles.note}>The transcript is written after you stop recording.</p>

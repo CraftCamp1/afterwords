@@ -11,7 +11,7 @@ import {
   GROUP_TITLES,
   groupItems,
   NO_OWNER,
-  ownerName,
+  ownerOf,
   ownersOf,
   type Group,
   type StateFilter,
@@ -48,7 +48,7 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
 
   const all = useMemo(() => items.data ?? [], [items.data])
   const owners = useMemo(() => ownersOf(all), [all])
-  const anyWithoutOwner = all.some((i) => !ownerName(i.owner))
+  const anyWithoutOwner = all.some((i) => !ownerOf(i))
   // A chosen owner whose items are all gone (or in the other space) stops filtering.
   const shownOwner = owner === null || owner === NO_OWNER || owners.some((o) => o.toLocaleLowerCase() === owner.toLocaleLowerCase()) ? owner : null
   const shown = filterItems(all, state, shownOwner, ticks.doneAs)
@@ -69,47 +69,7 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
           <h1 id={TITLE_ID} className={styles.pageTitle} tabIndex={-1}>
             Action items
           </h1>
-          <div className={styles.filters}>
-            <div role="group" aria-label="Show" className={styles.states}>
-              {STATES.map((s) => (
-                <button
-                  key={s.value}
-                  type="button"
-                  className={cx(styles.stateButton, state === s.value && styles.stateOn, 'press')}
-                  aria-pressed={state === s.value}
-                  onClick={() => setState(s.value)}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-            {(owners.length > 0 || anyWithoutOwner) && (
-              <div className={styles.ownerField}>
-                <label htmlFor={ownerId}>Owner</label>
-                <select
-                  id={ownerId}
-                  className={cx(controls.select, styles.ownerSelect)}
-                  value={shownOwner ?? '*'}
-                  onChange={(e) => setOwner(e.target.value === '*' ? null : e.target.value)}
-                >
-                  <option value="*">Everyone</option>
-                  {owners.map((o) => (
-                    <option key={o} value={o}>
-                      {o}
-                    </option>
-                  ))}
-                  {anyWithoutOwner && <option value={NO_OWNER}>No owner</option>}
-                </select>
-              </div>
-            )}
-            {spaceName && <p className={styles.spaceNote}>{spaceName} meetings only</p>}
-            {shown.length > 0 && !picked && (
-              <Button size="sm" variant="ghost" className={styles.selectStart} onClick={() => setPicked(new Set())}>
-                Select
-              </Button>
-            )}
-          </div>
-          {picked && (
+          {picked ? (
             <SelectBar
               shown={shown}
               picked={pickedItems}
@@ -120,6 +80,47 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
                 focusTitle()
               }}
             />
+          ) : (
+            <div className={styles.filters}>
+              <div role="group" aria-label="Show" className={styles.states}>
+                {STATES.map((s) => (
+                  <button
+                    key={s.value}
+                    type="button"
+                    className={cx(styles.stateButton, state === s.value && styles.stateOn, 'press')}
+                    aria-pressed={state === s.value}
+                    onClick={() => setState(s.value)}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              {(owners.length > 0 || anyWithoutOwner) && (
+                <div className={styles.ownerField}>
+                  <label htmlFor={ownerId}>Owner</label>
+                  <select
+                    id={ownerId}
+                    className={cx(controls.select, styles.ownerSelect)}
+                    value={shownOwner ?? '*'}
+                    onChange={(e) => setOwner(e.target.value === '*' ? null : e.target.value)}
+                  >
+                    <option value="*">Everyone</option>
+                    {owners.map((o) => (
+                      <option key={o} value={o}>
+                        {o}
+                      </option>
+                    ))}
+                    {anyWithoutOwner && <option value={NO_OWNER}>No owner</option>}
+                  </select>
+                </div>
+              )}
+              {spaceName && <p className={styles.spaceNote}>{spaceName} meetings only</p>}
+              {shown.length > 0 && (
+                <Button size="sm" onClick={() => setPicked(new Set())}>
+                  Select several
+                </Button>
+              )}
+            </div>
           )}
 
           {ticks.error && (
@@ -135,6 +136,7 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
               <span className={styles.columnOwner}>Owner</span>
               <span className={styles.columnDue}>Due</span>
               <span className={styles.columnMeeting}>Meeting</span>
+              <span className={styles.columnDay}>Date</span>
             </div>
           )}
           {items.data && groups.length === 0 && <p className={styles.empty}>{emptyText(all, state, shownOwner, spaceName)}</p>}
@@ -156,7 +158,7 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
                       }}
                     />
                     <span className={styles.selectTask}>{item.task}</span>
-                    {ownerName(item.owner) && <span className={styles.selectOwner}>{ownerName(item.owner)}</span>}
+                    {ownerOf(item) && <span className={styles.selectOwner}>{ownerOf(item)}</span>}
                   </label>
                 </li>
               ))}

@@ -116,7 +116,8 @@ describe('the app against the mock service', () => {
     expect(screen.queryByRole('button', { name: 'Show meetings' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Hide the side menu' }))
-    expect(screen.queryByRole('navigation', { name: 'Meetings and settings' })).not.toBeInTheDocument()
+    // It slides out first.
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Meetings and settings' })).not.toBeInTheDocument())
     expect(localStorage.getItem('meetingnotes.sidebarFolded')).toBe('true')
     const show = screen.getByRole('button', { name: 'Show meetings' })
     expect(show).toHaveFocus()
@@ -338,7 +339,7 @@ describe('the app against the mock service', () => {
 
     const speakers = db.meetings.find((m) => m.id === 1)?.speakers ?? []
     expect(speakers.length).toBeGreaterThan(0)
-    expect(screen.getByText('Speakers')).toBeInTheDocument()
+    expect(screen.getByText('Speakers', { selector: 'dt' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Edit speakers' }))
     const rename = screen.getByRole('dialog', { name: 'Rename speakers' })
     expect(within(rename).getAllByRole('listitem')).toHaveLength(speakers.length)

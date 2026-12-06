@@ -2,11 +2,13 @@ import { useCallback, useId, useState } from 'react'
 import { errorText } from '../../api/errors'
 import { useDecisionLogText, useExportDecisionLog, useExportFolders, useSeries, useSeriesDecisions } from '../../api/queries'
 import type { DecisionKind, DecisionVersion } from '../../api/types'
-import { Button } from '../../components/Button'
+import { Icon } from '../../components/Icon'
+import { Menu, type MenuItem } from '../../components/Menu'
 import { ErrorState, Loading } from '../../components/States'
 import { parseDayKey } from '../../lib/dates'
 import { chooseSaveFolder } from '../../lib/saveFolder'
 import controls from '../../styles/controls.module.css'
+import bar from '../meeting/MeetingTopBar.module.css'
 import { PrintSheet } from '../meeting/PrintSheet'
 import { SidebarButton } from '../sidebar/Sidebar'
 import styles from './Decisions.module.css'
@@ -60,6 +62,7 @@ export function DecisionLogPage({ seriesId, onSeries }: Props) {
                     </option>
                   ))}
                 </select>
+                <ExportMenu key={shown.id} seriesId={shown.id} />
               </div>
               <SeriesLog key={shown.id} seriesId={shown.id} />
             </>
@@ -83,14 +86,11 @@ function SeriesLog({ seriesId }: { seriesId: number }) {
   const days = [...new Set(versions.map((v) => v.decided_on))].sort().reverse()
 
   return (
-    <>
-      <ExportBar seriesId={seriesId} />
-      <ol className={styles.timeline}>
-        {days.map((day) => (
-          <Day key={day} day={day} versions={versions.filter((v) => v.decided_on === day)} newest={newest} />
-        ))}
-      </ol>
-    </>
+    <ol className={styles.timeline}>
+      {days.map((day) => (
+        <Day key={day} day={day} versions={versions.filter((v) => v.decided_on === day)} newest={newest} />
+      ))}
+    </ol>
   )
 }
 
@@ -128,7 +128,7 @@ function Day({ day, versions, newest }: { day: string; versions: DecisionVersion
 }
 
 /** Writes one document for people without the app, or prints it; nothing is sent anywhere. */
-function ExportBar({ seriesId }: { seriesId: number }) {
+function ExportMenu({ seriesId }: { seriesId: number }) {
   const exportLog = useExportDecisionLog(seriesId)
   const logText = useDecisionLogText(seriesId)
   const folders = useExportFolders()
@@ -144,22 +144,28 @@ function ExportBar({ seriesId }: { seriesId: number }) {
   }
   const print = () =>
     logText.mutate(showPeople, { onSuccess: (r) => setPrinting((now) => ({ id: (now?.id ?? 0) + 1, text: r.text })) })
+  const items: MenuItem[] = [
+    {
+      key: 'people',
+      group: 'Export contains',
+      label: 'Who decided',
+      checked: showPeople,
+      onSelect: () => setShowPeople(!showPeople),
+    },
+    { key: 'markdown', group: 'Send to', label: 'Markdown file', disabled: busy, onSelect: () => save('markdown') },
+    { key: 'word', group: 'Send to', label: 'Word file', disabled: busy, onSelect: () => save('word') },
+    { key: 'print', group: 'Send to', label: 'Print or PDF…', disabled: busy, onSelect: print },
+  ]
   return (
-    <div className={styles.exportBar} role="group" aria-label="Export">
-      <span className={styles.fieldLabel}>Export</span>
-      <Button disabled={busy} onClick={() => save('word')}>
-        Word
-      </Button>
-      <Button disabled={busy} onClick={() => save('markdown')}>
-        Markdown
-      </Button>
-      <Button disabled={busy} onClick={print}>
-        Print or PDF
-      </Button>
-      <label className={styles.checkLabel}>
-        <input type="checkbox" className={controls.check} checked={showPeople} onChange={(e) => setShowPeople(e.target.checked)} />
-        Show who decided
-      </label>
+    <div className={styles.exportMenu}>
+      <Menu
+        align="end"
+        label="More actions"
+        buttonLabel="More actions"
+        buttonClassName={bar.iconButton}
+        button={<Icon name="more" size={16} />}
+        items={items}
+      />
       <p className={styles.saved} role="status">
         {exportLog.data ? `Saved: ${exportLog.data.path}` : ''}
       </p>

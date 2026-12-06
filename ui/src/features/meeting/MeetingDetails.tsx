@@ -5,6 +5,7 @@ import floating from '../../components/Floating.module.css'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
 import { speakerLine, speakersInOrder } from '../../lib/speakers'
+import { SeriesPicker } from '../decisions/SeriesPicker'
 import styles from './MeetingDetails.module.css'
 import { TagPicker } from './TagPicker'
 import { SpeakerNames } from './TranscriptDrawer'
@@ -18,6 +19,12 @@ export function MeetingDetails({ detail }: { detail: MeetingDetail }) {
         <dt className={styles.label}>Tags</dt>
         <dd className={styles.value}>
           <TagPicker meeting={meeting} />
+        </dd>
+      </div>
+      <div className={styles.row}>
+        <dt className={styles.label}>Series</dt>
+        <dd className={styles.value}>
+          <SeriesPicker meeting={meeting} />
         </dd>
       </div>
       {speakers.length > 0 && (

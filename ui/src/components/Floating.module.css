@@ -110,3 +110,8 @@
   color: var(--danger-text);
   font-weight: 600;
 }
+
+.dangerIcon {
+  margin-right: 8px;
+  vertical-align: -2px;
+}

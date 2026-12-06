@@ -154,18 +154,6 @@ def one_line(text: str) -> str:
     return _SPACES.sub(" ", text).strip()
 
 
-def format_length(ms: int | None) -> str:
-    """The same wording as the interface: "under 1 min", "42 min", "1 h 05 min"."""
-    if ms is None or ms < 0:
-        return ""
-    minutes = round(ms / 60000)
-    if minutes < 1:
-        return "under 1 min"
-    if minutes < 60:
-        return f"{minutes} min"
-    return f"{minutes // 60} h {minutes % 60:02d} min"
-
-
 def speaker_name(speaker: str | None) -> str:
     if speaker == ME_LABEL:
         return "Me"
@@ -217,8 +205,6 @@ def _headings(lines: list[str]) -> Iterator[re.Match[str]]:
 
 def render_markdown(meeting: MeetingExport, parts: Iterable[str] | None = None) -> str:
     meta = [f"- Date: {_when(meeting)}"]
-    if length := format_length(meeting.duration_ms):
-        meta.append(f"- Length: {length}")
     meta.append(f"- Space: {meeting.space}")
     tags = [one_line(t) for t in meeting.tags if one_line(t)]
     if tags:
@@ -396,10 +382,7 @@ def logseq_outline(
 ) -> list[str]:
     """The page's bullets, one tab per level; a code block's further lines follow its bullet."""
     lines: list[str] = []
-    meta = [_when(meeting)]
-    if length := format_length(meeting.duration_ms):
-        meta.append(length)
-    lines.append(f"- {', '.join(meta)}")
+    lines.append(f"- {_when(meeting)}")
     lines.append(f"- Space: {meeting.space}")
     links = [link for t in meeting.tags if (link := logseq_link(t))] if tags else []
     if links:

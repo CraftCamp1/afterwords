@@ -7,7 +7,7 @@ import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
 import { Menu, type MenuItem } from '../../components/Menu'
 import { Popover } from '../../components/Popover'
-import { dueHint, formatDay, isOverdue, ownerName, setDate } from '../../lib/actionItems'
+import { dueHint, formatDay, isOverdue, ownerOf, setDate } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import controls from '../../styles/controls.module.css'
 import bar from '../meeting/MeetingTopBar.module.css'
@@ -124,9 +124,9 @@ export function ActionItemRow({ item, done, today, showMeeting, owners, onTick, 
             title={`${item.meeting_title}, ${meetingDate(item.meeting_started_at)}`}
           >
             <span className={styles.meetingTitle}>{item.meeting_title}</span>
-            <span className={styles.meetingDay}>{meetingDate(item.meeting_started_at)}</span>
           </a>
         )}
+        {showMeeting && <span className={styles.meetingDay}>{meetingDate(item.meeting_started_at)}</span>}
         <div className={floating.anchor} ref={anchor}>
           <Menu
             label={`More for: ${item.task}`}
@@ -193,7 +193,7 @@ export function ActionItemRow({ item, done, today, showMeeting, owners, onTick, 
 
 /** The person on the row itself: type or pick a name; Enter or leaving the field saves, Escape puts it back. */
 function OwnerField({ item, owners, onSave }: { item: ActionItem; owners: readonly string[]; onSave: (owner: string | null) => Promise<unknown> }) {
-  const saved = ownerName(item.owner)
+  const saved = ownerOf(item)
   const [draft, setDraft] = useState<string | null>(null)
   const listId = useId()
 

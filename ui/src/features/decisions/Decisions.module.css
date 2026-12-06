@@ -145,24 +145,27 @@
   letter-spacing: -0.02em;
 }
 
-.logBar,
-.exportBar {
+.logBar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--hair);
+}
+
+/* At the end of the row, as the meeting page has its menu. */
+.exportMenu {
+  display: contents;
+}
+
+.exportMenu > :first-child {
+  margin-left: auto;
 }
 
 .seriesSelect {
   width: auto;
   max-width: 320px;
-}
-
-.checkLabel {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--fs-label);
 }
 
 .saved {

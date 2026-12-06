@@ -89,25 +89,32 @@ export function filterItems(
     if (state === 'open' && done) return false
     if (state === 'done' && !done) return false
     if (owner === null) return true
-    return owner === NO_OWNER ? !ownerName(item.owner) : ownerKey(item.owner ?? '') === ownerKey(owner)
+    return owner === NO_OWNER ? !ownerOf(item) : ownerKey(ownerOf(item)) === ownerKey(owner)
   })
 }
 
 const UNCLEAR = /[(?/]|\b(?:trolig|kanskje|muligens|antagelig|usikker|uklart|foresl\S*|probably|maybe|possibly|likely|unclear|unsure|suggested|tbd|ikke|not|eller|or)\b/i
 
-/** The owner when the summary was sure of one; "Kari (unclear)" or "probably Kari" is no owner. */
-export const ownerName = (owner: string | null | undefined) => {
-  const name = owner?.trim() ?? ''
-  return UNCLEAR.test(name) ? '' : name
+const LABEL = /^(?:me|meg|jeg|i|others|andre|speaker \d+)$/i
+const NAME = /^\p{Lu}[\p{L}.-]*(?: \p{Lu}[\p{L}.-]*){0,2}$/u
+
+/**
+ * The item's owner as a name alone. What a summary wrote counts only when it looks like a name, so
+ * "Kari took the lead" is no owner; what a person typed is kept as it is.
+ */
+export const ownerOf = (item: Pick<ActionItem, 'owner' | 'edited' | 'source'>) => {
+  const name = item.owner?.trim() ?? ''
+  if (item.edited || item.source === 'manual') return name
+  return LABEL.test(name) || (NAME.test(name) && !UNCLEAR.test(name)) ? name : ''
 }
 
-const ownerKey = (owner: string) => ownerName(owner).toLocaleLowerCase()
+const ownerKey = (owner: string) => owner.trim().toLocaleLowerCase()
 
 /** The owners named on the items, once each whatever the case, sorted. */
 export function ownersOf(items: readonly ActionItem[]): string[] {
   const found = new Map<string, string>()
   for (const item of items) {
-    const name = ownerName(item.owner)
+    const name = ownerOf(item)
     if (name && !found.has(ownerKey(name))) found.set(ownerKey(name), name)
   }
   return [...found.values()].sort((a, b) => a.localeCompare(b))

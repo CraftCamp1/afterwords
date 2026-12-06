@@ -149,7 +149,14 @@ export function Menu({ button, buttonLabel, buttonClassName, buttonId, className
               >
                 {item.checked !== undefined && <span className={styles.mark}>{item.checked && <Icon name="check" size={14} />}</span>}
                 <span className={styles.itemText}>
-                  <span>{item.label}</span>
+                  <span>
+                    {item.danger && (
+                      <span className={styles.dangerIcon}>
+                        <Icon name="trash" size={14} />
+                      </span>
+                    )}
+                    {item.label}
+                  </span>
                   {item.hint && <span className={styles.hint}>{item.hint}</span>}
                 </span>
               </button>
