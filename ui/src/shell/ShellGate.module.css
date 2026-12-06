@@ -45,6 +45,30 @@
   margin-top: var(--space-4);
 }
 
+/* In the middle of the window, where the page puts the logo before the app has loaded. */
+.splash {
+  position: relative;
+  margin-top: calc(-1 * var(--titlebar-h, 0px));
+}
+
+/* Only for a start that takes a while; under the logo without moving it. */
+.slow {
+  position: absolute;
+  top: calc(100% + var(--space-4));
+  left: 50%;
+  translate: -50%;
+  white-space: nowrap;
+  color: var(--muted);
+  opacity: 0;
+  animation: slow 0.4s ease 6s forwards;
+}
+
+@keyframes slow {
+  to {
+    opacity: 1;
+  }
+}
+
 .app {
   display: contents;
 }

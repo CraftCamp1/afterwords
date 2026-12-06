@@ -52,6 +52,12 @@ describe('ShellGate', () => {
     expect(await screen.findByText('the app')).toBeInTheDocument()
   })
 
+  it('shows the logo while the service starts for the first time', async () => {
+    renderGate({ state: 'starting' })
+    expect(await screen.findByRole('status')).toHaveTextContent('Starting AfterWords')
+    expect(screen.queryByText('the app')).not.toBeInTheDocument()
+  })
+
   it('shows what failed and restarts on Retry, never a blank window', async () => {
     renderGate({ state: 'failed', message: 'Could not run `uv`', logDir: 'logs' })
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not run `uv`')

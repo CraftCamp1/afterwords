@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { resetClient } from '../api/client'
 import { Button } from '../components/Button'
+import { LogoLoader } from '../components/LogoLoader'
 import { Loading } from '../components/States'
 import {
   answerFlushRequests,
@@ -81,11 +82,15 @@ export function ShellGate({ children }: { children: ReactNode }) {
             Retry
           </Button>
         </div>
-      ) : (
+      ) : hasRun ? (
         <div className={styles.card}>
-          <p className={styles.title}>{hasRun ? 'Starting the service again' : 'Starting the service'}</p>
-          <p className={styles.text}>The first start can take a few minutes.</p>
+          <p className={styles.title}>Starting the service again</p>
           <Loading label="Starting the service" />
+        </div>
+      ) : (
+        <div className={styles.splash}>
+          <LogoLoader label="Starting AfterWords" />
+          <p className={styles.slow}>The first start can take a few minutes.</p>
         </div>
       )}
     </div>
