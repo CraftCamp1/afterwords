@@ -69,6 +69,12 @@ describe('action item groups', () => {
     expect(openCount(items)).toBe(3)
     expect(openCount(undefined)).toBe(0)
   })
+
+  it('lists a person once whatever remark follows the name', () => {
+    const items = [item({ id: 1, owner: 'Kari' }), item({ id: 2, owner: 'Kari (unclear)' }), item({ id: 3, owner: 'Ola (probably)' })]
+    expect(ownersOf(items)).toEqual(['Kari', 'Ola'])
+    expect(filterItems(items, 'all', 'Kari').map((i) => i.id)).toEqual([1, 2])
+  })
 })
 
 describe('due date', () => {

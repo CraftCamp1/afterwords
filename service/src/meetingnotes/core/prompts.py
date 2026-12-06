@@ -11,6 +11,7 @@ Sections, in this order. Leave a section out if it has no content.
 1. Summary: 3 to 5 sentences on what the meeting was about and where it landed.
 2. Decisions: one line each, with who decided if it was said.
 3. Action items: one line each as "task - owner - deadline", using "not stated" where missing.
+   The owner is a name only, with no remark after it.
 4. Open questions: things raised but not resolved.
 5. Topics: a short paragraph per main topic, in the order discussed.
 

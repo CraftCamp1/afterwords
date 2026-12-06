@@ -31,6 +31,8 @@ interface Props {
   items: readonly MenuItem[]
   align?: 'start' | 'end'
   triggerRef?: RefObject<HTMLButtonElement | null>
+  /** Called when the menu opens, to close what else the trigger opened. */
+  onOpen?: () => void
 }
 
 interface Run {
@@ -50,8 +52,12 @@ function runs(items: readonly MenuItem[]): Run[] {
 }
 
 /** A menu button: arrow keys move, Enter picks, Escape closes and gives focus back to the button. */
-export function Menu({ button, buttonLabel, buttonClassName, buttonId, className, label, items, align = 'start', triggerRef }: Props) {
-  const [open, setOpen] = useState(false)
+export function Menu({ button, buttonLabel, buttonClassName, buttonId, className, label, items, align = 'start', triggerRef, onOpen }: Props) {
+  const [open, setOpenState] = useState(false)
+  const setOpen = (to: boolean) => {
+    if (to) onOpen?.()
+    setOpenState(to)
+  }
   const root = useRef<HTMLDivElement>(null)
   const ownTrigger = useRef<HTMLButtonElement>(null)
   const trigger = triggerRef ?? ownTrigger

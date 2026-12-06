@@ -93,13 +93,16 @@ export function filterItems(
   })
 }
 
-const ownerKey = (owner: string) => owner.trim().toLocaleLowerCase()
+/** The name without a remark in brackets after it: summaries write "Kari (unclear)" for an unsure owner. */
+const ownerName = (owner: string) => owner.replace(/\s*\([^)]*\)\s*$/, '').trim()
+
+const ownerKey = (owner: string) => ownerName(owner).toLocaleLowerCase()
 
 /** The owners named on the items, once each whatever the case, sorted. */
 export function ownersOf(items: readonly ActionItem[]): string[] {
   const found = new Map<string, string>()
   for (const item of items) {
-    const name = item.owner?.trim()
+    const name = ownerName(item.owner ?? '')
     if (name && !found.has(ownerKey(name))) found.set(ownerKey(name), name)
   }
   return [...found.values()].sort((a, b) => a.localeCompare(b))

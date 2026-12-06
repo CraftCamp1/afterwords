@@ -339,7 +339,7 @@ describe('the app against the mock service', () => {
     const speakers = db.meetings.find((m) => m.id === 1)?.speakers ?? []
     expect(speakers.length).toBeGreaterThan(0)
     expect(screen.getByText('Speakers')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    await user.click(screen.getByRole('button', { name: 'Edit speakers' }))
     const rename = screen.getByRole('dialog', { name: 'Rename speakers' })
     expect(within(rename).getAllByRole('listitem')).toHaveLength(speakers.length)
     const [first] = within(rename).getAllByRole('button', { name: /^Rename / })
@@ -391,7 +391,7 @@ describe('the app against the mock service', () => {
     const menu = screen.getByRole('menu', { name: 'More actions' })
     expect(within(menu).getByRole('menuitem', { name: 'Copy…' })).toHaveFocus()
     await user.keyboard('{ArrowDown}')
-    expect(within(menu).getByRole('menuitem', { name: 'Copy summary' })).toHaveFocus()
+    expect(within(menu).getByRole('menuitemradio', { name: 'Executive summary' })).toHaveFocus()
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(more).toHaveFocus()

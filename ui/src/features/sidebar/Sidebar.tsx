@@ -124,29 +124,29 @@ export function Sidebar(props: Props) {
 
   return (
     <nav {...frame}>
-      <div className={styles.header}>
-        {/* The desktop window says the name in its top bar. */}
-        <span className={styles.brand}>{isTauri() ? '' : APP_NAME}</span>
+      {/* The desktop window says the name in its top bar. */}
+      {!isTauri() && <span className={styles.brand}>{APP_NAME}</span>}
+
+      <div className={styles.startRow}>
+        <StartMeeting
+          onRecord={props.onRecord}
+          onImport={props.onImport}
+          onCreated={(id) => props.onOpen(id)}
+          onCompare={(id) => props.onOpen(id, { tab: 'others', line: null })}
+        />
         {props.onFold && (
           <button
             id={SIDEBAR_FOLD_ID}
             type="button"
-            className={cx(styles.iconButton, 'press')}
+            className={cx(styles.foldButton, 'press')}
             aria-label="Hide the side menu"
             title="Hide the side menu"
             onClick={props.onFold}
           >
-            <Icon name="sidebar" size={17} />
+            <Icon name="sidebar" size={18} />
           </button>
         )}
       </div>
-
-      <StartMeeting
-        onRecord={props.onRecord}
-        onImport={props.onImport}
-        onCreated={(id) => props.onOpen(id)}
-        onCompare={(id) => props.onOpen(id, { tab: 'others', line: null })}
-      />
 
       {props.search}
 

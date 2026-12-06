@@ -10,11 +10,6 @@
   font-weight: 600;
 }
 
-.text {
-  font-size: var(--fs-label);
-  color: var(--muted);
-}
-
 .parts {
   display: grid;
   gap: 2px;
@@ -41,7 +36,6 @@
 
 .actions {
   display: flex;
-  justify-content: flex-end;
   gap: 4px;
   margin-top: 6px;
 }

@@ -226,22 +226,31 @@ function SpeakerName({ meetingId, speaker }: { meetingId: number; speaker: Speak
       <span className={styles.speakerItem}>
         <span className={cx(styles.speakerName, speaker.is_me && styles.me)}>{name}</span>
         {speaker.display_name && <span className={styles.originalLabel}>{speaker.label}</span>}
-        <Button size="sm" variant="ghost" onClick={() => setDraft(name)} aria-label={`Rename ${name}`}>
-          Rename
-        </Button>
-        {removable && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              remove.reset()
-              setRemoving(true)
-            }}
-            aria-label={`Remove ${name}`}
+        <span className={styles.speakerActions}>
+          <button
+            type="button"
+            className={cx(styles.speakerAction, 'press')}
+            onClick={() => setDraft(name)}
+            aria-label={`Rename ${name}`}
+            title="Rename"
           >
-            Remove
-          </Button>
-        )}
+            <Icon name="edit" size={15} />
+          </button>
+          {removable && (
+            <button
+              type="button"
+              className={cx(styles.speakerAction, 'press')}
+              onClick={() => {
+                remove.reset()
+                setRemoving(true)
+              }}
+              aria-label={`Remove ${name}`}
+              title="Remove"
+            >
+              <Icon name="trash" size={15} />
+            </button>
+          )}
+        </span>
         {rename.error && <span className={styles.error}>{errorText(rename.error)}</span>}
         {removing && (
           <Dialog

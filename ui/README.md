@@ -126,7 +126,7 @@ that engine is ready). Set up later hides it until the app starts again; nothing
 The meeting's More menu has Copy (a popover to pick summary, combined summary, your notes, notes from
 others and transcript, copied as one Markdown block with a short header for pasting into an LLM or a
 notes app, with the size, and a note when the text may be too long to paste; the choice is
-remembered), Copy summary,
+remembered)
 and a "Send to" group: Markdown file and Word file (the path shows in the status text next to the
 menu), Print or PDF (the meeting as its own page in the print dialog, where saving as PDF is one of
 the printers), Obsidian (only when a vault folder is set) and Logseq (unavailable until the Logseq
@@ -199,7 +199,7 @@ a meeting in `../service/README.md`.
 
 ## Action items
 
-The sidebar's Action items entry, under the search box, shows a quiet count of open items in the
+The sidebar's Action items entry shows a quiet count of open items in the
 chosen space and opens its own page (`#/action-items`). The page follows the space chosen in the
 sidebar and groups items as Overdue, This week (up to Sunday), Later and No date, with Done after
 them, collapsed under All. Open is the default; Done and All are the other choices, and an owner can

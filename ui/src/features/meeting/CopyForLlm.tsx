@@ -100,7 +100,6 @@ export function CopyForLlm({ detail, anchor, trigger, onClose, onCopied }: Props
     <Popover label="Copy" anchor={anchor} trigger={trigger} align="end" onClose={onClose}>
       <div className={styles.box}>
         <p className={styles.title}>Copy</p>
-        <p className={styles.text}>One Markdown block with a short header saying what it is.</p>
         <div className={styles.parts}>
           {shown.map(({ part, label }) => {
             const [checked, setChecked] = choices[part]
@@ -131,6 +130,9 @@ export function CopyForLlm({ detail, anchor, trigger, onClose, onCopied }: Props
           </p>
         )}
         <div className={styles.actions}>
+          <Button size="sm" variant="primary" disabled={!current || chosen.length === 0 || text.isError} onClick={copy}>
+            Copy
+          </Button>
           <Button
             size="sm"
             variant="ghost"
@@ -140,9 +142,6 @@ export function CopyForLlm({ detail, anchor, trigger, onClose, onCopied }: Props
             }}
           >
             Cancel
-          </Button>
-          <Button size="sm" variant="primary" disabled={!current || chosen.length === 0 || text.isError} onClick={copy}>
-            Copy
           </Button>
         </div>
       </div>

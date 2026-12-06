@@ -47,12 +47,14 @@ _GENERIC_LABELS = frozenset({
 })
 _MARKS = re.compile(r"[*_`~\[\]()\"“”«»]")
 
+_REMARK = re.compile(r"\s*\([^)]*\)\s*$")
+
 MISSING = frozenset(
     part.strip()
     for part in """
     not stated|not specified|not mentioned|not given|not set|not decided|unknown|unclear|unassigned|none|
     n/a|na|tbd|tba|-|--|—|–|?|ikke oppgitt|ikke angitt|ikke nevnt|ikke spesifisert|ikke bestemt|ikke satt|
-    ukjent|uklart|ingen|ikke avklart
+    ukjent|uklart|ingen|ikke avklart|ikke tydelig|not clear
     """.split("|")
 )
 _NONE_LINE = re.compile(
@@ -259,7 +261,7 @@ def _table_item(cells: list[str], columns: list[str], day: date) -> ExtractedIte
     task = fields.get("task", "")
     if not task or is_none_line(task):
         return None
-    owner = _present(fields.get("owner", ""))
+    owner = _owner(fields.get("owner", ""))
     due_text = _present(fields.get("due", ""))
     return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, parse_due(due_text, day))
 
@@ -283,8 +285,14 @@ def split_line(text: str) -> tuple[str, str | None, str | None]:
         owner = _OWNER_LABEL.sub("", parts[1].strip())
         due = _DUE_LABEL.sub("", parts[2].strip()).rstrip(" .;")
         if task and len(owner.split()) <= MAX_OWNER_WORDS and len(due.split()) <= MAX_DUE_WORDS:
-            return _clip(task, MAX_TASK_CHARS), _present(owner), _present(due)
+            return _clip(task, MAX_TASK_CHARS), _owner(owner), _present(due)
     return _clip(plain, MAX_TASK_CHARS), None, None
+
+
+def _owner(value: str) -> str | None:
+    """The name alone: a remark in brackets after it ("Kari (unclear)") would make a second person of
+    her in the owner list."""
+    return _present(_REMARK.sub("", value))
 
 
 def _present(value: str) -> str | None:

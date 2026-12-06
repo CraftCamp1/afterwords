@@ -128,24 +128,13 @@ describe('copy', () => {
     expect(screen.getByRole('button', { name: 'More actions' })).toHaveFocus()
   })
 
-  it('copies the summary as the service renders it', async () => {
+  it('closes the copy popover when the menu opens again', async () => {
     const { user } = renderApp('default', '#/meetings/1')
-    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
     await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Copy summary' }))
-    await screen.findByText('Summary copied')
-    const text = String(writeText.mock.calls[0]?.[0])
-    expect(text).toMatch(/^# Weekly sync: release planning\n/)
-    expect(text).toContain('## Summary')
-    expect(text).not.toContain('## My notes')
-  })
-
-  it('says the copy failed when the clipboard refuses the summary', async () => {
-    const { user } = renderApp('default', '#/meetings/1')
-    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'))
+    await user.click(screen.getByRole('menuitem', { name: 'Copy…' }))
+    expect(screen.getByRole('dialog', { name: 'Copy' })).toBeInTheDocument()
     await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Copy summary' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Not copied: the clipboard could not be written.')
+    expect(screen.queryByRole('dialog', { name: 'Copy' })).not.toBeInTheDocument()
   })
 
   it('copies nothing when the typed notes cannot be saved', async () => {
@@ -172,14 +161,6 @@ describe('copy', () => {
     const item = within(menu).getByRole('menuitem', { name: /^Copy…/ })
     expect(item).toHaveAttribute('aria-disabled', 'true')
     expect(item).toHaveTextContent('Nothing to copy yet')
-  })
-
-  it('offers no summary to copy before there is one', async () => {
-    const { user } = renderApp('default', '#/meetings/7')
-    const menu = await openMore(user)
-    const item = within(menu).getByRole('menuitem', { name: /Copy summary/ })
-    expect(item).toHaveAttribute('aria-disabled', 'true')
-    expect(item).toHaveTextContent('No summary yet')
   })
 })
 

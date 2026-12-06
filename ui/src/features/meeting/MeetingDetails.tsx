@@ -4,7 +4,7 @@ import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
-import { SHOWN_SPEAKERS, speakerLine, speakersInOrder } from '../../lib/speakers'
+import { speakerLine, speakersInOrder } from '../../lib/speakers'
 import styles from './MeetingDetails.module.css'
 import { TagPicker } from './TagPicker'
 import { SpeakerNames } from './TranscriptDrawer'
@@ -40,8 +40,8 @@ function Speakers({ meetingId, speakers: unsorted }: { meetingId: number; speake
   return (
     <div className={cx(floating.anchor, styles.speakers)} ref={anchor}>
       <span>{speakerLine(speakers)}</span>
-      <Button ref={trigger} size="sm" variant="ghost" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
-        {speakers.length > SHOWN_SPEAKERS ? 'Show all and rename' : 'Rename'}
+      <Button ref={trigger} size="sm" variant="ghost" aria-label="Edit speakers" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
+        Edit
       </Button>
       {open && (
         <Popover label="Rename speakers" anchor={anchor} trigger={trigger} onClose={() => setOpen(false)}>

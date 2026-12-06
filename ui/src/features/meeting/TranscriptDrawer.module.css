@@ -113,7 +113,31 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
+  min-width: 200px;
   font-size: var(--fs-label);
+}
+
+.speakerActions {
+  display: flex;
+  margin-left: auto;
+}
+
+.speakerAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.speakerAction:hover {
+  background: var(--hover);
+  color: var(--text);
 }
 
 .speakerName {

@@ -292,18 +292,6 @@ function MoreMenu({
   const hasSummary = Boolean(detail.summary?.body_markdown.trim())
   const parts = exportParts(contents, { summary: hasSummary, combined: hasCombined })
 
-  const copySummary = () => {
-    onError(null)
-    exportText(meeting.id, 'markdown', ['summary']).then(
-      (result) =>
-        navigator.clipboard.writeText(result.text).then(
-          () => onFlash({ text: 'Summary copied' }),
-          () => onError('Not copied: the clipboard could not be written.'),
-        ),
-      (e: unknown) => onError(`Not copied: ${errorText(e)}`),
-    )
-  }
-
   const saveAs = (to: typeof exportFile, done: (replaced: boolean) => string) => () => {
     onError(null)
     void saveNotes().then((saved) => {
@@ -366,17 +354,6 @@ function MoreMenu({
       hint: nothingToCopy ? 'Nothing to copy yet' : undefined,
       onSelect: () => setOpen('copy'),
     },
-    ...(meeting.recorded
-      ? [
-          {
-            key: 'copy-summary',
-            label: 'Copy summary',
-            disabled: !detail.summary,
-            hint: detail.summary ? undefined : 'No summary yet',
-            onSelect: copySummary,
-          },
-        ]
-      : []),
     ...EXPORT_CONTENTS.map(({ value, label }) => {
       const missing = value === 'combined' ? !hasCombined : !hasSummary
       return {
@@ -531,6 +508,7 @@ function MoreMenu({
         align="end"
         items={items}
         triggerRef={trigger}
+        onOpen={() => setOpen(null)}
       />
       {printing && <PrintSheet key={printing.id} text={printing.text} onDone={printed} />}
       {open === 'copy' && (

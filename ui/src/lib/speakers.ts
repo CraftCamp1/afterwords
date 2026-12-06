@@ -10,7 +10,7 @@ export function speakerDownloadNote(status: SpeakersStatus | undefined): string 
 
 type Speaker = MeetingDetail['speakers'][number]
 
-export const SHOWN_SPEAKERS = 4
+const SHOWN_SPEAKERS = 4
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 const nameOf = (s: Speaker) => s.display_name ?? s.label
 

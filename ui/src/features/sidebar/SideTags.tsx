@@ -1,9 +1,19 @@
 import { useId, useState, type ReactNode } from 'react'
 import type { Tag } from '../../api/types'
+import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
 import styles from './Sidebar.module.css'
 
 const SHOWN = 4
+const FOLDED_KEY = 'meetingnotes.tagsFolded'
+
+function readFolded() {
+  try {
+    return localStorage.getItem(FOLDED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 interface Props {
   tags: Tag[]
@@ -18,6 +28,7 @@ interface Props {
 /** The tags in use, most used first. A click shows only that tag's meetings; a second click shows all again. */
 export function SideTags({ tags, counts, activeId, onPick, after }: Props) {
   const [all, setAll] = useState(false)
+  const [folded, setFolded] = useState(readFolded)
   const headingId = useId()
   const count = (tag: Tag) => counts.get(tag.id) ?? 0
   const used = tags
@@ -26,13 +37,29 @@ export function SideTags({ tags, counts, activeId, onPick, after }: Props) {
   if (used.length === 0) return null
   const top = used.slice(0, SHOWN)
   const active = used.find((t) => t.id === activeId)
-  const shown = all ? used : active && !top.includes(active) ? [...top, active] : top
+  // Folded, the tag the list is filtered on still shows, so the filter can be seen and taken off.
+  const shown = folded ? (active ? [active] : []) : all ? used : active && !top.includes(active) ? [...top, active] : top
 
   return (
     <>
       <section className={styles.tags} aria-labelledby={headingId}>
         <h2 id={headingId} className={cx(styles.listTitle, styles.tagsTitle)}>
-          Tags
+          <button
+            type="button"
+            className={styles.tagsFold}
+            aria-expanded={!folded}
+            onClick={() => {
+              try {
+                localStorage.setItem(FOLDED_KEY, folded ? '0' : '1')
+              } catch {
+                // Folded until the app closes.
+              }
+              setFolded(!folded)
+            }}
+          >
+            Tags
+            <Icon name="chevron" size={12} />
+          </button>
         </h2>
         <div className={styles.tagRows}>
           {shown.map((tag) => (
@@ -52,7 +79,7 @@ export function SideTags({ tags, counts, activeId, onPick, after }: Props) {
             </button>
           ))}
         </div>
-        {used.length > shown.length || all ? (
+        {!folded && (used.length > shown.length || all) ? (
           <button type="button" className={cx(styles.tagsMore, 'press')} aria-expanded={all} onClick={() => setAll(!all)}>
             {all ? 'Show fewer' : `Show all ${used.length}`}
           </button>

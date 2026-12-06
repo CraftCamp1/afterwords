@@ -717,3 +717,9 @@ def test_a_table_without_a_task_column_is_not_items_and_keeps_the_section_shown(
     found = extract(summary, DAY)
     assert [i.task for i in found.items] == ["Try TASK-Y at 1024 pixels"]
     assert found.whole_sections == []
+
+
+def test_a_remark_in_brackets_after_the_owner_is_left_out():
+    assert split_line("Send the list - Kari (unclear) - Friday") == ("Send the list", "Kari", "Friday")
+    line = "Send the list - ikke oppgitt (Kari ble nevnt) - Friday"
+    assert split_line(line) == ("Send the list", None, "Friday")

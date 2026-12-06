@@ -31,20 +31,13 @@
   }
 }
 
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 8px;
-}
-
 .brand {
+  padding: 0 8px;
   font-size: var(--fs-ui);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
-.iconButton,
 .showButton {
   display: inline-flex;
   align-items: center;
@@ -57,19 +50,44 @@
   color: var(--muted);
 }
 
-.iconButton:hover,
 .showButton:hover {
   background: var(--hover);
   color: var(--text);
 }
 
-.header .iconButton {
-  margin: -6px -4px -6px 0;
-}
-
 .showButton {
   width: 34px;
   height: 34px;
+}
+
+.startRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.startRow > :first-child {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.foldButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.foldButton:hover {
+  background: var(--hover);
 }
 
 .tags {
@@ -82,7 +100,28 @@
 
 .tagsTitle {
   margin: 0 0 4px;
-  padding-left: 12px;
+}
+
+.tagsFold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--radius-box);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tagsFold:hover {
+  color: var(--text);
+}
+
+.tagsFold[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
 }
 
 /* Scrolls when all tags are shown, so the meeting list keeps its room; the padding stops focus rings clipping. */
