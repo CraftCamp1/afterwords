@@ -4,6 +4,7 @@ import { errorText } from '../../api/errors'
 import { useRecordingLevels } from '../../api/levels'
 import type { RecordingStatus, SourceLevel } from '../../api/types'
 import { Icon } from '../../components/Icon'
+import { APP_NAME } from '../../lib/appName'
 import { cx } from '../../lib/cx'
 import { barScales, noSignalText } from '../../lib/levels'
 import { recordedTracks } from '../../lib/status'
@@ -192,7 +193,7 @@ function useAnnouncement(kind: Kind): string {
 /** The window title says so too, so the recording shows in the taskbar. */
 function useWindowTitle(kind: Kind, wasRecording: boolean) {
   useEffect(() => {
-    const base = 'Meeting notes'
+    const base = APP_NAME
     document.title =
       kind === 'paused' ? `Paused: ${base}`
       : kind === 'recording' ? `● Recording: ${base}`

@@ -93,10 +93,10 @@ def main(runtime: Path, out: Path, vc_version: str = "") -> int:
 
     width = max(len(r[0]) for r in rows)
     lines = [
-        "Third-party notices for Meeting notes",
+        "Third-party notices for AfterWords",
         "=" * 37,
         "",
-        "Meeting notes includes software made by others. Each part keeps its own licence, listed below",
+        "AfterWords includes software made by others. Each part keeps its own licence, listed below",
         "with the licence texts. The speech model and the speaker label models are downloaded at first",
         "use from their own sources and are not part of this installation.",
         "",

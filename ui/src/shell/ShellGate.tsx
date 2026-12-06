@@ -72,7 +72,7 @@ export function ShellGate({ children }: { children: ReactNode }) {
         <div className={styles.card} role="alert">
           <p className={styles.title}>{hasRun ? 'The service stopped' : 'The service could not be started'}</p>
           <p className={styles.text}>
-            Meeting notes needs its local service for recording and for your meetings. Nothing was deleted.
+            AfterWords needs its local service for recording and for your meetings. Nothing was deleted.
           </p>
           <p className={styles.detail}>{status.message}</p>
           {status.logDir && <p className={styles.text}>The log is in {status.logDir}</p>}

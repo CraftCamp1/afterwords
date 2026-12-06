@@ -1,0 +1,88 @@
+/* The window frame: the bar on top, the app in the rest. Things fixed to the window start below the bar. */
+.window {
+  --titlebar-h: 44px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: var(--titlebar-h);
+  padding-left: 16px;
+  border-bottom: 1px solid var(--divider);
+  background: var(--bg);
+  user-select: none;
+}
+
+/* Clicks on the mark and the name move the window too. */
+.mark,
+.name {
+  pointer-events: none;
+}
+
+.mark {
+  width: 22px;
+  height: 22px;
+  margin: 0 -4px 0 -3px;
+}
+
+.sound {
+  fill: var(--accent);
+}
+
+.name {
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.controls {
+  display: flex;
+  height: 100%;
+  margin-left: auto;
+}
+
+.control {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 100%;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  transition: background-color var(--hover-time), color var(--hover-time);
+}
+
+.control svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.control:focus-visible {
+  outline-offset: -2px;
+}
+
+.control:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.close:hover {
+  background: #c42b1c;
+  color: #fff;
+}

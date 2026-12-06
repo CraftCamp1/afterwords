@@ -1,5 +1,5 @@
-// Draws the app and tray icons from src-tauri/icons-src: app.svg, app-small.svg up to 32 px (where the
-// full drawing blurs) and recording.svg for the tray while recording.
+// Draws the app and tray icons from src-tauri/icons-src: app.svg, app-medium.svg up to 48 px and
+// app-small.svg at 16 px (where the larger drawings blur), and recording.svg for the tray while recording.
 // node scripts/icons.mjs. Needs Playwright on NODE_PATH, like the screenshots script.
 import { readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -11,14 +11,15 @@ const { chromium } = require('playwright')
 const dir = fileURLToPath(new URL('../src-tauri/icons/', import.meta.url))
 const src = fileURLToPath(new URL('../src-tauri/icons-src/', import.meta.url))
 const full = await readFile(`${src}app.svg`, 'utf8')
+const medium = await readFile(`${src}app-medium.svg`, 'utf8')
 const small = await readFile(`${src}app-small.svg`, 'utf8')
 const recording = await readFile(`${src}recording.svg`, 'utf8')
-const SMALL_UP_TO = 32
+const drawingFor = (size) => (size <= 16 ? small : size <= 48 ? medium : full)
 
 const browser = await chromium.launch({ channel: 'msedge' })
 const page = await browser.newPage()
 
-async function png(size, drawing = size <= SMALL_UP_TO ? small : full) {
+async function png(size, drawing = drawingFor(size)) {
   await page.setViewportSize({ width: size, height: size })
   const svg = drawing.replace('<svg ', `<svg width="${size}" height="${size}" `)
   await page.setContent(`<body style="margin:0;background:transparent">${svg}</body>`)

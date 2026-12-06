@@ -71,9 +71,9 @@ describe('ShellGate', () => {
   it('shows a wait screen while the shell is quitting', async () => {
     renderGate({ state: 'running' })
     await screen.findByText('the app')
-    act(() => shell.busy?.('Closing Meeting notes…'))
-    expect(await screen.findByText('Closing Meeting notes…')).toBeInTheDocument()
+    act(() => shell.busy?.('Closing AfterWords…'))
+    expect(await screen.findByText('Closing AfterWords…')).toBeInTheDocument()
     act(() => shell.busy?.(null))
-    expect(screen.queryByText('Closing Meeting notes…')).not.toBeInTheDocument()
+    expect(screen.queryByText('Closing AfterWords…')).not.toBeInTheDocument()
   })
 })

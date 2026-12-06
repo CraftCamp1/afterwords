@@ -7,7 +7,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     MessageBoxW,
 };
 
-const CAPTION: &str = "Meeting notes";
+const CAPTION: &str = "AfterWords";
 
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()

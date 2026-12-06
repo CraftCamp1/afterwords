@@ -20,7 +20,7 @@ There is no Mac or Linux version.
 
 ## Install
 
-1. Run `Meeting notes_<version>_x64-setup.exe`. It installs for your user only and needs no
+1. Run `AfterWords_<version>_x64-setup.exe`. It installs for your user only and needs no
    administrator rights, and nothing else has to be installed first.
 2. The installer is not code signed, so Windows shows "Windows protected your PC" the first time.
    Choose More info, then Run anyway. Only do this for a file you got from someone you trust.

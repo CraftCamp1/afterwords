@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
 import { Providers } from './app/Providers'
 import { ShellGate } from './shell/ShellGate'
+import { TitleBar } from './shell/TitleBar'
+import frame from './shell/TitleBar.module.css'
 import '@fontsource/instrument-sans/400.css'
 import '@fontsource/instrument-sans/500.css'
 import '@fontsource/instrument-sans/600.css'
@@ -21,9 +23,14 @@ async function main() {
     <StrictMode>
       <Providers>
         {isTauri() ? (
-          <ShellGate>
-            <App />
-          </ShellGate>
+          <div className={frame.window}>
+            <TitleBar />
+            <div className={frame.body}>
+              <ShellGate>
+                <App />
+              </ShellGate>
+            </div>
+          </div>
         ) : (
           <App />
         )}

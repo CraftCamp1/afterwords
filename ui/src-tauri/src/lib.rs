@@ -112,7 +112,7 @@ pub fn run() {
         // A release build without the custom-protocol feature would load the dev server URL and
         // hand the token to whatever listens there.
         dialog::fatal(
-            "This build of Meeting notes is incomplete: it was built without the bundled interface. Build it with `npm run tauri:build`.",
+            "This build of AfterWords is incomplete: it was built without the bundled interface. Build it with `npm run tauri:build`.",
         );
         std::process::exit(1);
     }
@@ -236,7 +236,9 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 
 fn build_window(app: &AppHandle) -> tauri::Result<()> {
     WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
-        .title("Meeting notes")
+        .title("AfterWords")
+        // The page draws its own top bar.
+        .decorations(false)
         .inner_size(1280.0, 820.0)
         .min_inner_size(720.0, 600.0)
         .on_navigation(|url| {
@@ -320,7 +322,7 @@ fn hide_to_tray(app: &AppHandle) {
     if action.tell_user {
         notify(
             app,
-            "Meeting notes is still running",
+            "AfterWords is still running",
             "Recording and processing go on in the background. Use the tray icon to open the app or quit.",
         );
         state.told_about_tray = true;
@@ -425,7 +427,7 @@ fn quit(app: &AppHandle) {
     }
     if try_quit(app, &shell) {
         log::info!("quitting");
-        busy(app, Some("Closing Meeting notes…"));
+        busy(app, Some("Closing AfterWords…"));
         shell.service.stop(service::STOP_WAIT);
         app.exit(0);
     } else {

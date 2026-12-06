@@ -1,3 +1,4 @@
+import { isTauri } from '@tauri-apps/api/core'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { use, useMemo, type KeyboardEvent, type ReactNode } from 'react'
 import { useActionItems, useMeetings, useSeries, useSettings, useTags } from '../../api/queries'
@@ -5,6 +6,7 @@ import type { Job, Meeting, RecordingStatus } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { Menu } from '../../components/Menu'
 import { openCount } from '../../lib/actionItems'
+import { APP_NAME } from '../../lib/appName'
 import { cx } from '../../lib/cx'
 import { filtersToQuery, type Filters, type SpaceFilter } from '../../lib/filters'
 import { useSpaceChoices } from '../../lib/spaces'
@@ -123,7 +125,8 @@ export function Sidebar(props: Props) {
   return (
     <nav {...frame}>
       <div className={styles.header}>
-        <span className={styles.brand}>Meeting notes</span>
+        {/* The desktop window says the name in its top bar. */}
+        <span className={styles.brand}>{isTauri() ? '' : APP_NAME}</span>
         {props.onFold && (
           <button
             id={SIDEBAR_FOLD_ID}

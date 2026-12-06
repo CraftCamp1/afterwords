@@ -24,19 +24,19 @@ pub fn view(service_running: bool, recording: Option<bool>) -> View {
     match (service_running, recording) {
         (false, _) => View {
             recording_icon: false,
-            tooltip: "Meeting notes: the service is not running",
+            tooltip: "AfterWords: the service is not running",
             record_label: "Start recording",
             record_enabled: false,
         },
         (true, Some(true)) => View {
             recording_icon: true,
-            tooltip: "Meeting notes: recording",
+            tooltip: "AfterWords: recording",
             record_label: "Stop recording",
             record_enabled: true,
         },
         (true, _) => View {
             recording_icon: false,
-            tooltip: "Meeting notes",
+            tooltip: "AfterWords",
             record_label: "Start recording",
             record_enabled: recording.is_some(),
         },
@@ -130,7 +130,7 @@ pub fn set_busy(app: &AppHandle, message: Option<&str>) {
     let mut shown = tray.shown.lock().unwrap_or_else(|p| p.into_inner());
     *shown = None;
     if let Some(message) = message {
-        let tooltip = format!("Meeting notes: {message}");
+        let tooltip = format!("AfterWords: {message}");
         if let Err(e) = tray.icon.set_tooltip(Some(tooltip.as_str())) {
             log::warn!("tray update failed: {e}");
         }
