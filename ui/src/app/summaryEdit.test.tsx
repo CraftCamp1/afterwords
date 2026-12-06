@@ -37,6 +37,25 @@ function renderApp(hash: string) {
 const WAIT = { timeout: 4000 }
 
 describe('editing the summary', () => {
+  it('keeps the text when it cannot be saved, and gives it up on Escape', async () => {
+    const { db, user } = renderApp('#/meetings/1')
+    const summary = await screen.findByRole('region', { name: 'Summary' }, WAIT)
+    await user.click(await within(summary).findByRole('button', { name: 'Edit the summary' }, WAIT))
+    // A newer version came meanwhile, as after Redo summary.
+    const latest = db.summaries.filter((s) => s.meeting_id === 1).at(-1)
+    if (!latest) throw new Error('no summary')
+    db.summaries.push({ ...latest, id: Math.max(...db.summaries.map((s) => s.id)) + 1 })
+    const editor = within(summary).getByRole('textbox', { name: 'Summary text' })
+    await user.type(editor, ' More.')
+    await user.tab()
+
+    expect(await within(summary).findByRole('alert', undefined, WAIT)).toHaveTextContent(/newer version/)
+    expect(editor).toHaveValue(`${latest.body_markdown} More.`)
+    await user.click(editor)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(within(summary).queryByRole('textbox')).not.toBeInTheDocument())
+  })
+
   it('opens the text on a click and saves by itself, as one new version', async () => {
     const { db, user } = renderApp('#/meetings/1')
     const summary = await screen.findByRole('region', { name: 'Summary' }, WAIT)
@@ -69,5 +88,6 @@ describe('editing the summary', () => {
 
     await waitFor(() => expect(within(summary).queryByRole('textbox')).not.toBeInTheDocument())
     expect(db.summaries).toHaveLength(before)
+    expect(within(summary).getByRole('button', { name: 'Edit the summary' })).toHaveFocus()
   })
 })

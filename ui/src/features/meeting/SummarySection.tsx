@@ -24,7 +24,8 @@ const SAVE_AFTER_MS = 1500
 interface EditorProps {
   meetingId: number
   summary: Summary
-  onDone: () => void
+  /** With byKey when Escape closed it, so focus can go back to the button that opened it. */
+  onDone: (byKey: boolean) => void
 }
 
 /** The summary as Markdown, saved while typing, on leaving the field and on leaving the meeting. */
@@ -34,6 +35,8 @@ function SummaryEditor({ meetingId, summary, onDone }: EditorProps) {
   const [problem, setProblem] = useState<unknown>(null)
   // The version the next save builds on and what it holds; saves run one after another.
   const live = useRef({ id: summary.id, saved: summary.body_markdown, text: summary.body_markdown, chain: Promise.resolve() })
+
+  const byKey = useRef(false)
 
   const flush = useCallback(() => {
     const s = live.current
@@ -71,14 +74,24 @@ function SummaryEditor({ meetingId, summary, onDone }: EditorProps) {
           live.current.text = e.target.value
           setText(e.target.value)
         }}
-        onBlur={() => {
+        onBlur={(e) => {
+          const field = e.currentTarget
+          const key = byKey.current
+          byKey.current = false
           void flush().then(() => {
             const s = live.current
-            if (s.text === s.saved || !s.text.trim()) onDone()
+            // Not when the person is back in the field, or the text could not be saved.
+            if (document.activeElement !== field && (s.text === s.saved || !s.text.trim())) onDone(key)
           })
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') e.currentTarget.blur()
+          if (e.key !== 'Escape') return
+          // Text that cannot be saved is given up on Escape; else the field would never close.
+          if (problem != null) onDone(true)
+          else {
+            byKey.current = true
+            e.currentTarget.blur()
+          }
         }}
       />
       {problem != null && (
@@ -116,6 +129,16 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
   const text = shown ? (hide ? withoutLines(shown.body_markdown, ranges) : shown.body_markdown) : ''
   const startsWithHeading = /^\s*#{1,6}\s/.test(text)
   const [editing, setEditing] = useState(false)
+  const pencil = useRef<HTMLButtonElement>(null)
+  const focusPencil = useRef(false)
+  const endEdit = (byKey: boolean) => {
+    focusPencil.current = byKey
+    setEditing(false)
+  }
+  useEffect(() => {
+    if (!editing && focusPencil.current) pencil.current?.focus()
+    focusPencil.current = false
+  }, [editing])
   const canEdit = latest && detail.summary != null && (state.kind === 'done' || state.kind === 'failed')
   // A click in the text edits it; a link, or marking text to copy, does not.
   const editOnClick = (e: MouseEvent) => {
@@ -144,7 +167,7 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
       {versionId != null && versionId !== latestId && older.isPending && <Loading label="Loading the version" />}
       {versionId != null && versionId !== latestId && older.isError && <ErrorState error={older.error} />}
       {editing ? (
-        <SummaryEditor meetingId={meeting.id} summary={detail.summary} onDone={() => setEditing(false)} />
+        <SummaryEditor meetingId={meeting.id} summary={detail.summary} onDone={endEdit} />
       ) : (
         shown && (
           // The pencil below does the same for the keyboard.
@@ -159,7 +182,7 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
             Written {formatDateTime(new Date(shown.created_at))}
           </span>
           {canEdit && (
-            <Button size="sm" variant="ghost" icon="edit" onClick={() => setEditing(true)}>
+            <Button ref={pencil} size="sm" variant="ghost" icon="edit" onClick={() => setEditing(true)}>
               Edit the summary
             </Button>
           )}
