@@ -2,7 +2,7 @@
 
 ## Overview
 
-A personal Windows desktop app that records meetings without a bot, transcribes them locally, and produces a summary within about half an hour. It replaces Jamie and adds code-aware notes.
+A personal Windows desktop app that records meetings without a bot, transcribes them locally, and produces a summary within about half an hour. It replaces a paid note-taking service and adds code-aware notes.
 
 **Decisions made**
 
@@ -89,18 +89,18 @@ Two measurements decide the defaults, and both fit in one evening. Every speed f
 
 **Pass mark:** a 90-minute meeting transcribes in 25 minutes or less, which means a speed of at least 3.6 times real time. If no setup reaches it, choose between a smaller model, a longer wait, or cloud transcription for long meetings.
 
-**Test 2: summary quality.** Take the one-hour English Jamie meeting (transcript plus Jamie's summary) and one Norwegian transcript. Summarize each with the same template using:
+**Test 2: summary quality.** Take the one-hour English reference meeting (transcript plus the reference summary) and one Norwegian transcript. Summarize each with the same template using:
 
 - [ ] Two or three local models through Ollama, in the 8 to 14 billion parameter range
 - [ ] Claude through your plan sign-in
 
-Compare against Jamie's summary on four points: are the decisions right, are the action items complete, is anything invented, and how long did it take.
+Compare against the reference summary on four points: are the decisions right, are the action items complete, is anything invented, and how long did it take.
 
 **Outputs of this phase**
 
 - The transcription setup and model to use.
 - The local summary model, and whether free mode is a real option or only a fallback, especially in Norwegian.
-- A first version of the summary template, shaped by what Jamie's summary does well.
+- A first version of the summary template, shaped by what the reference summary does well.
 
 ## Phase 1: core pipeline
 
@@ -124,7 +124,7 @@ The goal is a working tool with no real interface: start a recording from the co
 
 ## Phase 2: the desktop app
 
-The goal is an app good enough to use daily and cancel Jamie. Rough effort: 3 to 4 weekends.
+The goal is an app good enough to use daily and replace the paid tool. Rough effort: 3 to 4 weekends.
 
 **Layout:** three columns. A sidebar with search, spaces, and tags; a meeting list grouped by date; and the open meeting on the right. A recording bar stays at the top of the window whenever a recording is active.
 
@@ -153,11 +153,11 @@ The goal is an app good enough to use daily and cancel Jamie. Rough effort: 3 to
 
 **Done when:** a full working day of meetings is recorded, processed, tagged, and reviewed in the app without opening a terminal.
 
-The visual style is your own rather than a copy of Jamie: quiet, text-first, one accent color, status always visible. A proper design pass on the layout can happen at the start of this phase.
+The visual style is your own rather than a copy of another app: quiet, text-first, one accent color, status always visible. A proper design pass on the layout can happen at the start of this phase.
 
 ## Phase 3: search and speaker labels
 
-The goal is parity with the Jamie features you use. Rough effort: 1 to 2 weekends.
+The goal is parity with the features of the current tool you use. Rough effort: 1 to 2 weekends.
 
 **Search**
 
@@ -181,7 +181,7 @@ Speaker labelling is optional. A setting sets the default, and each meeting has 
 
 ## Phase 4: code features and export
 
-The goal is the features Jamie does not have. Rough effort: 2 to 3 weekends. Copy for LLM and export are small and can be pulled into phase 2.
+The goal is the features the current tool does not have. Rough effort: 2 to 3 weekends. Copy for LLM and export are small and can be pulled into phase 2.
 
 **Copy for LLM and export**
 
@@ -248,7 +248,7 @@ Someone else sends their notes from the same meeting. The app compares them with
 
 ## Prompts
 
-Both prompts below are first drafts, stored as editable templates. The summary template gets revised in phase 0 against Jamie's output.
+Both prompts below are first drafts, stored as editable templates. The summary template gets revised in phase 0 against the reference output.
 
 **Summary template**
 
@@ -373,7 +373,7 @@ Most of the build can run unattended in Claude Code on this PC, with one orchest
 
 | Phase | Unattended | Needs you |
 | --- | --- | --- |
-| 0 | Transcription speed test on downloaded sample audio; summary comparison once the transcript is in the repo | The Jamie transcript and summary; judging which summary is good enough |
+| 0 | Transcription speed test on downloaded sample audio; summary comparison once the transcript is in the repo | The reference transcript and summary; judging which summary is good enough |
 | 1 | All of it, tested with sample audio played through the loopback device | A real meeting as the final check |
 | 2 | All screens and tasks, with screenshots saved for review | Approving the look; trying it for a day |
 | 3 | Search; speaker labelling code and tests | A free Hugging Face token and accepting the pyannote model terms |
@@ -385,7 +385,7 @@ Most of the build can run unattended in Claude Code on this PC, with one orchest
 - [ ] Create an empty project folder and a git repo for the app.
 - [ ] Install Python 3.11 or newer, Node, and Rust (for Tauri), or allow the run to install them.
 - [ ] Set the permission allowlist for the project so routine commands (git, pip, npm, cargo, pytest) run without prompts.
-- [ ] Drop the Jamie transcript and summary into the repo's `fixtures` folder.
+- [ ] Drop the reference transcript and summary into the repo's `fixtures` folder.
 - [ ] Create the Hugging Face token and accept the pyannote terms.
 - [ ] Start the orchestrator with: "Implement PLAN.md phase by phase, following the rules in the section on building while away."
 
@@ -417,7 +417,7 @@ The biggest risk is transcription speed on a processor with no separate graphics
 
 **Next steps**
 
-- [ ] Paste or attach the transcript and Jamie summary from the one-hour English meeting, and the template text from Jamie.
+- [ ] Paste or attach the transcript and reference summary from the one-hour English meeting, and the template text from the current tool.
 - [ ] Record a 10-minute audio sample for the speed test, ideally one in Norwegian too.
 - [ ] Run phase 0 and record the numbers in this document.
 - [ ] Confirm the defaults from phase 0, then start phase 1.

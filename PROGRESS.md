@@ -5,7 +5,7 @@ Kept current by the orchestrator. The plan is `PLAN.md`.
 ## Done
 - Repo created, plan saved as `PLAN.md`.
 - Phase 0 test 1 (transcription speed), English and Norwegian. Numbers in `phase0/RESULTS.md`.
-- Phase 0 test 2 tooling: `phase0/compare_summaries.py`; Jamie transcript and summary in `fixtures/private/`.
+- Phase 0 test 2 tooling: `phase0/compare_summaries.py`; reference transcript and summary in `fixtures/private/`.
 - Phase 1 code, all tasks in the plan's list, in `service/`: recorder, transcription, merge, summary
   engines (Ollama and Claude), split-and-combine, job queue with resume, audio deletion, command-line
   tool, local API.

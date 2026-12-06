@@ -113,5 +113,5 @@ failure.
 
 ## Test 2: summary quality
 
-Not compared yet. The Jamie transcript and summary are in `fixtures/private/`. Ollama is not
+Not compared yet. The reference transcript and summary are in `fixtures/private/`. Ollama is not
 installed, so no local model could be run.

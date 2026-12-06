@@ -125,8 +125,8 @@ def test_devices_survives_a_device_error(tmp_path, monkeypatch):
 def test_words_get_and_replace(deps):
     with client_for(deps) as client:
         assert client.get("/words").json() == {"words": []}
-        body = client.put("/words", json={"words": [" Northwind Rail ", "RINF", "RINF"]}).json()
-        assert body == {"words": ["Northwind Rail", "RINF"]}
+        body = client.put("/words", json={"words": ["  Acme Rail ", "KPI", "KPI"]}).json()
+        assert body == {"words": ["Acme Rail", "KPI"]}
         assert client.put("/words", json={"words": []}).json() == {"words": []}
         assert client.put("/words", json={"words": [""]}).status_code == 422
         assert client.put("/words", json={"words": ["x" * 101]}).status_code == 422
