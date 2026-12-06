@@ -154,6 +154,8 @@ class Speaker:
     label: str
     display_name: str | None
     is_me: bool
+    # Added by hand: someone who was there without lines of their own in the transcript.
+    added: bool = False
 
 
 @dataclass(frozen=True)

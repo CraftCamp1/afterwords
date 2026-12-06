@@ -930,7 +930,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       segment.speaker = `Speaker ${(turn++ % 2) + 1}`
     }
     for (const label of ['Speaker 1', 'Speaker 2']) {
-      if (!meeting.speakers.some((s) => s.label === label)) meeting.speakers.push({ label, display_name: null, is_me: false })
+      if (!meeting.speakers.some((s) => s.label === label)) meeting.speakers.push({ label, display_name: null, is_me: false, added: false })
     }
     meeting.status = 'done'
     meeting.label_speakers = true
@@ -1885,10 +1885,33 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.put(url('/meetings/:id/speakers/:label'), async ({ params, request }) => {
       const m = find(params.id)
       const speaker = m?.speakers.find((s) => s.label === params.label)
-      if (!speaker) return problem(404, `meeting ${String(params.id)} has no such speaker`)
+      if (!m || !speaker) return problem(404, `meeting ${String(params.id)} has no such speaker`)
       const body = (await request.json()) as { display_name: string | null }
-      speaker.display_name = body.display_name?.trim() ? body.display_name.trim() : null
-      return json(speaker)
+      const name = body.display_name?.trim() ? body.display_name.trim() : null
+      // Same rule as the service: a name another speaker has makes the two one.
+      const other = name ? m.speakers.find((s) => s !== speaker && (s.display_name ?? s.label).toLowerCase() === name.toLowerCase()) : undefined
+      if (!other) {
+        speaker.display_name = name
+        return json(speaker)
+      }
+      const [keep, gone] = speaker.is_me ? [speaker, other] : [other, speaker]
+      for (const segment of m.segments) if (segment.speaker === gone.label) segment.speaker = keep.label
+      m.speakers = m.speakers.filter((s) => s !== gone)
+      keep.display_name = name
+      keep.added = keep.added && !m.segments.some((s) => s.speaker === keep.label)
+      return json(keep)
+    }),
+
+    http.post(url('/meetings/:id/speakers'), async ({ params, request }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const { name } = (await request.json()) as { name: string }
+      if (m.speakers.some((s) => (s.display_name ?? s.label).toLowerCase() === name.trim().toLowerCase()))
+        return problem(409, 'the meeting already has someone of that name')
+      let n = 1
+      while (m.speakers.some((s) => s.label === `Added ${n}`)) n += 1
+      m.speakers.push({ label: `Added ${n}`, display_name: name.trim(), is_me: false, added: true })
+      return json(m.speakers, 201)
     }),
 
     http.delete(url('/meetings/:id/speakers/:label'), ({ params }) => {
@@ -1896,9 +1919,10 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const speaker = m?.speakers.find((s) => s.label === params.label)
       if (!m || !speaker) return problem(404, `meeting ${String(params.id)} has no such speaker`)
       if (speaker.is_me || speaker.label === 'others') return problem(409, 'that speaker cannot be removed')
-      for (const segment of m.segments) if (segment.speaker === speaker.label) segment.speaker = 'others'
+      const lines = m.segments.filter((s) => s.speaker === speaker.label)
+      for (const segment of lines) segment.speaker = 'others'
       m.speakers = m.speakers.filter((s) => s !== speaker)
-      if (!m.speakers.some((s) => s.label === 'others')) m.speakers.push({ label: 'others', display_name: null, is_me: false })
+      if (lines.length > 0 && !m.speakers.some((s) => s.label === 'others')) m.speakers.push({ label: 'others', display_name: null, is_me: false, added: false })
       return json(m.speakers)
     }),
 
@@ -1927,7 +1951,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         if (segment.track === 'system') segment.speaker = 'others'
       }
       m.speakers = m.speakers.filter((s) => !s.label.startsWith('Speaker'))
-      if (!m.speakers.some((s) => s.label === 'others')) m.speakers.push({ label: 'others', display_name: null, is_me: false })
+      if (!m.speakers.some((s) => s.label === 'others')) m.speakers.push({ label: 'others', display_name: null, is_me: false, added: false })
       m.label_speakers = false
       m.labels_state = null
       m.labels_reason = null

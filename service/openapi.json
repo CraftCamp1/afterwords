@@ -3392,6 +3392,93 @@
             "description": "Not Found"
           }
         }
+      },
+      "post": {
+        "tags": [
+          "transcript"
+        ],
+        "summary": "Add Speaker",
+        "description": "Adds someone who was in the meeting without lines of their own in the transcript. 409 when\nthe meeting already has someone of that name.",
+        "operationId": "addSpeaker",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeakerAdd"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Speaker"
+                  },
+                  "title": "Response Addspeaker"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
       }
     },
     "/meetings/{meeting_id}/speaker-labels": {
@@ -3565,7 +3652,7 @@
           "transcript"
         ],
         "summary": "Rename Speaker",
-        "description": "Sets the display name shown for a speaker label in this meeting; null resets it.",
+        "description": "Sets the display name shown for a speaker label in this meeting; null resets it. A name\nanother speaker of the meeting has makes the two one, and that one is returned.",
         "operationId": "renameSpeaker",
         "parameters": [
           {
@@ -14401,6 +14488,12 @@
           "is_me": {
             "type": "boolean",
             "title": "Is Me"
+          },
+          "added": {
+            "type": "boolean",
+            "title": "Added",
+            "description": "Added by hand, with no lines of their own in the transcript",
+            "default": false
           }
         },
         "type": "object",
@@ -14410,6 +14503,22 @@
           "is_me"
         ],
         "title": "Speaker"
+      },
+      "SpeakerAdd": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SpeakerAdd"
       },
       "SpeakerRename": {
         "properties": {

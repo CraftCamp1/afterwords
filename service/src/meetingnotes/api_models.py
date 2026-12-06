@@ -328,6 +328,7 @@ class Speaker(BaseModel):
     label: str
     display_name: str | None
     is_me: bool
+    added: bool = Field(False, description="Added by hand, with no lines of their own in the transcript")
 
 
 class OtherNote(BaseModel):
@@ -694,6 +695,10 @@ class QuestionQueued(BaseModel):
 
 class AddSpeakerLabels(Request):
     with_summary: bool = Field(default=False, description="Also write the summary again, with the names")
+
+
+class SpeakerAdd(Request):
+    name: SpeakerName
 
 
 class SpeakerRename(Request):

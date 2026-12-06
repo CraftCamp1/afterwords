@@ -10,18 +10,11 @@ export function speakerDownloadNote(status: SpeakersStatus | undefined): string 
 
 type Speaker = MeetingDetail['speakers'][number]
 
-const SHOWN_SPEAKERS = 4
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
-const nameOf = (s: Speaker) => s.display_name ?? s.label
+export const nameOf = (s: Speaker) => s.display_name ?? s.label
+// The lines of a removed speaker go to "others", so that one and the user's own stay.
+export const isRemovable = (s: Speaker) => !s.is_me && s.label !== 'others'
 
 /** The user first, then by name with Speaker 2 before Speaker 10. */
 export const speakersInOrder = (speakers: readonly Speaker[]) =>
   [...speakers].sort((a, b) => Number(b.is_me) - Number(a.is_me) || byName.compare(nameOf(a), nameOf(b)))
-
-/** The names in one line; a long list is cut to its start and a count. */
-export function speakerLine(speakers: readonly Speaker[]): string {
-  const names = speakers.map(nameOf)
-  if (names.length <= SHOWN_SPEAKERS) return names.join(', ')
-  const shown = names.slice(0, SHOWN_SPEAKERS - 1)
-  return `${shown.join(', ')} and ${names.length - shown.length} more`
-}

@@ -1624,6 +1624,23 @@ def create_app(
         log.info("meeting %d speaker labels removed from %d lines", meeting_id, changed)
         return one_meeting(meeting_id)
 
+    @app.post(
+        "/meetings/{meeting_id}/speakers",
+        operation_id="addSpeaker",
+        tags=["transcript"],
+        status_code=201,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def add_speaker(meeting_id: m.DbId, body: m.SpeakerAdd) -> list[m.Speaker]:
+        """Adds someone who was in the meeting without lines of their own in the transcript. 409 when
+        the meeting already has someone of that name."""
+        meeting_or_404(meeting_id)
+        try:
+            store.add_speaker(conn(), meeting_id, body.name)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return _speakers(conn(), meeting_id)
+
     @app.put(
         "/meetings/{meeting_id}/speakers/{label}",
         operation_id="renameSpeaker",
@@ -1631,7 +1648,8 @@ def create_app(
         responses=NOT_FOUND,
     )
     async def rename_speaker(meeting_id: m.DbId, label: str, body: m.SpeakerRename) -> m.Speaker:
-        """Sets the display name shown for a speaker label in this meeting; null resets it."""
+        """Sets the display name shown for a speaker label in this meeting; null resets it. A name
+        another speaker of the meeting has makes the two one, and that one is returned."""
         meeting_or_404(meeting_id)
         try:
             speaker = store.rename_speaker(conn(), meeting_id, label, body.display_name)

@@ -339,9 +339,9 @@ describe('the app against the mock service', () => {
 
     const speakers = db.meetings.find((m) => m.id === 1)?.speakers ?? []
     expect(speakers.length).toBeGreaterThan(0)
-    expect(screen.getByText('Speakers', { selector: 'dt' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Edit speakers' }))
-    const rename = screen.getByRole('dialog', { name: 'Rename speakers' })
+    expect(screen.getByText('Participants', { selector: 'dt' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Rename participants' }))
+    const rename = screen.getByRole('dialog', { name: 'Rename participants' })
     expect(within(rename).getAllByRole('listitem')).toHaveLength(speakers.length)
     const [first] = within(rename).getAllByRole('button', { name: /^Rename / })
     if (!first) throw new Error('no speaker to rename')
@@ -466,28 +466,59 @@ describe('the app against the mock service', () => {
     expect((await screen.findAllByText('Product owner')).length).toBeGreaterThan(1)
   })
 
+  it('adds a participant by hand, and makes two speakers one when they get the same name', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    const meeting = db.meetings.find((m) => m.id === 1)
+    const people = await screen.findByRole('list', { name: 'Participants' }, WAIT)
+    await user.click(screen.getByRole('button', { name: 'Add a participant' }))
+    const add = screen.getByRole('dialog', { name: 'Add a participant' })
+    await user.type(within(add).getByRole('textbox', { name: 'Name' }), 'Kari')
+    await user.click(within(add).getByRole('button', { name: 'Add' }))
+    expect(await within(people).findByText('Kari')).toBeInTheDocument()
+    expect(meeting?.speakers.find((s) => s.display_name === 'Kari')?.added).toBe(true)
+
+    // Speaker 1 was Kari all along: her lines go to the one name, and one pill is left.
+    await user.click(screen.getByRole('button', { name: 'Rename participants' }))
+    const rename = screen.getByRole('dialog', { name: 'Rename participants' })
+    await user.click(within(rename).getByRole('button', { name: 'Rename Speaker 1' }))
+    await user.type(within(rename).getByRole('textbox'), '{Control>}a{/Control}Kari{Enter}')
+    await waitFor(() => expect(meeting?.speakers.some((s) => s.label === 'Speaker 1')).toBe(false))
+    expect(meeting?.segments.some((s) => s.speaker === 'Speaker 1')).toBe(false)
+    await waitFor(() => expect(within(people).getAllByText('Kari')).toHaveLength(1))
+
+    // Someone added by hand goes without a question.
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Add a participant' }))
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Ola{Enter}')
+    await user.click(await within(people).findByRole('button', { name: 'Remove Ola' }))
+    await waitFor(() => expect(within(people).queryByText('Ola')).not.toBeInTheDocument())
+    expect(screen.queryByRole('dialog', { name: /^Remove/ })).not.toBeInTheDocument()
+  })
+
   it('removes a speaker after asking, and puts its lines under others', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     const meeting = db.meetings.find((m) => m.id === 1)
     expect(meeting?.segments.some((s) => s.speaker === 'Speaker 1')).toBe(true)
-    await user.click(await screen.findByRole('button', { name: 'Remove Speaker 1' }))
-    const dialog = screen.getByRole('dialog', { name: 'Remove the speaker “Speaker 1”?' })
+    const people = await screen.findByRole('list', { name: 'Participants' }, WAIT)
+    await user.click(within(people).getByRole('button', { name: 'Remove Speaker 1' }))
+    const dialog = screen.getByRole('dialog', { name: 'Remove “Speaker 1”?' })
     await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Speaker 1' })).not.toBeInTheDocument())
+    await waitFor(() => expect(within(people).queryByRole('button', { name: 'Remove Speaker 1' })).not.toBeInTheDocument())
     expect(meeting?.speakers.some((s) => s.label === 'Speaker 1')).toBe(false)
     expect(meeting?.segments.some((s) => s.speaker === 'Speaker 1')).toBe(false)
   })
 
   it('removes one speaker after asking, and never the user or “others”', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
-    await user.click(await screen.findByRole('button', { name: 'Remove Speaker 2' }, WAIT))
+    const people = await screen.findByRole('list', { name: 'Participants' }, WAIT)
+    await user.click(within(people).getByRole('button', { name: 'Remove Speaker 2' }))
     expect(screen.queryByRole('button', { name: 'Remove me' })).not.toBeInTheDocument()
-    const dialog = screen.getByRole('dialog', { name: 'Remove the speaker “Speaker 2”?' })
+    const dialog = screen.getByRole('dialog', { name: 'Remove “Speaker 2”?' })
     await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(db.meetings.find((m) => m.id === 1)?.speakers.map((s) => s.label)).toEqual(['me', 'Speaker 1', 'others']))
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Speaker 2' })).not.toBeInTheDocument())
+    await waitFor(() => expect(within(people).queryByRole('button', { name: 'Remove Speaker 2' })).not.toBeInTheDocument())
     expect(screen.queryByRole('button', { name: 'Remove others' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Remove Speaker 1' })).toBeInTheDocument()
+    expect(within(people).getByRole('button', { name: 'Remove Speaker 1' })).toBeInTheDocument()
   })
 
   it('saves a setting when the field is left and shows it saved', async () => {

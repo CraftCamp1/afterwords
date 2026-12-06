@@ -663,7 +663,12 @@ export interface paths {
         /** List Speakers */
         get: operations["listSpeakers"];
         put?: never;
-        post?: never;
+        /**
+         * Add Speaker
+         * @description Adds someone who was in the meeting without lines of their own in the transcript. 409 when
+         *     the meeting already has someone of that name.
+         */
+        post: operations["addSpeaker"];
         delete?: never;
         options?: never;
         head?: never;
@@ -706,7 +711,8 @@ export interface paths {
         get?: never;
         /**
          * Rename Speaker
-         * @description Sets the display name shown for a speaker label in this meeting; null resets it.
+         * @description Sets the display name shown for a speaker label in this meeting; null resets it. A name
+         *     another speaker of the meeting has makes the two one, and that one is returned.
          */
         put: operations["renameSpeaker"];
         post?: never;
@@ -4442,6 +4448,17 @@ export interface components {
             display_name: string | null;
             /** Is Me */
             is_me: boolean;
+            /**
+             * Added
+             * @description Added by hand, with no lines of their own in the transcript
+             * @default false
+             */
+            added: boolean;
+        };
+        /** SpeakerAdd */
+        SpeakerAdd: {
+            /** Name */
+            name: string;
         };
         /** SpeakerRename */
         SpeakerRename: {
@@ -7053,6 +7070,68 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    addSpeaker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeakerAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Speaker"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

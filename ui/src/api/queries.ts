@@ -865,6 +865,18 @@ export function useRemoveSpeaker(id: number) {
   })
 }
 
+export function useAddSpeaker(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (name: string) =>
+      api((c) => c.POST('/meetings/{meeting_id}/speakers', { params: { path: { meeting_id: id } }, body: { name } })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.transcript(id) })
+      void queryClient.invalidateQueries({ queryKey: keys.meeting(id) })
+    },
+  })
+}
+
 export function useRenameSpeaker(id: number) {
   const queryClient = useQueryClient()
   return useMutation({

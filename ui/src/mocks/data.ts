@@ -642,7 +642,7 @@ function addKickoffComparison(db: MockDb, meeting: MockMeeting, created: Date) {
 }
 
 function speakers(labels: string[]): Speaker[] {
-  return labels.map((label) => ({ label, display_name: null, is_me: label === 'me' }))
+  return labels.map((label) => ({ label, display_name: null, is_me: label === 'me', added: false }))
 }
 
 type RepoBase = Pick<MockRepo, 'id' | 'name' | 'path' | 'space' | 'index_state' | 'last_indexed_at' | 'file_count' | 'symbol_count'>

@@ -64,6 +64,60 @@ def test_segments_round_trip_with_speakers(conn):
     assert [tuple(r) for r in is_me] == [("me", 1), ("others", 0)]
 
 
+def labelled_meeting(conn):
+    meeting = new_meeting(conn)
+    store.replace_segments(
+        conn,
+        meeting.id,
+        [
+            Segment(0, 1000, "one", "mic", "me"),
+            Segment(1000, 2000, "two", "system", "Speaker 1"),
+            Segment(2000, 3000, "three", "system", "Speaker 2"),
+        ],
+    )
+    return meeting.id
+
+
+def names(conn, meeting_id):
+    return [(s.display_name or s.label, s.added) for s in store.list_speakers(conn, meeting_id)]
+
+
+def test_someone_added_by_hand_stays_without_lines_and_can_be_removed(conn):
+    meeting_id = labelled_meeting(conn)
+    added = store.add_speaker(conn, meeting_id, "Kari")
+    assert (added.display_name, added.added, added.is_me) == ("Kari", True, False)
+    with pytest.raises(ValueError):
+        store.add_speaker(conn, meeting_id, "kari")
+    with pytest.raises(ValueError):
+        store.add_speaker(conn, meeting_id, "Speaker 1")
+    # Clearing away unused speakers leaves the added one.
+    store.clear_speaker_labels(conn, meeting_id)
+    assert names(conn, meeting_id) == [("me", False), ("Kari", True), ("others", False)]
+    assert store.remove_speaker(conn, meeting_id, added.label) == 0
+    assert names(conn, meeting_id) == [("me", False), ("others", False)]
+
+
+def test_a_name_another_speaker_has_makes_the_two_one(conn):
+    meeting_id = labelled_meeting(conn)
+    store.rename_speaker(conn, meeting_id, "Speaker 1", "Kari")
+    kept = store.rename_speaker(conn, meeting_id, "Speaker 2", "kari")
+    assert (kept.label, kept.display_name) == ("Speaker 1", "kari")
+    assert [s.speaker for s in store.get_segments(conn, meeting_id)] == ["me", "kari", "kari"]
+    assert names(conn, meeting_id) == [("me", False), ("kari", False)]
+    # A detected speaker named as someone added by hand takes that place, lines and all.
+    store.add_speaker(conn, meeting_id, "Ola")
+    kept = store.rename_speaker(conn, meeting_id, "Speaker 1", "Ola")
+    assert (kept.display_name, kept.added) == ("Ola", False)
+    assert [s.speaker for s in store.get_segments(conn, meeting_id)] == ["me", "Ola", "Ola"]
+    # The user's own speaker is the one that stays.
+    mine = store.rename_speaker(conn, meeting_id, "me", "Ola")
+    assert (mine.label, mine.is_me) == ("me", True)
+    assert [s.speaker for s in store.get_segments(conn, meeting_id)] == ["Ola", "Ola", "Ola"]
+    assert names(conn, meeting_id) == [("Ola", False)]
+    with pytest.raises(KeyError):
+        store.rename_speaker(conn, meeting_id, "Speaker 9", "x")
+
+
 def test_replace_segments_for_one_track_leaves_the_other(conn):
     meeting = new_meeting(conn)
     store.replace_segments(conn, meeting.id, [Segment(0, 1, "a", "mic"), Segment(0, 1, "b", "system")])
@@ -319,7 +373,7 @@ INSERT INTO a VALUES (';')"""
 
 
 def test_database_is_at_the_latest_migration(conn):
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 18
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 19
     assert "engine" in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
 
 

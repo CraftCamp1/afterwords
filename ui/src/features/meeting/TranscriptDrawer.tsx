@@ -9,6 +9,7 @@ import { ErrorState, Loading } from '../../components/States'
 import { cx } from '../../lib/cx'
 import { formatTimestamp } from '../../lib/format'
 import { markWords, type Phrase } from '../../lib/search'
+import { isRemovable } from '../../lib/speakers'
 import { meetingState } from '../../lib/status'
 import { paragraphs, type Line } from '../../lib/transcript'
 import controls from '../../styles/controls.module.css'
@@ -97,7 +98,7 @@ function Content({
         <h2 className={styles.title}>{recording ? 'Live transcript' : 'Transcript'}</h2>
         {speakers.length > 0 && (
           <span className={cx(styles.count, 'num')}>
-            {speakers.length} {speakers.length === 1 ? 'speaker' : 'speakers'}
+            {speakers.length} {speakers.length === 1 ? 'participant' : 'participants'}
           </span>
         )}
         <button type="button" data-close className={cx(styles.close, 'press')} aria-label="Close the transcript" onClick={onClose}>
@@ -108,7 +109,7 @@ function Content({
         <div className={styles.speakers}>
           {speakers.length > 0 && (
             <>
-              <h3 className={styles.speakersTitle}>Speakers</h3>
+              <h3 className={styles.speakersTitle}>Participants</h3>
               <SpeakerNames meetingId={meeting.id} speakers={speakers} />
             </>
           )}
@@ -207,7 +208,7 @@ function scrollToMiddle(line: HTMLElement) {
 
 export function SpeakerNames({ meetingId, speakers }: { meetingId: number; speakers: Speaker[] }) {
   return (
-    <ul className={styles.speakerList} aria-label="Speakers">
+    <ul className={styles.speakerList} aria-label="Participants">
       {speakers.map((speaker) => (
         <li key={speaker.label}>
           <SpeakerName meetingId={meetingId} speaker={speaker} />
@@ -217,20 +218,47 @@ export function SpeakerNames({ meetingId, speakers }: { meetingId: number; speak
   )
 }
 
+/** Asks first: the lines of a removed speaker go back to "others". */
+export function RemoveSpeakerDialog({ meetingId, speaker, onClose }: { meetingId: number; speaker: Speaker; onClose: () => void }) {
+  const remove = useRemoveSpeaker(meetingId)
+  return (
+    <Dialog
+      open
+      title={`Remove “${speaker.display_name ?? speaker.label}”?`}
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="ghost" onClick={onClose} autoFocus>
+            Cancel
+          </Button>
+          <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(speaker.label, { onSuccess: onClose })}>
+            {remove.isPending ? 'Removing…' : 'Remove'}
+          </Button>
+        </>
+      }
+    >
+      <p>Their lines go back to “others”. The summary stays as it is.</p>
+      {remove.error && (
+        <p className={styles.error} role="alert">
+          {errorText(remove.error)}
+        </p>
+      )}
+    </Dialog>
+  )
+}
+
 function SpeakerName({ meetingId, speaker }: { meetingId: number; speaker: Speaker }) {
   const rename = useRenameSpeaker(meetingId)
   const remove = useRemoveSpeaker(meetingId)
   const [draft, setDraft] = useState<string | null>(null)
   const [removing, setRemoving] = useState(false)
   const name = speaker.display_name ?? speaker.label
-  // The lines of a removed speaker go to "others", so that one and the user's own stay.
-  const removable = !speaker.is_me && speaker.label !== 'others'
 
   if (draft == null) {
     return (
       <span className={styles.speakerItem}>
         <span className={cx(styles.speakerName, speaker.is_me && styles.me)}>{name}</span>
-        {speaker.display_name && <span className={styles.originalLabel}>{speaker.label}</span>}
+        {speaker.display_name && !speaker.added && <span className={styles.originalLabel}>{speaker.label}</span>}
         <span className={styles.speakerActions}>
           <button
             type="button"
@@ -241,14 +269,11 @@ function SpeakerName({ meetingId, speaker }: { meetingId: number; speaker: Speak
           >
             <Icon name="edit" size={15} />
           </button>
-          {removable && (
+          {isRemovable(speaker) && (
             <button
               type="button"
               className={cx(styles.speakerAction, 'press')}
-              onClick={() => {
-                remove.reset()
-                setRemoving(true)
-              }}
+              onClick={() => (speaker.added ? remove.mutate(speaker.label) : setRemoving(true))}
               aria-label={`Remove ${name}`}
               title="Remove"
             >
@@ -256,31 +281,8 @@ function SpeakerName({ meetingId, speaker }: { meetingId: number; speaker: Speak
             </button>
           )}
         </span>
-        {rename.error && <span className={styles.error}>{errorText(rename.error)}</span>}
-        {removing && (
-          <Dialog
-            open
-            title={`Remove the speaker “${name}”?`}
-            onClose={() => setRemoving(false)}
-            actions={
-              <>
-                <Button variant="ghost" onClick={() => setRemoving(false)} autoFocus>
-                  Cancel
-                </Button>
-                <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(speaker.label)}>
-                  {remove.isPending ? 'Removing…' : 'Remove'}
-                </Button>
-              </>
-            }
-          >
-            <p>Their lines go back to “others”. The summary stays as it is.</p>
-            {remove.error && (
-              <p className={styles.error} role="alert">
-                {errorText(remove.error)}
-              </p>
-            )}
-          </Dialog>
-        )}
+        {(rename.error ?? remove.error) && <span className={styles.error}>{errorText(rename.error ?? remove.error)}</span>}
+        {removing && <RemoveSpeakerDialog meetingId={meetingId} speaker={speaker} onClose={() => setRemoving(false)} />}
       </span>
     )
   }
@@ -314,7 +316,7 @@ function SpeakerName({ meetingId, speaker }: { meetingId: number; speaker: Speak
         <Button size="sm" type="submit" variant="accent">
           Save
         </Button>
-        {speaker.display_name && (
+        {speaker.display_name && !speaker.added && (
           <Button
             size="sm"
             variant="ghost"

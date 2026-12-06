@@ -127,7 +127,7 @@ def test_meeting_detail_lists_speakers(deps):
     meeting_id = add_meeting(deps)
     with client_for(deps) as client:
         body = client.get(f"/meetings/{meeting_id}").json()
-    assert body["speakers"] == [{"label": "me", "display_name": None, "is_me": True}]
+    assert body["speakers"] == [{"label": "me", "display_name": None, "is_me": True, "added": False}]
     assert body["meeting"]["tags"] == []
 
 
@@ -434,11 +434,11 @@ def test_rename_speaker_changes_the_transcript_and_can_be_reset(deps):
     meeting_id = add_meeting(deps)
     with client_for(deps) as client:
         response = client.put(f"/meetings/{meeting_id}/speakers/me", json={"display_name": " Host "})
-        assert response.json() == {"label": "me", "display_name": "Host", "is_me": True}
+        assert response.json() == {"label": "me", "display_name": "Host", "is_me": True, "added": False}
         body = client.get(f"/meetings/{meeting_id}/transcript").json()
         assert body["segments"][0]["speaker"] == "Host"
         assert body["text"].splitlines()[0] == f"[00:00:00] Host: {SECRET_SPEECH}"
-        assert {"label": "me", "display_name": "Host", "is_me": True} in body["speakers"]
+        assert {"label": "me", "display_name": "Host", "is_me": True, "added": False} in body["speakers"]
         client.put(f"/meetings/{meeting_id}/speakers/me", json={"display_name": None})
         assert client.get(f"/meetings/{meeting_id}/transcript").json()["segments"][0]["speaker"] == "me"
         assert client.get(f"/meetings/{meeting_id}/speakers").json()[0]["display_name"] is None
@@ -455,6 +455,25 @@ def test_rename_speaker_validates_and_answers_404(deps):
         assert rename(f"/meetings/{meeting_id}/speakers/me", {"display_name": ""}) == 422
         assert rename(f"/meetings/{meeting_id}/speakers/me", {}) == 422
         assert client.get("/meetings/99/speakers").status_code == 404
+
+
+def test_someone_can_be_added_to_a_meeting_and_removed_again(deps):
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        response = client.post(f"/meetings/{meeting_id}/speakers", json={"name": " Kari "})
+        assert response.status_code == 201
+        added = response.json()[1]
+        assert (added["display_name"], added["added"], added["is_me"]) == ("Kari", True, False)
+        assert client.get(f"/meetings/{meeting_id}").json()["speakers"] == response.json()
+        assert client.post(f"/meetings/{meeting_id}/speakers", json={"name": "kari"}).status_code == 409
+        assert client.post(f"/meetings/{meeting_id}/speakers", json={"name": ""}).status_code == 422
+        assert client.post("/meetings/99/speakers", json={"name": "Kari"}).status_code == 404
+        # Named as the user's own speaker, the two become one.
+        merged = client.put(f"/meetings/{meeting_id}/speakers/{added['label']}", json={"display_name": "me"})
+        assert merged.json() == {"label": "me", "display_name": "me", "is_me": True, "added": False}
+        again = client.post(f"/meetings/{meeting_id}/speakers", json={"name": "Ola"}).json()[1]
+        left = client.delete(f"/meetings/{meeting_id}/speakers/{again['label']}").json()
+        assert [s["label"] for s in left] == ["me"]
 
 
 def test_remove_speaker_answers_404_and_409(deps):

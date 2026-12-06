@@ -1,5 +1,6 @@
 """All SQL lives here. Functions take a connection and return plain dataclasses."""
 import hashlib
+import itertools
 import json
 import logging
 import re
@@ -414,22 +415,70 @@ def get_segments(
 
 def list_speakers(conn: sqlite3.Connection, meeting_id: int) -> list[Speaker]:
     rows = conn.execute(
-        "SELECT label, display_name, is_me FROM speakers WHERE meeting_id = ? ORDER BY is_me DESC, label",
+        "SELECT label, display_name, is_me, added FROM speakers WHERE meeting_id = ?"
+        " ORDER BY is_me DESC, label",
         (meeting_id,),
     )
-    return [Speaker(r["label"], r["display_name"], bool(r["is_me"])) for r in rows]
+    return [Speaker(r["label"], r["display_name"], bool(r["is_me"]), bool(r["added"])) for r in rows]
+
+
+def _speaker_named(conn: sqlite3.Connection, meeting_id: int, name: str) -> sqlite3.Row | None:
+    rows = conn.execute(
+        "SELECT id, label, is_me, COALESCE(display_name, label) AS name FROM speakers"
+        " WHERE meeting_id = ? ORDER BY is_me DESC, added, id",
+        (meeting_id,),
+    )
+    return next((r for r in rows if r["name"].casefold() == name.casefold()), None)
+
+
+def add_speaker(conn: sqlite3.Connection, meeting_id: int, name: str) -> Speaker:
+    """Add someone who was in the meeting without lines of their own. ValueError when the meeting
+    already has someone of that name."""
+    if _speaker_named(conn, meeting_id, name) is not None:
+        raise ValueError("the meeting already has someone of that name")
+    taken = {r[0] for r in conn.execute("SELECT label FROM speakers WHERE meeting_id = ?", (meeting_id,))}
+    label = next(f"Added {n}" for n in itertools.count(1) if f"Added {n}" not in taken)
+    conn.execute(
+        "INSERT INTO speakers (meeting_id, label, display_name, added) VALUES (?, ?, ?, 1)",
+        (meeting_id, label, name),
+    )
+    return next(s for s in list_speakers(conn, meeting_id) if s.label == label)
 
 
 def rename_speaker(
     conn: sqlite3.Connection, meeting_id: int, label: str, display_name: str | None
 ) -> Speaker:
-    cur = conn.execute(
-        "UPDATE speakers SET display_name = ? WHERE meeting_id = ? AND label = ?",
-        (display_name, meeting_id, label),
-    )
-    if cur.rowcount == 0:
-        raise KeyError(f"speaker {label!r}")
-    return next(s for s in list_speakers(conn, meeting_id) if s.label == label)
+    """Set the name shown for a speaker; None goes back to the label. A name another speaker of the
+    meeting has makes the two one: the lines go to the one that had the name (the user's own speaker
+    always stays), and that one is returned."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        row = conn.execute(
+            "SELECT id, is_me FROM speakers WHERE meeting_id = ? AND label = ?", (meeting_id, label)
+        ).fetchone()
+        if row is None:
+            raise KeyError(f"speaker {label!r}")
+        other = _speaker_named(conn, meeting_id, display_name) if display_name else None
+        if other is not None and other["id"] != row["id"]:
+            keep, gone = (row, other) if row["is_me"] else (other, row)
+            conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (keep["id"], gone["id"]))
+            conn.execute("DELETE FROM speakers WHERE id = ?", (gone["id"],))
+            # The one that stays now has lines, whether or not it was added by hand.
+            conn.execute(
+                "UPDATE speakers SET display_name = ?, added = added AND NOT EXISTS"
+                " (SELECT 1 FROM segments WHERE speaker_id = speakers.id) WHERE id = ?",
+                (display_name, keep["id"]),
+            )
+            kept = keep["id"]
+        else:
+            conn.execute("UPDATE speakers SET display_name = ? WHERE id = ?", (display_name, row["id"]))
+            kept = row["id"]
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    kept_label = conn.execute("SELECT label FROM speakers WHERE id = ?", (kept,)).fetchone()[0]
+    return next(s for s in list_speakers(conn, meeting_id) if s.label == kept_label)
 
 
 def remove_speaker(conn: sqlite3.Connection, meeting_id: int, label: str) -> int:
@@ -448,8 +497,9 @@ def remove_speaker(conn: sqlite3.Connection, meeting_id: int, label: str) -> int
             "SELECT id FROM segments WHERE meeting_id = ? AND speaker_id = ?", (meeting_id, row["id"])
         )
     ]
-    # With no lines left to move, the unused speaker goes all the same.
     set_segment_speakers(conn, meeting_id, dict.fromkeys(segment_ids, OTHERS_LABEL))
+    # Someone added by hand has no lines to move, and is not cleared away as unused.
+    conn.execute("DELETE FROM speakers WHERE id = ?", (row["id"],))
     return len(segment_ids)
 
 
@@ -498,7 +548,7 @@ def clear_speaker_labels(conn: sqlite3.Connection, meeting_id: int, track: str =
 
 def _delete_unused_speakers(conn: sqlite3.Connection, meeting_id: int) -> None:
     conn.execute(
-        "DELETE FROM speakers WHERE meeting_id = ? AND is_me = 0 AND id NOT IN"
+        "DELETE FROM speakers WHERE meeting_id = ? AND is_me = 0 AND added = 0 AND id NOT IN"
         " (SELECT speaker_id FROM segments WHERE meeting_id = ? AND speaker_id IS NOT NULL)",
         (meeting_id, meeting_id),
     )
