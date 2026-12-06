@@ -1488,14 +1488,18 @@ def create_app(
         responses=NOT_FOUND_OR_CONFLICT,
     )
     async def edit_summary(meeting_id: m.DbId, body: m.SummaryEdit) -> m.Summary:
-        """Save the summary as edited by hand, as a new version; earlier versions are kept. Its action
-        items are taken as for any new version. 409 when a newer version came since the edit began."""
+        """Save the summary as edited by hand (for autosave). The first edit of a version an engine
+        wrote makes a new version, so that one is kept; further edits change the edited version. Its
+        action items are taken as for any new version. 409 when a newer version came since the edit
+        began."""
         meeting_or_404(meeting_id)
         latest = store.latest_summary(conn(), meeting_id)
         if latest is None:
             raise HTTPException(404, f"meeting {meeting_id} has no summary yet")
         if latest.id != body.base_id:
             raise HTTPException(409, "the summary has a newer version; open it and edit that one")
+        if latest.engine == EDITED_ENGINE:
+            return _summary(conn(), store.rewrite_summary(conn(), latest, body.body_markdown))
         summary = store.add_summary(
             conn(),
             meeting_id,

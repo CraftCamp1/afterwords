@@ -45,16 +45,8 @@
   resize: none;
 }
 
-.editActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-}
-
 .problem {
-  margin: 0;
+  margin: 8px 0 0;
   font-size: var(--fs-meta);
   color: var(--danger-text);
 }

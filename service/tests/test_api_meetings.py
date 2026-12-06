@@ -346,7 +346,7 @@ def test_latest_summary_and_versions(deps):
         assert one == latest
 
 
-def test_an_edited_summary_is_a_new_version(deps):
+def test_an_edited_summary_is_a_new_version_that_later_edits_change(deps):
     meeting_id = add_meeting(deps)
     with client_for(deps) as client:
         first = client.get(f"/meetings/{meeting_id}/summary").json()
@@ -362,7 +362,14 @@ def test_an_edited_summary_is_a_new_version(deps):
         assert client.put(f"/meetings/{meeting_id}/summary", json=edit).status_code == 409
         empty = edit | {"body_markdown": ""}
         assert client.put(f"/meetings/{meeting_id}/summary", json=empty).status_code == 422
+        # Autosave goes on in the edited version; the engine's version stays as it was.
+        more = {"base_id": saved.json()["id"], "body_markdown": "## Summary\n\nEDITED-TEXT twice"}
+        again = client.put(f"/meetings/{meeting_id}/summary", json=more).json()
+        assert (again["id"], again["body_markdown"]) == (saved.json()["id"], more["body_markdown"])
         assert len(client.get(f"/meetings/{meeting_id}/summaries").json()) == 2
+        kept = client.get(f"/meetings/{meeting_id}/summaries/{first['id']}").json()
+        assert kept["body_markdown"] == first["body_markdown"]
+        assert client.post("/search", json={"q": "twice"}).json()["total"] == 1
 
 
 def test_summary_routes_answer_404(deps):

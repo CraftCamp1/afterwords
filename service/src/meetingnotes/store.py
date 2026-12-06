@@ -769,6 +769,16 @@ def add_summary(
     return summary
 
 
+def rewrite_summary(conn: sqlite3.Connection, summary: Summary, body_markdown: str) -> Summary:
+    """The same version with new text, for a version the person is still editing."""
+    conn.execute("UPDATE summaries SET body_markdown = ? WHERE id = ?", (body_markdown, summary.id))
+    try:
+        sync_action_items(conn, summary.meeting_id, summary.id, body_markdown)
+    except Exception as exc:
+        log.warning("meeting %d action items not taken: %s", summary.meeting_id, type(exc).__name__)
+    return get_summary(conn, summary.meeting_id, summary.id)
+
+
 def latest_summary(conn: sqlite3.Connection, meeting_id: int) -> Summary | None:
     row = conn.execute(
         "SELECT * FROM summaries WHERE meeting_id = ? ORDER BY id DESC LIMIT 1", (meeting_id,)

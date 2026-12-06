@@ -37,32 +37,37 @@ function renderApp(hash: string) {
 const WAIT = { timeout: 4000 }
 
 describe('editing the summary', () => {
-  it('opens the text on a click and saves it as a new version', async () => {
+  it('opens the text on a click and saves by itself, as one new version', async () => {
     const { db, user } = renderApp('#/meetings/1')
     const summary = await screen.findByRole('region', { name: 'Summary' }, WAIT)
     const before = db.summaries.filter((s) => s.meeting_id === 1).length
     await user.click(await within(summary).findByText(/went through what is left/, undefined, WAIT))
     const editor = within(summary).getByRole('textbox', { name: 'Summary text' })
+    expect(within(summary).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
     await user.clear(editor)
     await user.type(editor, 'A shorter summary written by hand.')
-    await user.click(within(summary).getByRole('button', { name: 'Save' }))
 
-    expect(await within(summary).findByText('A shorter summary written by hand.', undefined, WAIT)).toBeInTheDocument()
+    // Saved while the field is still open.
+    await waitFor(() => expect(db.summaries.at(-1)?.body_markdown).toBe('A shorter summary written by hand.'), WAIT)
+    await user.type(editor, ' And more.')
+    await user.tab()
+
+    expect(await within(summary).findByText('A shorter summary written by hand. And more.', undefined, WAIT)).toBeInTheDocument()
     await waitFor(() => expect(within(summary).queryByRole('textbox')).not.toBeInTheDocument())
     const versions = db.summaries.filter((s) => s.meeting_id === 1)
     expect(versions).toHaveLength(before + 1)
     expect(versions.at(-1)?.engine).toBe('edited')
   })
 
-  it('leaves the summary as it was on Cancel, and opens from the pencil too', async () => {
+  it('opens from the pencil too, and stores nothing when nothing was changed', async () => {
     const { db, user } = renderApp('#/meetings/1')
     const summary = await screen.findByRole('region', { name: 'Summary' }, WAIT)
     const before = db.summaries.length
     await user.click(await within(summary).findByRole('button', { name: 'Edit the summary' }, WAIT))
-    await user.type(within(summary).getByRole('textbox', { name: 'Summary text' }), ' More.')
-    await user.click(within(summary).getByRole('button', { name: 'Cancel' }))
+    expect(within(summary).getByRole('textbox', { name: 'Summary text' })).toHaveFocus()
+    await user.keyboard('{Escape}')
 
-    expect(within(summary).queryByRole('textbox')).not.toBeInTheDocument()
+    await waitFor(() => expect(within(summary).queryByRole('textbox')).not.toBeInTheDocument())
     expect(db.summaries).toHaveLength(before)
   })
 })

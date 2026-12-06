@@ -1812,6 +1812,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (!latest) return problem(404, `meeting ${String(params.id)} has no summary yet`)
       const body = (await request.json()) as { base_id: number; body_markdown: string }
       if (body.base_id !== latest.id) return problem(409, 'the summary has a newer version; open it and edit that one')
+      if (latest.engine === 'edited') {
+        latest.body_markdown = body.body_markdown
+        bump()
+        return json(summaryOut(latest))
+      }
       const edited = {
         ...latest,
         id: Math.max(0, ...db.summaries.map((s) => s.id)) + 1,

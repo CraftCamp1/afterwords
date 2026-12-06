@@ -21,10 +21,6 @@
   padding: 28px 40px 120px 48px;
 }
 
-.reading {
-  max-width: 980px;
-}
-
 .pageTitle {
   margin: 0 0 var(--space-4);
   font-size: var(--fs-title);

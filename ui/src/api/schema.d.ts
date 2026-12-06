@@ -582,8 +582,10 @@ export interface paths {
         get: operations["getLatestSummary"];
         /**
          * Edit Summary
-         * @description Save the summary as edited by hand, as a new version; earlier versions are kept. Its action
-         *     items are taken as for any new version. 409 when a newer version came since the edit began.
+         * @description Save the summary as edited by hand (for autosave). The first edit of a version an engine
+         *     wrote makes a new version, so that one is kept; further edits change the edited version. Its
+         *     action items are taken as for any new version. 409 when a newer version came since the edit
+         *     began.
          */
         put: operations["editSummary"];
         post?: never;

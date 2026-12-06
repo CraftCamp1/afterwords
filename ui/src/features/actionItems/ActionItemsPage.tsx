@@ -65,7 +65,7 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
         <SidebarButton />
       </div>
       <div className={styles.scroll}>
-        <div className={styles.reading}>
+        <div>
           <h1 id={TITLE_ID} className={styles.pageTitle} tabIndex={-1}>
             Action items
           </h1>
