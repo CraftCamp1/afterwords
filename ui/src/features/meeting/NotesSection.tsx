@@ -1,7 +1,10 @@
 import { useEffect, useId, type Ref } from 'react'
 import { errorText } from '../../api/errors'
+import { usePictureActions } from '../../api/queries'
 import { cx } from '../../lib/cx'
+import { pastedPictures } from '../../lib/pictures'
 import { useSaveAnnouncement } from '../../lib/useSaveAnnouncement'
+import { NotePictures } from './NotePictures'
 import styles from './NotesSection.module.css'
 import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
 
@@ -20,6 +23,7 @@ export function NotesSection({ meetingId, saved, recording, ref }: Props) {
   const announcement = useSaveAnnouncement(status)
   const headingId = useId()
   const hintId = useId()
+  const pictures = usePictureActions(meetingId)
 
   // Leaving the meeting saves at once; the draft keeps saving in the background.
   useEffect(() => () => void drafts.flush(meetingId), [drafts, meetingId])
@@ -38,7 +42,14 @@ export function NotesSection({ meetingId, saved, recording, ref }: Props) {
         placeholder={recording ? 'Points to raise, decisions you want in the summary' : 'Nothing written for this meeting'}
         onChange={(e) => drafts.edit(meetingId, e.target.value)}
         onBlur={() => void drafts.flush(meetingId)}
+        onPaste={(e) => {
+          const files = pastedPictures(e.clipboardData)
+          if (files.length === 0) return
+          e.preventDefault()
+          for (const file of files) pictures.add.mutate(file)
+        }}
       />
+      <NotePictures meetingId={meetingId} actions={pictures} />
       {status === 'failed' && (
         <p className={styles.failure}>
           {errorText(draft?.error)} Your text is kept here and saving is tried again every few seconds.

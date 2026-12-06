@@ -30,6 +30,7 @@ from meetingnotes.models import (
     Job,
     LogseqPageRecord,
     Meeting,
+    NotePicture,
     OtherNote,
     Question,
     Repo,
@@ -908,6 +909,49 @@ def update_other_note(conn: sqlite3.Connection, meeting_id: int, note_id: int, *
 
 def delete_other_note(conn: sqlite3.Connection, meeting_id: int, note_id: int) -> bool:
     cur = conn.execute("DELETE FROM other_notes WHERE id = ? AND meeting_id = ?", (note_id, meeting_id))
+    return cur.rowcount > 0
+
+
+# Pictures in the notes
+
+_PICTURE_COLUMNS = "id, meeting_id, mime, size_bytes, created_at"
+
+
+def list_note_pictures(conn: sqlite3.Connection, meeting_id: int) -> list[NotePicture]:
+    """Oldest first, the order they were added in. Without the bytes."""
+    rows = conn.execute(
+        f"SELECT {_PICTURE_COLUMNS} FROM note_pictures WHERE meeting_id = ? ORDER BY id", (meeting_id,)
+    )
+    return [NotePicture(**dict(r)) for r in rows]
+
+
+def count_note_pictures(conn: sqlite3.Connection, meeting_id: int) -> int:
+    row = conn.execute("SELECT COUNT(*) FROM note_pictures WHERE meeting_id = ?", (meeting_id,)).fetchone()
+    return row[0]
+
+
+def get_note_picture(conn: sqlite3.Connection, meeting_id: int, picture_id: int) -> tuple[NotePicture, bytes]:
+    row = conn.execute(
+        f"SELECT {_PICTURE_COLUMNS}, data FROM note_pictures WHERE id = ? AND meeting_id = ?",
+        (picture_id, meeting_id),
+    ).fetchone()
+    if row is None:
+        raise KeyError(f"picture {picture_id}")
+    fields = dict(row)
+    data = fields.pop("data")
+    return NotePicture(**fields), bytes(data)
+
+
+def add_note_picture(conn: sqlite3.Connection, meeting_id: int, mime: str, data: bytes) -> NotePicture:
+    cur = conn.execute(
+        "INSERT INTO note_pictures (meeting_id, mime, size_bytes, data, created_at) VALUES (?, ?, ?, ?, ?)",
+        (meeting_id, mime, len(data), data, now_iso()),
+    )
+    return get_note_picture(conn, meeting_id, cur.lastrowid)[0]
+
+
+def delete_note_picture(conn: sqlite3.Connection, meeting_id: int, picture_id: int) -> bool:
+    cur = conn.execute("DELETE FROM note_pictures WHERE id = ? AND meeting_id = ?", (picture_id, meeting_id))
     return cur.rowcount > 0
 
 

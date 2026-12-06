@@ -140,11 +140,11 @@ describe('notes from others', () => {
   })
 
   it('reads a .md file into the form and turns other files away', async () => {
-    const { user, view } = renderApp('#/meetings/12')
+    const { user } = renderApp('#/meetings/12')
     await openTab(user, /^Combined summary/)
     await user.click(await screen.findByRole('button', { name: 'Add notes' }))
     const form = screen.getByRole('form', { name: 'Add notes' })
-    const input = view.container.querySelector<HTMLInputElement>('input[type="file"]')
+    const input = form.querySelector<HTMLInputElement>('input[type="file"]')
     if (!input) throw new Error('no file input')
 
     fireEvent.change(input, { target: { files: [new File(['%PDF'], 'notes.pdf', { type: 'application/pdf' })] } })

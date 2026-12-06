@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { MAX_PICTURE_BYTES, toBase64, TOO_LARGE } from '../lib/pictures'
 import { withChoices } from '../lib/compare'
 import { liveLink, type LiveLink } from '../lib/status'
 import { api, IMPORT_TIMEOUT_MS, timedFetch } from './client'
@@ -63,6 +64,9 @@ export const keys = {
   exportFolders: ['exportFolders'] as const,
   speechDevices: ['speechDevices'] as const,
   logseq: ['logseq'] as const,
+  pictures: (id: number) => ['pictures', id] as const,
+  // Its own root: a picture never changes, so a content refresh does not fetch it again.
+  pictureData: (id: number, pictureId: number) => ['pictureData', id, pictureId] as const,
   compareInfo: (id: number) => ['compareInfo', id] as const,
   comparisons: (id: number) => ['comparisons', id] as const,
   comparison: (id: number, comparisonId: number) => ['comparison', id, comparisonId] as const,
@@ -82,7 +86,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'spaces', 'export', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'retention', 'retentionPreview']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'spaces', 'export', 'pictures', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'retention', 'retentionPreview']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -582,6 +586,52 @@ function invalidateAfterJob(queryClient: QueryClient, id: number) {
 export interface OtherNoteInput {
   author: string
   body_markdown: string
+}
+
+export function usePictures(id: number) {
+  return useQuery({
+    queryKey: keys.pictures(id),
+    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/pictures', { params: { path: { meeting_id: id } } })),
+  })
+}
+
+/** One picture as a data URL, which the page may show without loading anything from elsewhere. */
+export function usePictureUrl(id: number, pictureId: number) {
+  return useQuery({
+    queryKey: keys.pictureData(id, pictureId),
+    queryFn: async () => {
+      const picture = await api((c) =>
+        c.GET('/meetings/{meeting_id}/pictures/{picture_id}', { params: { path: { meeting_id: id, picture_id: pictureId } } }),
+      )
+      return `data:${picture.mime};base64,${picture.data_base64}`
+    },
+    staleTime: Infinity,
+  })
+}
+
+export function usePictureActions(id: number) {
+  const queryClient = useQueryClient()
+  const settle = () => queryClient.invalidateQueries({ queryKey: keys.pictures(id) })
+  const add = useMutation({
+    mutationFn: async (file: Blob) => {
+      if (file.size > MAX_PICTURE_BYTES) throw new Error(TOO_LARGE)
+      const data_base64 = await toBase64(file)
+      return api((c) => c.POST('/meetings/{meeting_id}/pictures', { params: { path: { meeting_id: id } }, body: { data_base64 } }))
+    },
+    onSuccess: settle,
+  })
+  const remove = useMutation({
+    mutationFn: (pictureId: number) =>
+      api((c) =>
+        c.DELETE('/meetings/{meeting_id}/pictures/{picture_id}', { params: { path: { meeting_id: id, picture_id: pictureId } } }),
+      ),
+    onSuccess: async (_, pictureId) => {
+      // After the list refresh, so a still-mounted thumbnail does not fetch it again.
+      await settle()
+      queryClient.removeQueries({ queryKey: keys.pictureData(id, pictureId) })
+    },
+  })
+  return { add, remove }
 }
 
 /** Add, change or delete someone else's notes; the meeting and what a comparison could use follow. */

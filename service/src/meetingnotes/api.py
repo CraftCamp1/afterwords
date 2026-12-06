@@ -1,5 +1,6 @@
 """Local HTTP API for the desktop interface. Loopback only, every request needs the bearer token."""
 import asyncio
+import base64
 import dataclasses
 import hmac
 import json
@@ -45,7 +46,7 @@ from meetingnotes import (
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.app import delete_meeting as app_delete_meeting
 from meetingnotes.config import Settings
-from meetingnotes.core import action_items, code_insights, code_match
+from meetingnotes.core import action_items, code_insights, code_match, pictures
 from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
@@ -977,6 +978,75 @@ def create_app(
         other_note_or_404(meeting_id, note_id)
         store.delete_other_note(conn(), meeting_id, note_id)
         log.info("meeting %d note %d deleted", meeting_id, note_id)
+        return Response(status_code=204)
+
+    # Pictures in the notes
+
+    @app.get(
+        "/meetings/{meeting_id}/pictures",
+        operation_id="listPictures",
+        tags=["notes"],
+        responses=NOT_FOUND,
+    )
+    async def list_pictures(meeting_id: m.DbId) -> list[m.Picture]:
+        """The pictures in the meeting's notes, oldest first, without their data."""
+        meeting_or_404(meeting_id)
+        return [m.Picture.model_validate(asdict(p)) for p in store.list_note_pictures(conn(), meeting_id)]
+
+    @app.post(
+        "/meetings/{meeting_id}/pictures",
+        operation_id="addPicture",
+        tags=["notes"],
+        status_code=201,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def add_picture(meeting_id: m.DbId, body: m.PictureCreate) -> m.Picture:
+        """Adds a picture to the meeting's notes. 409 when the meeting has the most pictures already;
+        422 when the data is not a picture or is too large."""
+        meeting_or_404(meeting_id)
+        try:
+            data = pictures.decode(body.data_base64)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        mime = pictures.kind_of(data)
+        if mime is None:
+            raise HTTPException(422, "only PNG, JPEG, GIF and WebP pictures can be added")
+        db = conn()
+        if store.count_note_pictures(db, meeting_id) >= pictures.MAX_PER_MEETING:
+            raise HTTPException(409, f"a meeting holds at most {pictures.MAX_PER_MEETING} pictures")
+        picture = store.add_note_picture(db, meeting_id, mime, data)
+        log.info("meeting %d picture %d added (%d bytes)", meeting_id, picture.id, picture.size_bytes)
+        return m.Picture.model_validate(asdict(picture))
+
+    @app.get(
+        "/meetings/{meeting_id}/pictures/{picture_id}",
+        operation_id="getPicture",
+        tags=["notes"],
+        responses=NOT_FOUND,
+    )
+    async def get_picture(meeting_id: m.DbId, picture_id: m.DbId) -> m.PictureData:
+        """One picture with its data as base64."""
+        meeting_or_404(meeting_id)
+        try:
+            picture, data = store.get_note_picture(conn(), meeting_id, picture_id)
+        except KeyError:
+            raise HTTPException(404, f"meeting {meeting_id} has no picture {picture_id}") from None
+        encoded = base64.b64encode(data).decode("ascii")
+        return m.PictureData(id=picture.id, mime=picture.mime, data_base64=encoded)
+
+    @app.delete(
+        "/meetings/{meeting_id}/pictures/{picture_id}",
+        operation_id="deletePicture",
+        tags=["notes"],
+        status_code=204,
+        response_class=Response,
+        responses=NOT_FOUND,
+    )
+    async def delete_picture(meeting_id: m.DbId, picture_id: m.DbId) -> Response:
+        meeting_or_404(meeting_id)
+        if not store.delete_note_picture(conn(), meeting_id, picture_id):
+            raise HTTPException(404, f"meeting {meeting_id} has no picture {picture_id}")
+        log.info("meeting %d picture %d deleted", meeting_id, picture_id)
         return Response(status_code=204)
 
     # Compare and combine

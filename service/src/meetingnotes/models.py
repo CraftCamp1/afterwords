@@ -199,6 +199,17 @@ class OtherNote:
 
 
 @dataclass(frozen=True)
+class NotePicture:
+    """A picture in the owner's notes; the bytes are read apart."""
+
+    id: int
+    meeting_id: int
+    mime: str
+    size_bytes: int
+    created_at: str
+
+
+@dataclass(frozen=True)
 class Comparison:
     """One compare run. result_json is the validated comparison; generated_markdown the draft as the
     model wrote it, body_markdown the draft as the owner last saved it."""

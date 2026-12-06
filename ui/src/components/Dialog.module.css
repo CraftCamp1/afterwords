@@ -7,6 +7,10 @@
   color: var(--text);
 }
 
+.wide {
+  width: min(1100px, calc(100vw - 32px));
+}
+
 .dialog[open] {
   animation: dialog-in 150ms var(--ease-out);
 }

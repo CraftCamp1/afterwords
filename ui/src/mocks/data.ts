@@ -75,6 +75,7 @@ export interface MockMeeting {
   series_id?: number | null
   note: string
   otherNotes: OtherNote[]
+  pictures?: { id: number; mime: string; data_base64: string; size_bytes: number; created_at: string }[]
   speakers: Speaker[]
   segments: Segment[]
   archived_at?: string | null

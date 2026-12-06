@@ -82,6 +82,21 @@ const EXPORT_PARTS: readonly ExportPart[] = ['summary', 'combined', 'notes', 'ot
 const MAX_AUTHOR_CHARS = 100
 const MAX_NOTE_CHARS = 100_000
 const MAX_OTHER_NOTES = 20
+const MAX_PICTURES = 30
+const pictureOut = (meetingId: number, p: { id: number; mime: string; size_bytes: number; created_at: string }) => ({
+  id: p.id,
+  meeting_id: meetingId,
+  mime: p.mime,
+  size_bytes: p.size_bytes,
+  created_at: p.created_at,
+})
+// How the base64 of each picture type starts.
+const PICTURE_STARTS = [
+  ['iVBORw0KGgo', 'image/png'],
+  ['/9j/', 'image/jpeg'],
+  ['R0lGOD', 'image/gif'],
+  ['UklGR', 'image/webp'],
+] as const
 
 const ENGINE_NAMES: readonly EngineName[] = ['ollama', 'claude_api', 'claude_api', 'openai']
 const engineName = (value: unknown) => ENGINE_NAMES.find((n) => n === value)
@@ -1425,6 +1440,47 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       bump()
       const created = find(id)
       return created ? json(meetingOut(created), 201) : problem(500, 'not imported')
+    }),
+
+    http.get(url('/meetings/:id/pictures'), ({ params }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      return json((m.pictures ?? []).map((p) => pictureOut(m.id, p)))
+    }),
+
+    http.post(url('/meetings/:id/pictures'), async ({ params, request }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const body = (await request.json()) as { data_base64: string }
+      const mime = PICTURE_STARTS.find(([start]) => body.data_base64.startsWith(start))?.[1]
+      if (!mime) return problem(422, 'only PNG, JPEG, GIF and WebP pictures can be added')
+      m.pictures ??= []
+      if (m.pictures.length >= MAX_PICTURES) return problem(409, `a meeting holds at most ${MAX_PICTURES} pictures`)
+      const picture = {
+        id: Math.max(0, ...db.meetings.flatMap((x) => (x.pictures ?? []).map((p) => p.id))) + 1,
+        mime,
+        data_base64: body.data_base64,
+        size_bytes: Math.floor((body.data_base64.length * 3) / 4),
+        created_at: iso(new Date()),
+      }
+      m.pictures.push(picture)
+      bump()
+      return json(pictureOut(m.id, picture), 201)
+    }),
+
+    http.get(url('/meetings/:id/pictures/:pictureId'), ({ params }) => {
+      const picture = find(params.id)?.pictures?.find((p) => p.id === Number(params.pictureId))
+      if (!picture) return problem(404, `picture ${String(params.pictureId)} not found`)
+      return json({ id: picture.id, mime: picture.mime, data_base64: picture.data_base64 })
+    }),
+
+    http.delete(url('/meetings/:id/pictures/:pictureId'), ({ params }) => {
+      const m = find(params.id)
+      const at = m?.pictures?.findIndex((p) => p.id === Number(params.pictureId)) ?? -1
+      if (!m?.pictures || at < 0) return problem(404, `picture ${String(params.pictureId)} not found`)
+      m.pictures.splice(at, 1)
+      bump()
+      return new HttpResponse(null, { status: 204 })
     }),
 
     http.get(url('/meetings/:id/other-notes'), ({ params }) => {

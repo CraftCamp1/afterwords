@@ -24,7 +24,7 @@ from meetingnotes.config import (
     SILENCE_STOP_MIN,
     is_local_folder,
 )
-from meetingnotes.core import action_items, ask, compare
+from meetingnotes.core import action_items, ask, compare, pictures
 from meetingnotes.core import decisions as decision_text
 from meetingnotes.engines import EngineConfigError
 from meetingnotes.engines.keys import MAX_KEY_CHARS, check_key_format
@@ -340,6 +340,20 @@ class OtherNote(BaseModel):
     updated_at: datetime
 
 
+class Picture(BaseModel):
+    id: int
+    meeting_id: int
+    mime: str
+    size_bytes: int
+    created_at: datetime
+
+
+class PictureData(BaseModel):
+    id: int
+    mime: str
+    data_base64: str
+
+
 class MeetingDetail(BaseModel):
     meeting: Meeting
     summary: Summary | None
@@ -408,6 +422,14 @@ OtherNoteText = Annotated[str, Field(max_length=compare.MAX_OTHER_NOTE_CHARS)]
 class OtherNoteCreate(Request):
     author: Author = Field(description="Who wrote the notes; one line, trimmed")
     body_markdown: OtherNoteText
+
+
+class PictureCreate(Request):
+    data_base64: str = Field(
+        min_length=1,
+        max_length=pictures.MAX_BASE64_CHARS,
+        description="A PNG, JPEG, GIF or WebP file as base64; the type is read from the file itself",
+    )
 
 
 class OtherNotePatch(Request):

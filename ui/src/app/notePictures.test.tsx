@@ -1,0 +1,83 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { resetClient } from '../api/client'
+import { createMockServer } from '../mocks/node'
+import { App } from './App'
+import { Providers } from './Providers'
+import { openTab } from './openTab'
+import { createQueryClient } from './queryClient'
+
+let stop: (() => void) | null = null
+
+afterEach(() => {
+  stop?.()
+  stop = null
+  window.location.hash = ''
+})
+
+function renderApp(hash: string) {
+  const { server, db } = createMockServer('default')
+  server.listen({ onUnhandledFrame: 'error' })
+  resetClient()
+  window.location.hash = hash
+  const client = createQueryClient()
+  const view = render(
+    <Providers client={client}>
+      <App />
+    </Providers>,
+  )
+  stop = () => {
+    view.unmount()
+    client.clear()
+    server.close()
+  }
+  return { db, user: userEvent.setup() }
+}
+
+const WAIT = { timeout: 4000 }
+// The first bytes of a PNG file.
+const png = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])], 'shot.png', { type: 'image/png' })
+const notes = async (user: ReturnType<typeof userEvent.setup>) => {
+  await openTab(user, 'Your notes')
+  return screen.findByRole('textbox', { name: 'Your notes' }, WAIT)
+}
+const paste = (field: HTMLElement, types: string[], files: File[]) =>
+  fireEvent.paste(field, { clipboardData: { types, files, getData: () => '' } })
+
+describe('pictures in the notes', () => {
+  it('adds a pasted picture, opens it and deletes it', async () => {
+    const { db, user } = renderApp('#/meetings/1')
+    paste(await notes(user), ['Files'], [png()])
+
+    const list = await screen.findByRole('list', { name: 'Pictures' }, WAIT)
+    const thumb = await within(list).findByRole('button', { name: 'Picture 1, open' }, WAIT)
+    expect(db.meetings.find((m) => m.id === 1)?.pictures).toHaveLength(1)
+
+    await user.click(thumb)
+    const dialog = await screen.findByRole('dialog', { name: 'Picture 1' }, WAIT)
+    expect(await within(dialog).findByRole('img', { name: 'Picture 1' }, WAIT)).toHaveAttribute('src', expect.stringMatching(/^data:image\/png;base64,iVBORw0KGgo/))
+
+    await user.click(within(dialog).getByRole('button', { name: 'Delete the picture' }))
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Pictures' })).not.toBeInTheDocument(), WAIT)
+    expect(db.meetings.find((m) => m.id === 1)?.pictures).toHaveLength(0)
+  })
+
+  it('leaves a paste with text to the notes, and adds a chosen file', async () => {
+    const { db, user } = renderApp('#/meetings/1')
+    const field = await notes(user)
+    paste(field, ['text/plain', 'Files'], [png()])
+    const input = field.closest('section')?.querySelector<HTMLInputElement>('input[type="file"]')
+    if (!input) throw new Error('no file input')
+    expect(db.meetings.find((m) => m.id === 1)?.pictures ?? []).toHaveLength(0)
+
+    fireEvent.change(input, { target: { files: [png()] } })
+    expect(await screen.findByRole('button', { name: 'Picture 1, open' }, WAIT)).toBeInTheDocument()
+  })
+
+  it('says why a file that is not a picture was refused', async () => {
+    const { user } = renderApp('#/meetings/1')
+    const notPicture = new File(['<svg/>'], 'drawing.png', { type: 'image/png' })
+    paste(await notes(user), ['Files'], [notPicture])
+    expect(await screen.findByRole('alert', undefined, WAIT)).toHaveTextContent('Only PNG, JPEG, GIF and WebP pictures can be added.')
+  })
+})
