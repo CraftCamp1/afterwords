@@ -33,6 +33,9 @@ class Version:
     text: str
     person: str | None
     decided_on: str
+    # Of its decision, which may be in another series than the meeting is in now.
+    number: int
+    series_id: int
 
 
 @dataclass(frozen=True)
@@ -70,7 +73,10 @@ _SERIES = (
     " (SELECT COUNT(*) FROM decisions d WHERE d.series_id = s.id) AS decisions"
     " FROM series s"
 )
-_VERSION = "SELECT id, decision_id, meeting_id, kind, text, person, decided_on FROM decision_versions"
+_VERSION = (
+    "SELECT v.id, v.decision_id, v.meeting_id, v.kind, v.text, v.person, v.decided_on, d.number, d.series_id"
+    " FROM decision_versions v JOIN decisions d ON d.id = v.decision_id"
+)
 
 
 def list_series(conn: sqlite3.Connection) -> list[Series]:
@@ -125,9 +131,9 @@ def series_decisions(conn: sqlite3.Connection, series_id: int) -> list[Decision]
     versions: dict[int, list[Version]] = {}
     for version in _versions(
         conn,
-        "decision_id IN (SELECT id FROM decisions WHERE series_id = ?)",
+        "d.series_id = ?",
         (series_id,),
-        "decided_on DESC, id DESC",
+        "v.decided_on DESC, v.id DESC",
     ):
         versions.setdefault(version.decision_id, []).append(version)
     rows = conn.execute(
@@ -148,17 +154,19 @@ def _source_text(conn: sqlite3.Connection, meeting_id: int) -> str:
 
 def meeting_decisions(conn: sqlite3.Connection, meeting_id: int) -> MeetingDecisions:
     meeting = store.get_meeting(conn, meeting_id)
-    recorded = _versions(conn, "meeting_id = ?", (meeting_id,), "id")
+    recorded = _versions(conn, "v.meeting_id = ?", (meeting_id,), "v.id")
     if meeting.series_id is None:
         return MeetingDecisions(None, [], recorded)
     outcomes = dict(
         conn.execute("SELECT match_key, outcome FROM decision_candidates WHERE meeting_id = ?", (meeting_id,))
     )
-    # What stood before this meeting: its own versions are not something to compare with.
+    # What stood when this meeting was held: later meetings and its own versions do not count.
+    day = meeting_date(meeting.started_at).isoformat()
     standing = [
-        (d.id, mine[0].text)
+        (d.id, earlier[0].text)
         for d in series_decisions(conn, meeting.series_id)
-        if d.status != "dropped" and (mine := [v for v in d.versions if v.meeting_id != meeting_id])
+        if (earlier := [v for v in d.versions if v.meeting_id != meeting_id and v.decided_on <= day])
+        and earlier[0].kind != "dropped"
     ]
     found = [
         Found(
@@ -225,7 +233,7 @@ def record(
     except BaseException:
         conn.execute("ROLLBACK")
         raise
-    return _versions(conn, "id = ?", (version_id,), "id")[0]
+    return _versions(conn, "v.id = ?", (version_id,), "v.id")[0]
 
 
 def _refresh(conn: sqlite3.Connection, decision_id: int, now: str) -> None:

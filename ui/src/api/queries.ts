@@ -1187,6 +1187,15 @@ export function useMeetingDecisions(meetingId: number) {
   })
 }
 
+export function useExportDecisionLog(seriesId: number) {
+  return useMutation({
+    mutationFn: (showPeople: boolean) =>
+      api((c) =>
+        c.POST('/series/{series_id}/export', { params: { path: { series_id: seriesId } }, body: { show_people: showPeople } }),
+      ),
+  })
+}
+
 /** Puts the meeting in a series; a name makes the series first. */
 export function useSetMeetingSeries(meetingId: number) {
   const queryClient = useQueryClient()

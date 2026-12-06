@@ -3970,6 +3970,101 @@
         }
       }
     },
+    "/series/{series_id}/export": {
+      "post": {
+        "tags": [
+          "decisions"
+        ],
+        "summary": "Export Decision Log",
+        "description": "Writes the log as a read-only page and one Markdown file per decision, for people without\nthe app. 409 when a file the app did not write is in the way.",
+        "operationId": "exportDecisionLog",
+        "parameters": [
+          {
+            "name": "series_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Series Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionLogExport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionLogExported"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/meetings/{meeting_id}/series": {
       "put": {
         "tags": [
@@ -10331,6 +10426,44 @@
         ],
         "title": "Decision"
       },
+      "DecisionLogExport": {
+        "properties": {
+          "show_people": {
+            "type": "boolean",
+            "title": "Show People",
+            "description": "Name who decided, where that was written down",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DecisionLogExport"
+      },
+      "DecisionLogExported": {
+        "properties": {
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "page": {
+            "type": "string",
+            "title": "Page",
+            "description": "The read-only page, which opens in any browser"
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files",
+            "description": "Decision files written, one per decision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "folder",
+          "page",
+          "files"
+        ],
+        "title": "DecisionLogExported"
+      },
       "DecisionSuggestion": {
         "properties": {
           "decision_id": {
@@ -10411,6 +10544,18 @@
             "type": "string",
             "format": "date",
             "title": "Decided On"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "Of its decision"
+          },
+          "series_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": -9.223372036854776e+18,
+            "title": "Series Id",
+            "description": "Of its decision; another than the meeting's after a move"
           }
         },
         "type": "object",
@@ -10421,7 +10566,9 @@
           "kind",
           "text",
           "person",
-          "decided_on"
+          "decided_on",
+          "number",
+          "series_id"
         ],
         "title": "DecisionVersion"
       },

@@ -777,6 +777,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/series/{series_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Decision Log
+         * @description Writes the log as a read-only page and one Markdown file per decision, for people without
+         *     the app. 409 when a file the app did not write is in the way.
+         */
+        post: operations["exportDecisionLog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/{meeting_id}/series": {
         parameters: {
             query?: never;
@@ -2780,6 +2801,30 @@ export interface components {
              */
             versions: components["schemas"]["DecisionVersion"][];
         };
+        /** DecisionLogExport */
+        DecisionLogExport: {
+            /**
+             * Show People
+             * @description Name who decided, where that was written down
+             * @default false
+             */
+            show_people: boolean;
+        };
+        /** DecisionLogExported */
+        DecisionLogExported: {
+            /** Folder */
+            folder: string;
+            /**
+             * Page
+             * @description The read-only page, which opens in any browser
+             */
+            page: string;
+            /**
+             * Files
+             * @description Decision files written, one per decision
+             */
+            files: number;
+        };
         /** DecisionSuggestion */
         DecisionSuggestion: {
             /** Decision Id */
@@ -2815,6 +2860,16 @@ export interface components {
              * Format: date
              */
             decided_on: string;
+            /**
+             * Number
+             * @description Of its decision
+             */
+            number: number;
+            /**
+             * Series Id
+             * @description Of its decision; another than the meeting's after a move
+             */
+            series_id: number;
         };
         /** Disagreement */
         Disagreement: {
@@ -7397,6 +7452,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    exportDecisionLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionLogExport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionLogExported"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

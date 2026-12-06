@@ -150,6 +150,21 @@ const SHOTS = [
     },
   },
   {
+    name: 'decision-log',
+    path: '/#/meetings/1',
+    act: async (page) => {
+      await page.getByRole('tab', { name: 'Decisions' }).click()
+      await page.getByRole('button', { name: 'Meeting series: none' }).click()
+      await page.getByRole('menuitem', { name: 'New series…' }).click()
+      await page.getByRole('textbox', { name: 'Name of the series' }).fill('Release planning')
+      await page.keyboard.press('Enter')
+      for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Add to the log' }).first().click()
+      await page.getByRole('link', { name: 'Open the log' }).click()
+      await page.getByRole('button', { name: 'Export as a page' }).click()
+      await page.getByText(/^Saved: /).waitFor()
+    },
+  },
+  {
     name: 'delete-confirm',
     path: '/#/meetings/5',
     act: async (page) => {

@@ -21,7 +21,6 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
   const [adding, setAdding] = useState(false)
   const headingId = useId()
   const decisions = log.data ?? []
-  const byId = new Map(decisions.map((d) => [d.id, d]))
   const problem = record.error ?? setAside.error ?? remove.error
   const busy = record.isPending || setAside.isPending || remove.isPending
 
@@ -33,14 +32,26 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
       <div className={styles.seriesRow}>
         <span className={styles.muted}>Meeting series</span>
         <SeriesPicker meeting={meeting} />
+        {meeting.series_id != null && (
+          <a className={styles.logLink} href={`#/decisions/${String(meeting.series_id)}`}>
+            Open the log
+          </a>
+        )}
       </div>
       {meeting.series_id == null ? (
         <p className={styles.muted}>
           Put the meeting in a series, such as all meetings with one customer, to keep a log of what the series
           decided, changed and dropped.
         </p>
-      ) : view.error ? (
-        <ErrorState title="The decisions could not be loaded" error={view.error} onRetry={() => void view.refetch()} />
+      ) : (view.error ?? log.error) ? (
+        <ErrorState
+          title="The decisions could not be loaded"
+          error={view.error ?? log.error}
+          onRetry={() => {
+            void view.refetch()
+            void log.refetch()
+          }}
+        />
       ) : (
         view.data && (
           <>
@@ -69,7 +80,7 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
               <ul className={styles.list}>
                 {view.data.recorded.map((version) => (
                   <li key={version.id} className={styles.item}>
-                    <Recorded version={version} decision={byId.get(version.decision_id)} busy={busy} onRemove={() => remove.mutate(version.id)} />
+                    <Recorded version={version} elsewhere={version.series_id !== meeting.series_id} busy={busy} onRemove={() => remove.mutate(version.id)} />
                   </li>
                 ))}
               </ul>
@@ -194,15 +205,16 @@ function FoundLine({ line, decisions, busy, onRecord, onSetAside }: FoundProps) 
   )
 }
 
-function Recorded({ version, decision, busy, onRemove }: { version: DecisionVersion; decision: Decision | undefined; busy: boolean; onRemove: () => void }) {
+function Recorded({ version, elsewhere, busy, onRemove }: { version: DecisionVersion; elsewhere: boolean; busy: boolean; onRemove: () => void }) {
   return (
     <div className={styles.line}>
       <p className={styles.text}>
         <span className={styles.kind} data-kind={version.kind}>
           {KIND_WORDS[version.kind]}
         </span>{' '}
-        {decision && <span className={styles.number}>D-{decision.number}</span>} {version.text}
+        <span className={styles.number}>D-{version.number}</span> {version.text}
         {version.person && <span className={styles.muted}> ({version.person})</span>}
+        {elsewhere && <span className={styles.muted}> In the log of the series the meeting was in before.</span>}
       </p>
       <div className={styles.actions}>
         <Button size="sm" variant="ghost" disabled={busy} aria-label={`Remove from the log: ${version.text}`} onClick={onRemove}>

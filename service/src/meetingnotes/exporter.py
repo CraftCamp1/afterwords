@@ -4,6 +4,7 @@ Every write stays inside its folder and is atomic. A file is replaced only when 
 the same meeting and nobody changed it since (checked by hash); any other file keeps its place and the
 export takes a numbered name. A journal only ever gets one line appended."""
 import hashlib
+import json
 import logging
 import os
 import secrets
@@ -16,9 +17,9 @@ from pathlib import Path
 
 from platformdirs import user_documents_dir
 
-from meetingnotes import store
+from meetingnotes import decisions, store
 from meetingnotes.config import Settings, is_local_folder, replace_file
-from meetingnotes.core import docx, export
+from meetingnotes.core import decision_export, docx, export
 from meetingnotes.models import ExportTarget, Meeting, Space
 
 log = logging.getLogger(__name__)
@@ -351,6 +352,83 @@ def export_many(
     for meeting in meetings:
         batch.add(meeting.id)
     return batch.result()
+
+
+# Decision log
+
+DECISION_LOG_FOLDER = "Decision log"
+_MANIFEST = ".decision-log.json"
+
+
+@dataclass(frozen=True)
+class DecisionLogResult:
+    folder: Path
+    page: Path
+    files: int
+
+
+def _manifest(folder: Path, series_id: int) -> dict[str, str] | None:
+    """The files an earlier export of this series wrote here, by hash. None when the folder holds
+    another series' export."""
+    try:
+        data = json.loads((folder / _MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict) or not isinstance(data.get("files"), dict):
+        return {}
+    if data.get("series") != series_id:
+        return None
+    return {k: v for k, v in data["files"].items() if isinstance(k, str) and isinstance(v, str)}
+
+
+def export_decision_log(
+    conn: sqlite3.Connection, settings: Settings, series_id: int, *, show_people: bool
+) -> DecisionLogResult:
+    """Writes the page and one file per decision to "Decision log/<series>" in the export folder.
+    Only files an earlier export wrote and nobody changed since are replaced or removed; a changed or
+    foreign file in the way stops the export before anything is written."""
+    series = decisions.get_series(conn, series_id)
+    entries = decisions.series_decisions(conn, series_id)
+    wanted = {decision_export.PAGE_NAME: decision_export.render_page(series.name, entries, show_people)}
+    for decision in entries:
+        wanted[decision_export.file_name(decision)] = decision_export.render_file(
+            series.name, decision, show_people
+        )
+    data = {name: _bytes(content) for name, content in wanted.items()}
+    with _writing():
+        root = _prepare(export_dir(settings))
+        folder = _inside(root, root / DECISION_LOG_FOLDER / export.safe_stem(series.name))
+        folder.mkdir(parents=True, exist_ok=True)
+        ours = _manifest(folder, series_id)
+        if ours is None:
+            raise ExportConfigError("Another series with a similar name is exported to the same folder.")
+        known = {os.path.normcase(n): sha256 for n, sha256 in ours.items()}
+        for name, content in data.items():
+            path = _inside(folder, folder / name)
+            # Already the same bytes: what an export cut short before its manifest left behind.
+            if path.exists() and not any(
+                _is_ours(path, h) for h in (known.get(os.path.normcase(name)), _hash(content)) if h
+            ):
+                raise ExportConfigError(
+                    "The folder has a file the app did not write, or one changed since the last export."
+                    " Move it away and export again."
+                )
+        written: dict[str, str] = {}
+        names = {os.path.normcase(n) for n in data}
+        for name, content in data.items():
+            _atomic_write(folder / name, content)
+            written[name] = _hash(content)
+        for name, sha256 in ours.items():
+            # A decision removed or renamed since: its old file goes, unless someone edited it.
+            if os.path.normcase(name) in names:
+                continue
+            # Not _inside: an odd manifest entry is skipped, it must not stop a half-done export.
+            stale = (folder / name).resolve()
+            if stale.parent == folder and _is_ours(stale, sha256):
+                stale.unlink(missing_ok=True)
+        manifest = json.dumps({"series": series_id, "files": written}, indent=1)
+        _atomic_write(folder / _MANIFEST, _bytes(manifest))
+    return DecisionLogResult(folder=folder, page=folder / decision_export.PAGE_NAME, files=len(entries))
 
 
 # Writing

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useDevices, useLiveState, useMeeting, useMeetings, useRecordingControls, useSettings, useSetup, useSpaces, useTags } from '../api/queries'
 import { ResizeHandle } from '../components/ResizeHandle'
 import { ActionItemsPage } from '../features/actionItems/ActionItemsPage'
+import { DecisionLogPage } from '../features/decisions/DecisionLogPage'
 import { FirstRunSetup } from '../features/engines/FirstRunSetup'
 import { DeleteToast } from '../features/meeting/DeleteToast'
 import { AskPanel } from '../features/meeting/AskView'
@@ -33,7 +34,7 @@ import { cx } from '../lib/cx'
 import { canPickFile, pickAudioFile } from '../shell/shell'
 import styles from './App.module.css'
 import { OpenSettingsContext } from './openSettings'
-import { meetingsRoute, parseRoute, settingsRoute } from './route'
+import { meetingsRoute, parseRoute, settingsRoute, type Route } from './route'
 import { useRoute } from './useRoute'
 import { useTheme } from './useTheme'
 
@@ -208,10 +209,10 @@ export function App() {
     if (next.trim() && folded) fold(false, null)
     navigate(meetingsRoute(open?.meetingId ?? null, next, open?.focus ?? null), { replace: true })
   }
-  const openActionItems = () => {
+  const openPage = (to: Route) => {
     if (sidebarOpen) sidebarTrigger.current = null
     setSidebarOpen(false)
-    navigate({ view: 'action-items' })
+    navigate(to)
   }
   // The setup screen stays calm; a recording that runs anyway keeps its controls.
   const recorderShown = !showSetup || recording?.active === true
@@ -290,7 +291,9 @@ export function App() {
               }}
               onLeaveSettings={() => openMeeting(selectedId)}
               actionItemsOpen={route.view === 'action-items'}
-              onOpenActionItems={openActionItems}
+              onOpenActionItems={() => openPage({ view: 'action-items' })}
+              decisionsOpen={route.view === 'decisions'}
+              onOpenDecisions={() => openPage({ view: 'decisions', seriesId: null })}
               search={sidebarOverlay ? <SearchBox {...searchProps} place="side" /> : null}
               query={q}
               onClearSearch={() => search('')}
@@ -327,6 +330,11 @@ export function App() {
                 <SettingsPage theme={theme} section={route.section} />
               ) : route.view === 'action-items' ? (
                 <ActionItemsPage space={filters.space} />
+              ) : route.view === 'decisions' ? (
+                <DecisionLogPage
+                  seriesId={route.seriesId}
+                  onSeries={(id) => navigate({ view: 'decisions', seriesId: id }, { replace: true })}
+                />
               ) : setupLoading ? null : showSetup && setup.data ? (
                 <FirstRunSetup
                   setup={setup.data}

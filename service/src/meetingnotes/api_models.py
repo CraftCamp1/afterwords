@@ -1629,6 +1629,8 @@ class DecisionVersion(BaseModel):
     text: str
     person: str | None
     decided_on: date
+    number: int = Field(description="Of its decision")
+    series_id: DbId = Field(description="Of its decision; another than the meeting's after a move")
 
 
 class Decision(BaseModel):
@@ -1671,3 +1673,13 @@ class RecordDecision(Request):
 class SetAsideDecision(Request):
     key: CandidateKey
     outcome: Literal["same", "ignored"] | None = Field(description="null asks about the line again")
+
+
+class DecisionLogExport(Request):
+    show_people: bool = Field(default=False, description="Name who decided, where that was written down")
+
+
+class DecisionLogExported(BaseModel):
+    folder: str
+    page: str = Field(description="The read-only page, which opens in any browser")
+    files: int = Field(description="Decision files written, one per decision")

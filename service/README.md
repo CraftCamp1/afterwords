@@ -578,7 +578,19 @@ version (a new decision, or the next version of one in the same series),
 `PUT /meetings/{id}/decisions/found` sets a line aside as the same as before or not a decision, and
 `DELETE /decisions/versions/{id}` takes a version out again; a decision left without versions goes
 too. Deleting a meeting keeps its versions, with the day and without the link to the meeting.
-Migration 018 adds the tables. Decision texts, people and series names are never logged.
+Migration 018 adds the tables. Decision texts, people and series names are never logged. A suggestion
+only counts decisions as they stood on the meeting's day, and each version carries the number and
+series of its decision, so a meeting moved to another series still shows where its versions went.
+
+`POST /series/{id}/export` writes the log for people without the app, to `Decision log/<series>` in the
+export folder: `index.html`, a self-contained page with no script and nothing fetched that opens in
+any browser, and one Markdown file per decision (`D-001 <title>.md`, front matter with id, title,
+status and series, then a section per version with its day and kind). Both hold only what was decided,
+changed or dropped, the day and the series, and with `show_people` who decided; nothing from a
+transcript and no link to one. The app only writes files and never runs git. A `.decision-log.json` in
+the folder lists what the export wrote, by hash: only those files, unchanged, are replaced or removed
+at the next export, and a changed or foreign file in the way stops the export with 409 before anything
+is written.
 
 ## Action items
 

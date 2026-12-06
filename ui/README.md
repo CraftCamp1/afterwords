@@ -171,6 +171,12 @@ as a new decision or as a change to, or the dropping of, an earlier one (pre-sel
 suggests one), or set aside as the same as before or not a decision. What the meeting added to the log
 is listed with Remove, and a decision can be typed by hand. See Decision log in `../service/README.md`.
 
+The Decision log page (`#/decisions`, `#/decisions/<series id>`; in the side menu once a series exists,
+and behind Open the log on the tab) shows one series: what its latest meeting decided, changed or
+dropped, then every decision with its newest version and the earlier ones folded away. Export as a
+page writes the read-only page and the Markdown files and shows where; Show who decided adds the
+person.
+
 ## Ask about a meeting
 
 The Ask toggle in the top bar (next to Transcript and Comparison; beside the open drawer the toggles

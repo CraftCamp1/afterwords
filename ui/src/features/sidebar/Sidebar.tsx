@@ -1,6 +1,6 @@
 import type { UseQueryResult } from '@tanstack/react-query'
 import { use, useMemo, type KeyboardEvent, type ReactNode } from 'react'
-import { useActionItems, useMeetings, useSettings, useTags } from '../../api/queries'
+import { useActionItems, useMeetings, useSeries, useSettings, useTags } from '../../api/queries'
 import type { Job, Meeting, RecordingStatus } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { Menu } from '../../components/Menu'
@@ -38,6 +38,8 @@ interface Props {
   onSettingsSection: (id: string) => void
   onLeaveSettings: () => void
   actionItemsOpen: boolean
+  decisionsOpen: boolean
+  onOpenDecisions: () => void
   onOpenActionItems: () => void
   /** The search field, while it lives in the side menu: in a narrow window. */
   search: ReactNode
@@ -155,6 +157,7 @@ export function Sidebar(props: Props) {
           <span>Meetings</span>
         </button>
         <ActionItemsEntry space={filters.space} open={props.actionItemsOpen} onOpen={props.onOpenActionItems} />
+        <DecisionLogEntry open={props.decisionsOpen} onOpen={props.onOpenDecisions} />
         {archiving && (
           <button
             type="button"
@@ -257,6 +260,22 @@ function ActionItemsEntry({ space, open, onOpen }: { space: SpaceFilter; open: b
           <span className="visually-hidden"> open</span>
         </span>
       )}
+    </button>
+  )
+}
+
+/** Shown once a meeting series exists; series are made on a meeting's Decisions tab. */
+function DecisionLogEntry({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+  const series = useSeries()
+  if (!open && !series.data?.length) return null
+  return (
+    <button
+      type="button"
+      className={cx(styles.navRow, open && styles.navRowOn, 'press')}
+      aria-current={open ? 'page' : undefined}
+      onClick={onOpen}
+    >
+      <span>Decision log</span>
     </button>
   )
 }

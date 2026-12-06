@@ -80,7 +80,7 @@ describe('the decision log on a meeting', () => {
         title: 'The export dialog ships in the March release.',
         status: 'agreed',
         versions: [
-          { id: 902, decision_id: 901, meeting_id: 2, kind: 'agreed', text: 'The export dialog ships in the March release.', person: null, decided_on: '2026-11-20' },
+          { id: 902, decision_id: 901, meeting_id: 2, kind: 'agreed', text: 'The export dialog ships in the March release.', person: null, decided_on: '2026-11-20', number: 1, series_id: 900 },
         ],
       })
     })
@@ -103,5 +103,51 @@ describe('the decision log on a meeting', () => {
     await waitFor(() => expect(db.decisions[0]?.status).toBe('dropped'))
     expect(db.decisions[0]?.versions[0]).toMatchObject({ kind: 'dropped', person: 'Kari', meeting_id: 1 })
     expect(within(block()).queryByRole('form')).not.toBeInTheDocument()
+  })
+})
+
+describe('the decision log page', () => {
+  const withLog = (db: ReturnType<typeof createMockServer>['db']) => {
+    db.series.push({ id: 900, name: 'Customer X' }, { id: 910, name: 'Board' })
+    const first = { id: 902, decision_id: 901, meeting_id: 2, kind: 'agreed' as const, text: 'Delivery by 20 December.', person: 'Kari', decided_on: '2026-11-20', number: 1, series_id: 900 }
+    const second = { ...first, id: 903, meeting_id: 1, kind: 'changed' as const, text: 'Delivery by 15 January.', person: null, decided_on: '2026-12-04' }
+    const other = { ...first, id: 905, decision_id: 904, text: 'We keep the weekly meeting.', person: null, number: 2 }
+    db.decisions.push(
+      { id: 901, series_id: 900, number: 1, title: 'Delivery by 20 December.', status: 'changed', versions: [second, first] },
+      { id: 904, series_id: 900, number: 2, title: 'We keep the weekly meeting.', status: 'agreed', versions: [other] },
+    )
+  }
+
+  it('shows what the latest meeting decided and each decision with its history', async () => {
+    const { user } = renderApp('#/decisions/900', withLog)
+    const latest = await screen.findByRole('region', { name: /^Latest meeting, / })
+    expect(within(latest).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(latest).getByText(/Delivery by 15 January\./)).toBeInTheDocument()
+    const all = screen.getByRole('region', { name: 'All decisions' })
+    expect(within(all).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+      'D-1 Delivery by 20 December.',
+      'D-2 We keep the weekly meeting.',
+    ])
+    expect(within(all).getByText('Earlier (1)')).toBeInTheDocument()
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Meeting series' }), 'Board')
+    expect(await screen.findByText(/^Nothing in the log yet/)).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/decisions/910')
+  })
+
+  it('exports the log as a page and says where it went, or why not', async () => {
+    const { user, db } = renderApp('#/decisions/900', withLog)
+    await user.click(await screen.findByRole('button', { name: 'Export as a page' }))
+    expect(await screen.findByText(/^Saved: .*Decision log.*Customer X.*index\.html$/)).toBeInTheDocument()
+    db.exportFailure = { status: 409, detail: 'The folder has a file the app did not write.' }
+    await user.click(screen.getByRole('button', { name: 'Export as a page' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not exported: The folder has a file the app did not write.')
+  })
+
+  it('is in the side menu once a series exists', async () => {
+    const { user } = renderApp('#/', withLog)
+    await user.click(await screen.findByRole('button', { name: 'Decision log' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Decision log' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Meeting series' })).toHaveDisplayValue('Board')
   })
 })

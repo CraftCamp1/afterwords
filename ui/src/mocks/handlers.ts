@@ -1989,6 +1989,14 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json(db.decisions.filter((d) => d.series_id === id))
     }),
 
+    http.post(url('/series/:id/export'), ({ params }) => {
+      const series = db.series.find((s) => s.id === Number(params.id))
+      if (!series) return problem(404, `series ${String(params.id)} not found`)
+      if (db.exportFailure) return problem(db.exportFailure.status, db.exportFailure.detail)
+      const folder = `${exportFolder()}\\Decision log\\${series.name}`
+      return json({ folder, page: `${folder}\\index.html`, files: db.decisions.filter((d) => d.series_id === series.id).length })
+    }),
+
     http.put(url('/meetings/:id/series'), async ({ params, request }) => {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
@@ -2025,6 +2033,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         text: body.text,
         person: body.person ?? null,
         decided_on: m.started_at.slice(0, 10),
+        number: decision.number,
+        series_id: decision.series_id,
       }
       decision.versions.unshift(version)
       decision.status = body.kind

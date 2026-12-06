@@ -1695,6 +1695,24 @@ def create_app(
         series_or_404(series_id)
         return [m.Decision.model_validate(asdict(d)) for d in decisions.series_decisions(conn(), series_id)]
 
+    @app.post(
+        "/series/{series_id}/export",
+        operation_id="exportDecisionLog",
+        tags=["decisions"],
+        responses=EXPORT_PROBLEMS,
+    )
+    async def export_decision_log(series_id: m.DbId, body: m.DecisionLogExport) -> m.DecisionLogExported:
+        """Writes the log as a read-only page and one Markdown file per decision, for people without
+        the app. 409 when a file the app did not write is in the way."""
+        series_or_404(series_id)
+        try:
+            result = exporter.export_decision_log(
+                conn(), deps.settings, series_id, show_people=body.show_people
+            )
+        except exporter.ExportError as exc:
+            raise export_problem(exc) from None
+        return m.DecisionLogExported(folder=str(result.folder), page=str(result.page), files=result.files)
+
     @app.put(
         "/meetings/{meeting_id}/series",
         operation_id="setMeetingSeries",
