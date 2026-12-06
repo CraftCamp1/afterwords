@@ -21,6 +21,7 @@ import type {
   EngineStatus,
   ExportFormat,
   ExportPart,
+  FilePart,
   RecordDecision,
   SetAsideDecision,
   ImportAudio,
@@ -57,7 +58,7 @@ export const keys = {
   words: ['words'] as const,
   templates: ['templates'] as const,
   speakers: ['speakers'] as const,
-  exportText: (id: number, format: ExportFormat, parts: readonly ExportPart[]) =>
+  exportText: (id: number, format: ExportFormat, parts: readonly FilePart[]) =>
     ['export', id, format, [...parts]] as const,
   exportFolders: ['exportFolders'] as const,
   speechDevices: ['speechDevices'] as const,
@@ -242,7 +243,7 @@ export function useSpeakersStatus() {
   return useQuery({ queryKey: keys.speakers, queryFn: () => api((c) => c.GET('/speakers')), staleTime: 15_000 })
 }
 
-export function exportText(id: number, format: ExportFormat, parts: readonly ExportPart[]) {
+export function exportText(id: number, format: ExportFormat, parts: readonly FilePart[]) {
   return api((c) =>
     c.GET('/meetings/{meeting_id}/export', { params: { path: { meeting_id: id }, query: { format, parts: [...parts] } } }),
   )
@@ -1098,7 +1099,7 @@ export function useRecordingControls() {
 
 export function useExportFile(id: number) {
   return useMutation({
-    mutationFn: (parts: readonly ExportPart[] | null) =>
+    mutationFn: (parts: readonly FilePart[] | null) =>
       api((c) =>
         c.POST('/meetings/{meeting_id}/export/file', {
           params: { path: { meeting_id: id } },
@@ -1110,7 +1111,7 @@ export function useExportFile(id: number) {
 
 export function useExportWord(id: number) {
   return useMutation({
-    mutationFn: (parts: readonly ExportPart[] | null) =>
+    mutationFn: (parts: readonly FilePart[] | null) =>
       api((c) =>
         c.POST('/meetings/{meeting_id}/export/word', {
           params: { path: { meeting_id: id } },
@@ -1122,7 +1123,7 @@ export function useExportWord(id: number) {
 
 export function useExportObsidian(id: number) {
   return useMutation({
-    mutationFn: (parts: readonly ExportPart[] | null) =>
+    mutationFn: (parts: readonly FilePart[] | null) =>
       api((c) =>
         c.POST('/meetings/{meeting_id}/export/obsidian', {
           params: { path: { meeting_id: id } },

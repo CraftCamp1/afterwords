@@ -6280,7 +6280,7 @@
           "export"
         ],
         "summary": "Export Meeting",
-        "description": "The meeting as Markdown, or as a block to paste into an LLM with a short header saying what\nit is. parts may repeat (parts=summary&parts=notes); missing means all.",
+        "description": "The meeting as Markdown, or as a block to paste into an LLM with a short header saying what\nit is. parts may repeat (parts=summary&parts=notes); missing means all. \"executive\" is the\nsummary cut to its first section, and comes back as \"summary\".",
         "operationId": "exportMeeting",
         "parameters": [
           {
@@ -6318,6 +6318,7 @@
                   "type": "array",
                   "items": {
                     "enum": [
+                      "executive",
                       "summary",
                       "combined",
                       "notes",
@@ -6326,7 +6327,7 @@
                     ],
                     "type": "string"
                   },
-                  "maxItems": 5
+                  "maxItems": 6
                 },
                 {
                   "type": "null"
@@ -6386,7 +6387,7 @@
           "export"
         ],
         "summary": "Export Meeting File",
-        "description": "Writes the meeting as a Markdown file in its space's folder (see listSpaces). A re-export\nreplaces its own earlier file while that is unchanged; any other file with the name gets a\nnumbered name. 409 while the meeting is recording or being processed.",
+        "description": "Writes the meeting as a Markdown file in its space's folder (see listSpaces), without the\ntranscript unless parts names it. A re-export\nreplaces its own earlier file while that is unchanged; any other file with the name gets a\nnumbered name. 409 while the meeting is recording or being processed.",
         "operationId": "exportMeetingFile",
         "parameters": [
           {
@@ -6407,7 +6408,7 @@
               "schema": {
                 "anyOf": [
                   {
-                    "$ref": "#/components/schemas/ExportRequest"
+                    "$ref": "#/components/schemas/FileExportRequest"
                   },
                   {
                     "type": "null"
@@ -6509,7 +6510,7 @@
               "schema": {
                 "anyOf": [
                   {
-                    "$ref": "#/components/schemas/ExportRequest"
+                    "$ref": "#/components/schemas/FileExportRequest"
                   },
                   {
                     "type": "null"
@@ -6611,7 +6612,7 @@
               "schema": {
                 "anyOf": [
                   {
-                    "$ref": "#/components/schemas/ExportRequest"
+                    "$ref": "#/components/schemas/FileExportRequest"
                   },
                   {
                     "type": "null"
@@ -11099,6 +11100,37 @@
           "replaced"
         ],
         "title": "ExportedFile"
+      },
+      "FileExportRequest": {
+        "properties": {
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "executive",
+                    "summary",
+                    "combined",
+                    "notes",
+                    "other_notes",
+                    "transcript"
+                  ]
+                },
+                "type": "array",
+                "maxItems": 6
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts",
+            "description": "Parts to include, in any order; \"executive\" is the summary cut to its first section. Null or missing means everything but the transcript"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FileExportRequest"
       },
       "FoundDecision": {
         "properties": {

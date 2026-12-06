@@ -134,7 +134,64 @@ mark {
     --muted: #5c5f68;
     --field: #f3f4f7;
     --accent: #1f47ff;
+    --divider: #d5d7dd;
     color: var(--text);
+    font-size: 10.5pt;
+    line-height: 1.5;
+  }
+
+  .print-title {
+    margin: 0 0 4pt;
+    font-size: 21pt;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+
+  .print-meta {
+    margin: 0 0 16pt;
+    padding-bottom: 10pt;
+    border-bottom: 0.75pt solid var(--divider);
+    color: var(--muted);
+    font-size: 9.5pt;
+  }
+
+  /* Two classes, to win over the reading view's own sizes. */
+  .print-sheet .print-body :is(h1, h2, h3, h4, h5, h6) {
+    break-after: avoid;
+  }
+
+  .print-sheet .print-body :is(h1, h2) {
+    margin: 18pt 0 6pt;
+    font-size: 13pt;
+  }
+
+  .print-sheet .print-body h3 {
+    margin: 12pt 0 4pt;
     font-size: 11pt;
   }
+
+  .print-sheet .print-body :is(p, ul, ol, table, pre, blockquote) {
+    margin-bottom: 7pt;
+    font-size: 10.5pt;
+    line-height: 1.5;
+  }
+
+  .print-sheet .print-body :is(p, li) {
+    orphans: 3;
+    widows: 3;
+  }
+
+  .print-sheet .print-body :is(li, tr, pre, blockquote) {
+    break-inside: avoid;
+  }
+
+  .print-sheet .print-body a {
+    color: inherit;
+    text-decoration: none;
+  }
+}
+
+@page {
+  margin: 18mm 20mm;
 }

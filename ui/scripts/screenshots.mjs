@@ -165,6 +165,26 @@ const SHOTS = [
     },
   },
   {
+    name: 'export-menu',
+    path: '/#/meetings/1',
+    act: (page) => page.getByRole('button', { name: 'More actions' }).click(),
+  },
+  {
+    // The page as the print dialog gets it.
+    name: 'print-page',
+    path: '/#/meetings/1',
+    act: async (page) => {
+      await page.evaluate(() => {
+        globalThis.print = () => undefined
+      })
+      await page.getByRole('button', { name: 'More actions' }).click()
+      await page.getByRole('menuitem', { name: 'Print or PDF…' }).click()
+      await page.locator('.print-sheet').waitFor({ state: 'attached' })
+      await page.emulateMedia({ media: 'print' })
+      await page.setViewportSize({ width: 794, height: 1123 })
+    },
+  },
+  {
     name: 'delete-confirm',
     path: '/#/meetings/5',
     act: async (page) => {

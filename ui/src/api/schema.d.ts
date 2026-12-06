@@ -1355,7 +1355,8 @@ export interface paths {
         /**
          * Export Meeting
          * @description The meeting as Markdown, or as a block to paste into an LLM with a short header saying what
-         *     it is. parts may repeat (parts=summary&parts=notes); missing means all.
+         *     it is. parts may repeat (parts=summary&parts=notes); missing means all. "executive" is the
+         *     summary cut to its first section, and comes back as "summary".
          */
         get: operations["exportMeeting"];
         put?: never;
@@ -1377,7 +1378,8 @@ export interface paths {
         put?: never;
         /**
          * Export Meeting File
-         * @description Writes the meeting as a Markdown file in its space's folder (see listSpaces). A re-export
+         * @description Writes the meeting as a Markdown file in its space's folder (see listSpaces), without the
+         *     transcript unless parts names it. A re-export
          *     replaces its own earlier file while that is unchanged; any other file with the name gets a
          *     numbered name. 409 while the meeting is recording or being processed.
          */
@@ -3107,6 +3109,14 @@ export interface components {
              * @description An earlier export of this meeting was updated in place
              */
             replaced: boolean;
+        };
+        /** FileExportRequest */
+        FileExportRequest: {
+            /**
+             * Parts
+             * @description Parts to include, in any order; "executive" is the summary cut to its first section. Null or missing means everything but the transcript
+             */
+            parts?: ("executive" | "summary" | "combined" | "notes" | "other_notes" | "transcript")[] | null;
         };
         /** FoundDecision */
         FoundDecision: {
@@ -9272,7 +9282,7 @@ export interface operations {
         parameters: {
             query?: {
                 format?: "markdown" | "llm";
-                parts?: ("summary" | "combined" | "notes" | "other_notes" | "transcript")[] | null;
+                parts?: ("executive" | "summary" | "combined" | "notes" | "other_notes" | "transcript")[] | null;
             };
             header?: never;
             path: {
@@ -9331,7 +9341,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["ExportRequest"] | null;
+                "application/json": components["schemas"]["FileExportRequest"] | null;
             };
         };
         responses: {
@@ -9402,7 +9412,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["ExportRequest"] | null;
+                "application/json": components["schemas"]["FileExportRequest"] | null;
             };
         };
         responses: {
@@ -9473,7 +9483,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["ExportRequest"] | null;
+                "application/json": components["schemas"]["FileExportRequest"] | null;
             };
         };
         responses: {

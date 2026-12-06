@@ -98,6 +98,32 @@ def for_logseq(
     return meeting, ("summary",)
 
 
+# In a request, the summary cut to its first section.
+EXECUTIVE = "executive"
+# A file for others to read holds no transcript unless it is asked for by name.
+FILE_PARTS: tuple[Part, ...] = ("summary", "combined", "notes", "other_notes")
+
+
+def with_executive(
+    meeting: MeetingExport, parts: Iterable[str] | None
+) -> tuple[MeetingExport, Iterable[str] | None]:
+    if parts is None:
+        return meeting, None
+    chosen = list(parts)
+    if EXECUTIVE not in chosen:
+        return meeting, chosen
+    meeting = replace(meeting, summary=first_section(meeting.summary or ""))
+    return meeting, ["summary" if p == EXECUTIVE else p for p in chosen]
+
+
+def for_file(
+    meeting: MeetingExport, parts: Iterable[str] | None
+) -> tuple[MeetingExport, Iterable[str]]:
+    """The meeting and parts a file, Word or Obsidian export writes."""
+    meeting, chosen = with_executive(meeting, parts)
+    return meeting, FILE_PARTS if chosen is None else chosen
+
+
 def choose_parts(parts: Iterable[str] | None) -> tuple[Part, ...]:
     """The chosen parts in their fixed order; None means all of them."""
     if parts is None:
@@ -198,7 +224,12 @@ def render_markdown(meeting: MeetingExport, parts: Iterable[str] | None = None) 
     if tags:
         meta.append(f"- Tags: {', '.join(tags)}")
     blocks = [f"# {one_line(meeting.title) or 'Meeting'}", "\n".join(meta)]
-    for part in included_parts(meeting, parts):
+    included = included_parts(meeting, parts)
+    # A summary or combined notes alone is the document: its own headings follow the title.
+    if included in (("summary",), ("combined",)):
+        text = meeting.summary if included == ("summary",) else meeting.combined
+        return "\n\n".join([*blocks, _shift_headings(text or "", 2)]) + "\n"
+    for part in included:
         blocks.append(f"## {PART_TITLES[part]}")
         if part == "summary":
             blocks.append(_shift_headings(meeting.summary or "", 3))

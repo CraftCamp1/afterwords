@@ -32,6 +32,7 @@ import {
 } from '../../lib/engines'
 import { useSpaceChoices } from '../../lib/spaces'
 import type { MeetingState } from '../../lib/status'
+import { EXPORT_CONTENTS, exportParts, readExportContents, saveExportContents } from '../../lib/exportContents'
 import { FLASH_MS, useSavedFlash } from '../../lib/useSavedFlash'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { CopyForLlm } from './CopyForLlm'
@@ -246,6 +247,7 @@ function MoreMenu({
   // A new id per print: a sheet left over when afterprint never came still prints again.
   const [printing, setPrinting] = useState<{ id: number; text: string } | null>(null)
   const printed = useCallback(() => setPrinting(null), [])
+  const [contents, setContents] = useState(readExportContents)
   const folders = useExportFolders()
   const engines = useEngines().data
   const logseqProblem = folders.data && !folders.data.logseq_ready ? (folders.data.logseq_problem ?? '') : null
@@ -286,6 +288,9 @@ function MoreMenu({
     return unsaved == null
   }
   const failed = (e: unknown) => onError(`Export failed: ${errorText(e)}`)
+  const hasCombined = Boolean((combinedDraft?.text ?? detail.comparison?.body_markdown ?? '').trim())
+  const hasSummary = Boolean(detail.summary?.body_markdown.trim())
+  const parts = exportParts(contents, { summary: hasSummary, combined: hasCombined })
 
   const copySummary = () => {
     onError(null)
@@ -303,7 +308,7 @@ function MoreMenu({
     onError(null)
     void saveNotes().then((saved) => {
       if (!saved) return
-      to.mutate(null, {
+      to.mutate(parts, {
         onSuccess: (result) => onFlash({ text: done(result.replaced), path: result.path }),
         onError: failed,
       })
@@ -317,7 +322,7 @@ function MoreMenu({
     onError(null)
     void saveNotes().then((saved) => {
       if (!saved) return
-      exportText(meeting.id, 'markdown', []).then(
+      exportText(meeting.id, 'markdown', parts).then(
         (result) => setPrinting((now) => ({ id: (now?.id ?? 0) + 1, text: result.text })),
         (e: unknown) => onError(`Not printed: ${errorText(e)}`),
       )
@@ -372,6 +377,21 @@ function MoreMenu({
           },
         ]
       : []),
+    ...EXPORT_CONTENTS.map(({ value, label }) => {
+      const missing = value === 'combined' ? !hasCombined : !hasSummary
+      return {
+        key: `contents-${value}`,
+        group: 'Export contains',
+        label,
+        checked: contents === value,
+        disabled: missing,
+        hint: missing ? (value === 'combined' ? 'No combined notes yet' : 'No summary yet') : undefined,
+        onSelect: () => {
+          setContents(value)
+          saveExportContents(value)
+        },
+      }
+    }),
     {
       key: 'save-file',
       group: 'Send to',

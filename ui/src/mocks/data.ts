@@ -148,6 +148,8 @@ export interface MockDb {
   nextId: number
   /** Files the mock export wrote, by meeting and target, so a re-export says it replaced one. */
   exported: Map<string, string>
+  /** The parts the last text, file or Word export asked for. */
+  exportedParts: string[] | null
   series: { id: number; name: string }[]
   decisions: Decision[]
   /** What was said about a found decision line, by `${meetingId}:${key}`. */
@@ -1284,6 +1286,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     recording: null,
     nextId: 100,
     exported: new Map(),
+    exportedParts: null,
     series: [],
     decisions: [],
     decisionOutcomes: new Map(),

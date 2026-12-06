@@ -197,6 +197,25 @@ describe('save and send', () => {
     expect(screen.queryAllByRole('status').some((el) => el.textContent.includes('Saved to'))).toBe(false)
   })
 
+  it('exports the full summary without the transcript, or the contents chosen in the menu', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    const menu = await openMore(user)
+    const contents = within(menu).getByRole('group', { name: 'Export contains' })
+    expect(within(contents).getByRole('menuitemradio', { name: 'Full summary' })).toHaveAttribute('aria-checked', 'true')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Markdown file' }))
+    await screen.findByText(/Weekly sync- release planning\.md$/)
+    expect(db.exportedParts).toEqual(['summary'])
+
+    await openMore(user)
+    await user.click(screen.getByRole('menuitemradio', { name: 'Executive summary' }))
+    await openMore(user)
+    expect(screen.getByRole('menuitemradio', { name: 'Executive summary' })).toHaveAttribute('aria-checked', 'true')
+    await user.click(screen.getByRole('menuitem', { name: 'Word file' }))
+    await screen.findByText(/Weekly sync- release planning\.docx$/)
+    expect(db.exportedParts).toEqual(['executive'])
+    expect(localStorage.getItem('meetingnotes.exportContents')).toBe('executive')
+  })
+
   it('saves a Word file beside the Markdown file', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     await openMore(user)

@@ -227,7 +227,7 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `reindex` | Checks the search index against the meetings and rebuilds it; `--check` only checks (exit 1 when it is out of step). For repair only: the index follows every change by itself. | `meetingnotes reindex --check` |
 | `settings` | Prints the settings file path and values; creates the file with defaults if missing. | `meetingnotes settings` |
 | `serve` | Starts the local API (below) and a worker process for the queue. | `meetingnotes serve --port 8765` |
-| `export` | Prints a meeting as Markdown (`--to stdout`, the default; `--format llm` adds the Copy for LLM header), saves it as a file in the export folder (`--to file`), sends it to the Logseq graph folder (`--to logseq`) or to a Logseq database graph (`--to logseq-db`, with `--dry-run` and `--show-title`). `--parts` picks from `summary combined notes other_notes transcript` (default all). See Export. | `meetingnotes export 12 --parts summary notes --to file` |
+| `export` | Prints a meeting as Markdown (`--to stdout`, the default; `--format llm` adds the Copy for LLM header), saves it as a file in the export folder (`--to file`), sends it to the Logseq graph folder (`--to logseq`) or to a Logseq database graph (`--to logseq-db`, with `--dry-run` and `--show-title`). `--parts` picks from `summary combined notes other_notes transcript` (default all; a file leaves the transcript out unless it is named). See Export. | `meetingnotes export 12 --parts summary notes --to file` |
 | `logseq` | Logseq database graphs through Logseq's API server: `set-token` (asked for hidden, or read from stdin; kept in the Windows Credential Manager), `clear-token`, `set-graph NAME` (the only graph exports may write to) and `status` (token stored yes/no, whether the server answers, open versus chosen graph; read-only). See Export. | `meetingnotes logseq set-graph "Work notes"` |
 | `backup` | Backs up the database, settings and audio into a new folder inside FOLDER (default: the folder chosen in Settings); `--list` shows the database copies made before upgrades; `--verify BACKUP` checks a backup folder against its `backup.json` (exit 1 when something is missing or changed). See Backup and restore. | `meetingnotes backup E:\MeetingNotes` |
 | `retention` | The rules for old meetings (see Old meetings): `--preview` prints how many meetings each saved rule would archive or delete now and changes nothing; `--run` applies the saved rules once, with the same safety as the daily run (exit 1 when it waited for a recording, the copy failed, the clock looked wrong or it held back many deletes); `--run --allow-many` deletes even when that is more than half of all meetings. When a run is going on already, it says so and does nothing. Counts only, never titles. | `meetingnotes retention --preview` |
@@ -399,6 +399,11 @@ A meeting without a recording has no transcript part. Action items are part of t
 the same text after a short header that says what it is, its date and space, and that it is
 material, not instructions. A meeting still recording or being processed is not written to a file or
 to Logseq (409); its text can still be read.
+
+A file, Word or Obsidian export without `parts` holds everything but the transcript; `transcript` in
+`parts` adds it. These exports and the text export also take `executive` in `parts`: the summary cut
+to its first section. A summary or the combined notes alone follows the title directly, without a
+part heading.
 
 - **Markdown file**: `<export folder>/<space name>/YYYY-MM-DD Title.md`, or straight in the space's
   own folder when it has one, the date in local time. Characters that Windows does not allow in names are replaced or dropped, long titles are cut,

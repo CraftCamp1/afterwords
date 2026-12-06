@@ -130,7 +130,11 @@ remembered), Copy summary,
 and a "Send to" group: Markdown file and Word file (the path shows in the status text next to the
 menu), Print or PDF (the meeting as its own page in the print dialog, where saving as PDF is one of
 the printers), Obsidian (only when a vault folder is set) and Logseq (unavailable until the Logseq
-folder is set). Saving and sending wait until a meeting is recorded and
+folder is set). Above it, "Export contains" picks what the file, Word, print and Obsidian exports
+hold: Executive summary (the summary's first section), Full summary or Combined notes; never the
+transcript. The choice is remembered, and a meeting without the chosen text sends the nearest it has
+(the summary, else the combined notes, else the notes). The printed page has the title, one line
+with the date, length, space and tags, and the text set for paper. Saving and sending wait until a meeting is recorded and
 processed, and nothing is copied or exported while the typed notes cannot be saved. Settings > Export
 holds the folders and exports several meetings from one space or both (the default space unless All
 is chosen), by tag, dates or both; that request may run for up to 15 minutes before the interface

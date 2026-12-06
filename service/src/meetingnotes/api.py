@@ -2240,12 +2240,13 @@ def create_app(
     async def export_meeting(
         meeting_id: m.DbId,
         fmt: Annotated[m.ExportFormat, Query(alias="format")] = "markdown",
-        parts: Annotated[list[m.ExportPart] | None, Query(max_length=5)] = None,
+        parts: Annotated[list[m.FilePart] | None, Query(max_length=6)] = None,
     ) -> m.ExportText:
         """The meeting as Markdown, or as a block to paste into an LLM with a short header saying what
-        it is. parts may repeat (parts=summary&parts=notes); missing means all."""
+        it is. parts may repeat (parts=summary&parts=notes); missing means all. "executive" is the
+        summary cut to its first section, and comes back as "summary"."""
         meeting_or_404(meeting_id)
-        meeting = exporter.load(conn(), meeting_id)
+        meeting, parts = export_text.with_executive(exporter.load(conn(), meeting_id), parts)
         render = export_text.render_llm if fmt == "llm" else export_text.render_markdown
         text = render(meeting, parts)
         return m.ExportText(
@@ -2261,8 +2262,11 @@ def create_app(
         tags=["export"],
         responses=EXPORT_PROBLEMS,
     )
-    async def export_meeting_file(meeting_id: m.DbId, body: m.ExportRequest | None = None) -> m.ExportedFile:
-        """Writes the meeting as a Markdown file in its space's folder (see listSpaces). A re-export
+    async def export_meeting_file(
+        meeting_id: m.DbId, body: m.FileExportRequest | None = None
+    ) -> m.ExportedFile:
+        """Writes the meeting as a Markdown file in its space's folder (see listSpaces), without the
+        transcript unless parts names it. A re-export
         replaces its own earlier file while that is unchanged; any other file with the name gets a
         numbered name. 409 while the meeting is recording or being processed."""
         meeting_or_404(meeting_id)
@@ -2280,7 +2284,9 @@ def create_app(
         tags=["export"],
         responses=EXPORT_PROBLEMS,
     )
-    async def export_meeting_word(meeting_id: m.DbId, body: m.ExportRequest | None = None) -> m.ExportedFile:
+    async def export_meeting_word(
+        meeting_id: m.DbId, body: m.FileExportRequest | None = None
+    ) -> m.ExportedFile:
         """Writes the meeting as a Word file (.docx) in its space's folder, beside the Markdown files,
         with the same rules for names and re-exports. 409 while the meeting is recording or being
         processed."""
@@ -2300,7 +2306,7 @@ def create_app(
         responses=EXPORT_PROBLEMS,
     )
     async def export_meeting_obsidian(
-        meeting_id: m.DbId, body: m.ExportRequest | None = None
+        meeting_id: m.DbId, body: m.FileExportRequest | None = None
     ) -> m.ExportedFile:
         """Writes the meeting as a note in the Meetings folder of the Obsidian vault, with the date,
         space and tags as properties. 409 when the vault folder is not set or does not exist, or while

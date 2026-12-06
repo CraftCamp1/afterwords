@@ -1,0 +1,36 @@
+import type { FilePart } from '../api/types'
+
+/** What an export for others holds; the transcript is never part of it. */
+export type ExportContents = 'executive' | 'full' | 'combined'
+
+export const EXPORT_CONTENTS: { value: ExportContents; label: string }[] = [
+  { value: 'executive', label: 'Executive summary' },
+  { value: 'full', label: 'Full summary' },
+  { value: 'combined', label: 'Combined notes' },
+]
+
+const KEY = 'meetingnotes.exportContents'
+
+export function readExportContents(): ExportContents {
+  try {
+    const stored = window.localStorage.getItem(KEY)
+    return EXPORT_CONTENTS.find((c) => c.value === stored)?.value ?? 'full'
+  } catch {
+    return 'full'
+  }
+}
+
+export function saveExportContents(contents: ExportContents) {
+  try {
+    window.localStorage.setItem(KEY, contents)
+  } catch {
+    // The choice then lasts until the app closes.
+  }
+}
+
+/** The parts to ask for; a meeting without the chosen text sends the nearest it has. */
+export function exportParts(contents: ExportContents, has: { summary: boolean; combined: boolean }): FilePart[] {
+  if (contents === 'combined' && has.combined) return ['combined']
+  if (has.summary) return [contents === 'executive' ? 'executive' : 'summary']
+  return has.combined ? ['combined'] : ['notes', 'other_notes']
+}

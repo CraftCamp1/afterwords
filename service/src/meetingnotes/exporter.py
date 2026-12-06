@@ -174,7 +174,7 @@ def export_file(
     """Writes <folder>/<Space>/<date title>.md, or <date title>.md in the space's own folder when it
     has one. A meeting moved to another space is written there; the file in the old space's folder is
     left as it is."""
-    meeting = load_finished(conn, meeting_id)
+    meeting, parts = export.for_file(load_finished(conn, meeting_id), parts)
     text = export.render_markdown(meeting, parts)
     return _export_to_space(conn, meeting_id, meeting, folder, "file", ".md", text)
 
@@ -183,7 +183,7 @@ def export_word(
     conn: sqlite3.Connection, meeting_id: int, folder: Path, parts: Iterable[str] | None = None
 ) -> FileResult:
     """The same text as export_file, as a Word file in the same folder."""
-    meeting = load_finished(conn, meeting_id)
+    meeting, parts = export.for_file(load_finished(conn, meeting_id), parts)
     data = docx.render_docx(export.render_markdown(meeting, parts))
     return _export_to_space(conn, meeting_id, meeting, folder, "word", ".docx", data)
 
@@ -216,7 +216,7 @@ def export_obsidian(
     conn: sqlite3.Connection, meeting_id: int, vault: Path, parts: Iterable[str] | None = None
 ) -> FileResult:
     """Writes <vault>/Meetings/<date title>.md with the date, space and tags as properties."""
-    meeting = load_finished(conn, meeting_id)
+    meeting, parts = export.for_file(load_finished(conn, meeting_id), parts)
     text = export.render_obsidian(meeting, parts)
     with _writing():
         root = _prepare(vault)
@@ -291,8 +291,8 @@ class Batch:
     ) -> None:
         self.conn = conn
         self.target = target
-        # Unnamed parts stay unnamed for Logseq, so the setting decides them per meeting.
-        self.parts = export.choose_parts(parts) if parts is not None or target == "file" else None
+        # Unnamed parts stay unnamed: a file leaves the transcript out, Logseq goes by its setting.
+        self.parts = None if parts is None else export.choose_parts(parts)
         self.logseq_content = logseq_content
         self.root = _writing_folder(folder) if target == "file" else folder
         self.matched = self.created = self.replaced = self.skipped = self.failed = 0

@@ -63,7 +63,9 @@ export function Menu({ button, buttonLabel, buttonClassName, buttonId, className
   useEffect(() => {
     if (!open) return
     const entries = [...(list.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])]
-    const start = entries.find((el) => el.getAttribute('aria-checked') === 'true') ?? entries[0]
+    // A menu of choices opens on the chosen one; a menu of actions that also holds a choice opens at the top.
+    const chosen = entries[0]?.getAttribute('role') === 'menuitemradio' ? entries.find((el) => el.getAttribute('aria-checked') === 'true') : undefined
+    const start = chosen ?? entries[0]
     start?.focus()
   }, [open])
 

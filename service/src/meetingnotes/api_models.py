@@ -1175,9 +1175,18 @@ class SpeakersToken(Request):
 ExportPart = Literal["summary", "combined", "notes", "other_notes", "transcript"]
 ExportFormat = Literal["markdown", "llm"]
 ExportTargetName = Literal["file", "logseq"]
+FilePart = Literal["executive", "summary", "combined", "notes", "other_notes", "transcript"]
 ExportParts = Annotated[
     list[ExportPart] | None,
     Field(max_length=5, description="Parts to include, in any order; null or missing means all"),
+]
+FileParts = Annotated[
+    list[FilePart] | None,
+    Field(
+        max_length=6,
+        description='Parts to include, in any order; "executive" is the summary cut to its first section.'
+        " Null or missing means everything but the transcript",
+    ),
 ]
 
 
@@ -1190,6 +1199,10 @@ class ExportText(BaseModel):
 
 class ExportRequest(Request):
     parts: ExportParts = None
+
+
+class FileExportRequest(Request):
+    parts: FileParts = None
 
 
 class ExportedFile(BaseModel):

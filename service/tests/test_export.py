@@ -62,14 +62,20 @@ def test_markdown_has_title_date_length_space_tags_then_the_parts():
 
 
 def test_markdown_moves_the_summary_headings_under_its_part():
-    text = export.render_markdown(MEETING, ["summary"])
+    text = export.render_markdown(MEETING, ["summary", "notes"])
     assert "## Summary\n\n### Summary\nWe agreed to ship.\n\n### Action items\n" in text
-    assert "My notes" not in text and "Transcript" not in text
+    assert "## My notes" in text and "Transcript" not in text
+
+
+def test_a_summary_alone_follows_the_title_without_a_part_heading():
+    text = export.render_markdown(MEETING, ["summary"])
+    assert "- Tags: Team, Budget\n\n## Summary\nWe agreed to ship.\n\n## Action items\n" in text
+    assert "###" not in text and "My notes" not in text
 
 
 def test_headings_inside_code_blocks_stay_as_they_are():
     meeting = replace(MEETING, summary="# Top\n```\n# not a heading\n```")
-    text = export.render_markdown(meeting, ["summary"])
+    text = export.render_markdown(meeting, ["summary", "notes"])
     assert "### Top" in text and "\n# not a heading\n" in text
 
 

@@ -961,9 +961,12 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   const renderExport = (m: MockMeeting, parts: readonly ExportPart[], format: ExportFormat) => {
     const summary = db.summaries.filter((s) => s.meeting_id === m.id).at(-1)?.body_markdown ?? ''
     const blocks = [`# ${m.title}`, `- Date: ${m.started_at.slice(0, 16).replace('T', ' ')}\n- Space: ${spaceTitle(m)}`]
+    const alone = parts.length === 1
     for (const part of parts) {
-      if (part === 'summary') blocks.push('## Summary', summary.trim())
-      if (part === 'combined') blocks.push('## Combined notes', latestComparison(m.id)?.body_markdown.trim() ?? '')
+      if (part === 'summary') blocks.push(...(alone ? [] : ['## Summary']), summary.trim())
+      if (part === 'combined') {
+        blocks.push(...(alone ? [] : ['## Combined notes']), latestComparison(m.id)?.body_markdown.trim() ?? '')
+      }
       if (part === 'notes') blocks.push('## My notes', m.note.trim())
       if (part === 'other_notes') {
         blocks.push('## Notes from others', ...m.otherNotes.map((n) => `### ${n.author}\n\n${n.body_markdown.trim()}`))
@@ -2350,26 +2353,31 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
       const query = new URL(request.url).searchParams
       const format = query.get('format') === 'llm' ? 'llm' : 'markdown'
-      const chosen = query.getAll('parts')
+      const asked = query.getAll('parts')
+      // The service cuts the summary to its first section for "executive"; here the name is enough.
+      const chosen = asked.map((p) => (p === 'executive' ? 'summary' : p))
       const parts = exportParts(m, chosen.length > 0 ? chosen : EXPORT_PARTS)
+      db.exportedParts = asked
       const text = renderExport(m, parts, format)
       return json({ format, parts, text, chars: text.length })
     }),
 
-    http.post(url('/meetings/:id/export/file'), ({ params }) => {
+    http.post(url('/meetings/:id/export/file'), async ({ params, request }) => {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
       if (unfinished(m)) return problem(409, BUSY)
       if (db.exportFailure) return problem(db.exportFailure.status, db.exportFailure.detail)
+      db.exportedParts = ((await request.json()) as { parts: string[] | null }).parts
       const { path, replaced } = mockWrite(m, 'file')
       return json({ path, folder: exportFolder(), replaced })
     }),
 
-    http.post(url('/meetings/:id/export/word'), ({ params }) => {
+    http.post(url('/meetings/:id/export/word'), async ({ params, request }) => {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
       if (unfinished(m)) return problem(409, BUSY)
       if (db.exportFailure) return problem(db.exportFailure.status, db.exportFailure.detail)
+      db.exportedParts = ((await request.json()) as { parts: string[] | null }).parts
       const { path, replaced } = mockWrite(m, 'word')
       return json({ path, folder: exportFolder(), replaced })
     }),

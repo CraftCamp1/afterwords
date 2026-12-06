@@ -96,7 +96,7 @@ def test_export_text_lists_only_parts_with_content(deps):
 
 
 @pytest.mark.parametrize(
-    "params", [{"format": "html"}, {"parts": "actions"}, {"parts": ["notes"] * 6}]
+    "params", [{"format": "html"}, {"parts": "actions"}, {"parts": ["notes"] * 7}]
 )
 def test_export_text_rejects_unknown_values(deps, params):
     meeting_id = add_meeting(deps)
@@ -126,6 +126,38 @@ def test_save_as_file_goes_to_the_default_folder_in_documents(deps, documents):
     with open(second["path"], encoding="utf-8") as f:
         text = f.read()
     assert NOTE in text and "SUMMARY-TEXT" not in text
+
+
+def test_a_file_has_no_transcript_unless_asked_and_can_hold_only_the_first_section(deps, tmp_path):
+    meeting_id = add_meeting(deps)
+    conn = deps.connect()
+    store.add_summary(
+        conn,
+        meeting_id,
+        engine="ollama",
+        model="m",
+        template_id=None,
+        body_markdown="## Summary\nSHORT-PART\n\n## Topics\nLONG-PART",
+    )
+    transcript_line = store.get_segments(conn, meeting_id)[0].text
+    conn.close()
+
+    def exported(parts=None):
+        body = None if parts is None else {"parts": parts}
+        path = client.post(f"/meetings/{meeting_id}/export/file", json=body).json()["path"]
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    with client_for(deps) as client:
+        configure(client, export_dir=str(tmp_path / "exports"))
+        usual = exported()
+        assert "LONG-PART" in usual and NOTE in usual and transcript_line not in usual
+        assert transcript_line in exported(["transcript"])
+        short = exported(["executive"])
+        assert "SHORT-PART" in short and "LONG-PART" not in short and NOTE not in short
+        text = client.get(f"/meetings/{meeting_id}/export", params={"parts": "executive"}).json()
+        assert text["parts"] == ["summary"] and "LONG-PART" not in text["text"]
+        assert client.post(f"/meetings/{meeting_id}/export/file", json={"parts": ["x"]}).status_code == 422
 
 
 def test_save_as_file_uses_the_export_dir_setting(deps, tmp_path):
