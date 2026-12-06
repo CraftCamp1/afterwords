@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
+import { quickCompares } from '../features/meeting/quickCompares'
 import { CLOUD_HOSTS_KEY } from '../lib/cloudHosts'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
@@ -15,6 +16,7 @@ afterEach(() => {
   stop = null
   window.location.hash = ''
   localStorage.clear()
+  quickCompares.clear()
   vi.restoreAllMocks()
 })
 
@@ -65,6 +67,41 @@ describe('a meeting without a recording', () => {
     const menu = screen.getByRole('menu', { name: 'More actions' })
     expect(within(menu).queryByRole('menuitem', { name: /Copy summary/ })).not.toBeInTheDocument()
     expect(within(menu).queryByRole('menuitem', { name: /Retry/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('compare notes without a meeting', () => {
+  it('starts at once on the Compare tab with the form open until two sets are pasted', async () => {
+    const { user, db } = renderApp('#/meetings/1')
+    await user.click(await screen.findByRole('button', { name: 'New meeting' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Compare notes' }))
+    expect(await screen.findByRole('heading', { name: 'Notes comparison', level: 1 })).toBeInTheDocument()
+    const created = db.meetings.find((m) => m.title === 'Notes comparison')
+    expect(created?.recorded).toBe(false)
+    expect(await screen.findByRole('tab', { name: /^Compare/ })).toHaveAttribute('aria-selected', 'true')
+
+    for (const [n, author] of [[1, 'Kari'], [2, 'Ola']] as const) {
+      const form = await within(others()).findByRole('form', { name: `Notes from person ${String(n)}` })
+      expect(within(form).getByRole('textbox', { name: 'Whose notes' })).toHaveFocus()
+      await user.type(within(form).getByRole('textbox', { name: 'Whose notes' }), author)
+      await user.type(within(form).getByRole('textbox', { name: 'Notes' }), `Notes by ${author}`)
+      await user.click(within(form).getByRole('button', { name: 'Add notes' }))
+    }
+    await waitFor(() => expect(within(others()).queryByRole('form')).not.toBeInTheDocument())
+    await waitFor(() => expect(within(others()).getByRole('button', { name: 'Add notes' })).toHaveFocus())
+    expect(created?.otherNotes).toHaveLength(2)
+    expect(within(others()).getByRole('button', { name: 'Compare and combine' })).toBeInTheDocument()
+  })
+
+  it('closes the form on cancel and gives back the Add notes button', async () => {
+    const { user } = renderApp('#/meetings/1')
+    await user.click(await screen.findByRole('button', { name: 'New meeting' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Compare notes' }))
+    await screen.findByRole('heading', { name: 'Notes comparison', level: 1 })
+    const form = await within(others()).findByRole('form', { name: 'Notes from person 1' })
+    await user.click(within(form).getByRole('button', { name: 'Cancel' }))
+    expect(within(others()).queryByRole('form')).not.toBeInTheDocument()
+    await waitFor(() => expect(within(others()).getByRole('button', { name: 'Add notes' })).toHaveFocus())
   })
 })
 

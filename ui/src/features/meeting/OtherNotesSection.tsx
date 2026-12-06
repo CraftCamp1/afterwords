@@ -11,6 +11,7 @@ import controls from '../../styles/controls.module.css'
 import styles from './Compare.module.css'
 import { CompareControls } from './CompareControls'
 import bar from './MeetingTopBar.module.css'
+import { quickCompares } from './quickCompares'
 
 // A character takes at most 4 bytes in UTF-8, so a bigger file cannot fit and is not read at all.
 const MAX_FILE_BYTES = MAX_NOTE_CHARS * 4
@@ -28,10 +29,15 @@ interface Props {
 export function OtherNotesSection({ detail, liveJob, ref }: Props) {
   const meetingId = detail.meeting.id
   const notes = detail.other_notes ?? []
-  const [adding, setAdding] = useState(false)
+  // A meeting made to compare notes in has nothing else to do first, so the form is open until
+  // there are two sets to compare.
+  const pasteFirst = quickCompares.has(meetingId)
+  const [chosen, setAdding] = useState<boolean | null>(null)
+  const adding = chosen ?? (pasteFirst && notes.length < 2)
   const { add } = useOtherNotes(meetingId)
   const headingId = useId()
   const addButton = useRef<HTMLButtonElement>(null)
+  const saved = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const full = notes.length >= MAX_OTHER_NOTES
 
@@ -57,13 +63,21 @@ export function OtherNotesSection({ detail, liveJob, ref }: Props) {
       )}
       {adding && (
         <NoteForm
-          title="Add notes"
+          key={pasteFirst ? notes.length : undefined}
+          title={pasteFirst ? `Notes from person ${notes.length + 1}` : 'Add notes'}
           submitLabel="Add notes"
-          onSave={(input) => add.mutateAsync(input)}
+          onSave={async (input) => {
+            const note = await add.mutateAsync(input)
+            saved.current = true
+            return note
+          }}
           onDone={() => {
-            setAdding(false)
+            // notes is still the count before this save: the refetch has not come back yet.
+            const another = saved.current && pasteFirst && notes.length === 0
+            saved.current = false
+            setAdding(another ? null : false)
             // The button comes back on the next render.
-            window.setTimeout(() => addButton.current?.focus(), 0)
+            if (!another) window.setTimeout(() => addButton.current?.focus(), 0)
           }}
         />
       )}

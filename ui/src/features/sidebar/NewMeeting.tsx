@@ -8,20 +8,25 @@ import { Menu } from '../../components/Menu'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
 import controls from '../../styles/controls.module.css'
+import { quickCompares } from '../meeting/quickCompares'
 import styles from './NewMeeting.module.css'
 
 const LABEL = 'New meeting without a recording'
+const COMPARE_TITLE = 'Notes comparison'
 
 interface Props {
   /** Null while a recording cannot be started from here. */
   onRecord: (() => void) | null
   onImport: () => void
   onCreated: (meetingId: number) => void
+  /** A notes-only meeting made to compare notes in: opens on its Compare tab. */
+  onCompare: (meetingId: number) => void
 }
 
 /** The side menu's main button: a recorded meeting, one that holds notes only, or one from an audio file. */
-export function StartMeeting({ onRecord, onImport, onCreated }: Props) {
+export function StartMeeting({ onRecord, onImport, onCreated, onCompare }: Props) {
   const [formOpen, setFormOpen] = useState(false)
+  const compare = useCreateMeeting()
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   return (
@@ -48,8 +53,29 @@ export function StartMeeting({ onRecord, onImport, onCreated }: Props) {
           },
           { key: 'notes', label: 'Notes only', onSelect: () => setFormOpen(true) },
           { key: 'import', label: 'From an audio file', onSelect: onImport },
+          {
+            key: 'compare',
+            label: 'Compare notes',
+            disabled: compare.isPending,
+            // Starts at once, like a recording: the title can be changed on the page.
+            onSelect: () =>
+              compare.mutate(
+                { title: COMPARE_TITLE },
+                {
+                  onSuccess: (meeting) => {
+                    quickCompares.add(meeting.id)
+                    onCompare(meeting.id)
+                  },
+                },
+              ),
+          },
         ]}
       />
+      {compare.error && (
+        <p className={styles.error} role="alert">
+          Not created: {errorText(compare.error)}
+        </p>
+      )}
       {formOpen && (
         <Popover label={LABEL} anchor={anchor} trigger={trigger} onClose={() => setFormOpen(false)}>
           <NewMeetingForm

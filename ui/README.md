@@ -141,6 +141,10 @@ transcript, and the combined notes are the latest version, edits included. See E
 
 ## Compare notes
 
+"Compare notes" in the New meeting menu needs no meeting: it makes one without a recording, called
+"Notes comparison", at once and opens its Compare tab with the form for pasted notes open until two
+sets are in. From there it is the same compare as below.
+
 Notes from others are added on the meeting page; Compare and combine writes the combined notes
 (editable, with versions) and a comparison. The notes page shows the combined notes and one line on
 what the comparison found, with Open comparison. The comparison is its own view, opened with the

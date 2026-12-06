@@ -136,7 +136,12 @@ export function Sidebar(props: Props) {
         )}
       </div>
 
-      <StartMeeting onRecord={props.onRecord} onImport={props.onImport} onCreated={(id) => props.onOpen(id)} />
+      <StartMeeting
+        onRecord={props.onRecord}
+        onImport={props.onImport}
+        onCreated={(id) => props.onOpen(id)}
+        onCompare={(id) => props.onOpen(id, { tab: 'others', line: null })}
+      />
 
       {props.search}
 
