@@ -169,23 +169,33 @@ class LogseqResult:
 
 
 def export_file(
-    conn: sqlite3.Connection, meeting_id: int, folder: Path, parts: Iterable[str] | None = None
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    folder: Path,
+    parts: Iterable[str] | None = None,
+    *,
+    chosen: Path | None = None,
 ) -> FileResult:
     """Writes <folder>/<Space>/<date title>.md, or <date title>.md in the space's own folder when it
     has one. A meeting moved to another space is written there; the file in the old space's folder is
-    left as it is."""
+    left as it is. With a chosen folder the file goes straight into that one."""
     meeting, parts = export.for_file(load_finished(conn, meeting_id), parts)
     text = export.render_markdown(meeting, parts)
-    return _export_to_space(conn, meeting_id, meeting, folder, "file", ".md", text)
+    return _export_to_space(conn, meeting_id, meeting, folder, "file", ".md", text, chosen)
 
 
 def export_word(
-    conn: sqlite3.Connection, meeting_id: int, folder: Path, parts: Iterable[str] | None = None
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    folder: Path,
+    parts: Iterable[str] | None = None,
+    *,
+    chosen: Path | None = None,
 ) -> FileResult:
     """The same text as export_file, as a Word file in the same folder."""
     meeting, parts = export.for_file(load_finished(conn, meeting_id), parts)
     data = docx.render_docx(export.render_markdown(meeting, parts))
-    return _export_to_space(conn, meeting_id, meeting, folder, "word", ".docx", data)
+    return _export_to_space(conn, meeting_id, meeting, folder, "word", ".docx", data, chosen)
 
 
 def _export_to_space(
@@ -196,10 +206,13 @@ def _export_to_space(
     target: ExportTarget,
     suffix: str,
     content: str | bytes,
+    chosen: Path | None = None,
 ) -> FileResult:
     space = store.get_space(conn, store.get_meeting(conn, meeting_id).space)
     with _writing():
-        if space.export_dir:
+        if chosen is not None:
+            root = into = _prepare(chosen)
+        elif space.export_dir:
             root = into = _prepare(Path(space.export_dir))
         else:
             root = _prepare(folder)
@@ -382,19 +395,28 @@ def decision_log_text(conn: sqlite3.Connection, series_id: int, *, show_people: 
 
 
 def export_decision_log(
-    conn: sqlite3.Connection, settings: Settings, series_id: int, *, word: bool, show_people: bool
+    conn: sqlite3.Connection,
+    settings: Settings,
+    series_id: int,
+    *,
+    word: bool,
+    show_people: bool,
+    chosen: Path | None = None,
 ) -> Path:
-    """Writes the log as "<series> decisions.md" or .docx in "Decision log" in the export folder. The
-    file is replaced only when an earlier export wrote it and nobody changed it since; any other file
-    with the name stops the export."""
+    """Writes the log as "<series> decisions.md" or .docx in "Decision log" in the export folder, or
+    straight into a chosen folder. The file is replaced only when an earlier export wrote it and
+    nobody changed it since; any other file with the name stops the export."""
     series = decisions.get_series(conn, series_id)
     text = decision_log_text(conn, series_id, show_people=show_people)
     data = docx.render_docx(text) if word else _bytes(text)
     name = decision_export.file_stem(series.name) + (".docx" if word else ".md")
     with _writing():
-        root = _prepare(export_dir(settings))
-        folder = _inside(root, root / DECISION_LOG_FOLDER)
-        folder.mkdir(exist_ok=True)
+        if chosen is not None:
+            folder = _prepare(chosen)
+        else:
+            root = _prepare(export_dir(settings))
+            folder = _inside(root, root / DECISION_LOG_FOLDER)
+            folder.mkdir(exist_ok=True)
         path = _inside(folder, folder / name)
         ours = _manifest(folder)
         known = ours.get(os.path.normcase(name))

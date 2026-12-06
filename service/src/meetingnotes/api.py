@@ -1720,7 +1720,12 @@ def create_app(
         series_or_404(series_id)
         try:
             path = exporter.export_decision_log(
-                conn(), deps.settings, series_id, word=body.format == "word", show_people=body.show_people
+                conn(),
+                deps.settings,
+                series_id,
+                word=body.format == "word",
+                show_people=body.show_people,
+                chosen=Path(body.folder) if body.folder else None,
             )
         except exporter.ExportError as exc:
             raise export_problem(exc) from None
@@ -2269,6 +2274,9 @@ def create_app(
             chars=len(text),
         )
 
+    def chosen_folder(body: m.FileExportRequest | None) -> Path | None:
+        return Path(body.folder) if body and body.folder else None
+
     @app.post(
         "/meetings/{meeting_id}/export/file",
         operation_id="exportMeetingFile",
@@ -2285,7 +2293,11 @@ def create_app(
         meeting_or_404(meeting_id)
         try:
             result = exporter.export_file(
-                conn(), meeting_id, exporter.export_dir(deps.settings), body.parts if body else None
+                conn(),
+                meeting_id,
+                exporter.export_dir(deps.settings),
+                body.parts if body else None,
+                chosen=chosen_folder(body),
             )
         except exporter.ExportError as exc:
             raise export_problem(exc) from None
@@ -2306,7 +2318,11 @@ def create_app(
         meeting_or_404(meeting_id)
         try:
             result = exporter.export_word(
-                conn(), meeting_id, exporter.export_dir(deps.settings), body.parts if body else None
+                conn(),
+                meeting_id,
+                exporter.export_dir(deps.settings),
+                body.parts if body else None,
+                chosen=chosen_folder(body),
             )
         except exporter.ExportError as exc:
             raise export_problem(exc) from None

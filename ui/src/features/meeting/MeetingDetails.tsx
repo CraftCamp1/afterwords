@@ -40,7 +40,7 @@ function Speakers({ meetingId, speakers: unsorted }: { meetingId: number; speake
   return (
     <div className={cx(floating.anchor, styles.speakers)} ref={anchor}>
       <span>{speakerLine(speakers)}</span>
-      <Button ref={trigger} size="sm" variant="ghost" aria-label="Edit speakers" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
+      <Button icon="edit" ref={trigger} size="sm" variant="ghost" aria-label="Edit speakers" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
         Edit
       </Button>
       {open && (

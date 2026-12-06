@@ -363,7 +363,7 @@ describe('export settings', () => {
   it('saves the folders, shows the default and a folder that is not a graph, and keeps one kind of graph', async () => {
     const { user, db } = renderApp('default', '#/settings/export')
     const section = await screen.findByRole('region', { name: 'Export' })
-    const files = within(section).getByRole('textbox', { name: 'Folder' })
+    const files = within(section).getByRole('textbox', { name: 'Usual folder' })
     const kind = within(section).getByRole('combobox', { name: 'Kind of graph' })
     expect(kind).toHaveValue('none')
     await user.selectOptions(kind, 'files')

@@ -36,7 +36,7 @@ export function ExportSettings({ settings }: { settings: Settings }) {
       title="Export"
       settings={settings}
       keys={['export_dir', 'logseq_graph_dir', 'logseq_content', 'obsidian_vault_dir']}
-      description="Where a meeting goes when you send it out of the app. Files the app did not write are never overwritten."
+      description="Where a meeting goes when you send it out of the app."
     >
       {(d) => {
         const kind: GraphKind = picked ?? (d.get('logseq_graph_dir') ? 'files' : logseq.data?.chosen_graph ? 'db' : 'none')
@@ -50,8 +50,8 @@ export function ExportSettings({ settings }: { settings: Settings }) {
           <>
             <h3 className={styles.subTitle}>Markdown and Word files</h3>
             <TextField
-              label="Folder"
-              hint="Empty uses the folder shown in the box. Word files go to the same folder."
+              label="Usual folder"
+              hint="Saving a file asks where, and starts here."
               placeholder={fallback}
               value={d.get('export_dir')}
               onChange={(v) => d.set('export_dir', v)}
@@ -62,7 +62,6 @@ export function ExportSettings({ settings }: { settings: Settings }) {
             <div className={styles.folders}>
               <SelectField
                 label="Kind of graph"
-                hint="A database graph has no pages folder on this PC, and is reached through Logseq while it is open."
                 value={kind}
                 onChange={(v) => pick(v === 'db' || v === 'files' ? v : 'none')}
                 options={GRAPH_KINDS}
@@ -71,7 +70,7 @@ export function ExportSettings({ settings }: { settings: Settings }) {
                 <>
                   <TextField
                     label="Graph folder"
-                    hint="The folder that holds the graph's pages and journals folders."
+                    hint="The folder with the pages and journals folders in it."
                     value={d.get('logseq_graph_dir')}
                     onChange={(v) => d.set('logseq_graph_dir', v)}
                     onBlur={d.commit}
@@ -97,7 +96,7 @@ export function ExportSettings({ settings }: { settings: Settings }) {
             <h3 className={styles.subTitle}>Obsidian</h3>
             <TextField
               label="Vault folder"
-              hint="Meetings go to a Meetings folder in the vault, with the date, space and tags as properties. Empty leaves Obsidian out of the meeting menu."
+              hint="Choose your vault. Meetings go to a Meetings folder in it."
               value={d.get('obsidian_vault_dir')}
               onChange={(v) => d.set('obsidian_vault_dir', v)}
               onBlur={d.commit}
@@ -130,7 +129,6 @@ function BatchExport({ logseqProblem }: { logseqProblem: string | null }) {
   return (
     <div className={styles.batch}>
       <h3 className={styles.subTitle}>Export several meetings</h3>
-      <p className={styles.sectionText}>From one space or all, by tag, by dates or both. Meetings still being processed are left out.</p>
       <div className={styles.batchFields}>
         <SelectField
           label="Space"

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import { CLOUD_HOSTS_KEY, CODE_CLOUD_HOSTS_KEY } from '../lib/cloudHosts'
@@ -43,7 +43,10 @@ const WAIT = { timeout: 4000 }
 const CLAUDE = 'Ask Claude (API key)?'
 const WRITE = 'Write code insights'
 
-const codeSection = () => screen.findByRole('region', { name: 'Where in the code' }, WAIT)
+async function codeSection() {
+  fireEvent.click(await screen.findByRole('tab', { name: 'Code' }, WAIT))
+  return screen.findByRole('region', { name: 'Where in the code' }, WAIT)
+}
 
 function stored(db: ReturnType<typeof createMockServer>['db'], meetingId: number) {
   return db.codeInsights.filter((v) => v.meeting_id === meetingId)

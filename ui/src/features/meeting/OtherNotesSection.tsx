@@ -139,11 +139,12 @@ function OtherNoteView({ meetingId, note, onDeleted }: { meetingId: number; note
             {expanded ? 'Show less' : 'Show all'}
           </Button>
         )}
-        <Button ref={editButton} size="sm" variant="ghost" aria-label={`Edit the notes from ${note.author}`} onClick={() => setEditing(true)}>
+        <Button icon="edit" ref={editButton} size="sm" variant="ghost" aria-label={`Edit the notes from ${note.author}`} onClick={() => setEditing(true)}>
           Edit
         </Button>
         <div className={floating.anchor} ref={anchor}>
           <Button
+            icon="trash"
             ref={deleteButton}
             size="sm"
             variant="ghost"

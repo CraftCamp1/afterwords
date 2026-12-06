@@ -104,6 +104,30 @@ mark {
   transform: scale(0.97);
 }
 
+/* A page or panel that has just been shown. No fill mode: a transform left on would trap fixed children. */
+.enter {
+  animation: enter 220ms var(--ease-out);
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes enter-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter {
+    animation: enter-fade 160ms ease;
+  }
+}
+
 /* While a pane is resized by pointer. */
 :root[data-resizing] {
   cursor: col-resize;
@@ -140,20 +164,50 @@ mark {
     line-height: 1.5;
   }
 
-  .print-title {
-    margin: 0 0 4pt;
-    font-size: 21pt;
+  .print-sheet * {
+    print-color-adjust: exact;
+  }
+
+  .print-brand {
+    display: flex;
+    align-items: center;
+    gap: 5pt;
+    margin: 0 0 22pt;
+    padding-bottom: 8pt;
+    border-bottom: 1.5pt solid var(--accent);
+    font-size: 10pt;
     font-weight: 600;
-    line-height: 1.2;
+    letter-spacing: -0.01em;
+  }
+
+  .print-mark {
+    width: 18pt;
+    height: 18pt;
+  }
+
+  .print-title {
+    margin: 0 0 8pt;
+    font-size: 24pt;
+    font-weight: 600;
+    line-height: 1.15;
     letter-spacing: -0.02em;
   }
 
   .print-meta {
-    margin: 0 0 16pt;
-    padding-bottom: 10pt;
-    border-bottom: 0.75pt solid var(--divider);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4pt 6pt;
+    margin: 0 0 20pt;
+    padding: 0;
+    list-style: none;
     color: var(--muted);
-    font-size: 9.5pt;
+    font-size: 9pt;
+  }
+
+  .print-meta li {
+    padding: 2pt 8pt;
+    border-radius: 99pt;
+    background: var(--field);
   }
 
   /* Two classes, to win over the reading view's own sizes. */
@@ -162,8 +216,22 @@ mark {
   }
 
   .print-sheet .print-body :is(h1, h2) {
-    margin: 18pt 0 6pt;
-    font-size: 13pt;
+    margin: 20pt 0 8pt;
+    padding-bottom: 4pt;
+    border-bottom: 0.75pt solid var(--divider);
+    font-size: 14pt;
+    letter-spacing: -0.01em;
+  }
+
+  .print-sheet .print-body th {
+    background: var(--field);
+    text-align: left;
+  }
+
+  .print-sheet .print-body blockquote {
+    padding-left: 10pt;
+    border-left: 2pt solid var(--accent);
+    color: var(--muted);
   }
 
   .print-sheet .print-body h3 {
@@ -194,4 +262,10 @@ mark {
 
 @page {
   margin: 18mm 20mm;
+
+  @bottom-right {
+    content: counter(page) ' / ' counter(pages);
+    color: #5c5f68;
+    font: 8pt system-ui, sans-serif;
+  }
 }

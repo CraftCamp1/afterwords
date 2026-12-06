@@ -10516,6 +10516,19 @@
             "title": "Show People",
             "description": "Name who decided, where that was written down",
             "default": false
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder",
+            "description": "A folder chosen for this file, instead of the export folder"
           }
         },
         "additionalProperties": false,
@@ -11209,6 +11222,19 @@
             ],
             "title": "Parts",
             "description": "Parts to include, in any order; \"executive\" is the summary cut to its first section. Null or missing means everything but the transcript"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder",
+            "description": "A folder chosen for this file, instead of the space's folder"
           }
         },
         "additionalProperties": false,

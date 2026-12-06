@@ -35,8 +35,7 @@ export function SpacesSettings() {
         <SavedStatus saved={saved.visible} error={settings.error} />
       </div>
       <p className={styles.sectionText}>
-        A space keeps a set of meetings apart, with its own linked code and its own export folder. A new meeting goes to
-        the default space.
+        A space keeps a set of meetings apart, with its own linked code and export folder.
       </p>
       {spaces.isPending && <Loading label="Loading spaces" />}
       {spaces.isError && <ErrorState error={spaces.error} onRetry={() => void spaces.refetch()} />}
@@ -162,14 +161,14 @@ function SpaceRow({ space, others, onSaved, onRemoved, makeDefault }: RowProps) 
             Make default
           </Button>
         )}
-        <Button size="sm" variant="ghost" data-action="rename" onClick={() => setOpen('rename')} aria-label={`Rename the space ${space.name}`}>
+        <Button icon="edit" size="sm" variant="ghost" data-action="rename" onClick={() => setOpen('rename')} aria-label={`Rename the space ${space.name}`}>
           Rename
         </Button>
         <Button size="sm" variant="ghost" data-action="folder" onClick={() => setOpen('folder')} aria-label={`Export folder of the space ${space.name}`}>
           Folder
         </Button>
         {others.length > 0 && (
-          <Button size="sm" variant="ghost" data-action="remove" onClick={() => setOpen('remove')} aria-label={`Remove the space ${space.name}`}>
+          <Button icon="trash" size="sm" variant="ghost" data-action="remove" onClick={() => setOpen('remove')} aria-label={`Remove the space ${space.name}`}>
             Remove
           </Button>
         )}

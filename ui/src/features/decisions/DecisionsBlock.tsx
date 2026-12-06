@@ -217,7 +217,7 @@ function Recorded({ version, elsewhere, busy, onRemove }: { version: DecisionVer
         {elsewhere && <span className={styles.muted}> In the log of the series the meeting was in before.</span>}
       </p>
       <div className={styles.actions}>
-        <Button size="sm" variant="ghost" disabled={busy} aria-label={`Remove from the log: ${version.text}`} onClick={onRemove}>
+        <Button icon="trash" size="sm" variant="ghost" disabled={busy} aria-label={`Remove from the log: ${version.text}`} onClick={onRemove}>
           Remove
         </Button>
       </div>

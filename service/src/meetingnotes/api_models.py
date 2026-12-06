@@ -1203,6 +1203,9 @@ class ExportRequest(Request):
 
 class FileExportRequest(Request):
     parts: FileParts = None
+    folder: FolderSetting | None = Field(
+        default=None, description="A folder chosen for this file, instead of the space's folder"
+    )
 
 
 class ExportedFile(BaseModel):
@@ -1691,6 +1694,9 @@ class SetAsideDecision(Request):
 class DecisionLogExport(Request):
     format: Literal["markdown", "word"] = "markdown"
     show_people: bool = Field(default=False, description="Name who decided, where that was written down")
+    folder: FolderSetting | None = Field(
+        default=None, description="A folder chosen for this file, instead of the export folder"
+    )
 
 
 class DecisionLogExported(BaseModel):

@@ -7,13 +7,15 @@ Each line starts with who spoke: "me" is the person who recorded the meeting, "o
 else, and any other name is one participant. Use these names for who decided or owns what; never
 invent a name.
 
-Sections, in this order. Leave a section out if it has no content.
-1. Summary: 3 to 5 sentences on what the meeting was about and where it landed.
-2. Decisions: one line each, with who decided if it was said.
-3. Action items: one line each as "task - owner - deadline", using "not stated" where missing.
-   The owner is a name only, with no remark after it.
-4. Open questions: things raised but not resolved.
-5. Topics: a short paragraph per main topic, in the order discussed.
+Sections, in this order, each under a Markdown heading with the section's name and no number.
+Leave a section out if it has no content.
+- Summary: 3 to 5 sentences on what the meeting was about and where it landed.
+- Decisions: one line each, with who decided if it was said.
+- Action items: one line each as "task - owner - deadline", using "not stated" where missing.
+  Give an owner only when it was clear who takes the task, as a name alone. Give a deadline
+  only when a date was said, as a date.
+- Open questions: things raised but not resolved.
+- Topics: a short paragraph per main topic, in the order discussed.
 
 If the user's own notes follow the transcript, treat them as the most important
 points and make sure each one is covered. If there are none, do not mention that."""

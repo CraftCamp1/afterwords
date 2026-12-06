@@ -47,7 +47,11 @@ _GENERIC_LABELS = frozenset({
 })
 _MARKS = re.compile(r"[*_`~\[\]()\"“”«»]")
 
-_REMARK = re.compile(r"\s*\([^)]*\)\s*$")
+_UNCLEAR = re.compile(
+    r"[(?/]|\b(?:trolig|kanskje|muligens|antagelig|usikker|uklart|foresl\S*|probably|maybe|possibly|likely"
+    r"|unclear|unsure|suggested|tbd|ikke|not|eller|or)\b",
+    re.IGNORECASE,
+)
 
 MISSING = frozenset(
     part.strip()
@@ -290,9 +294,8 @@ def split_line(text: str) -> tuple[str, str | None, str | None]:
 
 
 def _owner(value: str) -> str | None:
-    """The name alone: a remark in brackets after it ("Kari (unclear)") would make a second person of
-    her in the owner list."""
-    return _present(_REMARK.sub("", value))
+    """An owner the summary was sure of: "Kari (unclear)" or "probably Kari" is no owner."""
+    return None if _UNCLEAR.search(value) else _present(value)
 
 
 def _present(value: str) -> str | None:

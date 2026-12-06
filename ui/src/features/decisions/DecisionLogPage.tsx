@@ -1,10 +1,11 @@
 import { useCallback, useId, useState } from 'react'
 import { errorText } from '../../api/errors'
-import { useDecisionLogText, useExportDecisionLog, useSeries, useSeriesDecisions } from '../../api/queries'
+import { useDecisionLogText, useExportDecisionLog, useExportFolders, useSeries, useSeriesDecisions } from '../../api/queries'
 import type { DecisionKind, DecisionVersion } from '../../api/types'
 import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
 import { parseDayKey } from '../../lib/dates'
+import { chooseSaveFolder } from '../../lib/saveFolder'
 import controls from '../../styles/controls.module.css'
 import { PrintSheet } from '../meeting/PrintSheet'
 import { SidebarButton } from '../sidebar/Sidebar'
@@ -130,20 +131,26 @@ function Day({ day, versions, newest }: { day: string; versions: DecisionVersion
 function ExportBar({ seriesId }: { seriesId: number }) {
   const exportLog = useExportDecisionLog(seriesId)
   const logText = useDecisionLogText(seriesId)
+  const folders = useExportFolders()
   const [showPeople, setShowPeople] = useState(false)
   const [printing, setPrinting] = useState<{ id: number; text: string } | null>(null)
   const printed = useCallback(() => setPrinting(null), [])
   const busy = exportLog.isPending || logText.isPending
   const error = exportLog.error ?? logText.error
+  const save = (format: 'word' | 'markdown') => {
+    void chooseSaveFolder(folders.data?.export_dir).then((folder) => {
+      if (folder !== null) exportLog.mutate({ format, showPeople, folder })
+    })
+  }
   const print = () =>
     logText.mutate(showPeople, { onSuccess: (r) => setPrinting((now) => ({ id: (now?.id ?? 0) + 1, text: r.text })) })
   return (
     <div className={styles.exportBar} role="group" aria-label="Export">
       <span className={styles.fieldLabel}>Export</span>
-      <Button disabled={busy} onClick={() => exportLog.mutate({ format: 'word', showPeople })}>
+      <Button disabled={busy} onClick={() => save('word')}>
         Word
       </Button>
-      <Button disabled={busy} onClick={() => exportLog.mutate({ format: 'markdown', showPeople })}>
+      <Button disabled={busy} onClick={() => save('markdown')}>
         Markdown
       </Button>
       <Button disabled={busy} onClick={print}>

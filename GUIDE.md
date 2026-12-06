@@ -93,10 +93,10 @@ The meeting's **More** menu has:
   choice is remembered.
 - **Export contains**: what a file holds. Executive summary, Full summary or Combined summary.
   Exported files never hold the transcript.
-- **Send to**: Markdown file, Word file, Print or PDF, Obsidian and Logseq. Obsidian and Logseq show
-  once their folder is set in Settings.
+- **Send to**: Markdown file, Word file, Print or PDF, Obsidian and Logseq. A file asks which folder
+  to save in. Obsidian and Logseq show once they are set up in Settings > Export, which lists the steps.
 
-Settings > Export has the export folder and can export many meetings at once.
+Settings > Export has the usual folder and can export many meetings at once.
 
 ![The More menu with what an export contains and where it goes](docs/images/share-menu.png)
 

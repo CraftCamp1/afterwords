@@ -19,7 +19,7 @@ export function SpeakersSettings({ settings }: { settings: Settings }) {
       title="Speaker labels"
       settings={settings}
       keys={['label_speakers_default', 'speaker_labels_max_minutes', 'speaker_backend']}
-      description="Splits the computer audio by voice on this PC, so lines say Speaker 1, Speaker 2 and so on instead of others. Your microphone is always me. Nothing about a meeting leaves this PC."
+      description="Splits the computer audio by voice, so lines say Speaker 1, Speaker 2 instead of others. Done on this PC."
     >
       {(d) => (
         <div className={styles.grid}>
@@ -38,24 +38,20 @@ export function SpeakersSettings({ settings }: { settings: Settings }) {
               </label>
             ))}
           </fieldset>
-          <p className={cx(styles.hint, styles.wide)}>
-            Built in is the default, also on a PC that used pyannote before. pyannote is still here: choose it above to
-            switch back. A saved token and downloaded pyannote models are kept.
-          </p>
           <div className={styles.wide}>
             <SpeakersStatusPanel />
           </div>
           <div className={styles.wide}>
             <Checkbox
               label="Label speakers in new meetings"
-              hint="Each meeting can still turn it on or off. Labelling adds processing time."
+              hint="Adds processing time. Each meeting can still turn it on or off."
               checked={d.get('label_speakers_default')}
               onChange={(v) => d.choose('label_speakers_default', v)}
             />
           </div>
           <NumberField
             label="Longest computer audio to label (minutes)"
-            hint="Longer meetings are processed without labels and say why."
+            hint="Longer meetings get no labels."
             value={d.get('speaker_labels_max_minutes')}
             onChange={(v) => d.set('speaker_labels_max_minutes', v)}
             onBlur={d.commit}
@@ -149,41 +145,37 @@ function TokenForm({ tokenSet }: { tokenSet: boolean }) {
     <form className={styles.form} onSubmit={submit}>
       <Field
         label="Hugging Face token"
-        hint={
-          tokenSet
-            ? 'A token is set. It is kept in the Windows Credential Manager and used only to download the models.'
-            : 'No token set. It is kept in the Windows Credential Manager and used only to download the models.'
-        }
+        hint={`${tokenSet ? 'A token is set.' : 'No token set.'} Used only to download the models.`}
       >
         {(id, describedBy) => (
-          <input
-            id={id}
-            type="password"
-            className={controls.input}
-            aria-describedby={describedBy}
-            value={value}
-            placeholder={tokenSet ? 'Paste a new token to replace it' : 'hf_…'}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => setValue(e.target.value)}
-          />
+          <div className={styles.fieldRow}>
+            <input
+              id={id}
+              type="password"
+              className={controls.input}
+              aria-describedby={describedBy}
+              value={value}
+              placeholder={tokenSet ? 'Paste a new token to replace it' : 'hf_…'}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setValue(e.target.value)}
+            />
+            <Button type="submit" disabled={!value.trim() || token.isPending}>
+              Save token
+            </Button>
+            {tokenSet && (
+              <Button icon="trash" variant="ghost" disabled={token.isPending} onClick={() => send(null)}>
+                Remove token
+              </Button>
+            )}
+          </div>
         )}
       </Field>
-      <div className={styles.formActions}>
-        <Button type="submit" variant="primary" size="sm" disabled={!value.trim() || token.isPending}>
-          Save token
-        </Button>
-        {tokenSet && (
-          <Button type="button" variant="ghost" size="sm" disabled={token.isPending} onClick={() => send(null)}>
-            Remove token
-          </Button>
-        )}
-        {error && (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        )}
-      </div>
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
     </form>
   )
 }

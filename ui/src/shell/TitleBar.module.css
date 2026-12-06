@@ -36,10 +36,6 @@
   margin: 0 -4px 0 -3px;
 }
 
-.sound {
-  fill: var(--accent);
-}
-
 .name {
   font-size: var(--fs-ui);
   font-weight: 600;

@@ -23,8 +23,7 @@ export function TagsSettings() {
         <SavedStatus saved={saved.visible} error={update.error} />
       </div>
       <p className={styles.sectionText}>
-        Tags can also be created from a meeting, and found by typing in the search. A deleted tag is removed from its
-        meetings.
+        A deleted tag is removed from its meetings.
       </p>
       {tags.isPending && <Loading label="Loading tags" />}
       {tags.isError && <ErrorState error={tags.error} onRetry={() => void tags.refetch()} />}
@@ -103,7 +102,7 @@ function TagRow({ tag, rename }: { tag: Tag; rename: (name: string) => void }) {
       <span className={`${styles.tagCount} num`}>
         {tag.meeting_count} {tag.meeting_count === 1 ? 'meeting' : 'meetings'}
       </span>
-      <Button size="sm" variant="danger" onClick={() => setConfirm(true)} aria-label={`Delete the tag ${tag.name}`}>
+      <Button icon="trash" size="sm" variant="ghost" onClick={() => setConfirm(true)} aria-label={`Delete the tag ${tag.name}`}>
         Delete
       </Button>
       {remove.error && <span className={styles.error}>{errorText(remove.error)}</span>}

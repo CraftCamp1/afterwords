@@ -39,7 +39,7 @@ export function daysProblem(archive: number | null, remove: number | null): stri
 }
 
 export function lastRunText(run: RetentionRun | null | undefined, locale?: string): string {
-  if (!run) return 'Not run yet. The rules run shortly after the app starts, then once a day.'
+  if (!run) return 'Not run yet.'
   const when = formatDateTime(new Date(run.ran_at), locale)
   if (run.outcome === 'skipped_recording') return `Last run ${when}: waited, because a recording was running.`
   if (run.outcome === 'copy_failed') {

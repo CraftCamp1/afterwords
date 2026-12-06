@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError, errorText } from '../../api/errors'
-import { useActionItems, useEngines, useMeeting, useRedoSummary, useRetryMeeting, useSetup, useUpdateMeeting } from '../../api/queries'
+import { useActionItems, useCodeMatches, useEngines, useMeeting, useRedoSummary, useRetryMeeting, useSetup, useUpdateMeeting } from '../../api/queries'
 import type { EngineName, Job, MeetingDetail, MeetingsQuery, RecordingStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
@@ -38,7 +38,7 @@ import { useShownComparison } from './useShownComparison'
 
 type View = 'comparison' | 'ask'
 /** The parts of a meeting that each have a tab; the comparison's tab opens its view. */
-type Part = 'summary' | 'actions' | 'notes' | 'others' | 'decisions'
+type Part = 'summary' | 'code' | 'actions' | 'notes' | 'others' | 'decisions'
 // Where a search hit lands. The combined summary sits under the notes from others.
 const HIT_PARTS: Partial<Record<HitTab, Part>> = { summary: 'summary', notes: 'notes', others: 'others', combined: 'others' }
 
@@ -185,7 +185,11 @@ function MeetingView({
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
   // Set once: a summary that arrives later must not pull the page away from the notes being written.
   const [picked, setPicked] = useState<Part>(() => (focus && HIT_PARTS[focus.tab]) ?? (detail.summary ? 'summary' : 'notes'))
-  const part: Part = picked === 'summary' && !meeting.recorded ? 'notes' : picked
+  const code = useCodeMatches(meeting.id, detail.summary != null).data
+  const linked = code != null && code.repo_count > 0
+  // The tab stays while it is open, also when a new look finds nothing.
+  const codeTab = linked && (picked === 'code' || code.topics.length > 0 || !code.computed || code.stale)
+  const part: Part = picked === 'summary' && !meeting.recorded ? 'notes' : picked === 'code' && !codeTab ? 'summary' : picked
   const panelId = useId()
   const tabId = (key: Part | 'comparison') => (key === 'comparison' ? COMPARISON_TOGGLE_ID : `${panelId}-${key}`)
   // Lists and cards use the width; running text keeps to the reading column.
@@ -214,6 +218,7 @@ function MeetingView({
           ...summaryTab,
           ...(meeting.recorded ? [itemsTab, ...noteTabs] : [...noteTabs, itemsTab]),
           { key: 'decisions' as const, label: 'Decisions', id: tabId('decisions') },
+          ...(codeTab ? [{ key: 'code' as const, label: 'Code', id: tabId('code') }] : []),
           ...(detail.comparison ? [{ key: 'comparison' as const, label: 'Differences', count: toChoose, countLabel: `${String(toChoose)} left to choose`, id: tabId('comparison') }] : []),
         ]
   const selectedTab = tabs.length === 0 ? null : comparisonOpen ? 'comparison' : part
@@ -260,7 +265,7 @@ function MeetingView({
   return (
     <>
       <MeetingTopBar detail={detail} onError={setActionError} flash={flash} onFlash={setFlash} />
-      <article ref={pageRef} className={styles.scroll} aria-labelledby="meeting-title">
+      <article ref={pageRef} className={cx(styles.scroll, 'enter')} aria-labelledby="meeting-title">
         <div className={styles.page}>
           <TitleEditor title={meeting.title} onSave={(title) => rename.mutateAsync({ title })} />
           <div className={styles.meta}>
@@ -338,9 +343,11 @@ function MeetingView({
                 {meeting.recorded && (
                   <div className={styles.part} hidden={shown !== 'summary'}>
                     <SummarySection ref={summaryRef} detail={detail} state={state} searchPhrases={searchPhrases} />
-                    {detail.summary && (
-                      <CodeSection meetingId={meeting.id} queueBusy={queueBusy} onFlash={setFlash} onError={setActionError} />
-                    )}
+                  </div>
+                )}
+                {codeTab && (
+                  <div className={styles.part} hidden={shown !== 'code'}>
+                    <CodeSection meetingId={meeting.id} queueBusy={queueBusy} onFlash={setFlash} onError={setActionError} />
                   </div>
                 )}
                 <div className={styles.part} hidden={shown !== 'actions'}>

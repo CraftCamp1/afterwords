@@ -1,9 +1,7 @@
 .section {
-  margin-top: var(--space-6);
   scroll-margin-top: 16px;
 }
 
-/* Same size as the Summary heading above it. */
 .heading {
   margin: 0 0 8px;
   font-size: var(--fs-part);

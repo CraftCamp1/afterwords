@@ -14,9 +14,12 @@ export function LogseqDbSettings() {
     <>
       {s ? (
         <>
-          <p className={styles.engineText} role="status">
-            {logseqStatusText(s)}
-          </p>
+          <ol className={styles.steps}>
+            <li>In Logseq, open Settings, then Features, and turn on HTTP APIs server.</li>
+            <li>Click the API button in Logseq's toolbar, add a token under Authorization tokens and start the server.</li>
+            <li>Paste the token here and save it.</li>
+            <li>Open the graph in Logseq and choose it here.</li>
+          </ol>
           <TokenForm stored={s.token_stored === true} />
           <GraphForm chosen={s.chosen_graph} open={s.open_graph ?? null} />
         </>
@@ -26,7 +29,12 @@ export function LogseqDbSettings() {
         </p>
       ) : null}
       <div className={styles.formActions}>
-        <Button type="button" variant="ghost" size="sm" disabled={status.isFetching} onClick={() => void status.refetch()}>
+        {s && (
+          <p className={styles.hint} role="status">
+            {logseqStatusText(s)}
+          </p>
+        )}
+        <Button type="button" size="sm" disabled={status.isFetching} onClick={() => void status.refetch()}>
           Check again
         </Button>
       </div>
@@ -63,37 +71,37 @@ function TokenForm({ stored }: { stored: boolean }) {
     <form className={styles.form} onSubmit={submit}>
       <Field
         label="Logseq API token"
-        hint={`${stored ? 'A token is stored.' : 'No token stored.'} You set it in Logseq's API server settings.`}
+        hint={stored ? 'A token is stored.' : 'No token stored.'}
       >
         {(id, describedBy) => (
-          <input
-            id={id}
-            type="password"
-            className={controls.input}
-            aria-describedby={describedBy}
-            value={value}
-            placeholder={stored ? 'Paste a new token to replace it' : undefined}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => setValue(e.target.value)}
-          />
+          <div className={styles.fieldRow}>
+            <input
+              id={id}
+              type="password"
+              className={controls.input}
+              aria-describedby={describedBy}
+              value={value}
+              placeholder={stored ? 'Paste a new token to replace it' : undefined}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setValue(e.target.value)}
+            />
+            <Button type="submit" disabled={!value.trim() || token.isPending}>
+              Save token
+            </Button>
+            {stored && (
+              <Button icon="trash" variant="ghost" disabled={token.isPending} onClick={() => send(null)}>
+                Remove token
+              </Button>
+            )}
+          </div>
         )}
       </Field>
-      <div className={styles.formActions}>
-        <Button type="submit" variant="primary" size="sm" disabled={!value.trim() || token.isPending}>
-          Save token
-        </Button>
-        {stored && (
-          <Button type="button" variant="ghost" size="sm" disabled={token.isPending} onClick={() => send(null)}>
-            Remove token
-          </Button>
-        )}
-        {error && (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        )}
-      </div>
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
     </form>
   )
 }
@@ -122,35 +130,37 @@ function GraphForm({ chosen, open }: { chosen: string; open: string | null }) {
     <form className={styles.form} onSubmit={submit}>
       <Field
         label="Graph to export to"
-        hint="The name as Logseq shows it. It must be the graph open in Logseq."
+        hint="The name as Logseq shows it."
       >
         {(id, describedBy) => (
-          <input
-            id={id}
-            className={controls.input}
-            aria-describedby={describedBy}
-            value={value}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => setDraft(e.target.value)}
-          />
+          <div className={styles.fieldRow}>
+            <input
+              id={id}
+              className={controls.input}
+              aria-describedby={describedBy}
+              value={value}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+            <Button type="submit" disabled={value.trim() === chosen || graph.isPending}>
+              Save graph
+            </Button>
+          </div>
         )}
       </Field>
-      <div className={styles.formActions}>
-        <Button type="submit" variant="primary" size="sm" disabled={value.trim() === chosen || graph.isPending}>
-          Save graph
-        </Button>
-        {open && open !== chosen && (
-          <Button type="button" variant="ghost" size="sm" disabled={graph.isPending} onClick={() => save(open)}>
+      {open && open !== chosen && (
+        <div className={styles.formActions}>
+          <Button size="sm" disabled={graph.isPending} onClick={() => save(open)}>
             Use the open graph "{open}"
           </Button>
-        )}
-        {error && (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        )}
-      </div>
+        </div>
+      )}
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
     </form>
   )
 }

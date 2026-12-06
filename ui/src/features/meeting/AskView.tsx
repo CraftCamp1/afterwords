@@ -364,7 +364,7 @@ function Exchange({ question: q, retrying, queueBusy, consent, onCancelRetry, on
                 </Popover>
               )}
             </div>
-            <Button size="sm" variant="ghost" onClick={onDelete} aria-label="Delete this question">
+            <Button icon="trash" size="sm" variant="ghost" onClick={onDelete} aria-label="Delete this question">
               Delete
             </Button>
           </div>

@@ -260,6 +260,9 @@ def test_the_log_is_exported_as_one_markdown_or_word_document(deps, tmp_path, ca
         assert word["path"].endswith("Customer X decisions.docx")
         assert (path.parent / "Customer X decisions.docx").read_bytes().startswith(b"PK")
 
+        picked = client.post(f"/series/{series}/export", json={"folder": str(out.parent / "picked")}).json()
+        assert picked == {"path": str((out.parent / "picked").resolve() / "Customer X decisions.md")}
+
         # Exporting again replaces the app's own file; an edited one stops the export.
         client.post(f"/meetings/{second}/decisions", json={"kind": "agreed", "text": "New supplier"})
         assert client.post(f"/series/{series}/export", json={}).status_code == 200

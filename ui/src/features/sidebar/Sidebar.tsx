@@ -175,16 +175,6 @@ export function Sidebar(props: Props) {
 
       <div className={styles.rule} />
 
-      {tags.data && tagCounts && (
-        <SideTags
-          tags={tags.data}
-          counts={tagCounts}
-          activeId={filters.tagId}
-          onPick={(tagId) => onFiltersChange({ ...filters, tagId })}
-          after={<div className={styles.rule} />}
-        />
-      )}
-
       <div className={styles.listHead}>
         <span className={styles.listTitle}>{listTitle}</span>
         <Menu
@@ -228,6 +218,16 @@ export function Sidebar(props: Props) {
           recording={props.recording}
           selectedId={props.selectedId}
           onSelect={(id) => props.onOpen(id)}
+        />
+      )}
+
+      {tags.data && tagCounts && (
+        <SideTags
+          tags={tags.data}
+          counts={tagCounts}
+          activeId={filters.tagId}
+          onPick={(tagId) => onFiltersChange({ ...filters, tagId })}
+          before={<div className={styles.rule} />}
         />
       )}
 

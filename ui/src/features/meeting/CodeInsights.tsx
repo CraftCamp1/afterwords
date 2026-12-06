@@ -226,7 +226,7 @@ function Version({ insight: v, retrying, queueBusy, consent, onCancelRetry, onRe
               </Popover>
             )}
           </div>
-          <Button size="sm" variant="ghost" onClick={onDelete} aria-label="Delete these code insights">
+          <Button icon="trash" size="sm" variant="ghost" onClick={onDelete} aria-label="Delete these code insights">
             Delete
           </Button>
         </div>

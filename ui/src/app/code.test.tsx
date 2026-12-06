@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import { createMockServer } from '../mocks/node'
@@ -139,10 +139,15 @@ describe('code folders in settings', () => {
   })
 })
 
+async function whereInCode() {
+  fireEvent.click(await screen.findByRole('tab', { name: 'Code' }, WAIT))
+  return screen.findByRole('region', { name: 'Where in the code' }, WAIT)
+}
+
 describe('where in the code on a meeting', () => {
   it('lists the matches under each topic', async () => {
     renderApp('#/meetings/1')
-    const section = await screen.findByRole('region', { name: 'Where in the code' })
+    const section = await whereInCode()
     expect(within(section).getByRole('heading', { name: 'Write the migration checklist', level: 3 })).toBeInTheDocument()
     expect(within(section).getByText('migrate_notes')).toBeInTheDocument()
     expect(within(section).getByText('src/migrate/notes.py:42')).toBeInTheDocument()
@@ -169,7 +174,7 @@ describe('where in the code on a meeting', () => {
 
   it('offers Look again when the matches are stale, and says when nothing is found', async () => {
     const { user, db } = renderApp('#/meetings/4')
-    const section = await screen.findByRole('region', { name: 'Where in the code' })
+    const section = await whereInCode()
     expect(within(section).getByText('The summary or the code has changed.')).toBeInTheDocument()
     expect(within(section).getByText('RecordingBar')).toBeInTheDocument()
 
@@ -187,7 +192,7 @@ describe('where in the code on a meeting', () => {
       const stored = db.codeMatches.get(4)
       if (stored) stored.topics = []
     })
-    const section = await screen.findByRole('region', { name: 'Where in the code' })
+    const section = await whereInCode()
     expect(within(section).getByText('The summary or the code has changed.')).toBeInTheDocument()
     expect(within(section).getByRole('button', { name: 'Look again' })).toBeInTheDocument()
     expect(within(section).queryByText(/^Nothing in the linked folders/)).not.toBeInTheDocument()
@@ -195,7 +200,7 @@ describe('where in the code on a meeting', () => {
 
   it('offers Look in the code when the matches were never made', async () => {
     const { user, db } = renderApp('#/meetings/10')
-    const section = await screen.findByRole('region', { name: 'Where in the code' })
+    const section = await whereInCode()
     expect(within(section).getByText('Not looked up in the code yet.')).toBeInTheDocument()
     expect(within(section).queryByRole('listitem')).not.toBeInTheDocument()
 
@@ -209,7 +214,7 @@ describe('where in the code on a meeting', () => {
   it('copies the relative path with its line', async () => {
     const { user } = renderApp('#/meetings/1')
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
-    const section = await screen.findByRole('region', { name: 'Where in the code' })
+    const section = await whereInCode()
     await user.click(within(section).getByRole('button', { name: 'Copy path src/migrate/notes.py:42' }))
     expect(writeText).toHaveBeenCalledWith('src/migrate/notes.py:42')
     expect(await screen.findByText('Path copied')).toBeInTheDocument()

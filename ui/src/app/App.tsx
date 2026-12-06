@@ -325,7 +325,7 @@ export function App() {
             inert={sidebarOpen}
           >
             {!sidebarOverlay && <SearchBox {...searchProps} place="top" aboveDrawer={drawerBeside} />}
-            <div className={styles.column}>
+            <div key={route.view} className={cx(styles.column, 'enter')}>
               {route.view === 'settings' ? (
                 <SettingsPage theme={theme} section={route.section} />
               ) : route.view === 'action-items' ? (

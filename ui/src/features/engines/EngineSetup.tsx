@@ -115,7 +115,7 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   const model = field('model', {
     label: 'Model',
     hint:
-      status.name === 'ollama' ? 'A model you have pulled, such as qwen3:14b.' : 'The model name the service expects.',
+      status.name === 'ollama' ? 'A model you have pulled, such as qwen3:14b.' : '',
     saved: status.model,
     onSave: (v) => saveEngine('model', v),
   })

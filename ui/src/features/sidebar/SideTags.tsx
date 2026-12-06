@@ -21,12 +21,12 @@ interface Props {
   counts: Map<number, number>
   activeId: number | null
   onPick: (tagId: number | null) => void
-  /** Shown under the tags, and not at all when there are none. */
-  after?: ReactNode
+  /** Shown over the tags, and not at all when there are none. */
+  before?: ReactNode
 }
 
 /** The tags in use, most used first. A click shows only that tag's meetings; a second click shows all again. */
-export function SideTags({ tags, counts, activeId, onPick, after }: Props) {
+export function SideTags({ tags, counts, activeId, onPick, before }: Props) {
   const [all, setAll] = useState(false)
   const [folded, setFolded] = useState(readFolded)
   const headingId = useId()
@@ -42,6 +42,7 @@ export function SideTags({ tags, counts, activeId, onPick, after }: Props) {
 
   return (
     <>
+      {before}
       <section className={styles.tags} aria-labelledby={headingId}>
         <h2 id={headingId} className={cx(styles.listTitle, styles.tagsTitle)}>
           <button
@@ -85,7 +86,6 @@ export function SideTags({ tags, counts, activeId, onPick, after }: Props) {
           </button>
         ) : null}
       </section>
-      {after}
     </>
   )
 }

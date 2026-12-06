@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { LogoMark } from '../../components/LogoMark'
 import { MarkdownView } from '../../components/Markdown'
+import { APP_NAME } from '../../lib/appName'
 
 /** The export's first lines: "# title", then the date, length, space and tags as a list. */
 function splitHead(text: string): { title: string; meta: string[]; body: string } {
@@ -29,8 +31,18 @@ export function PrintSheet({ text, onDone }: { text: string; onDone: () => void 
   const { title, meta, body } = splitHead(text)
   return createPortal(
     <div className="print-sheet">
+      <p className="print-brand">
+        <LogoMark className="print-mark" />
+        {APP_NAME}
+      </p>
       {title && <h1 className="print-title">{title}</h1>}
-      {meta.length > 0 && <p className="print-meta">{meta.join('  ·  ')}</p>}
+      {meta.length > 0 && (
+        <ul className="print-meta">
+          {meta.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
       <div className="print-body">
         <MarkdownView text={body} />
       </div>

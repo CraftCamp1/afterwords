@@ -60,7 +60,7 @@ export function KeyField({ status, name, announce }: Props) {
       ? status.is_local
         ? `Used only for ${status.host}. A server on this PC often needs no key.`
         : `Used only for ${status.host}.`
-      : 'Your own key. It is used only for this engine.'
+      : 'Used only for this engine.'
 
   const save = async (event: SubmitEvent) => {
     event.preventDefault()
@@ -120,9 +120,10 @@ export function KeyField({ status, name, announce }: Props) {
           </Button>
           <div className={floating.anchor} ref={anchor}>
             <Button
+              icon="trash"
               ref={removeButton}
               size="sm"
-              variant="danger"
+              variant="ghost"
               aria-haspopup="dialog"
               aria-expanded={confirming}
               onClick={() => setConfirming(!confirming)}

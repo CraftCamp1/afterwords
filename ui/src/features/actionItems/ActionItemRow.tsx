@@ -7,7 +7,7 @@ import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
 import { Menu, type MenuItem } from '../../components/Menu'
 import { Popover } from '../../components/Popover'
-import { dueHint, formatDay, isOverdue, setDate } from '../../lib/actionItems'
+import { dueHint, formatDay, isOverdue, ownerName, setDate } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import controls from '../../styles/controls.module.css'
 import bar from '../meeting/MeetingTopBar.module.css'
@@ -193,7 +193,7 @@ export function ActionItemRow({ item, done, today, showMeeting, owners, onTick, 
 
 /** The person on the row itself: type or pick a name; Enter or leaving the field saves, Escape puts it back. */
 function OwnerField({ item, owners, onSave }: { item: ActionItem; owners: readonly string[]; onSave: (owner: string | null) => Promise<unknown> }) {
-  const saved = item.owner ?? ''
+  const saved = ownerName(item.owner)
   const [draft, setDraft] = useState<string | null>(null)
   const listId = useId()
 
@@ -244,7 +244,7 @@ interface DateProps {
   onSave: (day: string | null) => Promise<unknown>
 }
 
-/** The day, chosen in the system's calendar; what was said in the meeting shows until a day is chosen. */
+/** The day, chosen in the system's calendar. Words such as "next week" are not shown as a day. */
 function DateField({ item, done, today, onSave }: DateProps) {
   const date = setDate(item)
   const hint = dueHint(item)
@@ -253,7 +253,7 @@ function DateField({ item, done, today, onSave }: DateProps) {
   return (
     <span className={cx(styles.date, !date && styles.dateEmpty)}>
       {overdue && <span className={styles.warmDot} aria-hidden="true" />}
-      <span aria-hidden="true">{date ? formatDay(date) : (hint ?? 'Set date')}</span>
+      <span aria-hidden="true">{date ? formatDay(date) : 'Set date'}</span>
       <input
         type="date"
         className={styles.dateInput}

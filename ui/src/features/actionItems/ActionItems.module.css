@@ -121,7 +121,7 @@
 }
 
 .selectRow input {
-  margin-top: 3px;
+  margin-top: 5px;
 }
 
 .selectTask {
@@ -193,6 +193,37 @@
   container-type: inline-size;
 }
 
+/* Names the columns of the rows under it; the widths are the fields' own. */
+.columns {
+  display: flex;
+  gap: 4px;
+  margin-top: var(--space-5);
+  padding: 0 34px 6px 26px;
+  border-bottom: 1px solid var(--divider);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.columns > :first-child {
+  flex: 1;
+}
+
+.columnOwner {
+  width: 116px;
+  padding-left: 10px;
+}
+
+.columnDue {
+  width: 104px;
+  padding-left: 10px;
+}
+
+.columnMeeting {
+  width: 210px;
+  padding-left: 10px;
+}
+
 /* One item: the task, then who, when and where from in columns, so they line up down the list. */
 .row {
   display: grid;
@@ -205,7 +236,7 @@
 .check {
   width: 16px;
   height: 16px;
-  margin-top: 3px;
+  margin-top: 5px;
 }
 
 .check::before {
@@ -338,7 +369,6 @@
 }
 
 .meetingTitle {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -496,5 +526,11 @@
 @media (prefers-reduced-motion: reduce) {
   .chevron {
     transition: none;
+  }
+}
+
+@container (max-width: 760px) {
+  .columns {
+    display: none;
   }
 }

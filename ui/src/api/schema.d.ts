@@ -2821,6 +2821,11 @@ export interface components {
              * @default false
              */
             show_people: boolean;
+            /**
+             * Folder
+             * @description A folder chosen for this file, instead of the export folder
+             */
+            folder?: string | null;
         };
         /** DecisionLogExported */
         DecisionLogExported: {
@@ -3122,6 +3127,11 @@ export interface components {
              * @description Parts to include, in any order; "executive" is the summary cut to its first section. Null or missing means everything but the transcript
              */
             parts?: ("executive" | "summary" | "combined" | "notes" | "other_notes" | "transcript")[] | null;
+            /**
+             * Folder
+             * @description A folder chosen for this file, instead of the space's folder
+             */
+            folder?: string | null;
         };
         /** FoundDecision */
         FoundDecision: {

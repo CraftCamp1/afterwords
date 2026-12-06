@@ -106,7 +106,6 @@ describe('speaker labels', () => {
     expect(await within(section).findByRole('radio', { name: 'Built in (no account)' })).toBeChecked()
     expect(await within(section).findByText(/about 33 MB, from GitHub/)).toBeInTheDocument()
     expect(within(section).queryByLabelText('Hugging Face token')).not.toBeInTheDocument()
-    expect(within(section).getByText(/pyannote is still here: choose it above to switch back/)).toBeInTheDocument()
     await user.click(within(section).getByRole('radio', { name: 'pyannote (needs a Hugging Face account)' }))
     expect(await within(section).findByLabelText('Hugging Face token')).toBeInTheDocument()
     expect(db.settings.speaker_backend).toBe('pyannote')

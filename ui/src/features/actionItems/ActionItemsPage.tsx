@@ -11,6 +11,7 @@ import {
   GROUP_TITLES,
   groupItems,
   NO_OWNER,
+  ownerName,
   ownersOf,
   type Group,
   type StateFilter,
@@ -47,7 +48,7 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
 
   const all = useMemo(() => items.data ?? [], [items.data])
   const owners = useMemo(() => ownersOf(all), [all])
-  const anyWithoutOwner = all.some((i) => !i.owner)
+  const anyWithoutOwner = all.some((i) => !ownerName(i.owner))
   // A chosen owner whose items are all gone (or in the other space) stops filtering.
   const shownOwner = owner === null || owner === NO_OWNER || owners.some((o) => o.toLocaleLowerCase() === owner.toLocaleLowerCase()) ? owner : null
   const shown = filterItems(all, state, shownOwner, ticks.doneAs)
@@ -128,6 +129,14 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
           )}
           {items.isPending && <Loading label="Loading action items" />}
           {items.isError && <ErrorState title="Action items could not be loaded" error={items.error} onRetry={() => void items.refetch()} />}
+          {!picked && groups.length > 0 && (
+            <div className={styles.columns} aria-hidden="true">
+              <span>Task</span>
+              <span className={styles.columnOwner}>Owner</span>
+              <span className={styles.columnDue}>Due</span>
+              <span className={styles.columnMeeting}>Meeting</span>
+            </div>
+          )}
           {items.data && groups.length === 0 && <p className={styles.empty}>{emptyText(all, state, shownOwner, spaceName)}</p>}
           {picked && (
             <ul className={styles.list} aria-label="Action items to select">
@@ -147,7 +156,7 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
                       }}
                     />
                     <span className={styles.selectTask}>{item.task}</span>
-                    {item.owner && <span className={styles.selectOwner}>{item.owner}</span>}
+                    {ownerName(item.owner) && <span className={styles.selectOwner}>{ownerName(item.owner)}</span>}
                   </label>
                 </li>
               ))}

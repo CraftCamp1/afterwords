@@ -122,9 +122,10 @@ function RepoRow({ repo, onRemoved }: { repo: CodeRepo; onRemoved: () => void })
         </Button>
         <div className={floating.anchor} ref={anchor}>
           <Button
+            icon="trash"
             ref={removeButton}
             size="sm"
-            variant="danger"
+            variant="ghost"
             aria-label={`Remove ${repo.name}`}
             aria-haspopup="dialog"
             aria-expanded={confirming}

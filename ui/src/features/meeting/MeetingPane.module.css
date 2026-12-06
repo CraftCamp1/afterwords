@@ -170,6 +170,24 @@
   max-width: var(--reading-width);
 }
 
+/* Each tab's part comes in as it is shown. */
+.part {
+  animation: part-in 200ms var(--ease-out);
+}
+
+@keyframes part-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .part {
+    animation: none;
+  }
+}
+
 .panelWide {
   max-width: none;
 }

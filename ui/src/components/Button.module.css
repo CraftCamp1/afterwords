@@ -19,6 +19,16 @@
   font-size: var(--fs-label);
 }
 
+.icon {
+  flex: none;
+  width: 34px;
+  padding: 0;
+}
+
+.icon.sm {
+  width: 32px;
+}
+
 /* Muted colours, not opacity, so the text stays readable. */
 /* aria-disabled keeps a button focusable while it cannot act, such as one that just started a job. */
 .button:disabled,

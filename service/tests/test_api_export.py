@@ -4,6 +4,7 @@ import sqlite3
 import threading
 import time
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -196,6 +197,19 @@ def test_save_as_word_writes_a_docx_beside_the_markdown_file(deps, tmp_path):
     assert NOTE in document and "SUMMARY-TEXT" not in document
     with open(markdown["path"], encoding="utf-8") as f:
         assert "SUMMARY-TEXT" in f.read()
+
+
+def test_a_folder_chosen_for_the_file_gets_it_without_a_space_folder(deps, tmp_path):
+    meeting_id = add_meeting(deps)
+    chosen = tmp_path / "picked"
+    with client_for(deps) as client:
+        configure(client, export_dir=str(tmp_path / "out"))
+        markdown = client.post(f"/meetings/{meeting_id}/export/file", json={"folder": str(chosen)}).json()
+        word = client.post(f"/meetings/{meeting_id}/export/word", json={"folder": str(chosen)}).json()
+        relative = client.post(f"/meetings/{meeting_id}/export/file", json={"folder": "picked"})
+    assert Path(markdown["path"]).parent == chosen.resolve() == Path(word["path"]).parent
+    assert not (tmp_path / "out").exists()
+    assert relative.status_code == 422
 
 
 def test_obsidian_is_409_until_the_vault_is_set_and_exists(deps, tmp_path):

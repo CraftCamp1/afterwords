@@ -32,6 +32,7 @@ import {
 } from '../../lib/engines'
 import { useSpaceChoices } from '../../lib/spaces'
 import type { MeetingState } from '../../lib/status'
+import { chooseSaveFolder } from '../../lib/saveFolder'
 import { EXPORT_CONTENTS, exportParts, readExportContents, saveExportContents } from '../../lib/exportContents'
 import { FLASH_MS, useSavedFlash } from '../../lib/useSavedFlash'
 import { SidebarButton } from '../sidebar/Sidebar'
@@ -292,19 +293,31 @@ function MoreMenu({
   const hasSummary = Boolean(detail.summary?.body_markdown.trim())
   const parts = exportParts(contents, { summary: hasSummary, combined: hasCombined })
 
-  const saveAs = (to: typeof exportFile, done: (replaced: boolean) => string) => () => {
+  const saveAs = (to: typeof exportFile) => () => {
+    onError(null)
+    void saveNotes().then(async (saved) => {
+      if (!saved) return
+      const folder = await chooseSaveFolder(folders.data?.export_dir)
+      if (folder === null) return
+      to.mutate(
+        { parts, folder },
+        { onSuccess: (result) => onFlash({ text: 'Saved to', path: result.path }), onError: failed },
+      )
+    })
+  }
+  const saveFile = saveAs(exportFile)
+  const saveWord = saveAs(exportWord)
+  const sendToObsidian = () => {
     onError(null)
     void saveNotes().then((saved) => {
       if (!saved) return
-      to.mutate(parts, {
-        onSuccess: (result) => onFlash({ text: done(result.replaced), path: result.path }),
+      exportObsidian.mutate(parts, {
+        onSuccess: (result) =>
+          onFlash({ text: result.replaced ? 'Updated in Obsidian:' : 'Sent to Obsidian:', path: result.path }),
         onError: failed,
       })
     })
   }
-  const saveFile = saveAs(exportFile, () => 'Saved to')
-  const saveWord = saveAs(exportWord, () => 'Saved to')
-  const sendToObsidian = saveAs(exportObsidian, (replaced) => (replaced ? 'Updated in Obsidian:' : 'Sent to Obsidian:'))
 
   const print = () => {
     onError(null)

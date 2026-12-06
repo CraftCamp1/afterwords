@@ -89,12 +89,17 @@ export function filterItems(
     if (state === 'open' && done) return false
     if (state === 'done' && !done) return false
     if (owner === null) return true
-    return owner === NO_OWNER ? !item.owner : ownerKey(item.owner ?? '') === ownerKey(owner)
+    return owner === NO_OWNER ? !ownerName(item.owner) : ownerKey(item.owner ?? '') === ownerKey(owner)
   })
 }
 
-/** The name without a remark in brackets after it: summaries write "Kari (unclear)" for an unsure owner. */
-const ownerName = (owner: string) => owner.replace(/\s*\([^)]*\)\s*$/, '').trim()
+const UNCLEAR = /[(?/]|\b(?:trolig|kanskje|muligens|antagelig|usikker|uklart|foresl\S*|probably|maybe|possibly|likely|unclear|unsure|suggested|tbd|ikke|not|eller|or)\b/i
+
+/** The owner when the summary was sure of one; "Kari (unclear)" or "probably Kari" is no owner. */
+export const ownerName = (owner: string | null | undefined) => {
+  const name = owner?.trim() ?? ''
+  return UNCLEAR.test(name) ? '' : name
+}
 
 const ownerKey = (owner: string) => ownerName(owner).toLocaleLowerCase()
 
@@ -102,7 +107,7 @@ const ownerKey = (owner: string) => ownerName(owner).toLocaleLowerCase()
 export function ownersOf(items: readonly ActionItem[]): string[] {
   const found = new Map<string, string>()
   for (const item of items) {
-    const name = ownerName(item.owner ?? '')
+    const name = ownerName(item.owner)
     if (name && !found.has(ownerKey(name))) found.set(ownerKey(name), name)
   }
   return [...found.values()].sort((a, b) => a.localeCompare(b))

@@ -20,8 +20,7 @@ export function BackupSettings() {
         Backup
       </h2>
       <p className={styles.sectionText}>
-        Copies the database, settings and audio to a new folder inside the one you choose. Nothing is removed from
-        there.
+        Copies the database, settings and audio to a new folder inside the one you choose.
       </p>
       {status.isPending && <Loading label="Loading the backup status" />}
       {status.isError && <ErrorState error={status.error} onRetry={() => void status.refetch()} />}
@@ -83,7 +82,6 @@ function Backup({ status, onRemoved }: { status: BackupStatus; onRemoved: () => 
       <div className={styles.form}>
         <TextField
           label="Backup folder"
-          hint="A full path, such as a folder on another drive or a network share."
           placeholder="D:\Backups"
           maxLength={1000}
           value={draft ?? status.folder}

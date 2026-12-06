@@ -31,6 +31,20 @@
   }
 }
 
+/* Unfolding: the menu slides in from its edge, as the transcript does from the other side. */
+@media (min-width: 820px) and (prefers-reduced-motion: no-preference) {
+  .sidebar {
+    animation: side-in 240ms var(--ease-out);
+  }
+}
+
+@keyframes side-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+
 .brand {
   padding: 0 8px;
   font-size: var(--fs-ui);
@@ -79,7 +93,7 @@
   justify-content: center;
   width: 40px;
   height: 40px;
-  border: 1px solid var(--hair);
+  border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text);
@@ -95,11 +109,11 @@
   flex: none;
   flex-direction: column;
   gap: 2px;
-  margin: 0 -4px;
+  margin: -8px -4px;
 }
 
 .tagsTitle {
-  margin: 0 0 4px;
+  margin: 0;
 }
 
 .tagsFold {

@@ -307,9 +307,10 @@ export function useCodeRepos() {
   })
 }
 
-export function useCodeMatches(id: number) {
+export function useCodeMatches(id: number, enabled = true) {
   return useQuery({
     queryKey: keys.codeMatches(id),
+    enabled,
     queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/code-matches', { params: { path: { meeting_id: id } } })),
   })
 }
@@ -1097,13 +1098,19 @@ export function useRecordingControls() {
   return { start, pause, resume, stop }
 }
 
+interface FileExport {
+  parts: readonly FilePart[] | null
+  /** Chosen for this file; without it the file goes to the space's folder. */
+  folder?: string
+}
+
 export function useExportFile(id: number) {
   return useMutation({
-    mutationFn: (parts: readonly FilePart[] | null) =>
+    mutationFn: ({ parts, folder }: FileExport) =>
       api((c) =>
         c.POST('/meetings/{meeting_id}/export/file', {
           params: { path: { meeting_id: id } },
-          body: { parts: parts ? [...parts] : null },
+          body: { parts: parts ? [...parts] : null, folder },
         }),
       ),
   })
@@ -1111,11 +1118,11 @@ export function useExportFile(id: number) {
 
 export function useExportWord(id: number) {
   return useMutation({
-    mutationFn: (parts: readonly FilePart[] | null) =>
+    mutationFn: ({ parts, folder }: FileExport) =>
       api((c) =>
         c.POST('/meetings/{meeting_id}/export/word', {
           params: { path: { meeting_id: id } },
-          body: { parts: parts ? [...parts] : null },
+          body: { parts: parts ? [...parts] : null, folder },
         }),
       ),
   })
@@ -1190,11 +1197,11 @@ export function useMeetingDecisions(meetingId: number) {
 
 export function useExportDecisionLog(seriesId: number) {
   return useMutation({
-    mutationFn: (to: { format: 'markdown' | 'word'; showPeople: boolean }) =>
+    mutationFn: (to: { format: 'markdown' | 'word'; showPeople: boolean; folder?: string }) =>
       api((c) =>
         c.POST('/series/{series_id}/export', {
           params: { path: { series_id: seriesId } },
-          body: { format: to.format, show_people: to.showPeople },
+          body: { format: to.format, show_people: to.showPeople, folder: to.folder },
         }),
       ),
   })
