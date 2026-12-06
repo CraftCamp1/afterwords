@@ -1695,6 +1695,19 @@ def create_app(
         series_or_404(series_id)
         return [m.Decision.model_validate(asdict(d)) for d in decisions.series_decisions(conn(), series_id)]
 
+    @app.get(
+        "/series/{series_id}/export",
+        operation_id="decisionLogText",
+        tags=["decisions"],
+        responses=NOT_FOUND,
+    )
+    async def decision_log_text(series_id: m.DbId, show_people: bool = False) -> m.DecisionLogText:
+        """The log as Markdown, for printing: what stands now, then each meeting's decisions."""
+        series_or_404(series_id)
+        return m.DecisionLogText(
+            text=exporter.decision_log_text(conn(), series_id, show_people=show_people)
+        )
+
     @app.post(
         "/series/{series_id}/export",
         operation_id="exportDecisionLog",
@@ -1702,16 +1715,16 @@ def create_app(
         responses=EXPORT_PROBLEMS,
     )
     async def export_decision_log(series_id: m.DbId, body: m.DecisionLogExport) -> m.DecisionLogExported:
-        """Writes the log as a read-only page and one Markdown file per decision, for people without
-        the app. 409 when a file the app did not write is in the way."""
+        """Writes the log as a Markdown or Word file in the export folder, for people without the app.
+        409 when a file the app did not write, or one changed since, has the name."""
         series_or_404(series_id)
         try:
-            result = exporter.export_decision_log(
-                conn(), deps.settings, series_id, show_people=body.show_people
+            path = exporter.export_decision_log(
+                conn(), deps.settings, series_id, word=body.format == "word", show_people=body.show_people
             )
         except exporter.ExportError as exc:
             raise export_problem(exc) from None
-        return m.DecisionLogExported(folder=str(result.folder), page=str(result.page), files=result.files)
+        return m.DecisionLogExported(path=str(path))
 
     @app.put(
         "/meetings/{meeting_id}/series",

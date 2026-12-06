@@ -1,4 +1,3 @@
-import json
 import logging
 
 from meetingnotes import store
@@ -225,90 +224,67 @@ def test_a_version_keeps_its_number_when_its_meeting_moves_to_another_series(dep
         assert [(v["number"], v["series_id"]) for v in recorded] == [(1, series), (2, series)]
 
 
-def test_the_log_is_exported_as_a_page_and_a_file_per_decision(deps, tmp_path, caplog):
+def test_the_log_is_exported_as_one_markdown_or_word_document(deps, tmp_path, caplog):
     caplog.set_level(logging.DEBUG)
     out = tmp_path / "out"
     with client_for(deps) as client:
         client.patch("/settings", json={"export_dir": str(out)})
         series, first, second = log_with_two_meetings(client, deps)
         assert client.post("/series/999/export", json={}).status_code == 404
+        assert client.get("/series/999/export").status_code == 404
         one = client.post(
             f"/meetings/{first}/decisions",
-            json={"kind": "agreed", "text": "Delivery by <b>20 December</b>", "person": "Kari"},
+            json={"kind": "agreed", "text": "Delivery by 20 December", "person": "Kari"},
         ).json()["recorded"][0]
-        client.post(f"/meetings/{first}/decisions", json={"kind": "agreed", "text": "# Weekly: stays"})
+        client.post(f"/meetings/{first}/decisions", json={"kind": "agreed", "text": "Weekly stays"})
         client.post(
             f"/meetings/{second}/decisions",
             json={"kind": "changed", "text": "Delivery by 15 January", "decision_id": one["decision_id"]},
         )
 
         result = client.post(f"/series/{series}/export", json={}).json()
-        folder = out.resolve() / "Decision log" / "Customer X"
-        assert result == {"folder": str(folder), "page": str(folder / "index.html"), "files": 2}
-        page = (folder / "index.html").read_text(encoding="utf-8")
-        assert "Decided on 2026-12-04" in page and "Delivery by 15 January" in page
-        assert "&lt;b&gt;20 December&lt;/b&gt;" in page and "<b>" not in page
-        assert "Kari" not in page and "<script" not in page and "http" not in page.replace("http-equiv", "")
-        first_file = folder / "D-001 Delivery by b20 December-b.md"
-        assert sorted(p.name for p in folder.iterdir()) == [
-            ".decision-log.json",
-            first_file.name,
-            "D-002 # Weekly - stays.md",
-            "index.html",
-        ]
-        text_one = first_file.read_text(encoding="utf-8")
-        front = '---\nid: D-001\ntitle: "Delivery by <b>20 December</b>"\nstatus: changed\n'
-        assert text_one.startswith(front)
-        assert text_one.index("## 2026-11-20: agreed") < text_one.index("## 2026-12-04: changed")
-        assert "Kari" not in text_one
-        assert "\n\\# Weekly: stays\n" in (folder / "D-002 # Weekly - stays.md").read_text(encoding="utf-8")
+        path = out.resolve() / "Decision log" / "Customer X decisions.md"
+        assert result == {"path": str(path)}
+        assert path.read_text(encoding="utf-8") == (
+            "# Customer X: decisions\n\n"
+            "## 2026-12-04\n\n"
+            "- **D-1 Changed** Delivery by 15 January\n\n"
+            "## 2026-11-20\n\n"
+            "- **D-1 Agreed** Delivery by 20 December *(replaced later)*\n"
+            "- **D-2 Agreed** Weekly stays\n"
+        )
+        shown = client.get(f"/series/{series}/export", params={"show_people": True}).json()["text"]
+        assert "Delivery by 20 December (Kari) *(replaced later)*" in shown
 
-        client.post(f"/series/{series}/export", json={"show_people": True})
-        assert "(Kari)" in (folder / "index.html").read_text(encoding="utf-8")
-        assert "Decided by: Kari" in first_file.read_text(encoding="utf-8")
+        word = client.post(f"/series/{series}/export", json={"format": "word", "show_people": True}).json()
+        assert word["path"].endswith("Customer X decisions.docx")
+        assert (path.parent / "Customer X decisions.docx").read_bytes().startswith(b"PK")
 
-        # An edited file is never overwritten, and nothing else is written then either.
-        first_file.write_text("mine", encoding="utf-8")
-        before = (folder / "index.html").read_bytes()
+        # Exporting again replaces the app's own file; an edited one stops the export.
+        client.post(f"/meetings/{second}/decisions", json={"kind": "agreed", "text": "New supplier"})
+        assert client.post(f"/series/{series}/export", json={}).status_code == 200
+        assert "New supplier" in path.read_text(encoding="utf-8")
+        path.write_text("mine", encoding="utf-8")
         refused = client.post(f"/series/{series}/export", json={})
         assert refused.status_code == 409 and str(tmp_path) not in refused.text
-        assert first_file.read_text(encoding="utf-8") == "mine"
-        assert (folder / "index.html").read_bytes() == before
-        first_file.unlink()
-
-        # A decision that left the log takes its unchanged file with it; a stranger's file stays.
-        (folder / "notes.txt").write_text("keep", encoding="utf-8")
-        versions = client.get(f"/series/{series}/decisions").json()[1]["versions"]
-        client.delete(f"/decisions/versions/{versions[0]['id']}")
-        assert client.post(f"/series/{series}/export", json={}).json()["files"] == 1
-        assert sorted(p.name for p in folder.iterdir()) == [
-            ".decision-log.json",
-            first_file.name,
-            "index.html",
-            "notes.txt",
-        ]
-
-        # Another series whose name gives the same folder does not take it over.
-        client.patch(f"/series/{series}", json={"name": "Customer Y"})
-        twin = client.post("/series", json={"name": "Customer X."}).json()["id"]
-        assert client.post(f"/series/{twin}/export", json={}).status_code == 409
-    logged = caplog.text
-    assert "Delivery" not in logged and "Kari" not in logged and "Customer X" not in logged
-
-
-def test_an_export_cut_short_before_its_manifest_is_picked_up_again(deps, tmp_path):
-    out = tmp_path / "out"
-    with client_for(deps) as client:
-        client.patch("/settings", json={"export_dir": str(out)})
-        series, first, _ = log_with_two_meetings(client, deps)
-        client.post(f"/meetings/{first}/decisions", json={"kind": "agreed", "text": "One"})
-        client.post(f"/series/{series}/export", json={})
-        folder = out.resolve() / "Decision log" / "Customer X"
-        outside = tmp_path / "outside.md"
-        outside.write_text("x", encoding="utf-8")
-        odd = {"series": series, "files": {"../../../outside.md": "0" * 64}}
-        (folder / ".decision-log.json").write_text(json.dumps(odd), encoding="utf-8")
+        assert path.read_text(encoding="utf-8") == "mine"
+        path.unlink()
         assert client.post(f"/series/{series}/export", json={}).status_code == 200
-        assert outside.exists()
-        manifest = json.loads((folder / ".decision-log.json").read_text(encoding="utf-8"))
-        assert "D-001 One.md" in manifest["files"]
+
+        # Another series whose name gives the same file does not take it over.
+        twin = client.post("/series", json={"name": "Customer/X"}).json()["id"]
+        client.patch(f"/series/{series}", json={"name": "Customer-X"})
+        client.post(f"/series/{series}/export", json={})
+        assert client.post(f"/series/{twin}/export", json={}).status_code == 409
+        (path.parent / "Customer-X decisions.md").unlink()
+        assert client.post(f"/series/{twin}/export", json={}).status_code == 200
+    logged = caplog.text
+    assert "Delivery" not in logged and "Kari" not in logged and "Customer" not in logged
+
+
+def test_a_series_without_decisions_exports_a_document_that_says_so(deps, tmp_path):
+    with client_for(deps) as client:
+        client.patch("/settings", json={"export_dir": str(tmp_path / "out")})
+        series = client.post("/series", json={"name": "Board"}).json()["id"]
+        text_out = client.get(f"/series/{series}/export").json()["text"]
+        assert text_out == "# Board: decisions\n\nNo decisions yet.\n"

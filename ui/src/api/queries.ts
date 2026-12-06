@@ -1190,9 +1190,22 @@ export function useMeetingDecisions(meetingId: number) {
 
 export function useExportDecisionLog(seriesId: number) {
   return useMutation({
+    mutationFn: (to: { format: 'markdown' | 'word'; showPeople: boolean }) =>
+      api((c) =>
+        c.POST('/series/{series_id}/export', {
+          params: { path: { series_id: seriesId } },
+          body: { format: to.format, show_people: to.showPeople },
+        }),
+      ),
+  })
+}
+
+/** The log as text for the print dialog. */
+export function useDecisionLogText(seriesId: number) {
+  return useMutation({
     mutationFn: (showPeople: boolean) =>
       api((c) =>
-        c.POST('/series/{series_id}/export', { params: { path: { series_id: seriesId } }, body: { show_people: showPeople } }),
+        c.GET('/series/{series_id}/export', { params: { path: { series_id: seriesId }, query: { show_people: showPeople } } }),
       ),
   })
 }

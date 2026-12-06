@@ -14,7 +14,7 @@ import styles from './Compare.module.css'
 import bar from './MeetingTopBar.module.css'
 import { useNoteDrafts } from './noteDraftsContext'
 
-const LABEL = 'Update combined notes with your choices'
+const LABEL = 'Update combined summary with your choices'
 
 interface Props {
   detail: MeetingDetail
@@ -26,7 +26,7 @@ interface Props {
 }
 
 /**
- * Queues the update of the combined notes with the choices. The text goes to the engine again, so a
+ * Queues the update of the combined summary with the choices. The text goes to the engine again, so a
  * host not yet accepted is asked about first, as for a comparison.
  */
 export function ApplyChoices({ detail, comparison, liveJob, above = false }: Props) {
@@ -91,7 +91,7 @@ export function ApplyChoices({ detail, comparison, liveJob, above = false }: Pro
             onClose={() => setAsking(false)}
           >
             <div className={bar.confirm}>
-              <p className={bar.confirmTitle}>Update the combined notes?</p>
+              <p className={bar.confirmTitle}>Update the combined summary?</p>
               <p className={styles.cloudNotice}>
                 <Icon name="cloud" size={15} />
                 <span>{choicesCloudText(info.data ?? { destination: null })}</span>

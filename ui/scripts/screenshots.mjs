@@ -352,7 +352,7 @@ const SHOTS = [
   {
     name: 'compare-notes-pointer',
     path: '/#/meetings/10?tab=combined',
-    act: (page) => scrollPageTo(page.getByRole('region', { name: 'Combined notes' })),
+    act: (page) => scrollPageTo(page.getByRole('region', { name: 'Combined summary' })),
   },
   { name: 'comparison-view', path: '/#/meetings/10?tab=comparison' },
   { name: 'comparison-view-no-drawer', path: '/#/meetings/10?tab=comparison', act: closeDrawer },
@@ -385,7 +385,7 @@ const SHOTS = [
     act: async (page) => {
       await closeDrawer(page)
       await page.getByRole('button', { name: 'Accept suggestions' }).click()
-      await scrollPageTo(page.getByRole('button', { name: 'Update combined notes with your choices' }))
+      await scrollPageTo(page.getByRole('button', { name: 'Update combined summary with your choices' }))
     },
   },
   {
@@ -395,7 +395,7 @@ const SHOTS = [
       await closeDrawer(page)
       await page.getByRole('button', { name: 'Accept suggestions' }).click()
       await page.getByRole('radiogroup', { name: 'When the board gets the plan' }).getByText('Keep both').click()
-      await scrollPageTo(page.getByRole('button', { name: 'Update combined notes with your choices' }))
+      await scrollPageTo(page.getByRole('button', { name: 'Update combined summary with your choices' }))
     },
   },
   {
@@ -421,8 +421,8 @@ const SHOTS = [
     path: '/#/meetings/10?tab=combined',
     act: async (page) => {
       await page.evaluate((key) => localStorage.setItem(key, 'true'), COMPARE_CLOUD_KEY)
-      await page.getByRole('textbox', { name: 'Combined notes' }).press('End')
-      await page.getByRole('textbox', { name: 'Combined notes' }).type(' Checked with the board.')
+      await page.getByRole('textbox', { name: 'Combined summary' }).press('End')
+      await page.getByRole('textbox', { name: 'Combined summary' }).type(' Checked with the board.')
       await page.getByRole('button', { name: 'Compare again' }).click()
     },
   },

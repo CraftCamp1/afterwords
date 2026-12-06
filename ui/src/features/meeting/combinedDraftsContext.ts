@@ -43,7 +43,7 @@ export async function saveTypedText(
   if (!(await notes.saveNow(meetingId))) return { what: 'Notes', error: notes.get(meetingId)?.error }
   if (comparisonId == null) return null
   const key = combinedKey(meetingId, comparisonId)
-  if (!(await combined.saveNow(key))) return { what: 'Combined notes', error: combined.get(key)?.error }
+  if (!(await combined.saveNow(key))) return { what: 'Combined summary', error: combined.get(key)?.error }
   return null
 }
 

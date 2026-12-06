@@ -49,7 +49,7 @@ function renderApp() {
 }
 
 async function openImport(user: ReturnType<typeof userEvent.setup>) {
-  await screen.findByText('Weekly sync: release planning')
+  await screen.findAllByText('Weekly sync: release planning')
   await user.click(screen.getByRole('button', { name: 'New meeting' }))
   await user.click(screen.getByRole('menuitem', { name: /^From an audio file/ }))
 }
@@ -131,7 +131,7 @@ describe('importing an audio file', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import an audio file' })).not.toBeInTheDocument())
 
     finish()
-    expect(await screen.findByText('Import late')).toBeInTheDocument()
+    expect(await screen.findAllByText('Import late')).not.toHaveLength(0)
     expect(screen.queryByRole('heading', { name: 'Import late', level: 1 })).not.toBeInTheDocument()
   })
 })

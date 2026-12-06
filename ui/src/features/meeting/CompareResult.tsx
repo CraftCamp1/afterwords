@@ -1,12 +1,14 @@
-import { useEffect, useId, useState, type Ref } from 'react'
+import { useEffect, useId, useRef, useState, type Ref } from 'react'
 import { errorText } from '../../api/errors'
 import { useComparisons, useEngines } from '../../api/queries'
 import type { Comparison, ComparisonVersion, EngineStatus, Job, MeetingDetail } from '../../api/types'
 import { Button } from '../../components/Button'
+import { MarkdownView } from '../../components/Markdown'
 import { Menu } from '../../components/Menu'
 import { ErrorState, Loading } from '../../components/States'
 import { writerName } from '../../lib/engines'
 import { choicesSupported } from '../../lib/compare'
+import { cx } from '../../lib/cx'
 import { formatDateTime } from '../../lib/format'
 import { useSaveAnnouncement } from '../../lib/useSaveAnnouncement'
 import { useSavedFlash } from '../../lib/useSavedFlash'
@@ -44,7 +46,7 @@ export function CompareResult({ detail, liveJob, version, onOpenComparison, paus
   const { shown, older, olderQuery, pickedId, pick } = version
 
   return (
-    <section ref={ref} className={styles.section} aria-label="Combined notes">
+    <section ref={ref} className={styles.section} aria-label="Combined summary">
       {older && olderQuery.isPending && <Loading label="Loading the version" />}
       {older && olderQuery.isError && <ErrorState error={olderQuery.error} />}
       {shown && (
@@ -56,9 +58,9 @@ export function CompareResult({ detail, liveJob, version, onOpenComparison, paus
             </span>
             {versions.data && versions.data.length > 1 && (
               <Menu
-                label="Combined notes version"
+                label="Combined summary version"
                 button={`${versions.data.length} versions`}
-                buttonLabel={`${String(versions.data.length)} versions of the combined notes`}
+                buttonLabel={`${String(versions.data.length)} versions of the combined summary`}
                 buttonClassName={bar.ghost}
                 items={versions.data.map((v, i) => ({
                   key: String(v.id),
@@ -113,9 +115,13 @@ function CombinedNotes({ meetingId, comparison, older, paused, updating }: Combi
   const status = draft?.status ?? 'saved'
   const saved = useSavedFlash()
   const [previous, setPrevious] = useState(status)
-  const announcement = useSaveAnnouncement(status, 'Combined notes')
+  const announcement = useSaveAnnouncement(status, 'Combined summary')
   const headingId = useId()
   const noteId = useId()
+  // Read as formatted text, like the summary; the Markdown shows only while editing.
+  const [editing, setEditing] = useState(false)
+  const editor = useRef<HTMLTextAreaElement>(null)
+  const editButton = useRef<HTMLButtonElement>(null)
   if (status !== previous) {
     setPrevious(status)
     if (status === 'saved') saved.show()
@@ -130,37 +136,56 @@ function CombinedNotes({ meetingId, comparison, older, paused, updating }: Combi
   return (
     <div>
       <div className={styles.labelRow}>
-        <h2 id={headingId} className={styles.label}>
-          Combined notes
+        <h2 id={headingId} className={styles.sectionTitle}>
+          Combined summary
         </h2>
         {edited && <span className={styles.mark}>Edited</span>}
         {!readOnly && saved.visible && <span className={styles.mark}>Saved</span>}
+        {!readOnly && (
+          <Button
+            ref={editButton}
+            size="sm"
+            variant="ghost"
+            className={styles.editToggle}
+            onClick={() => {
+              if (editing) void drafts.flush(key)
+              setEditing(!editing)
+              // The other of the two takes the focus the click had.
+              window.setTimeout(() => (editing ? editButton.current : editor.current)?.focus(), 0)
+            }}
+          >
+            {editing ? 'Done' : 'Edit'}
+          </Button>
+        )}
       </div>
-      <textarea
-        className={styles.editor}
-        aria-labelledby={headingId}
-        aria-describedby={readOnly ? noteId : undefined}
-        value={older ? comparison.body_markdown : text}
-        readOnly={readOnly}
-        spellCheck={!readOnly}
-        onChange={(e) => drafts.edit(key, e.target.value)}
-        onBlur={() => {
-          if (!readOnly) void drafts.flush(key)
-        }}
-      />
+      {editing && !readOnly ? (
+        <textarea
+          ref={editor}
+          className={styles.editor}
+          aria-labelledby={headingId}
+          value={text}
+          spellCheck
+          onChange={(e) => drafts.edit(key, e.target.value)}
+          onBlur={() => void drafts.flush(key)}
+        />
+      ) : (
+        <div role="group" aria-labelledby={headingId} aria-describedby={readOnly ? noteId : undefined} className={cx(readOnly && styles.paused)}>
+          <MarkdownView text={older ? comparison.body_markdown : text} />
+        </div>
+      )}
       {readOnly && (
         <p id={noteId} className={styles.muted}>
           {older
             ? `${OLDER_VERSION_HINT} Only the latest version can be edited and is exported.`
             : updating
-              ? 'Editing is paused while the combined notes are updated with your choices.'
+              ? 'Editing is paused while the combined summary is updated with your choices.'
               : 'Editing is paused while the notes are compared.'}
         </p>
       )}
       {!older && status === 'failed' && (
         <p className={styles.error}>
           {tooLong
-            ? `The combined notes can be at most ${MAX_DRAFT_CHARS.toLocaleString('en-GB')} characters, so they are not saved.`
+            ? `The combined summary can be at most ${MAX_DRAFT_CHARS.toLocaleString('en-GB')} characters, so it is not saved.`
             : `${errorText(draft?.error)} Your text is kept here and saving is tried again every few seconds.`}
         </p>
       )}

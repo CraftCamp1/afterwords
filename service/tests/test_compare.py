@@ -783,10 +783,10 @@ def test_export_has_the_combined_draft_and_the_added_notes_as_parts(cdeps, tmp_p
     conn.close()
     markdown = export.render_markdown(loaded)
     assert export.included_parts(loaded, None) == ("combined", "notes", "other_notes")
-    assert "## Combined notes\n\n### Decisions\n- COMBINED-DRAFT" in markdown
+    assert "## Combined summary\n\n### Decisions\n- COMBINED-DRAFT" in markdown
     assert "## Notes from others\n\n### Colleague A\n\n#### Their heading\n- OTHER-NOTE" in markdown
     assert (
-        markdown.index("## Combined notes")
+        markdown.index("## Combined summary")
         < markdown.index("## My notes")
         < markdown.index("## Notes from others")
     )
@@ -796,7 +796,7 @@ def test_export_has_the_combined_draft_and_the_added_notes_as_parts(cdeps, tmp_p
     llm = export.render_llm(loaded, ["combined", "other_notes"])
     assert "combined notes (an AI model's draft" in llm and "each under its author's name" in llm
     page = export.render_logseq_page(loaded, "2026-03-02 Notes only")
-    assert "- ## Combined notes\n\t- **Decisions**\n\t\t- COMBINED-DRAFT" in page
+    assert "- ## Combined summary\n\t- **Decisions**\n\t\t- COMBINED-DRAFT" in page
     assert "- ## Notes from others\n\t- **Colleague A**\n\t\t- **Their heading**\n\t\t\t- OTHER-NOTE" in page
     # Text from the notes cannot make Logseq macros or properties.
     assert "{{Colleague B}}" not in page and "{⁠{Colleague B}}" in page

@@ -50,7 +50,7 @@ export function cloudText(info: Pick<CompareInfo, 'own_note' | 'other_notes' | '
 
 /** What an update with choices sends; the notes themselves went with the comparison. */
 export function choicesCloudText(info: Pick<CompareInfo, 'destination'>): string {
-  return `The combined notes and the points they disagree on are sent to ${info.destination ?? 'the cloud'} to update them.`
+  return `The combined summary and the points the notes disagree on are sent to ${info.destination ?? 'the cloud'} to update it.`
 }
 
 /** Disagreements without a choice, and how many of those the recording suggests an answer for. */

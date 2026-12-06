@@ -379,7 +379,7 @@ function ChoicesBar({ comparison, onAccept, onClear }: { comparison: Comparison;
             <Popover label="Clear every choice?" anchor={anchor} trigger={trigger} onClose={() => setConfirming(false)}>
               <div className={bar.confirm}>
                 <p className={bar.confirmTitle}>Clear every choice?</p>
-                <p className={bar.confirmText}>The combined notes stay as they are.</p>
+                <p className={bar.confirmText}>The combined summary stays as it is.</p>
                 <div className={bar.confirmActions}>
                   <Button size="sm" variant="ghost" data-autofocus onClick={close}>
                     Cancel

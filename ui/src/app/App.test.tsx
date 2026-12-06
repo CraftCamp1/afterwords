@@ -205,8 +205,8 @@ describe('the app against the mock service', () => {
 
   it('folds a day in the meeting list away and brings it back', async () => {
     const { user } = renderApp()
-    const title = await screen.findByText('Weekly sync: release planning')
-    const day = title.closest('section')
+    const [title] = await screen.findAllByText('Weekly sync: release planning')
+    const day = title?.closest('section')
     if (!day) throw new Error('no day')
     const heading = within(day).getByRole('button', { expanded: true })
     await user.click(heading)
@@ -222,7 +222,7 @@ describe('the app against the mock service', () => {
 
   it('filters by space', async () => {
     const { user } = renderApp()
-    await screen.findByText('Weekly sync: release planning')
+    await screen.findAllByText('Weekly sync: release planning')
     await pickSpace(user, 'Personal')
     expect(screen.getByRole('button', { name: 'Meetings shown: Personal' })).toBeInTheDocument()
     const list = await screen.findByRole('region', { name: 'Personal' })
@@ -244,7 +244,7 @@ describe('the app against the mock service', () => {
     db.spaces = db.spaces.filter((s) => s.key !== 'side')
     db.revision += 1
     expect(await screen.findByRole('button', { name: 'Meetings shown: All spaces' }, WAIT)).toBeInTheDocument()
-    expect(await screen.findByText('Weekly sync: release planning')).toBeInTheDocument()
+    expect(await screen.findAllByText('Weekly sync: release planning')).not.toHaveLength(0)
   })
 
   it('shows the empty state on a new install', async () => {
@@ -352,7 +352,7 @@ describe('the app against the mock service', () => {
 
   it('filters by a tag picked from the search suggestions', async () => {
     const { user } = renderApp()
-    await screen.findByText('Weekly sync: release planning')
+    await screen.findAllByText('Weekly sync: release planning')
     await user.type(screen.getByRole('searchbox', { name: 'Search meetings' }), 'vend')
     await user.click(await screen.findByRole('button', { name: 'Filter by the tag Vendor' }))
     const pill = await within(screen.getByRole('region', { name: 'Tags' })).findByRole('button', { name: /^Vendor/, pressed: true })
@@ -366,7 +366,7 @@ describe('the app against the mock service', () => {
 
   it('filters by a tag clicked in the side menu and counts its meetings', async () => {
     const { user, db } = renderApp()
-    await screen.findByText('Weekly sync: release planning')
+    await screen.findAllByText('Weekly sync: release planning')
     const tags = screen.getByRole('region', { name: 'Tags' })
     const row = (await within(tags).findAllByRole('button', { pressed: false }))[0]
     if (!row) throw new Error('no tag rows')

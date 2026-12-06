@@ -6,7 +6,7 @@ export type ExportContents = 'executive' | 'full' | 'combined'
 export const EXPORT_CONTENTS: { value: ExportContents; label: string }[] = [
   { value: 'executive', label: 'Executive summary' },
   { value: 'full', label: 'Full summary' },
-  { value: 'combined', label: 'Combined notes' },
+  { value: 'combined', label: 'Combined summary' },
 ]
 
 const KEY = 'meetingnotes.exportContents'

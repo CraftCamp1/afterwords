@@ -39,7 +39,7 @@ function renderApp(scenario: Scenario, hash: string, prepare?: (db: MockDb) => v
 const WAIT = { timeout: 4000 }
 
 const section = () => screen.findByRole('region', { name: 'Old meetings' })
-const meetingList = () => screen.getByRole('region', { name: /meetings$/i })
+const meetingList = () => screen.getByRole('region', { name: /(?<!Latest )meetings$/i })
 
 describe('old meetings in settings', () => {
   it('shows the count before saving and the last run', async () => {

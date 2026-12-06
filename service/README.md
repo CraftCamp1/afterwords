@@ -587,15 +587,15 @@ Migration 018 adds the tables. Decision texts, people and series names are never
 only counts decisions as they stood on the meeting's day, and each version carries the number and
 series of its decision, so a meeting moved to another series still shows where its versions went.
 
-`POST /series/{id}/export` writes the log for people without the app, to `Decision log/<series>` in the
-export folder: `index.html`, a self-contained page with no script and nothing fetched that opens in
-any browser, and one Markdown file per decision (`D-001 <title>.md`, front matter with id, title,
-status and series, then a section per version with its day and kind). Both hold only what was decided,
-changed or dropped, the day and the series, and with `show_people` who decided; nothing from a
-transcript and no link to one. The app only writes files and never runs git. A `.decision-log.json` in
-the folder lists what the export wrote, by hash: only those files, unchanged, are replaced or removed
-at the next export, and a changed or foreign file in the way stops the export with 409 before anything
-is written.
+`POST /series/{id}/export` writes the log for people without the app as one document in
+`Decision log` in the export folder: `<series> decisions.md`, or `.docx` with `format: "word"`.
+`GET /series/{id}/export` gives the same text for the print dialog. The document is a timeline, one
+heading per meeting day, newest first, and a line that a later meeting changed or dropped says
+"replaced later". It holds only what was decided, changed or dropped, the day and the series, and
+with `show_people` who decided; nothing from a transcript and no link to one. A `.decision-log.json`
+in the folder lists what the export wrote, by series and hash: only such a file, unchanged, is
+replaced at the next export, and a changed or foreign file with the name, or one another series
+wrote, stops the export with 409.
 
 ## Action items
 

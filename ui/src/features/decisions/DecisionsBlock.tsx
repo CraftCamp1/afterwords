@@ -57,7 +57,7 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
           <>
             {view.data.found.length > 0 && (
               <>
-                <h3 className={styles.subTitle}>Found in the {meeting.recorded ? 'summary' : 'combined notes'}</h3>
+                <h3 className={styles.subTitle}>Found in the {meeting.recorded ? 'summary' : 'combined summary'}</h3>
                 <ul className={styles.list}>
                   {view.data.found.map((line) => (
                     <li key={line.key} className={styles.item}>

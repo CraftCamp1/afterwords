@@ -15,7 +15,7 @@ export const LONG_COPY_CHARS = 50_000
 
 const PARTS: { part: ExportPart; label: string }[] = [
   { part: 'summary', label: 'Summary' },
-  { part: 'combined', label: 'Combined notes' },
+  { part: 'combined', label: 'Combined summary' },
   { part: 'notes', label: 'My notes' },
   { part: 'other_notes', label: 'Notes from others' },
   { part: 'transcript', label: 'Transcript' },
@@ -68,7 +68,7 @@ export function CopyForLlm({ detail, anchor, trigger, onClose, onCopied }: Props
     summary: useStoredFlag('copyForLlm.summary', true),
     combined: useStoredFlag('copyForLlm.combined', true),
     notes: useStoredFlag('copyForLlm.notes', true),
-    // Off at first: the combined notes already hold what the others wrote.
+    // Off at first: the combined summary already holds what the others wrote.
     other_notes: useStoredFlag('copyForLlm.other_notes', false),
     transcript: useStoredFlag('copyForLlm.transcript', true),
   }

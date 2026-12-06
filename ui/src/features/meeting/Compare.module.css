@@ -5,15 +5,15 @@
   scroll-margin-top: 16px;
 }
 
-.label {
+.sectionTitle {
   margin: 0 0 8px;
-  font-size: var(--fs-label);
-  font-weight: 500;
-  color: var(--muted);
+  font-size: var(--fs-part);
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .empty {
-  font-size: var(--fs-body);
+  font-size: var(--fs-ui);
   line-height: var(--lh-body);
   color: var(--muted);
 }
@@ -199,8 +199,17 @@
   margin-bottom: 8px;
 }
 
-.labelRow .label {
+.labelRow .sectionTitle {
   margin: 0;
+}
+
+.editToggle {
+  margin-left: auto;
+}
+
+/* Shown but not editable while a run rewrites it. */
+.paused {
+  color: var(--muted);
 }
 
 .mark {
@@ -254,7 +263,7 @@
   color: var(--muted);
 }
 
-/* Updating the combined notes with the choices: the button, then why it cannot run now. */
+/* Updating the combined summary with the choices: the button, then why it cannot run now. */
 .apply {
   display: grid;
   justify-items: start;

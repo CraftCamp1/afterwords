@@ -1,4 +1,4 @@
-# Meeting notes
+# AfterWords
 
 A Windows desktop app that records a meeting, transcribes it on your PC and writes a summary with
 action items. You can also take notes without recording, compare your notes with the recording, ask
@@ -6,6 +6,8 @@ questions about a meeting and search across all of them.
 
 Your meetings are stored in one database file on your own PC. Nothing is shared between people who use the
 app: each person has their own database and their own engine key.
+
+How to use it is in `GUIDE.md`.
 
 ## What you need
 

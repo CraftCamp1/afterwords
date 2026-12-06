@@ -43,13 +43,13 @@ export function OtherNotesSection({ detail, liveJob, ref }: Props) {
 
   return (
     <section ref={ref} className={styles.section} aria-labelledby={headingId}>
-      <h2 ref={heading} id={headingId} className={styles.label} tabIndex={-1}>
+      <h2 ref={heading} id={headingId} className={styles.sectionTitle} tabIndex={-1}>
         Notes from others
       </h2>
       {notes.length === 0 && !adding && (
         <p className={styles.empty}>
           Add the notes someone else took in this meeting. Compare then shows where they and your notes differ, and
-          writes combined notes that appear here.
+          writes a combined summary that appears here.
         </p>
       )}
       {notes.length > 0 && (

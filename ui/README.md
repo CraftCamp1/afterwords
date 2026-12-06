@@ -86,7 +86,7 @@ set `SCREENSHOT_PORT` when that port is taken. A name filter takes only some sho
 | `src/api` | Connection seam (`connection.ts`), typed client (`client.ts`), generated `schema.d.ts`, type aliases, error text, and all TanStack Query hooks (`queries.ts`) |
 | `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, action item groups, due text and the summary without its action item lines, batch export request and result text, compare limits and reason text, the cloud hosts already accepted (shared by compare and ask), code folder states and match paths, backup sizes and progress text, the speech model download note |
 | `src/components` | Small shared parts: button, dialog, tabs, Markdown view, engine picker, cloud notice, empty and error states |
-| `src/features` | The screens: `engines` (an engine's fields, key and Test, shared by Settings and the first-run setup), `recording` (top bar, new recording), `sidebar` (with the search box, the action items entry and the new meeting without a recording), `actionItems` (the page across meetings and the block on a meeting), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined notes, the comparison view, the Ask view, where in the code), `settings` |
+| `src/features` | The screens: `engines` (an engine's fields, key and Test, shared by Settings and the first-run setup), `recording` (top bar, new recording), `sidebar` (with the search box, the action items entry and the new meeting without a recording), `actionItems` (the page across meetings and the block on a meeting), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined summary, the comparison view, the Ask view, where in the code), `settings` |
 | `src/app` | App shell, providers, hash route, theme hook |
 | `src/shell` | Desktop app only: the gate that waits for the service and shows the error screen with Retry, and the bridge to the shell's commands and events |
 | `src-tauri` | The Tauri shell (Rust), see below |
@@ -123,7 +123,7 @@ that engine is ready). Set up later hides it until the app starts again; nothing
 
 ## Export
 
-The meeting's More menu has Copy (a popover to pick summary, combined notes, your notes, notes from
+The meeting's More menu has Copy (a popover to pick summary, combined summary, your notes, notes from
 others and transcript, copied as one Markdown block with a short header for pasting into an LLM or a
 notes app, with the size, and a note when the text may be too long to paste; the choice is
 remembered), Copy summary,
@@ -131,26 +131,26 @@ and a "Send to" group: Markdown file and Word file (the path shows in the status
 menu), Print or PDF (the meeting as its own page in the print dialog, where saving as PDF is one of
 the printers), Obsidian (only when a vault folder is set) and Logseq (unavailable until the Logseq
 folder is set). Above it, "Export contains" picks what the file, Word, print and Obsidian exports
-hold: Executive summary (the summary's first section), Full summary or Combined notes; never the
+hold: Executive summary (the summary's first section), Full summary or Combined summary; never the
 transcript. The choice is remembered, and a meeting without the chosen text sends the nearest it has
-(the summary, else the combined notes, else the notes). The printed page has the title, one line
+(the summary, else the combined summary, else the notes). The printed page has the title, one line
 with the date, length, space and tags, and the text set for paper. Saving and sending wait until a meeting is recorded and
 processed, and nothing is copied or exported while the typed notes cannot be saved. Settings > Export
 holds the folders and exports several meetings from one space or both (the default space unless All
 is chosen), by tag, dates or both; that request may run for up to 15 minutes before the interface
 gives up on it. The service renders all text and writes all files; the interface only copies what it
 gets back. Only the parts a meeting has are offered: one without a recording has no summary or
-transcript, and the combined notes are the latest version, edits included. See Export in
+transcript, and the combined summary is the latest version, edits included. See Export in
 `../service/README.md`.
 
 ## Compare notes
 
 "Compare notes" in the New meeting menu needs no meeting: it makes one without a recording, called
-"Notes comparison", at once and opens its Compare tab with the form for pasted notes open until two
+"Notes comparison", at once and opens its Combined summary tab with the form for pasted notes open until two
 sets are in. From there it is the same compare as below.
 
-Notes from others are added on the meeting page; Compare and combine writes the combined notes
-(editable, with versions) and a comparison. The notes page shows the combined notes and one line on
+Notes from others are added on the meeting page; Compare and combine writes the combined summary
+(editable, with versions) and a comparison. The notes page shows the combined summary and one line on
 what the comparison found, with Open comparison. The comparison is its own view, opened with the
 Comparison toggle in the top bar (shown once a meeting has a comparison, with the number of
 disagreements not yet chosen): disagreements first, each topic a section with the claims as radios
@@ -159,8 +159,8 @@ disagreements not yet chosen): disagreements first, each topic a section with th
 has, by person; then what both have, folded away. Choices can only change on the latest version. A
 line above says how many are left to choose and how many the recording has an answer for (a live
 region); Accept suggestions fills those in and Clear choices asks first. A choice is saved at once
-and rolled back with a sentence when the save fails. "Update combined notes with your choices",
-below the disagreements and beside the combined notes, rewrites the combined notes as a new version;
+and rolled back with a sentence when the save fails. "Update combined summary with your choices",
+below the disagreements and beside the combined summary, rewrites the combined summary as a new version;
 it asks first for a cloud host not yet accepted and says why when it cannot run. Chips filter on one
 group, and on one person when more than two notes were compared; the choice is not kept. The view shows the version picked on
 the notes page and the state of a running or failed run. It is part of the address
@@ -176,10 +176,10 @@ suggests one), or set aside as the same as before or not a decision. What the me
 is listed with Remove, and a decision can be typed by hand. See Decision log in `../service/README.md`.
 
 The Decision log page (`#/decisions`, `#/decisions/<series id>`; in the side menu once a series exists,
-and behind Open the log on the tab) shows one series: what its latest meeting decided, changed or
-dropped, then every decision with its newest version and the earlier ones folded away. Export as a
-page writes the read-only page and the Markdown files and shows where; Show who decided adds the
-person.
+and behind Open the log on the tab) shows one series as a timeline: one heading per meeting day,
+newest first, with each line's number, what happened to it and its text. A line a later meeting
+changed or dropped is dimmed and marked Replaced later. Export writes the log as a Word or Markdown
+file and shows where, or opens it in the print dialog; Show who decided adds the person.
 
 ## Ask about a meeting
 
@@ -277,11 +277,11 @@ section, no menu items, no Archived button, and search sends no `archived` field
 
 The search box at the top of the sidebar (Ctrl+K or `/` to focus it, unless another field such as the
 notes editor has focus) searches transcripts, the latest
-summaries, your notes, notes from others and the latest combined notes once two letters are typed, a quarter second after typing stops (Enter
+summaries, your notes, notes from others and the latest combined summary once two letters are typed, a quarter second after typing stops (Enter
 searches at once). The results replace the meeting list and keep the space, tag and date filters. Up
 and Down move through them, Enter opens one, Escape in the box clears it. A transcript hit opens the
 Transcript tab scrolled to that line, which is marked; summary and note hits open their section, a hit
-in notes from others scrolls to that person's notes and a combined-notes hit to the combined notes. The query
+in notes from others scrolls to that person's notes and a combined-summary hit to the combined summary. The query
 and the opened hit are part of the address (`#/meetings/12?q=budget&tab=transcript&line=345`), so
 back, forward and reload keep them. Highlights come from the service as plain-text parts, never HTML.
 

@@ -355,6 +355,8 @@ export function App() {
                   liveJob={selectedId != null ? liveJobs.get(selectedId) : undefined}
                   queue={live.snapshot?.jobs}
                   recording={recording}
+                  listQuery={query}
+                  space={filters.space}
                   firstRun={firstRun}
                   searching={searching}
                   notice={notice}

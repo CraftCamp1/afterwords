@@ -51,7 +51,7 @@ describe('search', () => {
 
   it('replaces the list with results grouped by meeting, with the matches marked', async () => {
     const { user } = renderApp()
-    await screen.findByText('Weekly sync: release planning')
+    await screen.findAllByText('Weekly sync: release planning')
     await user.type(searchBox(), 'migrat')
     const list = await within(await findResults()).findByRole('list', { name: 'Search results' }, WAIT)
     expect(screen.queryByRole('region', { name: 'All meetings' })).not.toBeInTheDocument()
@@ -122,7 +122,7 @@ describe('search', () => {
 
   it('works from the keyboard and clears with Escape', async () => {
     const { user } = renderApp()
-    await screen.findByText('Weekly sync: release planning')
+    await screen.findAllByText('Weekly sync: release planning')
     await user.keyboard('{Control>}k{/Control}')
     expect(searchBox()).toHaveFocus()
     await user.keyboard('export{Enter}')

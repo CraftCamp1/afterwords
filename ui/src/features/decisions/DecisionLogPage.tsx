@@ -1,11 +1,12 @@
-import { useId, useState } from 'react'
+import { useCallback, useId, useState } from 'react'
 import { errorText } from '../../api/errors'
-import { useExportDecisionLog, useSeries, useSeriesDecisions } from '../../api/queries'
-import type { Decision, DecisionKind, DecisionVersion } from '../../api/types'
+import { useDecisionLogText, useExportDecisionLog, useSeries, useSeriesDecisions } from '../../api/queries'
+import type { DecisionKind, DecisionVersion } from '../../api/types'
 import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
 import { parseDayKey } from '../../lib/dates'
 import controls from '../../styles/controls.module.css'
+import { PrintSheet } from '../meeting/PrintSheet'
 import { SidebarButton } from '../sidebar/Sidebar'
 import styles from './Decisions.module.css'
 
@@ -20,7 +21,7 @@ interface Props {
   onSeries: (id: number) => void
 }
 
-/** The log of one meeting series: what its latest meeting decided, and every decision with its history. */
+/** The log of one meeting series as a timeline, newest meeting first. */
 export function DecisionLogPage({ seriesId, onSeries }: Props) {
   const series = useSeries()
   const selectId = useId()
@@ -70,112 +71,97 @@ export function DecisionLogPage({ seriesId, onSeries }: Props) {
 
 function SeriesLog({ seriesId }: { seriesId: number }) {
   const log = useSeriesDecisions(seriesId)
-  const latestId = useId()
-  const allId = useId()
   if (log.isPending) return <Loading label="Loading the decisions" />
   if (log.isError) return <ErrorState title="The decisions could not be loaded" error={log.error} onRetry={() => void log.refetch()} />
   const decisions = log.data
   if (decisions.length === 0) {
     return <p className={styles.muted}>Nothing in the log yet. Decisions are added on a meeting&apos;s Decisions tab.</p>
   }
-  const latest = decisions.flatMap((d) => d.versions.map((v) => v.decided_on)).reduce((a, b) => (a > b ? a : b))
-  const atLatest = decisions.flatMap((d) => d.versions.filter((v) => v.decided_on === latest).reverse())
+  const newest = new Set(decisions.map((d) => d.versions[0]?.id))
+  const versions = decisions.flatMap((d) => d.versions).sort((a, b) => a.number - b.number || a.id - b.id)
+  const days = [...new Set(versions.map((v) => v.decided_on))].sort().reverse()
 
   return (
     <>
       <ExportBar seriesId={seriesId} />
-      <section className={styles.logSection} aria-labelledby={latestId}>
-        <h2 id={latestId} className={styles.title}>
-          Latest meeting, {dayText(latest)}
-        </h2>
-        <ul className={styles.list}>
-          {atLatest.map((v) => (
-            <li key={v.id} className={styles.item}>
-              <VersionLine version={v} numbered />
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section className={styles.logSection} aria-labelledby={allId}>
-        <h2 id={allId} className={styles.title}>
-          All decisions
-        </h2>
-        <ul className={styles.list}>
-          {decisions.map((d) => (
-            <li key={d.id} className={styles.item}>
-              <DecisionEntry decision={d} />
-            </li>
-          ))}
-        </ul>
-      </section>
+      <ol className={styles.timeline}>
+        {days.map((day) => (
+          <Day key={day} day={day} versions={versions.filter((v) => v.decided_on === day)} newest={newest} />
+        ))}
+      </ol>
     </>
   )
 }
 
-function VersionLine({ version, numbered = false }: { version: DecisionVersion; numbered?: boolean }) {
+/** One meeting day on the timeline. A line a later meeting changed or dropped is dimmed. */
+function Day({ day, versions, newest }: { day: string; versions: DecisionVersion[]; newest: Set<number | undefined> }) {
+  const headingId = useId()
+  const meetings = [...new Set(versions.map((v) => v.meeting_id).filter((id) => id != null))]
   return (
-    <p className={styles.text}>
-      {numbered ? <span className={styles.number}>D-{version.number} </span> : <span className={styles.muted}>{dayText(version.decided_on)} </span>}
-      <span className={styles.kind} data-kind={version.kind}>
-        {KIND_WORDS[version.kind]}
-      </span>{' '}
-      {version.text}
-      {version.person && <span className={styles.muted}> ({version.person})</span>}
-      {version.meeting_id != null && (
-        <>
-          {' '}
-          <a className={styles.logLink} href={`#/meetings/${String(version.meeting_id)}`}>
-            Meeting
+    <li className={styles.day} aria-labelledby={headingId}>
+      <h2 id={headingId} className={styles.dayTitle}>
+        {dayText(day)}
+        {meetings.length === 1 && (
+          <a className={styles.logLink} href={`#/meetings/${String(meetings[0])}`}>
+            Open meeting
           </a>
-        </>
-      )}
-    </p>
+        )}
+      </h2>
+      <ul className={styles.entries}>
+        {versions.map((v) => (
+          <li key={v.id} className={styles.entry} data-replaced={newest.has(v.id) ? undefined : ''}>
+            <span className={styles.number}>D-{v.number}</span>
+            <span className={styles.kind} data-kind={v.kind}>
+              {KIND_WORDS[v.kind]}
+            </span>
+            <p className={styles.entryText}>
+              {v.text}
+              {v.person && <span className={styles.muted}> ({v.person})</span>}
+              {!newest.has(v.id) && <span className={styles.replaced}>Replaced later</span>}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </li>
   )
 }
 
-function DecisionEntry({ decision }: { decision: Decision }) {
-  const [newest, ...older] = decision.versions
-  return (
-    <div className={styles.line}>
-      <h3 className={styles.decisionTitle} data-status={decision.status}>
-        <span className={styles.number}>D-{decision.number}</span> {decision.title}
-      </h3>
-      {newest && <VersionLine version={newest} />}
-      {older.length > 0 && (
-        <details className={styles.history}>
-          <summary>
-            Earlier ({older.length})
-          </summary>
-          {older.map((v) => (
-            <VersionLine key={v.id} version={v} />
-          ))}
-        </details>
-      )}
-    </div>
-  )
-}
-
-/** Writes the page and files for people without the app; nothing is sent anywhere. */
+/** Writes one document for people without the app, or prints it; nothing is sent anywhere. */
 function ExportBar({ seriesId }: { seriesId: number }) {
   const exportLog = useExportDecisionLog(seriesId)
+  const logText = useDecisionLogText(seriesId)
   const [showPeople, setShowPeople] = useState(false)
+  const [printing, setPrinting] = useState<{ id: number; text: string } | null>(null)
+  const printed = useCallback(() => setPrinting(null), [])
+  const busy = exportLog.isPending || logText.isPending
+  const error = exportLog.error ?? logText.error
+  const print = () =>
+    logText.mutate(showPeople, { onSuccess: (r) => setPrinting((now) => ({ id: (now?.id ?? 0) + 1, text: r.text })) })
   return (
-    <div className={styles.exportBar}>
-      <Button disabled={exportLog.isPending} onClick={() => exportLog.mutate(showPeople)}>
-        {exportLog.isPending ? 'Exporting…' : 'Export as a page'}
+    <div className={styles.exportBar} role="group" aria-label="Export">
+      <span className={styles.fieldLabel}>Export</span>
+      <Button disabled={busy} onClick={() => exportLog.mutate({ format: 'word', showPeople })}>
+        Word
+      </Button>
+      <Button disabled={busy} onClick={() => exportLog.mutate({ format: 'markdown', showPeople })}>
+        Markdown
+      </Button>
+      <Button disabled={busy} onClick={print}>
+        Print or PDF
       </Button>
       <label className={styles.checkLabel}>
         <input type="checkbox" className={controls.check} checked={showPeople} onChange={(e) => setShowPeople(e.target.checked)} />
         Show who decided
       </label>
-      <p className={styles.muted} role="status">
-        {exportLog.data ? `Saved: ${exportLog.data.page}` : ''}
+      <p className={styles.saved} role="status">
+        {exportLog.data ? `Saved: ${exportLog.data.path}` : ''}
       </p>
-      {exportLog.error && (
+      {error && (
         <p className={styles.error} role="alert">
-          Not exported: {errorText(exportLog.error)}
+          Not exported: {errorText(error)}
         </p>
       )}
+      {printing && <PrintSheet key={printing.id} text={printing.text} onDone={printed} />}
     </div>
   )
 }

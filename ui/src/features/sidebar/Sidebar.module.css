@@ -227,9 +227,18 @@
   font-weight: 600;
 }
 
-/* Under the list, at the foot of the side menu. */
+/* Under the list, at the foot of the side menu; the line above marks where the list ends. */
 .settingsRow {
+  position: relative;
   margin: 0 -4px;
+}
+
+.settingsRow::before {
+  content: '';
+  position: absolute;
+  inset: -9px 4px auto;
+  height: 1px;
+  background: var(--divider);
 }
 
 .rowLead {

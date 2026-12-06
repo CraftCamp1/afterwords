@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError, errorText } from '../../api/errors'
 import { useActionItems, useEngines, useMeeting, useRedoSummary, useRetryMeeting, useSetup, useUpdateMeeting } from '../../api/queries'
-import type { EngineName, Job, MeetingDetail, RecordingStatus } from '../../api/types'
+import type { EngineName, Job, MeetingDetail, MeetingsQuery, RecordingStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
 import { Tabs, type TabItem } from '../../components/Tabs'
@@ -9,6 +9,7 @@ import { ProgressBar } from '../../components/ProgressBar'
 import { openCount } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import { findEngine, movedDestination, retryLabel } from '../../lib/engines'
+import type { SpaceFilter } from '../../lib/filters'
 import { openChoices, otherNoteId } from '../../lib/compare'
 import { formatLength } from '../../lib/format'
 import type { HitFocus, HitTab, Phrase } from '../../lib/search'
@@ -16,6 +17,7 @@ import { speechModelBytes } from '../../lib/speechModel'
 import { meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
 import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
 import { DecisionsBlock } from '../decisions/DecisionsBlock'
+import { HomePage } from '../home/HomePage'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineMenu } from './EngineMenu'
 import { CompareResult } from './CompareResult'
@@ -37,7 +39,7 @@ import { useShownComparison } from './useShownComparison'
 type View = 'comparison' | 'ask'
 /** The parts of a meeting that each have a tab; the comparison's tab opens its view. */
 type Part = 'summary' | 'actions' | 'notes' | 'others' | 'decisions'
-// Where a search hit lands. The combined notes sit under the notes from others.
+// Where a search hit lands. The combined summary sits under the notes from others.
 const HIT_PARTS: Partial<Record<HitTab, Part>> = { summary: 'summary', notes: 'notes', others: 'others', combined: 'others' }
 
 const LANGUAGES: Record<string, string> = { en: 'English', no: 'Norwegian', nb: 'Norwegian', nn: 'Norwegian' }
@@ -52,6 +54,9 @@ interface Props {
   /** All queued and running jobs, questions included, from the polled state. */
   queue: readonly Job[] | undefined
   recording: RecordingStatus | undefined
+  /** What the meeting list shows, for the front page. */
+  listQuery: MeetingsQuery
+  space: SpaceFilter
   /** No meetings at all yet. */
   firstRun: boolean
   /** The list shows search results, which say for themselves what was found. */
@@ -91,10 +96,10 @@ export function MeetingPane(props: Props) {
           <div className={styles.reading}>
             {notice ? (
               <Notice text={notice} />
-            ) : searching ? null : (
-              <p className={styles.emptyLine}>
-                {firstRun ? 'Your meetings will appear here. Start one with New recording.' : 'Pick a meeting from the list.'}
-              </p>
+            ) : searching ? null : firstRun ? (
+              <p className={styles.emptyLine}>Your meetings will appear here. Start one with New recording.</p>
+            ) : (
+              <HomePage query={props.listQuery} space={props.space} />
             )}
           </div>
         </div>
@@ -199,7 +204,7 @@ function MeetingView({
   }
   const noteTabs: TabItem<Part | 'comparison'>[] = [
     { key: 'notes', label: 'Your notes', short: 'Notes', id: tabId('notes') },
-    { key: 'others', label: 'Compare', short: 'Compare', count: detail.other_notes?.length, id: tabId('others') },
+    { key: 'others', label: 'Combined summary', short: 'Combined', count: detail.other_notes?.length, id: tabId('others') },
   ]
   // While recording there is only the notepad.
   const tabs: TabItem<Part | 'comparison'>[] =

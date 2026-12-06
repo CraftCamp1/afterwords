@@ -784,12 +784,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Decision Log Text
+         * @description The log as Markdown, for printing: what stands now, then each meeting's decisions.
+         */
+        get: operations["decisionLogText"];
         put?: never;
         /**
          * Export Decision Log
-         * @description Writes the log as a read-only page and one Markdown file per decision, for people without
-         *     the app. 409 when a file the app did not write is in the way.
+         * @description Writes the log as a Markdown or Word file in the export folder, for people without the app.
+         *     409 when a file the app did not write, or one changed since, has the name.
          */
         post: operations["exportDecisionLog"];
         delete?: never;
@@ -2806,6 +2810,12 @@ export interface components {
         /** DecisionLogExport */
         DecisionLogExport: {
             /**
+             * Format
+             * @default markdown
+             * @enum {string}
+             */
+            format: "markdown" | "word";
+            /**
              * Show People
              * @description Name who decided, where that was written down
              * @default false
@@ -2814,18 +2824,13 @@ export interface components {
         };
         /** DecisionLogExported */
         DecisionLogExported: {
-            /** Folder */
-            folder: string;
-            /**
-             * Page
-             * @description The read-only page, which opens in any browser
-             */
-            page: string;
-            /**
-             * Files
-             * @description Decision files written, one per decision
-             */
-            files: number;
+            /** Path */
+            path: string;
+        };
+        /** DecisionLogText */
+        DecisionLogText: {
+            /** Text */
+            text: string;
         };
         /** DecisionSuggestion */
         DecisionSuggestion: {
@@ -7435,6 +7440,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Decision"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    decisionLogText: {
+        parameters: {
+            query?: {
+                show_people?: boolean;
+            };
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionLogText"];
                 };
             };
             /** @description Unauthorized */

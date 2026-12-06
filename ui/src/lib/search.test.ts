@@ -80,7 +80,7 @@ describe('hitFocus', () => {
     expect(hitFocus(hit({ source: 'summary' }))).toEqual({ tab: 'summary', line: null })
   })
 
-  it('opens notes from others at the note and combined notes at their section', () => {
+  it('opens notes from others at the note and combined summary at their section', () => {
     expect(hitFocus(hit({ source: 'other_note', note_id: 7, author: 'Colleague A' }))).toEqual({ tab: 'others', line: 7 })
     expect(hitFocus(hit({ source: 'combined', comparison_id: 2 }))).toEqual({ tab: 'combined', line: null })
   })
@@ -90,6 +90,6 @@ describe('sourceLabel', () => {
   it('names whose notes a hit is in', () => {
     expect(sourceLabel(hit({ source: 'other_note', note_id: 7, author: 'Colleague A' }))).toBe("Colleague A's notes")
     expect(sourceLabel(hit({ source: 'other_note', note_id: 7 }))).toBe('Notes from others')
-    expect(sourceLabel(hit({ source: 'combined', comparison_id: 2 }))).toBe('Combined notes')
+    expect(sourceLabel(hit({ source: 'combined', comparison_id: 2 }))).toBe('Combined summary')
   })
 })

@@ -3971,12 +3971,85 @@
       }
     },
     "/series/{series_id}/export": {
+      "get": {
+        "tags": [
+          "decisions"
+        ],
+        "summary": "Decision Log Text",
+        "description": "The log as Markdown, for printing: what stands now, then each meeting's decisions.",
+        "operationId": "decisionLogText",
+        "parameters": [
+          {
+            "name": "series_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Series Id"
+            }
+          },
+          {
+            "name": "show_people",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Show People"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionLogText"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      },
       "post": {
         "tags": [
           "decisions"
         ],
         "summary": "Export Decision Log",
-        "description": "Writes the log as a read-only page and one Markdown file per decision, for people without\nthe app. 409 when a file the app did not write is in the way.",
+        "description": "Writes the log as a Markdown or Word file in the export folder, for people without the app.\n409 when a file the app did not write, or one changed since, has the name.",
         "operationId": "exportDecisionLog",
         "parameters": [
           {
@@ -10429,6 +10502,15 @@
       },
       "DecisionLogExport": {
         "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "word"
+            ],
+            "title": "Format",
+            "default": "markdown"
+          },
           "show_people": {
             "type": "boolean",
             "title": "Show People",
@@ -10442,28 +10524,29 @@
       },
       "DecisionLogExported": {
         "properties": {
-          "folder": {
+          "path": {
             "type": "string",
-            "title": "Folder"
-          },
-          "page": {
-            "type": "string",
-            "title": "Page",
-            "description": "The read-only page, which opens in any browser"
-          },
-          "files": {
-            "type": "integer",
-            "title": "Files",
-            "description": "Decision files written, one per decision"
+            "title": "Path"
           }
         },
         "type": "object",
         "required": [
-          "folder",
-          "page",
-          "files"
+          "path"
         ],
         "title": "DecisionLogExported"
+      },
+      "DecisionLogText": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "DecisionLogText"
       },
       "DecisionSuggestion": {
         "properties": {

@@ -118,30 +118,42 @@ describe('the decision log page', () => {
     )
   }
 
-  it('shows what the latest meeting decided and each decision with its history', async () => {
+  it('shows the decisions as a timeline, newest meeting first', async () => {
     const { user } = renderApp('#/decisions/900', withLog)
-    const latest = await screen.findByRole('region', { name: /^Latest meeting, / })
-    expect(within(latest).getAllByRole('listitem')).toHaveLength(1)
-    expect(within(latest).getByText(/Delivery by 15 January\./)).toBeInTheDocument()
-    const all = screen.getByRole('region', { name: 'All decisions' })
-    expect(within(all).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
-      'D-1 Delivery by 20 December.',
-      'D-2 We keep the weekly meeting.',
+    const first = await screen.findByText('Delivery by 15 January.')
+    const days = within(first.closest('ol') as HTMLElement).getAllByRole('heading', { level: 2 })
+    expect(days).toHaveLength(2)
+    expect(days[0]).toHaveTextContent(/2026.*Open meeting/)
+    const lines = screen.getAllByRole('listitem').filter((li) => li.textContent.startsWith('D-'))
+    expect(lines.map((li) => li.textContent)).toEqual([
+      'D-1ChangedDelivery by 15 January.',
+      'D-1AgreedDelivery by 20 December. (Kari)Replaced later',
+      'D-2AgreedWe keep the weekly meeting.',
     ])
-    expect(within(all).getByText('Earlier (1)')).toBeInTheDocument()
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Meeting series' }), 'Board')
     expect(await screen.findByText(/^Nothing in the log yet/)).toBeInTheDocument()
     expect(window.location.hash).toBe('#/decisions/910')
   })
 
-  it('exports the log as a page and says where it went, or why not', async () => {
+  it('exports the log as a Word or Markdown file and says where it went, or why not', async () => {
     const { user, db } = renderApp('#/decisions/900', withLog)
-    await user.click(await screen.findByRole('button', { name: 'Export as a page' }))
-    expect(await screen.findByText(/^Saved: .*Decision log.*Customer X.*index\.html$/)).toBeInTheDocument()
-    db.exportFailure = { status: 409, detail: 'The folder has a file the app did not write.' }
-    await user.click(screen.getByRole('button', { name: 'Export as a page' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Not exported: The folder has a file the app did not write.')
+    await user.click(await screen.findByRole('button', { name: 'Word' }))
+    expect(await screen.findByText(/^Saved: .*Decision log.*Customer X decisions\.docx$/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Markdown' }))
+    expect(await screen.findByText(/^Saved: .*Customer X decisions\.md$/)).toBeInTheDocument()
+    db.exportFailure = { status: 409, detail: 'A file with that name is in the folder.' }
+    await user.click(screen.getByRole('button', { name: 'Markdown' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not exported: A file with that name is in the folder.')
+  })
+
+  it('prints the log from its own page', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined)
+    const { user } = renderApp('#/decisions/900', withLog)
+    await user.click(await screen.findByRole('button', { name: 'Print or PDF' }))
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
+    expect(document.querySelector('.print-title')).toHaveTextContent('Customer X: decisions')
+    print.mockRestore()
   })
 
   it('is in the side menu once a series exists', async () => {
@@ -149,5 +161,16 @@ describe('the decision log page', () => {
     await user.click(await screen.findByRole('button', { name: 'Decision log' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Decision log' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Meeting series' })).toHaveDisplayValue('Board')
+  })
+})
+
+describe('the front page', () => {
+  it('lists the latest meetings and the open action items of the chosen space', async () => {
+    renderApp('#/')
+    const meetings = await screen.findByRole('region', { name: 'Latest meetings' })
+    expect(within(meetings).getAllByRole('link').length).toBeGreaterThan(0)
+    expect(within(meetings).getAllByRole('link').length).toBeLessThanOrEqual(4)
+    const items = await screen.findByRole('region', { name: 'Open action items' })
+    expect(within(items).getAllByRole('link')[0]).toHaveAttribute('href', expect.stringMatching(/^#\/(meetings\/\d+|action-items)$/))
   })
 })

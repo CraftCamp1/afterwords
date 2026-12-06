@@ -6,7 +6,7 @@
 /* Same size as the Summary heading above it. */
 .heading {
   margin: 0 0 8px;
-  font-size: var(--fs-section);
+  font-size: var(--fs-part);
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.3;

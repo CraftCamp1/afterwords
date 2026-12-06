@@ -664,7 +664,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   const appliedNow = (c: Comparison) =>
     JSON.stringify(c.disagreements.flatMap((d) => (d.choice?.kind === 'claim' ? [[d.index, d.choice.claim]] : [])))
 
-  /** The service's reason the combined notes cannot be updated with the choices, with its wording. */
+  /** The service's reason the combined summary cannot be updated with the choices, with its wording. */
   const applyProblem = (c: Comparison): string | null => {
     if (latestComparison(c.meeting_id)?.id !== c.id) return 'only the latest version of the combined notes can be updated with choices'
     const now = appliedNow(c)
@@ -779,7 +779,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     const [a, b] = notes
     const segment = meeting.segments[0]
     const lines = notes.flatMap((n) => n.text.split(/\r?\n/).map((l) => l.replace(/^\s*[-*]\s+/, '').trim()))
-    const draft = `## Combined notes\n\n${[...new Set(lines.filter(Boolean))].map((l) => `- ${l}`).join('\n')}\n`
+    const draft = `## Combined summary\n\n${[...new Set(lines.filter(Boolean))].map((l) => `- ${l}`).join('\n')}\n`
     db.comparisons.push({
       id: Math.max(0, ...db.comparisons.map((c) => c.id)) + 1,
       meeting_id: meeting.id,
@@ -965,7 +965,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     for (const part of parts) {
       if (part === 'summary') blocks.push(...(alone ? [] : ['## Summary']), summary.trim())
       if (part === 'combined') {
-        blocks.push(...(alone ? [] : ['## Combined notes']), latestComparison(m.id)?.body_markdown.trim() ?? '')
+        blocks.push(...(alone ? [] : ['## Combined summary']), latestComparison(m.id)?.body_markdown.trim() ?? '')
       }
       if (part === 'notes') blocks.push('## My notes', m.note.trim())
       if (part === 'other_notes') {
@@ -980,7 +980,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     if (format === 'markdown') return markdown
     const names: Record<ExportPart, string> = {
       summary: 'the summary',
-      combined: 'the combined notes',
+      combined: 'the combined summary',
       notes: 'my own notes',
       other_notes: 'notes from others',
       transcript: 'the transcript',
@@ -1992,12 +1992,22 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json(db.decisions.filter((d) => d.series_id === id))
     }),
 
-    http.post(url('/series/:id/export'), ({ params }) => {
+    http.get(url('/series/:id/export'), ({ params }) => {
+      const series = db.series.find((s) => s.id === Number(params.id))
+      if (!series) return problem(404, `series ${String(params.id)} not found`)
+      const lines = db.decisions
+        .filter((d) => d.series_id === series.id)
+        .flatMap((d) => d.versions.map((v) => `- **D-${String(v.number)}** ${v.text}`))
+      return json({ text: [`# ${series.name}: decisions`, '', ...lines].join('\n') })
+    }),
+
+    http.post(url('/series/:id/export'), async ({ params, request }) => {
       const series = db.series.find((s) => s.id === Number(params.id))
       if (!series) return problem(404, `series ${String(params.id)} not found`)
       if (db.exportFailure) return problem(db.exportFailure.status, db.exportFailure.detail)
-      const folder = `${exportFolder()}\\Decision log\\${series.name}`
-      return json({ folder, page: `${folder}\\index.html`, files: db.decisions.filter((d) => d.series_id === series.id).length })
+      const body = (await request.json()) as { format?: string }
+      const ext = body.format === 'word' ? 'docx' : 'md'
+      return json({ path: `${exportFolder()}\\Decision log\\${series.name} decisions.${ext}` })
     }),
 
     http.put(url('/meetings/:id/series'), async ({ params, request }) => {

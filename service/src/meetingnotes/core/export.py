@@ -15,7 +15,7 @@ Part = Literal["summary", "combined", "notes", "other_notes", "transcript"]
 PARTS: tuple[Part, ...] = ("summary", "combined", "notes", "other_notes", "transcript")
 PART_TITLES = {
     "summary": "Summary",
-    "combined": "Combined notes",
+    "combined": "Combined summary",
     "notes": "My notes",
     "other_notes": "Notes from others",
     "transcript": "Transcript",

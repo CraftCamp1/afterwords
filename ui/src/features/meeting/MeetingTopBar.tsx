@@ -385,7 +385,7 @@ function MoreMenu({
         label,
         checked: contents === value,
         disabled: missing,
-        hint: missing ? (value === 'combined' ? 'No combined notes yet' : 'No summary yet') : undefined,
+        hint: missing ? (value === 'combined' ? 'No combined summary yet' : 'No summary yet') : undefined,
         onSelect: () => {
           setContents(value)
           saveExportContents(value)
@@ -553,7 +553,7 @@ function MoreMenu({
             <p className={styles.confirmText}>
               {meeting.recorded
                 ? 'Its transcript, summaries, your notes and any kept audio go too. '
-                : 'Your notes, the notes from others and the combined notes go too. '}
+                : 'Your notes, the notes from others and the combined summary go too. '}
               You can undo for a few seconds.
             </p>
             <div className={styles.confirmActions}>

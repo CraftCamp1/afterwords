@@ -1689,10 +1689,13 @@ class SetAsideDecision(Request):
 
 
 class DecisionLogExport(Request):
+    format: Literal["markdown", "word"] = "markdown"
     show_people: bool = Field(default=False, description="Name who decided, where that was written down")
 
 
 class DecisionLogExported(BaseModel):
-    folder: str
-    page: str = Field(description="The read-only page, which opens in any browser")
-    files: int = Field(description="Decision files written, one per decision")
+    path: str
+
+
+class DecisionLogText(BaseModel):
+    text: str

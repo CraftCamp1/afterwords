@@ -120,6 +120,6 @@ export function sourceLabel(hit: SearchHit): string {
     case 'other_note':
       return hit.author ? `${hit.author}'s notes` : 'Notes from others'
     case 'combined':
-      return 'Combined notes'
+      return 'Combined summary'
   }
 }

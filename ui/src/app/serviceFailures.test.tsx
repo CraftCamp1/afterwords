@@ -60,7 +60,7 @@ async function switchAwayAndBack(user: ReturnType<typeof userEvent.setup>) {
 describe('when the service is slow or down', () => {
   it('does not offer a new recording before the service has answered', async () => {
     renderApp('recording', '#/', http.get(url('/events/state'), () => delay('infinite')))
-    await screen.findByText('Weekly sync: release planning')
+    await screen.findAllByText('Weekly sync: release planning')
     const recorder = screen.getByRole('region', { name: /^Recorder/ })
     expect(within(recorder).getByText('Connecting to the service…')).toBeInTheDocument()
     expect(within(recorder).queryByRole('button', { name: 'New recording' })).not.toBeInTheDocument()
@@ -78,14 +78,14 @@ describe('when the service is slow or down', () => {
 
   it('reloads the list when the service answers again', async () => {
     const { server, db } = renderApp('default', '#/')
-    await screen.findByText('Weekly sync: release planning')
+    await screen.findAllByText('Weekly sync: release planning')
     server.use(http.get(url('/events/state'), () => HttpResponse.error()))
     await within(screen.getByRole('region', { name: /^Recorder/ })).findAllByText(/Recording state unknown/, undefined, {
       timeout: 3000,
     })
     for (const m of db.meetings) if (m.id === 1) m.title = 'Renamed while the service was away'
     server.resetHandlers()
-    await screen.findByText('Renamed while the service was away', undefined, { timeout: 3000 })
+    await screen.findAllByText('Renamed while the service was away', undefined, { timeout: 3000 })
   })
 
   it('keeps notes typed while saving fails when switching meetings', async () => {
@@ -132,13 +132,13 @@ describe('meetings that change elsewhere', () => {
 
   it('drops a tag filter when that tag is deleted', async () => {
     const { db, user } = renderApp('default', '#/')
-    await screen.findByText('Weekly sync: release planning')
+    await screen.findAllByText('Weekly sync: release planning')
     await user.type(screen.getByRole('searchbox', { name: 'Search meetings' }), 'vend')
     await user.click(await screen.findByRole('button', { name: 'Filter by the tag Vendor' }))
     await waitFor(() => expect(screen.queryByText('Weekly sync: release planning')).not.toBeInTheDocument())
     db.tags = db.tags.filter((t) => t.name !== 'Vendor')
     db.revision += 1
-    await screen.findByText('Weekly sync: release planning', undefined, { timeout: 3000 })
+    await screen.findAllByText('Weekly sync: release planning', undefined, { timeout: 3000 })
   })
 })
 

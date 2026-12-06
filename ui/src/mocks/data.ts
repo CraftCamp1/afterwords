@@ -169,7 +169,7 @@ export interface MockDb {
   /** For trying the interface against a service from before archive and keep. */
   noRetention: boolean
   retentionRuns: RetentionRun[]
-  /** Per comparison, the choices its combined notes were written with (as the service keeps them). */
+  /** Per comparison, the choices its combined summary was written with (as the service keeps them). */
   appliedChoices: Map<number, string>
   repos: MockRepo[]
   codeMatches: Map<number, MockCodeMatches>
@@ -1018,7 +1018,7 @@ If nothing is relevant, answer NONE.`
 export const DEFAULT_COMBINE_PROMPT = `Compare the notes below from the same meeting. Say what they share, what only one has,
 and where they disagree. Then write one combined version in the language of the notes.`
 
-export const DEFAULT_RESOLVE_PROMPT = `Update the combined notes below with the choices made for each disagreement.
+export const DEFAULT_RESOLVE_PROMPT = `Update the combined summary below with the choices made for each disagreement.
 Change nothing else.`
 
 export const DEVICES: AudioDevices = {

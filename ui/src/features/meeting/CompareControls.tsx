@@ -131,7 +131,7 @@ export function CompareControls({ detail, liveJob, addButton }: Props) {
               <Popover label="Compare again?" anchor={anchor} trigger={trigger} className={styles.above} onClose={() => setAsk(null)}>
                 <div className={bar.confirm}>
                   <p className={bar.confirmTitle}>Compare again?</p>
-                  <p className={bar.confirmText}>Your edited combined notes are kept as an earlier version.</p>
+                  <p className={bar.confirmText}>Your edited combined summary is kept as an earlier version.</p>
                   <div className={bar.confirmActions}>
                     <Button size="sm" variant="ghost" data-autofocus onClick={() => {
                       setAsk(null)
@@ -204,14 +204,14 @@ export function CompareRunStatus({ detail, liveJob, starting = false }: RunProps
   const statusText =
     run.kind === 'queued'
       ? choices
-        ? 'Update of the combined notes queued, starts after the current job.'
+        ? 'Update of the combined summary queued, starts after the current job.'
         : 'Comparison queued, starts after the current job.'
       : run.kind === 'running'
-        ? workingText(choices ? 'Updating the combined notes with your choices' : 'Comparing the notes', '', run.measured)
+        ? workingText(choices ? 'Updating the combined summary with your choices' : 'Comparing the notes', '', run.measured)
         : failed != null
           ? changedTooMuch(failed)
             ? CHANGED_TOO_MUCH
-            : `${choices ? 'The combined notes could not be updated' : 'The comparison could not be written'}: ${failed.replace(/\.$/, '')}.`
+            : `${choices ? 'The combined summary could not be updated' : 'The comparison could not be written'}: ${failed.replace(/\.$/, '')}.`
           : null
 
   return (

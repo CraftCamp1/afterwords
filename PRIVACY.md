@@ -1,6 +1,6 @@
 # What leaves your PC
 
-Meeting notes has no server, no accounts and no usage reporting. The people who make the app receive
+AfterWords has no server, no accounts and no usage reporting. The people who make the app receive
 nothing from it: no meetings, no statistics, no crash reports.
 
 ## Stays on your PC

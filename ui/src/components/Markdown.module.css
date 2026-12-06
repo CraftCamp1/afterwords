@@ -9,8 +9,7 @@
 }
 
 .prose h1,
-.prose h2,
-.prose h3 {
+.prose h2 {
   margin: 28px 0 8px;
   font-size: var(--fs-section);
   font-weight: 600;
@@ -19,11 +18,17 @@
   color: var(--text);
 }
 
+.prose h3 {
+  margin: 20px 0 4px;
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
 .prose h4,
 .prose h5,
 .prose h6 {
-  margin: 20px 0 4px;
-  font-size: var(--fs-body);
+  margin: 16px 0 4px;
+  font-size: var(--fs-ui);
   font-weight: 600;
 }
 

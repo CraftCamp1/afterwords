@@ -14,7 +14,7 @@ const KIND_LABEL: Record<Template['kind'], string> = {
   combine: 'Compare and combine notes',
   code_insights: 'Code insights',
   ask: 'Questions about a meeting',
-  resolve: 'Update combined notes with your choices',
+  resolve: 'Update combined summary with your choices',
 }
 
 const KIND_TEXT: Record<Template['kind'], string> = {
@@ -25,7 +25,7 @@ const KIND_TEXT: Record<Template['kind'], string> = {
     'Used when you write code insights. The summary and the code snippets of its strongest matches are added after it; the transcript and your notes are never sent. The answer format is fixed.',
   ask: 'Used when you ask about a meeting. The summary, your notes, the transcript, earlier answers and the question are added after it; the answer format is fixed.',
   resolve:
-    'Used when the combined notes are updated with your choices. The combined notes and each disagreement with your choice are added after it; the answer format is fixed.',
+    'Used when the combined summary is updated with your choices. The combined summary and each disagreement with your choice are added after it; the answer format is fixed.',
 }
 
 export function TemplatesSettings() {

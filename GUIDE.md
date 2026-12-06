@@ -1,0 +1,102 @@
+# Using AfterWords
+
+A short tour of what the app does and where to find it. For installing, engines and where your data is
+kept, see `README.md`. For what leaves your PC and when, see `PRIVACY.md`.
+
+## The window
+
+- **Side menu** on the left: New meeting, search, Action items, Decision log, the list of meetings
+  with its filters, and Settings at the bottom.
+- **Front page**: shown when no meeting is open. It has your latest meetings and your open action
+  items.
+- **Meeting page**: one meeting, with tabs for its summary, your notes, the combined summary and its
+  decisions.
+
+## Record a meeting
+
+1. Choose **New meeting** and start recording. Tell the others that you record.
+2. Type notes while the meeting runs if you want. They are saved as you type.
+3. Stop the recording. The app transcribes it on your PC and then asks your summary engine for a
+   summary. The status line shows which step it is on.
+
+The first recording downloads the speech model once (about 830 MB). You can also import an audio file,
+or make a meeting with notes only and no recording.
+
+## Read a meeting
+
+| Tab or button | What it holds |
+| --- | --- |
+| Summary | The summary, with the meeting's action items under it. Earlier versions are kept. |
+| Your notes | What you typed. |
+| Combined summary | Your notes and notes from others, combined into one text. Edit switches to the text editor. |
+| Decisions | The decisions found in the summary, for the decision log. |
+| Differences | Where the notes disagree, once notes have been compared. |
+| Transcript | Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line. |
+| Ask | Ask a question about this meeting. The answer points to the lines it builds on. |
+
+A new summary can be written with another template or engine from the meeting's top bar. Templates
+are edited in Settings.
+
+## Compare notes with others
+
+1. Open the meeting's **Combined summary** tab and paste the notes someone else took.
+2. Choose **Compare and combine**. You get one combined summary and a list of differences.
+3. Under **Differences**, pick which version is right where the notes disagree. The recording's own
+   words are shown beside each one when there is a recording.
+4. Choose **Update combined summary with your choices**.
+
+**Compare notes** in the New meeting menu does the same without a recording, for two or more sets of
+pasted notes.
+
+## Action items
+
+Action items from a summary are listed under it and on the **Action items** page in the side menu,
+grouped as overdue, this week, later and no date. Tick one when it is done. Owner, deadline and text
+can be edited, and you can add items by hand.
+
+## Decision log
+
+A decision log follows a meeting series, such as a weekly meeting with the same customer.
+
+1. On a meeting's **Decisions** tab, put the meeting in a series.
+2. For each decision line, choose whether it is new, changes an earlier decision, or drops one.
+   Nothing goes into the log until you confirm it.
+3. **Decision log** in the side menu shows the series as a timeline, newest meeting first. A decision
+   that a later meeting changed is dimmed and marked "Replaced later".
+
+**Export** on that page writes the log as a Word or Markdown file, or prints it (choose "Save as PDF"
+in the print dialog for a PDF). The file holds only the decisions, their dates and the series name,
+plus who decided if you tick that. It never holds anything from a transcript.
+
+## Search
+
+The search box at the top of the side menu (Ctrl+K) searches transcripts, summaries and notes in all
+meetings. A hit opens the meeting at that place. The filters for space, tag and date also apply to
+the search.
+
+## Share a meeting
+
+The meeting's **More** menu has:
+
+- **Copy**: pick the parts and copy them as one text, for pasting into a chat or a notes app.
+- **Export contains**: what a file holds. Executive summary, Full summary or Combined summary.
+  Exported files never hold the transcript.
+- **Send to**: Markdown file, Word file, Print or PDF, Obsidian and Logseq. Obsidian and Logseq show
+  once their folder is set in Settings.
+
+Settings > Export has the export folder and can export many meetings at once.
+
+## Keep things tidy
+
+- **Spaces** keep work and private meetings apart. The side menu shows one space at a time.
+- **Tags** group meetings across spaces.
+- **Archive** hides a meeting from the list without deleting it. Settings > Old meetings can archive
+  or delete old meetings by age; both rules are off until you turn them on.
+- **Backup** in Settings copies your meetings, settings and audio to a folder you choose.
+
+## Good to know
+
+- A transcript has mistakes. Read a summary before you send it to others.
+- **Label speakers** tells the other participants apart. It is optional, takes extra time and can
+  mix people up.
+- The audio is deleted 24 hours after it is transcribed unless you change that in Settings.

@@ -360,75 +360,58 @@ DECISION_LOG_FOLDER = "Decision log"
 _MANIFEST = ".decision-log.json"
 
 
-@dataclass(frozen=True)
-class DecisionLogResult:
-    folder: Path
-    page: Path
-    files: int
-
-
-def _manifest(folder: Path, series_id: int) -> dict[str, str] | None:
-    """The files an earlier export of this series wrote here, by hash. None when the folder holds
-    another series' export."""
+def _manifest(folder: Path) -> dict[str, dict]:
+    """The files earlier exports wrote here: {name: {"series": id, "hash": sha256}}."""
     try:
         data = json.loads((folder / _MANIFEST).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    if not isinstance(data, dict) or not isinstance(data.get("files"), dict):
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, dict):
         return {}
-    if data.get("series") != series_id:
-        return None
-    return {k: v for k, v in data["files"].items() if isinstance(k, str) and isinstance(v, str)}
+    return {
+        os.path.normcase(k): v
+        for k, v in files.items()
+        if isinstance(k, str) and isinstance(v, dict) and isinstance(v.get("hash"), str)
+    }
+
+
+def decision_log_text(conn: sqlite3.Connection, series_id: int, *, show_people: bool) -> str:
+    series = decisions.get_series(conn, series_id)
+    return decision_export.render(series.name, decisions.series_decisions(conn, series_id), show_people)
 
 
 def export_decision_log(
-    conn: sqlite3.Connection, settings: Settings, series_id: int, *, show_people: bool
-) -> DecisionLogResult:
-    """Writes the page and one file per decision to "Decision log/<series>" in the export folder.
-    Only files an earlier export wrote and nobody changed since are replaced or removed; a changed or
-    foreign file in the way stops the export before anything is written."""
+    conn: sqlite3.Connection, settings: Settings, series_id: int, *, word: bool, show_people: bool
+) -> Path:
+    """Writes the log as "<series> decisions.md" or .docx in "Decision log" in the export folder. The
+    file is replaced only when an earlier export wrote it and nobody changed it since; any other file
+    with the name stops the export."""
     series = decisions.get_series(conn, series_id)
-    entries = decisions.series_decisions(conn, series_id)
-    wanted = {decision_export.PAGE_NAME: decision_export.render_page(series.name, entries, show_people)}
-    for decision in entries:
-        wanted[decision_export.file_name(decision)] = decision_export.render_file(
-            series.name, decision, show_people
-        )
-    data = {name: _bytes(content) for name, content in wanted.items()}
+    text = decision_log_text(conn, series_id, show_people=show_people)
+    data = docx.render_docx(text) if word else _bytes(text)
+    name = decision_export.file_stem(series.name) + (".docx" if word else ".md")
     with _writing():
         root = _prepare(export_dir(settings))
-        folder = _inside(root, root / DECISION_LOG_FOLDER / export.safe_stem(series.name))
-        folder.mkdir(parents=True, exist_ok=True)
-        ours = _manifest(folder, series_id)
-        if ours is None:
-            raise ExportConfigError("Another series with a similar name is exported to the same folder.")
-        known = {os.path.normcase(n): sha256 for n, sha256 in ours.items()}
-        for name, content in data.items():
-            path = _inside(folder, folder / name)
-            # Already the same bytes: what an export cut short before its manifest left behind.
-            if path.exists() and not any(
-                _is_ours(path, h) for h in (known.get(os.path.normcase(name)), _hash(content)) if h
-            ):
-                raise ExportConfigError(
-                    "The folder has a file the app did not write, or one changed since the last export."
-                    " Move it away and export again."
-                )
-        written: dict[str, str] = {}
-        names = {os.path.normcase(n) for n in data}
-        for name, content in data.items():
-            _atomic_write(folder / name, content)
-            written[name] = _hash(content)
-        for name, sha256 in ours.items():
-            # A decision removed or renamed since: its old file goes, unless someone edited it.
-            if os.path.normcase(name) in names:
-                continue
-            # Not _inside: an odd manifest entry is skipped, it must not stop a half-done export.
-            stale = (folder / name).resolve()
-            if stale.parent == folder and _is_ours(stale, sha256):
-                stale.unlink(missing_ok=True)
-        manifest = json.dumps({"series": series_id, "files": written}, indent=1)
-        _atomic_write(folder / _MANIFEST, _bytes(manifest))
-    return DecisionLogResult(folder=folder, page=folder / decision_export.PAGE_NAME, files=len(entries))
+        folder = _inside(root, root / DECISION_LOG_FOLDER)
+        folder.mkdir(exist_ok=True)
+        path = _inside(folder, folder / name)
+        ours = _manifest(folder)
+        known = ours.get(os.path.normcase(name))
+        if known and known.get("series") != series_id and path.exists():
+            raise ExportConfigError(
+                "Another meeting series already exported to a file with this name. Rename one of them."
+            )
+        if path.exists() and not (known and _is_ours(path, known["hash"])) and path.read_bytes() != data:
+            raise ExportConfigError(
+                "A file with that name is in the folder, and the app did not write it or it was changed"
+                " since. Move it away and export again."
+            )
+        _atomic_write(path, data)
+        ours[os.path.normcase(name)] = {"series": series_id, "hash": _hash(data)}
+        _atomic_write(folder / _MANIFEST, _bytes(json.dumps({"files": ours}, indent=1)))
+    log.info("decision log of series %d exported as a %s file", series_id, "Word" if word else "Markdown")
+    return path
 
 
 # Writing

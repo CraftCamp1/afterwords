@@ -146,7 +146,7 @@ export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: nu
   return { kind: 'done' }
 }
 
-/** choices: the job updates the combined notes with the owner's choices instead of comparing. */
+/** choices: the job updates the combined summary with the owner's choices instead of comparing. */
 export type CompareRun =
   | { kind: 'idle' }
   | { kind: 'queued'; choices: boolean }
