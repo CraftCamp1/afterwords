@@ -163,6 +163,14 @@ the notes page and the state of a running or failed run. It is part of the addre
 (`#/meetings/10?tab=comparison`, with `&line=` for a transcript line opened from it), so Back leaves
 it; opening another meeting goes to its notes page.
 
+## Decision log
+
+The meeting's Decisions tab holds its meeting series (pick one, make one, or none) and, once it has
+one, the decision lines found in the summary. Each line is confirmed by the person: added to the log
+as a new decision or as a change to, or the dropping of, an earlier one (pre-selected when the service
+suggests one), or set aside as the same as before or not a decision. What the meeting added to the log
+is listed with Remove, and a decision can be typed by hand. See Decision log in `../service/README.md`.
+
 ## Ask about a meeting
 
 The Ask toggle in the top bar (next to Transcript and Comparison; beside the open drawer the toggles

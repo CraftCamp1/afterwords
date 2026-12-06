@@ -25,6 +25,7 @@ from meetingnotes.config import (
     is_local_folder,
 )
 from meetingnotes.core import action_items, ask, compare
+from meetingnotes.core import decisions as decision_text
 from meetingnotes.engines import EngineConfigError
 from meetingnotes.engines.keys import MAX_KEY_CHARS, check_key_format
 from meetingnotes.engines.ollama import MIN_NUM_CTX, check_loopback_url
@@ -265,6 +266,9 @@ class Meeting(BaseModel):
     keep: bool = Field(
         default=False,
         description="The retention rules never archive or delete this meeting. Always sent",
+    )
+    series_id: DbId | None = Field(
+        default=None, description="The meeting series whose decision log it adds to"
     )
     tags: list[Tag]
     job: Job | None = Field(description="The meeting's latest job, whatever its state")
@@ -1588,3 +1592,82 @@ class ActionItemPatch(Request):
     due_text: OptionalItemField | MISSING = Field(default=MISSING, description="Empty or null clears it")
     done: bool | MISSING = MISSING
 
+
+# Decision log
+
+SeriesName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+DecisionText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=decision_text.MAX_TEXT_CHARS)
+]
+DecisionPerson = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=decision_text.MAX_PERSON_CHARS)
+]
+DecisionKind = Literal["agreed", "changed", "dropped"]
+CandidateKey = Annotated[str, StringConstraints(min_length=1, max_length=decision_text.MAX_TEXT_CHARS)]
+
+
+class Series(BaseModel):
+    id: DbId
+    name: str
+    meetings: int
+    decisions: int
+
+
+class SeriesBody(Request):
+    name: SeriesName
+
+
+class MeetingSeries(Request):
+    series_id: DbId | None = Field(description="null takes the meeting out of its series")
+
+
+class DecisionVersion(BaseModel):
+    id: DbId
+    decision_id: DbId
+    meeting_id: DbId | None = Field(description="null once that meeting is deleted")
+    kind: DecisionKind
+    text: str
+    person: str | None
+    decided_on: date
+
+
+class Decision(BaseModel):
+    id: DbId
+    series_id: DbId
+    number: int = Field(description="Counted per series, shown as D-14")
+    title: str
+    status: DecisionKind = Field(description="The kind of its newest version")
+    versions: list[DecisionVersion] = Field(description="Newest first")
+
+
+class DecisionSuggestion(BaseModel):
+    decision_id: DbId
+    kind: Literal["same", "changed"]
+
+
+class FoundDecision(BaseModel):
+    key: str = Field(description="Names the line when recording it or setting it aside")
+    text: str
+    suggestion: DecisionSuggestion | None = Field(
+        description="The standing decision this line most likely repeats or changes, by shared words"
+    )
+    outcome: Literal["recorded", "same", "ignored"] | None = Field(description="null until the person says")
+
+
+class MeetingDecisions(BaseModel):
+    series_id: DbId | None
+    found: list[FoundDecision] = Field(description="Lines under a Decisions heading in the summary")
+    recorded: list[DecisionVersion] = Field(description="What this meeting added to the log")
+
+
+class RecordDecision(Request):
+    kind: DecisionKind
+    text: DecisionText
+    person: DecisionPerson | None = None
+    decision_id: DbId | None = Field(default=None, description="null makes a new decision (kind agreed)")
+    candidate_key: CandidateKey | None = Field(default=None, description="The found line this came from")
+
+
+class SetAsideDecision(Request):
+    key: CandidateKey
+    outcome: Literal["same", "ignored"] | None = Field(description="null asks about the line again")

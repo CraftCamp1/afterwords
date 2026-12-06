@@ -21,6 +21,8 @@ import type {
   EngineStatus,
   ExportFormat,
   ExportPart,
+  RecordDecision,
+  SetAsideDecision,
   ImportAudio,
   MeetingDetail,
   MeetingPatch,
@@ -44,6 +46,9 @@ export const keys = {
   summary: (id: number, summaryId: number) => ['summary', id, summaryId] as const,
   transcript: (id: number) => ['transcript', id] as const,
   tags: ['tags'] as const,
+  series: ['series'] as const,
+  seriesDecisions: (id: number) => ['series', id, 'decisions'] as const,
+  meetingDecisions: (id: number) => ['meeting', id, 'decisions'] as const,
   spaces: ['spaces'] as const,
   settings: ['settings'] as const,
   engines: ['engines'] as const,
@@ -76,7 +81,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'spaces', 'export', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'retention', 'retentionPreview']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'spaces', 'export', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'retention', 'retentionPreview']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -1159,4 +1164,67 @@ export function useBatchExport() {
     mutationFn: (body: BatchExportRequest) =>
       api((c) => c.POST('/export/batch', { body, fetch: timedFetch(BATCH_TIMEOUT_MS) })),
   })
+}
+
+// Decision log
+
+export function useSeries() {
+  return useQuery({ queryKey: keys.series, queryFn: () => api((c) => c.GET('/series')) })
+}
+
+export function useSeriesDecisions(seriesId: number | null) {
+  return useQuery({
+    queryKey: keys.seriesDecisions(seriesId ?? -1),
+    queryFn: () => api((c) => c.GET('/series/{series_id}/decisions', { params: { path: { series_id: seriesId ?? -1 } } })),
+    enabled: seriesId != null,
+  })
+}
+
+export function useMeetingDecisions(meetingId: number) {
+  return useQuery({
+    queryKey: keys.meetingDecisions(meetingId),
+    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/decisions', { params: { path: { meeting_id: meetingId } } })),
+  })
+}
+
+/** Puts the meeting in a series; a name makes the series first. */
+export function useSetMeetingSeries(meetingId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (to: { id: number | null } | { name: string }) => {
+      const id = 'name' in to ? (await api((c) => c.POST('/series', { body: { name: to.name } }))).id : to.id
+      return api((c) =>
+        c.PUT('/meetings/{meeting_id}/series', { params: { path: { meeting_id: meetingId } }, body: { series_id: id } }),
+      )
+    },
+    onSuccess: (meeting) => {
+      queryClient.setQueryData<MeetingDetail>(keys.meeting(meetingId), (old) => (old ? { ...old, meeting } : old))
+      void queryClient.invalidateQueries({ queryKey: keys.series })
+      void queryClient.invalidateQueries({ queryKey: keys.meetingDecisions(meetingId) })
+      void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+    },
+  })
+}
+
+export function useDecisionActions(meetingId: number) {
+  const queryClient = useQueryClient()
+  const path = { params: { path: { meeting_id: meetingId } } }
+  const settle = () => {
+    void queryClient.invalidateQueries({ queryKey: keys.series })
+    return queryClient.invalidateQueries({ queryKey: keys.meetingDecisions(meetingId) })
+  }
+  const record = useMutation({
+    mutationFn: (body: RecordDecision) => api((c) => c.POST('/meetings/{meeting_id}/decisions', { ...path, body })),
+    onSuccess: settle,
+  })
+  const setAside = useMutation({
+    mutationFn: (body: SetAsideDecision) => api((c) => c.PUT('/meetings/{meeting_id}/decisions/found', { ...path, body })),
+    onSuccess: settle,
+  })
+  const remove = useMutation({
+    mutationFn: (versionId: number) =>
+      api((c) => c.DELETE('/decisions/versions/{version_id}', { params: { path: { version_id: versionId } } })),
+    onSuccess: settle,
+  })
+  return { record, setAside, remove }
 }

@@ -8,6 +8,7 @@ import type {
   CodeRepo,
   CodeTopic,
   Comparison,
+  Decision,
   Disagreement,
   EngineName,
   EngineStatus,
@@ -71,6 +72,7 @@ export interface MockMeeting {
   labels_reason: string | null
   has_audio: boolean
   tagIds: number[]
+  series_id?: number | null
   note: string
   otherNotes: OtherNote[]
   speakers: Speaker[]
@@ -146,6 +148,10 @@ export interface MockDb {
   nextId: number
   /** Files the mock export wrote, by meeting and target, so a re-export says it replaced one. */
   exported: Map<string, string>
+  series: { id: number; name: string }[]
+  decisions: Decision[]
+  /** What was said about a found decision line, by `${meetingId}:${key}`. */
+  decisionOutcomes: Map<string, { outcome: 'recorded' | 'same' | 'ignored'; versionId: number | null }>
   /** For trying a failed export: the service's answer to every write. */
   exportFailure: { status: number; detail: string } | null
   /** The chosen Logseq database graph, and the graph open in Logseq. */
@@ -1278,6 +1284,9 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     recording: null,
     nextId: 100,
     exported: new Map(),
+    series: [],
+    decisions: [],
+    decisionOutcomes: new Map(),
     exportFailure: null,
     logseqDb: { chosen: '', open: '', token: false, running: false },
     speechDevices: [

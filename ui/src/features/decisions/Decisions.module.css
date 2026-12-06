@@ -1,0 +1,106 @@
+.section {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.title {
+  font-size: var(--fs-section);
+  font-weight: 600;
+}
+
+.subTitle {
+  margin-top: 8px;
+  font-size: var(--fs-ui);
+  font-weight: 600;
+}
+
+.seriesRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+
+.list {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  padding: 10px 12px;
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-box);
+}
+
+.line {
+  display: grid;
+  gap: 6px;
+}
+
+.text {
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.actions select {
+  width: auto;
+  max-width: 280px;
+}
+
+.state,
+.kind {
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.kind[data-kind='dropped'] {
+  color: var(--danger-text);
+}
+
+.number {
+  font-weight: 600;
+}
+
+.form,
+.newSeries {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+
+.newSeries {
+  width: 260px;
+  padding: 12px;
+}
+
+.fieldLabel {
+  font-size: var(--fs-label);
+  font-weight: 600;
+}
+
+.formActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.error {
+  color: var(--danger-text);
+  font-size: var(--fs-label);
+}

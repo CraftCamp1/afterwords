@@ -32,6 +32,7 @@ from meetingnotes import (
     backup,
     coderepos,
     config,
+    decisions,
     exporter,
     jobqueue,
     logseq_api,
@@ -1625,6 +1626,155 @@ def create_app(
             raise HTTPException(409, str(exc)) from None
         log.info("meeting %d: a speaker removed from %d lines", meeting_id, changed)
         return _speakers(conn(), meeting_id)
+
+    # Decision log
+
+    def series_or_404(series_id: int) -> decisions.Series:
+        try:
+            return decisions.get_series(conn(), series_id)
+        except KeyError:
+            raise HTTPException(404, f"series {series_id} not found") from None
+
+    def meeting_decisions(meeting_id: int) -> m.MeetingDecisions:
+        return m.MeetingDecisions.model_validate(asdict(decisions.meeting_decisions(conn(), meeting_id)))
+
+    @app.get("/series", operation_id="listSeries", tags=["decisions"])
+    async def list_series() -> list[m.Series]:
+        """Meeting series by name, with how many meetings and decisions each has."""
+        return [m.Series.model_validate(asdict(s)) for s in decisions.list_series(conn())]
+
+    @app.post(
+        "/series",
+        operation_id="createSeries",
+        tags=["decisions"],
+        status_code=201,
+        responses=CONFLICT,
+    )
+    async def create_series(body: m.SeriesBody) -> m.Series:
+        try:
+            return m.Series.model_validate(asdict(decisions.create_series(conn(), body.name)))
+        except decisions.DecisionError as exc:
+            raise HTTPException(409, str(exc)) from None
+
+    @app.patch(
+        "/series/{series_id}",
+        operation_id="renameSeries",
+        tags=["decisions"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def rename_series(series_id: m.DbId, body: m.SeriesBody) -> m.Series:
+        series_or_404(series_id)
+        try:
+            return m.Series.model_validate(asdict(decisions.rename_series(conn(), series_id, body.name)))
+        except decisions.DecisionError as exc:
+            raise HTTPException(409, str(exc)) from None
+
+    @app.delete(
+        "/series/{series_id}",
+        operation_id="deleteSeries",
+        tags=["decisions"],
+        status_code=204,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def delete_series(series_id: m.DbId) -> None:
+        """Its meetings stay, without a series. 409 when the series has decisions in its log."""
+        series_or_404(series_id)
+        try:
+            decisions.delete_series(conn(), series_id)
+        except decisions.DecisionError as exc:
+            raise HTTPException(409, str(exc)) from None
+
+    @app.get(
+        "/series/{series_id}/decisions",
+        operation_id="listSeriesDecisions",
+        tags=["decisions"],
+        responses=NOT_FOUND,
+    )
+    async def list_series_decisions(series_id: m.DbId) -> list[m.Decision]:
+        """The log of a series: every decision by number, each with its versions newest first."""
+        series_or_404(series_id)
+        return [m.Decision.model_validate(asdict(d)) for d in decisions.series_decisions(conn(), series_id)]
+
+    @app.put(
+        "/meetings/{meeting_id}/series",
+        operation_id="setMeetingSeries",
+        tags=["decisions"],
+        responses=NOT_FOUND,
+    )
+    async def set_meeting_series(meeting_id: m.DbId, body: m.MeetingSeries) -> m.Meeting:
+        """Puts the meeting in a series, or takes it out. What it already added to a log stays there."""
+        meeting_or_404(meeting_id)
+        if body.series_id is not None:
+            series_or_404(body.series_id)
+        decisions.set_meeting_series(conn(), meeting_id, body.series_id)
+        return one_meeting(meeting_id)
+
+    @app.get(
+        "/meetings/{meeting_id}/decisions",
+        operation_id="getMeetingDecisions",
+        tags=["decisions"],
+        responses=NOT_FOUND,
+    )
+    async def get_meeting_decisions(meeting_id: m.DbId) -> m.MeetingDecisions:
+        """The decisions found in the meeting's summary (or combined notes), what was said about each,
+        and what the meeting added to its series' log. Nothing is added without the person."""
+        meeting_or_404(meeting_id)
+        return meeting_decisions(meeting_id)
+
+    @app.post(
+        "/meetings/{meeting_id}/decisions",
+        operation_id="recordDecision",
+        tags=["decisions"],
+        status_code=201,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def record_decision(meeting_id: m.DbId, body: m.RecordDecision) -> m.MeetingDecisions:
+        """Adds one version to the log: a new decision, or a decision of the series agreed again,
+        changed or dropped. 409 without a series, or for a decision of another series."""
+        meeting_or_404(meeting_id)
+        try:
+            version = decisions.record(
+                conn(),
+                meeting_id,
+                kind=body.kind,
+                body=body.text,
+                person=body.person,
+                decision_id=body.decision_id,
+                candidate_key=body.candidate_key,
+            )
+        except decisions.DecisionError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d: decision version %d recorded (%s)", meeting_id, version.id, version.kind)
+        return meeting_decisions(meeting_id)
+
+    @app.put(
+        "/meetings/{meeting_id}/decisions/found",
+        operation_id="setAsideDecision",
+        tags=["decisions"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def set_aside_decision(meeting_id: m.DbId, body: m.SetAsideDecision) -> m.MeetingDecisions:
+        """Says a found line is the same as before or not a decision, or (null) asks about it again."""
+        meeting_or_404(meeting_id)
+        try:
+            decisions.set_aside(conn(), meeting_id, body.key, body.outcome)
+        except decisions.DecisionError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return meeting_decisions(meeting_id)
+
+    @app.delete(
+        "/decisions/versions/{version_id}",
+        operation_id="removeDecisionVersion",
+        tags=["decisions"],
+        status_code=204,
+        responses=NOT_FOUND,
+    )
+    async def remove_decision_version(version_id: m.DbId) -> None:
+        """Takes one version out of the log. A decision left without versions goes too."""
+        try:
+            decisions.remove_version(conn(), version_id)
+        except KeyError:
+            raise HTTPException(404, f"decision version {version_id} not found") from None
 
     # Tags
 

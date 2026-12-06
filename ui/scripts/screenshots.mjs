@@ -137,6 +137,19 @@ const SHOTS = [
     act: (page) => page.getByRole('button', { name: /^Summary engine:/ }).click(),
   },
   {
+    name: 'decisions',
+    path: '/#/meetings/1',
+    act: async (page) => {
+      await page.getByRole('tab', { name: 'Decisions' }).click()
+      await page.getByRole('button', { name: 'Meeting series: none' }).click()
+      await page.getByRole('menuitem', { name: 'New series…' }).click()
+      await page.getByRole('textbox', { name: 'Name of the series' }).fill('Release planning')
+      await page.keyboard.press('Enter')
+      await page.getByRole('button', { name: 'Add to the log' }).first().click()
+      await page.getByRole('button', { name: /^Remove from the log/ }).waitFor()
+    },
+  },
+  {
     name: 'delete-confirm',
     path: '/#/meetings/5',
     act: async (page) => {

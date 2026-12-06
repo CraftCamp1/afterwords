@@ -42,10 +42,12 @@ def test_migration_15_keeps_every_row_and_adds_the_two_spaces(tmp_path, monkeypa
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 17
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 18
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     for table, rows in before.items():
-        assert [tuple(r) for r in conn.execute(f"SELECT * FROM {table} ORDER BY 1")] == rows
+        now = [tuple(r) for r in conn.execute(f"SELECT * FROM {table} ORDER BY 1")]
+        # Later migrations add columns after these.
+        assert [n[: len(o)] for n, o in zip(now, rows, strict=True)] == rows
     assert [(s.key, s.name, s.meeting_count, s.repo_count) for s in store.list_spaces(conn)] == [
         ("work", "Work", 1, 1),
         ("personal", "Personal", 1, 0),

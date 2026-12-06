@@ -71,6 +71,8 @@ class Meeting:
     keep: bool = False
     # When the row was made (null only before schema 12 filled it in).
     created_at: str | None = None
+    # The meeting series whose decision log this meeting adds to.
+    series_id: int | None = None
 
 
 @dataclass(frozen=True)

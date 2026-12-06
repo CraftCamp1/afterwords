@@ -715,6 +715,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Series
+         * @description Meeting series by name, with how many meetings and decisions each has.
+         */
+        get: operations["listSeries"];
+        put?: never;
+        /** Create Series */
+        post: operations["createSeries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/series/{series_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Series
+         * @description Its meetings stay, without a series. 409 when the series has decisions in its log.
+         */
+        delete: operations["deleteSeries"];
+        options?: never;
+        head?: never;
+        /** Rename Series */
+        patch: operations["renameSeries"];
+        trace?: never;
+    };
+    "/series/{series_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Series Decisions
+         * @description The log of a series: every decision by number, each with its versions newest first.
+         */
+        get: operations["listSeriesDecisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Meeting Series
+         * @description Puts the meeting in a series, or takes it out. What it already added to a log stays there.
+         */
+        put: operations["setMeetingSeries"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Meeting Decisions
+         * @description The decisions found in the meeting's summary (or combined notes), what was said about each,
+         *     and what the meeting added to its series' log. Nothing is added without the person.
+         */
+        get: operations["getMeetingDecisions"];
+        put?: never;
+        /**
+         * Record Decision
+         * @description Adds one version to the log: a new decision, or a decision of the series agreed again,
+         *     changed or dropped. 409 without a series, or for a decision of another series.
+         */
+        post: operations["recordDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/decisions/found": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Aside Decision
+         * @description Says a found line is the same as before or not a decision, or (null) asks about it again.
+         */
+        put: operations["setAsideDecision"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/decisions/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Decision Version
+         * @description Takes one version out of the log. A decision left without versions goes too.
+         */
+        delete: operations["removeDecisionVersion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tags": {
         parameters: {
             query?: never;
@@ -2607,6 +2755,67 @@ export interface components {
              */
             updated_from?: number | null;
         };
+        /** Decision */
+        Decision: {
+            /** Id */
+            id: number;
+            /** Series Id */
+            series_id: number;
+            /**
+             * Number
+             * @description Counted per series, shown as D-14
+             */
+            number: number;
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @description The kind of its newest version
+             * @enum {string}
+             */
+            status: "agreed" | "changed" | "dropped";
+            /**
+             * Versions
+             * @description Newest first
+             */
+            versions: components["schemas"]["DecisionVersion"][];
+        };
+        /** DecisionSuggestion */
+        DecisionSuggestion: {
+            /** Decision Id */
+            decision_id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "same" | "changed";
+        };
+        /** DecisionVersion */
+        DecisionVersion: {
+            /** Id */
+            id: number;
+            /** Decision Id */
+            decision_id: number;
+            /**
+             * Meeting Id
+             * @description null once that meeting is deleted
+             */
+            meeting_id: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "agreed" | "changed" | "dropped";
+            /** Text */
+            text: string;
+            /** Person */
+            person: string | null;
+            /**
+             * Decided On
+             * Format: date
+             */
+            decided_on: string;
+        };
         /** Disagreement */
         Disagreement: {
             /**
@@ -2843,6 +3052,23 @@ export interface components {
              * @description An earlier export of this meeting was updated in place
              */
             replaced: boolean;
+        };
+        /** FoundDecision */
+        FoundDecision: {
+            /**
+             * Key
+             * @description Names the line when recording it or setting it aside
+             */
+            key: string;
+            /** Text */
+            text: string;
+            /** @description The standing decision this line most likely repeats or changes, by shared words */
+            suggestion: components["schemas"]["DecisionSuggestion"] | null;
+            /**
+             * Outcome
+             * @description null until the person says
+             */
+            outcome: ("recorded" | "same" | "ignored") | null;
         };
         /** Health */
         Health: {
@@ -3162,10 +3388,30 @@ export interface components {
              * @default false
              */
             keep: boolean;
+            /**
+             * Series Id
+             * @description The meeting series whose decision log it adds to
+             */
+            series_id?: number | null;
             /** Tags */
             tags: components["schemas"]["Tag"][];
             /** @description The meeting's latest job, whatever its state */
             job: components["schemas"]["Job"] | null;
+        };
+        /** MeetingDecisions */
+        MeetingDecisions: {
+            /** Series Id */
+            series_id: number | null;
+            /**
+             * Found
+             * @description Lines under a Decisions heading in the summary
+             */
+            found: components["schemas"]["FoundDecision"][];
+            /**
+             * Recorded
+             * @description What this meeting added to the log
+             */
+            recorded: components["schemas"]["DecisionVersion"][];
         };
         /** MeetingDetail */
         MeetingDetail: {
@@ -3219,6 +3465,14 @@ export interface components {
              * @description Keep it from the retention rules
              */
             keep?: boolean;
+        };
+        /** MeetingSeries */
+        MeetingSeries: {
+            /**
+             * Series Id
+             * @description null takes the meeting out of its series
+             */
+            series_id: number | null;
         };
         /** NewMeeting */
         NewMeeting: {
@@ -3467,6 +3721,28 @@ export interface components {
              * @description The host the text is sent to; null for Ollama
              */
             host: string | null;
+        };
+        /** RecordDecision */
+        RecordDecision: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "agreed" | "changed" | "dropped";
+            /** Text */
+            text: string;
+            /** Person */
+            person?: string | null;
+            /**
+             * Decision Id
+             * @description null makes a new decision (kind agreed)
+             */
+            decision_id?: number | null;
+            /**
+             * Candidate Key
+             * @description The found line this came from
+             */
+            candidate_key?: string | null;
         };
         /**
          * RecordingLevels
@@ -3749,6 +4025,32 @@ export interface components {
              * @description Last line sent
              */
             end_line: number;
+        };
+        /** Series */
+        Series: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Meetings */
+            meetings: number;
+            /** Decisions */
+            decisions: number;
+        };
+        /** SeriesBody */
+        SeriesBody: {
+            /** Name */
+            name: string;
+        };
+        /** SetAsideDecision */
+        SetAsideDecision: {
+            /** Key */
+            key: string;
+            /**
+             * Outcome
+             * @description null asks about the line again
+             */
+            outcome: ("same" | "ignored") | null;
         };
         /** SettingsOut */
         SettingsOut: {
@@ -6825,6 +7127,535 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    listSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Series"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    createSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeriesBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Series"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    deleteSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    renameSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeriesBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Series"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    listSeriesDecisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decision"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    setMeetingSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeetingSeries"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meeting"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getMeetingDecisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingDecisions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    recordDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingDecisions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    setAsideDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAsideDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingDecisions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    removeDecisionVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

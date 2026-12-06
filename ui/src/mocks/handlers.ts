@@ -6,6 +6,9 @@ import type {
   BackupStatus,
   BatchExportRequest,
   CodeInsight,
+  MeetingDecisions,
+  RecordDecision,
+  SetAsideDecision,
   CodeInsights,
   CodeMatches,
   CodeRepo,
@@ -216,6 +219,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     labels_reason: m.labels_reason,
     label_speakers_editable: labelsEditable(m),
     has_audio: m.has_audio,
+    series_id: m.series_id ?? null,
     audio_delete_after: null,
     audio_deleted_at: null,
     tags: db.tags
@@ -1099,6 +1103,38 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     return folder.includes('missing') ? 'The Obsidian vault folder does not exist.' : null
   }
 
+  const seriesOut = (series: { id: number; name: string }) => ({
+    ...series,
+    meetings: db.meetings.filter((m) => m.series_id === series.id).length,
+    decisions: db.decisions.filter((d) => d.series_id === series.id).length,
+  })
+
+  const words = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
+
+  /** The service's rule in short: lines under "## Decisions", and the standing decision sharing most words. */
+  const meetingDecisions = (m: MockMeeting): MeetingDecisions => {
+    const recorded = db.decisions.flatMap((d) => d.versions).filter((v) => v.meeting_id === m.id).sort((a, b) => a.id - b.id)
+    if (m.series_id == null) return { series_id: null, found: [], recorded }
+    const summary = db.summaries.filter((s) => s.meeting_id === m.id).at(-1)?.body_markdown ?? ''
+    const section = /^## Decisions\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(summary)?.[1] ?? ''
+    const standing = db.decisions.filter((d) => d.series_id === m.series_id && d.status !== 'dropped')
+    const found = [...section.matchAll(/^- (.+)$/gm)].map(([, text = '']) => {
+      const key = [...words(text)].join(' ')
+      const outcome = db.decisionOutcomes.get(`${String(m.id)}:${key}`)?.outcome ?? null
+      let suggestion: MeetingDecisions['found'][number]['suggestion'] = null
+      for (const d of standing) {
+        const theirs = words(d.versions.find((v) => v.meeting_id !== m.id)?.text ?? '')
+        const mine = words(text)
+        const shared = [...mine].filter((w) => theirs.has(w)).length
+        if (!outcome && theirs.size > 0 && shared >= 3 && shared / Math.min(mine.size, theirs.size) >= 0.5) {
+          suggestion = { decision_id: d.id, kind: shared === mine.size && shared === theirs.size ? 'same' : 'changed' }
+        }
+      }
+      return { key, text, suggestion, outcome }
+    })
+    return { series_id: m.series_id, found, recorded }
+  }
+
   const otherNoteProblem = (body: { author: string; body_markdown: string }) => {
     const author = body.author.trim()
     if (!author || author.length > MAX_AUTHOR_CHARS) {
@@ -1930,6 +1966,94 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       for (const r of db.repos) if (r.space === space.key) r.space = moveTo
       db.spaces = db.spaces.filter((s) => s !== space)
       if (wasDefault) db.settings = { ...db.settings, default_space: moveTo }
+      bump()
+      return new HttpResponse(null, { status: 204 })
+    }),
+
+    http.get(url('/series'), () => json([...db.series].sort((a, b) => a.name.localeCompare(b.name)).map(seriesOut))),
+
+    http.post(url('/series'), async ({ request }) => {
+      const name = ((await request.json()) as { name: string }).name.trim()
+      if (db.series.some((s) => s.name.toLowerCase() === name.toLowerCase())) {
+        return problem(409, 'a series with that name exists already')
+      }
+      const created = { id: db.nextId++, name }
+      db.series.push(created)
+      bump()
+      return json(seriesOut(created), 201)
+    }),
+
+    http.get(url('/series/:id/decisions'), ({ params }) => {
+      const id = Number(params.id)
+      if (!db.series.some((s) => s.id === id)) return problem(404, `series ${String(params.id)} not found`)
+      return json(db.decisions.filter((d) => d.series_id === id))
+    }),
+
+    http.put(url('/meetings/:id/series'), async ({ params, request }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const { series_id } = (await request.json()) as { series_id: number | null }
+      if (series_id != null && !db.series.some((s) => s.id === series_id)) return problem(404, `series ${String(series_id)} not found`)
+      m.series_id = series_id
+      bump()
+      return json(meetingOut(m))
+    }),
+
+    http.get(url('/meetings/:id/decisions'), ({ params }) => {
+      const m = find(params.id)
+      return m ? json(meetingDecisions(m)) : problem(404, `meeting ${String(params.id)} not found`)
+    }),
+
+    http.post(url('/meetings/:id/decisions'), async ({ params, request }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const body = (await request.json()) as RecordDecision
+      if (m.series_id == null) return problem(409, 'choose a meeting series first')
+      if (body.decision_id == null && body.kind !== 'agreed') return problem(409, 'say which decision was changed or dropped')
+      let decision = db.decisions.find((d) => d.id === body.decision_id && d.series_id === m.series_id)
+      if (body.decision_id != null && !decision) return problem(409, "that decision is not in this meeting's series")
+      if (!decision) {
+        const number = Math.max(0, ...db.decisions.filter((d) => d.series_id === m.series_id).map((d) => d.number)) + 1
+        decision = { id: db.nextId++, series_id: m.series_id, number, title: body.text.slice(0, 80), status: 'agreed', versions: [] }
+        db.decisions.push(decision)
+      }
+      const version = {
+        id: db.nextId++,
+        decision_id: decision.id,
+        meeting_id: m.id,
+        kind: body.kind,
+        text: body.text,
+        person: body.person ?? null,
+        decided_on: m.started_at.slice(0, 10),
+      }
+      decision.versions.unshift(version)
+      decision.status = body.kind
+      if (body.candidate_key) db.decisionOutcomes.set(`${String(m.id)}:${body.candidate_key}`, { outcome: 'recorded', versionId: version.id })
+      bump()
+      return json(meetingDecisions(m), 201)
+    }),
+
+    http.put(url('/meetings/:id/decisions/found'), async ({ params, request }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const body = (await request.json()) as SetAsideDecision
+      const at = `${String(m.id)}:${body.key}`
+      if (db.decisionOutcomes.get(at)?.outcome === 'recorded') return problem(409, 'this line is in the log; remove it from the log first')
+      if (body.outcome) db.decisionOutcomes.set(at, { outcome: body.outcome, versionId: null })
+      else db.decisionOutcomes.delete(at)
+      bump()
+      return json(meetingDecisions(m))
+    }),
+
+    http.delete(url('/decisions/versions/:id'), ({ params }) => {
+      const id = Number(params.id)
+      const decision = db.decisions.find((d) => d.versions.some((v) => v.id === id))
+      if (!decision) return problem(404, `decision version ${String(params.id)} not found`)
+      decision.versions = decision.versions.filter((v) => v.id !== id)
+      const newest = decision.versions[0]
+      if (newest) decision.status = newest.kind
+      else db.decisions = db.decisions.filter((d) => d !== decision)
+      for (const [key, value] of db.decisionOutcomes) if (value.versionId === id) db.decisionOutcomes.delete(key)
       bump()
       return new HttpResponse(null, { status: 204 })
     }),

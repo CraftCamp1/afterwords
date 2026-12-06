@@ -15,6 +15,7 @@ import type { HitFocus, HitTab, Phrase } from '../../lib/search'
 import { speechModelBytes } from '../../lib/speechModel'
 import { meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
 import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
+import { DecisionsBlock } from '../decisions/DecisionsBlock'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineMenu } from './EngineMenu'
 import { CompareResult } from './CompareResult'
@@ -35,7 +36,7 @@ import { useShownComparison } from './useShownComparison'
 
 type View = 'comparison' | 'ask'
 /** The parts of a meeting that each have a tab; the comparison's tab opens its view. */
-type Part = 'summary' | 'actions' | 'notes' | 'others'
+type Part = 'summary' | 'actions' | 'notes' | 'others' | 'decisions'
 // Where a search hit lands. The combined notes sit under the notes from others.
 const HIT_PARTS: Partial<Record<HitTab, Part>> = { summary: 'summary', notes: 'notes', others: 'others', combined: 'others' }
 
@@ -184,7 +185,7 @@ function MeetingView({
   const tabId = (key: Part | 'comparison') => (key === 'comparison' ? COMPARISON_TOGGLE_ID : `${panelId}-${key}`)
   // Lists and cards use the width; running text keeps to the reading column.
   const shown: Part | null = view ? null : state.kind === 'recording' ? 'notes' : part
-  const wide = shown === 'actions' || shown === 'others'
+  const wide = shown === 'actions' || shown === 'others' || shown === 'decisions'
   const openItems = openCount(useActionItems({ meeting_id: meeting.id }).data)
   const toChoose = detail.comparison ? openChoices((version.shown ?? detail.comparison).disagreements).open : 0
   const summaryTab: TabItem<Part | 'comparison'>[] = meeting.recorded ? [{ key: 'summary', label: 'Summary', id: tabId('summary') }] : []
@@ -207,6 +208,7 @@ function MeetingView({
       : [
           ...summaryTab,
           ...(meeting.recorded ? [itemsTab, ...noteTabs] : [...noteTabs, itemsTab]),
+          { key: 'decisions' as const, label: 'Decisions', id: tabId('decisions') },
           ...(detail.comparison ? [{ key: 'comparison' as const, label: 'Differences', count: toChoose, countLabel: `${String(toChoose)} left to choose`, id: tabId('comparison') }] : []),
         ]
   const selectedTab = tabs.length === 0 ? null : comparisonOpen ? 'comparison' : part
@@ -338,6 +340,9 @@ function MeetingView({
                 )}
                 <div className={styles.part} hidden={shown !== 'actions'}>
                   <ActionItemsBlock meetingId={meeting.id} hasSummary={detail.summary != null} />
+                </div>
+                <div className={styles.part} hidden={shown !== 'decisions'}>
+                  {shown === 'decisions' && <DecisionsBlock meeting={meeting} />}
                 </div>
                 <div className={styles.part} hidden={shown !== 'others'}>
                   {detail.comparison && (

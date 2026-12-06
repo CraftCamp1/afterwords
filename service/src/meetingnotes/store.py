@@ -198,6 +198,7 @@ _MEETING_FIELDS = {
     "archived_at",
     "unarchived_at",
     "keep",
+    "series_id",
 }
 
 

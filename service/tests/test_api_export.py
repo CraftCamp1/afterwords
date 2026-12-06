@@ -11,9 +11,10 @@ from logseq_standin import TOKEN, LogseqStandIn
 from meetingnotes import api, cli, exporter, logseq_api, store
 from meetingnotes.config import Settings
 from meetingnotes.core import export
-from meetingnotes.db.connection import migrate
+from meetingnotes.db.connection import connect
 from meetingnotes.models import Segment
 from test_api import client_for
+from test_compare import database_at
 
 NOTE = "NOTE-TEXT ask about the budget"
 SUMMARY = "## Decisions\n- SUMMARY-TEXT ship on Friday"
@@ -205,39 +206,30 @@ def test_obsidian_tags_drop_what_obsidian_refuses():
     assert export.obsidian_tag("2026") is None and export.obsidian_tag("!!") is None
 
 
-def test_migration_17_keeps_earlier_exports_and_takes_the_new_targets(deps, tmp_path):
-    meeting_id = add_meeting(deps)
-    with client_for(deps) as client:
-        configure(client, export_dir=str(tmp_path / "out"))
-        client.post(f"/meetings/{meeting_id}/export/file")
-    conn = deps.connect()
+def test_migration_17_keeps_earlier_exports_and_takes_the_new_targets(tmp_path, monkeypatch):
+    path = tmp_path / "old.db"
+    old = database_at(path, monkeypatch, 16)
+    old.executescript(
+        """
+        INSERT INTO meetings (id, title, started_at, space, status, engine, created_at)
+          VALUES (1, 'A', '2026-12-01T10:00:00+00:00', 'work', 'done', 'ollama', 'c');
+        INSERT INTO exports (meeting_id, target, folder, rel_path, sha256, exported_at)
+          VALUES (1, 'file', 'f', 'p', 's', 't');
+        """
+    )
+    with pytest.raises(sqlite3.IntegrityError):
+        old.execute("UPDATE exports SET target = 'word'")
+    old.close()
+
+    conn = connect(path)
     try:
-        conn.execute("PRAGMA foreign_keys = OFF")
-        conn.execute("ALTER TABLE exports RENAME TO exports_new_targets")
-        conn.execute(
-            "CREATE TABLE exports (id INTEGER PRIMARY KEY, meeting_id INTEGER NOT NULL REFERENCES"
-            " meetings(id) ON DELETE CASCADE, target TEXT NOT NULL CHECK (target IN ('file', 'logseq')),"
-            " folder TEXT NOT NULL, rel_path TEXT NOT NULL, sha256 TEXT NOT NULL, exported_at TEXT NOT NULL,"
-            " UNIQUE (meeting_id, target, folder))"
-        )
-        conn.execute("INSERT INTO exports SELECT * FROM exports_new_targets")
-        conn.execute("DROP TABLE exports_new_targets")
-        conn.execute("PRAGMA user_version = 16")
-        conn.commit()
-        with pytest.raises(sqlite3.IntegrityError):
-            conn.execute(
-                "INSERT INTO exports (meeting_id, target, folder, rel_path, sha256, exported_at)"
-                " VALUES (?, 'word', 'f', 'p', 's', 't')",
-                (meeting_id,),
-            )
-        assert migrate(conn) == 17
-        assert [r[0] for r in conn.execute("SELECT target FROM exports")] == ["file"]
-        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        rows = conn.execute("SELECT meeting_id, target, folder, rel_path FROM exports")
+        assert [tuple(r) for r in rows] == [(1, "file", "f", "p")]
+        conn.execute("UPDATE exports SET target = 'word'")
+        conn.execute("DELETE FROM meetings")
+        assert conn.execute("SELECT COUNT(*) FROM exports").fetchone()[0] == 0
     finally:
         conn.close()
-    with client_for(deps) as client:
-        assert client.post(f"/meetings/{meeting_id}/export/file").json()["replaced"]
-        assert not client.post(f"/meetings/{meeting_id}/export/word").json()["replaced"]
 
 
 # Logseq

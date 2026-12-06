@@ -562,6 +562,24 @@ our own sentence (`error`); the question's own retry asks it again with the same
 be deleted on its own (not while it is being answered), with its job when that is queued or failed;
 deleting the meeting deletes its questions. At most 200 per meeting.
 
+## Decision log
+
+A meeting can belong to a meeting series (`PUT /meetings/{id}/series`; `GET`, `POST /series`,
+`PATCH`, `DELETE /series/{id}`, where a series with decisions is not removed). Each series has a log of
+decisions, numbered per series (D-1, D-2), and each decision has versions: agreed, changed or dropped,
+with the text, the day of the meeting it came from and optionally the person
+(`GET /series/{id}/decisions`). A decision's status is the kind of its newest version.
+
+Nothing enters the log on its own. `GET /meetings/{id}/decisions` lists the lines under a Decisions
+heading in the meeting's latest summary (the combined notes for a meeting without one), each with what
+the person said about it so far and, by shared words alone, the standing decision it most likely
+repeats or changes. The suggestion only pre-selects a choice. `POST /meetings/{id}/decisions` adds a
+version (a new decision, or the next version of one in the same series),
+`PUT /meetings/{id}/decisions/found` sets a line aside as the same as before or not a decision, and
+`DELETE /decisions/versions/{id}` takes a version out again; a decision left without versions goes
+too. Deleting a meeting keeps its versions, with the day and without the link to the meeting.
+Migration 018 adds the tables. Decision texts, people and series names are never logged.
+
 ## Action items
 
 Action items come from the latest summary's own section, with no engine call. Any heading level and
