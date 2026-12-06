@@ -60,8 +60,34 @@ def test_ollama_posts_system_and_user_messages_with_num_ctx():
             {"role": "user", "content": "Transcript"},
         ],
         "stream": False,
+        "think": False,
         "options": {"num_ctx": 16384},
     }
+
+
+def test_ollama_asks_again_without_the_thinking_setting_when_it_is_refused():
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        if "think" in seen[-1]:
+            return httpx.Response(400, json={"error": '"m" does not support thinking'})
+        return ok_reply()
+
+    assert ollama(handler).complete("s", "u") == "Notes"
+    assert ["think" in body for body in seen] == [True, False]
+
+
+def test_ollama_asks_without_the_thinking_setting_only_once():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(400, json={"error": "think is not supported"})
+
+    with pytest.raises(EngineError, match="HTTP 400"):
+        ollama(handler).complete("s", "u")
+    assert len(seen) == 2
 
 
 def test_ollama_engine_identifies_as_local():

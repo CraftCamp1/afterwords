@@ -93,6 +93,8 @@ class OllamaEngine:
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "stream": False,
+            # A thinking model would spend the answer's tokens on reasoning and return no text.
+            "think": False,
             "options": options,
         }
         started = time.monotonic()
@@ -116,6 +118,9 @@ class OllamaEngine:
             raise EngineError(
                 f"The Ollama model {self.model} is not downloaded yet. Download it in Ollama first."
             )
+        if response.status_code == 400 and "think" in body and "think" in _error_text(response).lower():
+            # An older Ollama, or a model that refuses the setting.
+            return self._post({key: value for key, value in body.items() if key != "think"})
         if response.status_code != 200:
             raise EngineError(f"Ollama returned HTTP {response.status_code}: {_error_text(response)}")
         return response
