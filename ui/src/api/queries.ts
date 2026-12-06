@@ -490,6 +490,15 @@ export function useRedoSummary(id: number) {
   })
 }
 
+export function useEditSummary(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { base_id: number; body_markdown: string }) =>
+      api((c) => c.PUT('/meetings/{meeting_id}/summary', { params: { path: { meeting_id: id } }, body })),
+    onSuccess: () => invalidateAfterJob(queryClient, id),
+  })
+}
+
 export function useAddSpeakerLabels(id: number) {
   const queryClient = useQueryClient()
   return useMutation({

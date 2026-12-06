@@ -2943,6 +2943,89 @@
             "description": "Not Found"
           }
         }
+      },
+      "put": {
+        "tags": [
+          "summaries"
+        ],
+        "summary": "Edit Summary",
+        "description": "Save the summary as edited by hand, as a new version; earlier versions are kept. Its action\nitems are taken as for any new version. 409 when a newer version came since the edit began.",
+        "operationId": "editSummary",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SummaryEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Summary"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
       }
     },
     "/meetings/{meeting_id}/summaries": {
@@ -13799,7 +13882,7 @@
           "export_dir": {
             "type": "string",
             "title": "Export Dir",
-            "description": "Empty uses a \"Meeting notes\" folder in Documents"
+            "description": "Empty uses an \"AfterWords\" folder in Documents"
           },
           "logseq_graph_dir": {
             "type": "string",
@@ -14761,6 +14844,30 @@
           "body_markdown"
         ],
         "title": "Summary"
+      },
+      "SummaryEdit": {
+        "properties": {
+          "base_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": -9.223372036854776e+18,
+            "title": "Base Id",
+            "description": "The version the edit was made on; 409 when it is not the latest"
+          },
+          "body_markdown": {
+            "type": "string",
+            "maxLength": 1000000,
+            "minLength": 1,
+            "title": "Body Markdown"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "base_id",
+          "body_markdown"
+        ],
+        "title": "SummaryEdit"
       },
       "SummaryVersion": {
         "properties": {

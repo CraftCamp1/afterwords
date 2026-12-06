@@ -17,7 +17,7 @@ const status = (patch: Partial<BackupStatus> = {}): BackupStatus => ({
 
 const last = {
   created_at: '2026-12-01T10:00:00Z',
-  folder: 'D:\\Backups\\MeetingNotes backup 2026-12-01 11.00.00',
+  folder: 'D:\\Backups\\AfterWords backup 2026-12-01 11.00.00',
   bytes: 3 * 1024 ** 3,
   files: 12,
   skipped_recording: 0,

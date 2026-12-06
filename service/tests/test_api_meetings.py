@@ -20,6 +20,7 @@ NEW_ROUTES = [
     ("PUT", "/meetings/1/tags/1"),
     ("DELETE", "/meetings/1/tags/1"),
     ("GET", "/meetings/1/summary"),
+    ("PUT", "/meetings/1/summary"),
     ("GET", "/meetings/1/summaries"),
     ("POST", "/meetings/1/summaries"),
     ("GET", "/meetings/1/summaries/1"),
@@ -345,6 +346,25 @@ def test_latest_summary_and_versions(deps):
         assert one == latest
 
 
+def test_an_edited_summary_is_a_new_version(deps):
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        first = client.get(f"/meetings/{meeting_id}/summary").json()
+        edit = {"base_id": first["id"], "body_markdown": "## Summary\n\nEDITED-TEXT by hand"}
+        saved = client.put(f"/meetings/{meeting_id}/summary", json=edit)
+        assert saved.status_code == 200
+        assert saved.json()["body_markdown"] == edit["body_markdown"]
+        assert client.get(f"/meetings/{meeting_id}/summary").json() == saved.json()
+        versions = client.get(f"/meetings/{meeting_id}/summaries").json()
+        assert [v["engine"] for v in versions] == ["edited", "fake"]
+        assert versions[0]["engine_display_name"] == "Edited by hand"
+        # An edit made on a version that is no longer the latest is refused, and nothing is stored.
+        assert client.put(f"/meetings/{meeting_id}/summary", json=edit).status_code == 409
+        empty = edit | {"body_markdown": ""}
+        assert client.put(f"/meetings/{meeting_id}/summary", json=empty).status_code == 422
+        assert len(client.get(f"/meetings/{meeting_id}/summaries").json()) == 2
+
+
 def test_summary_routes_answer_404(deps):
     other = add_meeting(deps)
     unprocessed = add_meeting(deps, processed=False)
@@ -356,6 +376,9 @@ def test_summary_routes_answer_404(deps):
         assert client.get(f"/meetings/{unprocessed}/summaries/{summary_id}").status_code == 404
         assert client.get("/meetings/99/summaries").status_code == 404
         assert client.post("/meetings/99/summaries").status_code == 404
+        edit = {"base_id": 1, "body_markdown": "text"}
+        assert client.put("/meetings/99/summary", json=edit).status_code == 404
+        assert client.put(f"/meetings/{unprocessed}/summary", json=edit).status_code == 404
 
 
 def test_redo_keeps_earlier_versions_uses_the_override_and_the_notes(tmp_path, monkeypatch):

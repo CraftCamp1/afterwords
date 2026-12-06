@@ -94,7 +94,7 @@ export function Sidebar(props: Props) {
     props.onOpenMeetings()
   }
   // Archived meetings are a list of their own, chosen where the space is.
-  const shownItems: MenuItem[] = archiving
+  const shownItems: MenuItem[] = archiving || filters.archived
     ? [
         { key: 'recent', group: 'Show', label: 'Recent', checked: !filters.archived, onSelect: () => onFiltersChange({ ...filters, archived: false }) },
         { key: 'archived', group: 'Show', label: 'Archived', checked: filters.archived, onSelect: () => onFiltersChange({ ...filters, archived: true }) },
@@ -191,7 +191,7 @@ export function Sidebar(props: Props) {
             ...shownItems,
             ...spaceItems.map((item) => ({
               key: item.value,
-              group: archiving ? 'Space' : undefined,
+              group: archiving || filters.archived ? 'Space' : undefined,
               label: item.label,
               checked: filters.space === item.value,
               onSelect: () => onFiltersChange({ ...filters, space: item.value }),

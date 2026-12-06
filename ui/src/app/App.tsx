@@ -170,6 +170,8 @@ export function App() {
     foldFocus.current = null
   }, [folded])
   const [leaving, setLeaving] = useState(false)
+  const leavingTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(leavingTimer.current), [])
   const fold = (away: boolean, focusId: string | null) => {
     foldFocus.current = focusId
     if (!away || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -178,7 +180,7 @@ export function App() {
     }
     // The menu slides out first; SIDE_OUT_MS is the length of that in Sidebar.module.css.
     setLeaving(true)
-    window.setTimeout(() => {
+    leavingTimer.current = window.setTimeout(() => {
       setLeaving(false)
       setFolded(true)
     }, SIDE_OUT_MS)

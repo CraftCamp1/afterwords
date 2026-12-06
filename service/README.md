@@ -464,7 +464,7 @@ the command line (`--to logseq-db`), or in the app, where the meeting's menu get
   graph changed during the export, the command says so and exits with 1: check both graphs.
 - **One page per meeting**, named like the folder export's page (`YYYY-MM-DD Title`, `(2)` when a
   page the app did not make has the name). No properties and no tags yet. The app's content sits
-  under one block that the app owns ("From Meeting notes (replaced on each export)"). A re-export
+  under one block that the app owns ("From AfterWords (replaced on each export)"). A re-export
   replaces only that block's children: blocks added elsewhere on the page stay, anything put inside
   the app's block is replaced. The old blocks are removed only after Logseq confirms the new ones.
   A page counts as the app's only when its uuid is the stored one (looked up by uuid, then by the
@@ -765,7 +765,7 @@ the same folder but with its own name and limit of 3 (see Old meetings); `backup
 apart, and `GET /backup` counts them apart (`retention_count`).
 
 **Back up everything** (Settings > Backup, `POST /backup` or `meetingnotes backup`) writes a new
-folder `MeetingNotes backup <local date> <time>` inside the chosen folder:
+folder `AfterWords backup <local date> <time>` inside the chosen folder:
 
 | In the backup | Why |
 | --- | --- |
@@ -853,7 +853,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `setup_done` | `false` | The first-run setup was finished. Choosing `default_engine` (in settings or with `engines use`) also finishes it, and `GET /setup` counts an install with meetings, or a settings file from before this setting, as set up |
 | `mic_device` | empty | Microphone name from `meetingnotes devices`; empty is the Windows default |
 | `system_device` | empty | Output to capture; empty is the Windows default |
-| `export_dir` | empty | Folder for Markdown files; empty uses `Meeting notes` in the user's Documents folder. Must be a full path on this PC, not a network path |
+| `export_dir` | empty | Folder for Markdown files; empty uses `AfterWords` in the user's Documents folder. Must be a full path on this PC, not a network path |
 | `logseq_graph_dir` | empty | Logseq graph folder; empty turns Logseq export off. Same rules as `export_dir` |
 | `logseq_content` | `summary` | What a Logseq export holds when no parts are named: `executive` (the summary's first section), `summary` or `all`. A meeting without a summary sends its notes |
 | `logseq_api_url` | `http://127.0.0.1:12315` | Logseq's API server, for `--to logseq-db`. Only `http://` on this PC (`127.0.0.1`, `localhost`, `[::1]`) is used |

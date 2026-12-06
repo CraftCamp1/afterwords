@@ -120,7 +120,8 @@ def test_llm_block_is_a_short_header_then_the_markdown():
     assert rule == "---"
     assert rest == export.render_markdown(MEETING)
     assert header.startswith(
-        "Below is one meeting exported from my meeting notes app as Markdown, from 2026-03-02 09:30 in my"
+        "Below is one meeting exported from AfterWords, my meeting notes app, as Markdown, from 2026-03-02"
+        " 09:30 in my"
         " Work space."
     )
     assert "the summary" in header and "my own notes" in header and "the transcript" in header

@@ -49,7 +49,7 @@ describe('Spaces in Settings', () => {
     const meetings = db.meetings.filter((m) => m.space === 'work').length
     expect(work).toHaveTextContent('Default')
     expect(work).toHaveTextContent(`${meetings} meetings`)
-    expect(work).toHaveTextContent('Meeting notes\\Work')
+    expect(work).toHaveTextContent('AfterWords\\Work')
     expect(within(work).queryByRole('button', { name: /^Make Work the default/ })).not.toBeInTheDocument()
     expect(row(spaces, 'Personal')).not.toHaveTextContent('Default')
   })
@@ -79,7 +79,7 @@ describe('Spaces in Settings', () => {
     const name = within(dialog).getByLabelText('Name')
     await user.clear(name)
     await user.type(name, 'Home{Enter}')
-    await waitFor(() => expect(row(spaces, 'Home')).toHaveTextContent('Meeting notes\\Home'))
+    await waitFor(() => expect(row(spaces, 'Home')).toHaveTextContent('AfterWords\\Home'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(db.spaces.find((s) => s.key === 'personal')?.name).toBe('Home')
     await waitFor(() => expect(within(spaces).getByRole('button', { name: 'Rename the space Home' })).toHaveFocus())
@@ -114,7 +114,7 @@ describe('Spaces in Settings', () => {
     await user.click(within(spaces).getByRole('button', { name: 'Export folder of the space Work' }))
     await user.clear(within(screen.getByRole('dialog')).getByLabelText("Folder for this space's Markdown files"))
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(row(spaces, 'Work')).toHaveTextContent('Meeting notes\\Work'))
+    await waitFor(() => expect(row(spaces, 'Work')).toHaveTextContent('AfterWords\\Work'))
   })
 
   it('removes a space after asking where its meetings move', async () => {

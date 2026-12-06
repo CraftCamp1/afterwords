@@ -120,7 +120,7 @@ def test_save_as_file_goes_to_the_default_folder_in_documents(deps, documents):
     with client_for(deps) as client:
         first = client.post(f"/meetings/{meeting_id}/export/file").json()
         second = client.post(f"/meetings/{meeting_id}/export/file", json={"parts": ["notes"]}).json()
-    folder = (documents / "Meeting notes").resolve()
+    folder = (documents / "AfterWords").resolve()
     assert first["folder"] == str(folder) and first["path"].startswith(str(folder))
     assert first["path"].endswith(" Weekly sync.md") and not first["replaced"]
     assert second["path"] == first["path"] and second["replaced"]
@@ -324,8 +324,8 @@ def test_export_folders_shows_the_default_and_the_logseq_state(deps, documents, 
     with client_for(deps) as client:
         body = client.get("/export/folders").json()
         assert body == {
-            "export_dir": str(documents / "Meeting notes"),
-            "default_export_dir": str(documents / "Meeting notes"),
+            "export_dir": str(documents / "AfterWords"),
+            "default_export_dir": str(documents / "AfterWords"),
             "logseq_graph_dir": "",
             "logseq_ready": False,
             "logseq_problem": "Set the Logseq folder in Settings.",
@@ -336,7 +336,7 @@ def test_export_folders_shows_the_default_and_the_logseq_state(deps, documents, 
         configure(client, logseq_graph_dir=str(graph))
         body = client.get("/export/folders").json()
     assert body["logseq_ready"] is True and body["logseq_problem"] is None
-    assert not (documents / "Meeting notes").exists()
+    assert not (documents / "AfterWords").exists()
 
 
 # A Logseq database graph

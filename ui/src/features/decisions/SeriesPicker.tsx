@@ -1,4 +1,4 @@
-import { useRef, useState, type SubmitEvent } from 'react'
+import { useId, useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useSeries, useSetMeetingSeries } from '../../api/queries'
 import type { Meeting } from '../../api/types'
@@ -18,6 +18,7 @@ export function SeriesPicker({ meeting }: { meeting: Meeting }) {
   const series = useSeries()
   const set = useSetMeetingSeries(meeting.id)
   const [naming, setNaming] = useState(false)
+  const nameId = useId()
   const [name, setName] = useState('')
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -70,11 +71,11 @@ export function SeriesPicker({ meeting }: { meeting: Meeting }) {
       {naming && (
         <Popover label="New meeting series" anchor={anchor} trigger={trigger} onClose={() => setNaming(false)}>
           <form className={styles.newSeries} onSubmit={create}>
-            <label htmlFor="new-series-name" className={styles.fieldLabel}>
+            <label htmlFor={nameId} className={styles.fieldLabel}>
               Name of the series
             </label>
             <input
-              id="new-series-name"
+              id={nameId}
               className={controls.input}
               value={name}
               maxLength={MAX_NAME_CHARS}

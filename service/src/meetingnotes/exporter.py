@@ -24,7 +24,9 @@ from meetingnotes.models import ExportTarget, Meeting, Space
 
 log = logging.getLogger(__name__)
 
-EXPORT_FOLDER_NAME = "Meeting notes"
+EXPORT_FOLDER_NAME = "AfterWords"
+# The name before the app was called AfterWords; a folder made then stays in use.
+EARLIER_FOLDER_NAME = "Meeting notes"
 GRAPH_MARKERS = ("pages", "journals", "logseq")
 # Meetings get their own folder in the vault, beside the person's other notes.
 OBSIDIAN_FOLDER = "Meetings"
@@ -53,7 +55,10 @@ def documents_dir() -> Path:
 
 
 def export_dir(settings: Settings) -> Path:
-    return Path(settings.export_dir) if settings.export_dir else documents_dir() / EXPORT_FOLDER_NAME
+    if settings.export_dir:
+        return Path(settings.export_dir)
+    folder, earlier = documents_dir() / EXPORT_FOLDER_NAME, documents_dir() / EARLIER_FOLDER_NAME
+    return earlier if earlier.is_dir() and not folder.exists() else folder
 
 
 def space_folder(root: Path, space: Space) -> Path:

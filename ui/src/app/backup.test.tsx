@@ -57,7 +57,7 @@ describe('backup in settings', () => {
   it('shows the last backup with its folder and size', async () => {
     renderSettings('default')
     const s = await section()
-    expect(await within(s).findByText(/MeetingNotes backup /)).toHaveTextContent(/^D:\\Backups\\MeetingNotes backup/)
+    expect(await within(s).findByText(/AfterWords backup /)).toHaveTextContent(/^D:\\Backups\\AfterWords backup/)
     expect(within(s).getByText(/1\.7 GB in 214 files\./)).toBeInTheDocument()
     expect(within(s).getByRole('textbox', { name: 'Backup folder' })).toHaveValue('D:\\Backups')
   })

@@ -580,7 +580,12 @@ export interface paths {
         };
         /** Latest Summary */
         get: operations["getLatestSummary"];
-        put?: never;
+        /**
+         * Edit Summary
+         * @description Save the summary as edited by hand, as a new version; earlier versions are kept. Its action
+         *     items are taken as for any new version. 409 when a newer version came since the edit began.
+         */
+        put: operations["editSummary"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4203,7 +4208,7 @@ export interface components {
             system_device: string;
             /**
              * Export Dir
-             * @description Empty uses a "Meeting notes" folder in Documents
+             * @description Empty uses an "AfterWords" folder in Documents
              */
             export_dir: string;
             /**
@@ -4621,6 +4626,16 @@ export interface components {
              * @description Lines of body_markdown (from 0, end exclusive) holding action item sections that became action items whole, every line an item or a line saying there are none; the latest version's items are shown on their own (listActionItems), so these lines can be left out. Empty unless the meeting's items were taken from this very summary. Always sent
              */
             action_item_lines?: components["schemas"]["LineRange"][];
+        };
+        /** SummaryEdit */
+        SummaryEdit: {
+            /**
+             * Base Id
+             * @description The version the edit was made on; 409 when it is not the latest
+             */
+            base_id: number;
+            /** Body Markdown */
+            body_markdown: string;
         };
         /** SummaryVersion */
         SummaryVersion: {
@@ -6715,6 +6730,68 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    editSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SummaryEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Summary"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

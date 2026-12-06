@@ -1,6 +1,8 @@
-import { useState, type Ref } from 'react'
-import { useActionItems, useEngines, useSummaries, useSummary } from '../../api/queries'
+import { useState, type MouseEvent, type Ref } from 'react'
+import { errorText } from '../../api/errors'
+import { useActionItems, useEditSummary, useEngines, useSummaries, useSummary } from '../../api/queries'
 import type { EngineStatus, MeetingDetail, SummaryVersion } from '../../api/types'
+import { Button } from '../../components/Button'
 import { MarkdownView } from '../../components/Markdown'
 import { Menu } from '../../components/Menu'
 import { ErrorState, Loading } from '../../components/States'
@@ -42,6 +44,31 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
   const hide = latest && itemsShown && !hitInSection
   const text = shown ? (hide ? withoutLines(shown.body_markdown, ranges) : shown.body_markdown) : ''
   const startsWithHeading = /^\s*#{1,6}\s/.test(text)
+  const save = useEditSummary(meeting.id)
+  // The text being edited and the version it began from; null while the summary is only read.
+  const [draft, setDraft] = useState<string | null>(null)
+  const [base, setBase] = useState<{ id: number; text: string } | null>(null)
+  const canEdit = latest && detail.summary != null && (state.kind === 'done' || state.kind === 'failed')
+  const startEdit = () => {
+    if (!detail.summary) return
+    save.reset()
+    setBase({ id: detail.summary.id, text: detail.summary.body_markdown })
+    setDraft(detail.summary.body_markdown)
+  }
+  // A click in the text edits it; a link, or marking text to copy, does not.
+  const editOnClick = (e: MouseEvent) => {
+    if (!canEdit || (e.target as Element).closest('a, button, summary')) return
+    if (window.getSelection()?.toString()) return
+    startEdit()
+  }
+  const saveDraft = () => {
+    if (draft == null || !base) return
+    if (draft === base.text) {
+      setDraft(null)
+      return
+    }
+    save.mutate({ base_id: base.id, body_markdown: draft }, { onSuccess: () => setDraft(null) })
+  }
 
   if (!detail.summary) {
     // A failure says so under the title; nothing more to add here.
@@ -62,12 +89,51 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
       {!startsWithHeading && <h2 className={styles.heading}>Summary</h2>}
       {versionId != null && versionId !== latestId && older.isPending && <Loading label="Loading the version" />}
       {versionId != null && versionId !== latestId && older.isError && <ErrorState error={older.error} />}
-      {shown && <MarkdownView text={text} phrases={searchPhrases} />}
-      {shown && (
+      {draft != null ? (
+        <div>
+          <textarea
+            className={styles.editor}
+            aria-label="Summary text"
+            value={draft}
+            autoFocus
+            spellCheck
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && draft === base?.text) setDraft(null)
+            }}
+          />
+          <div className={styles.editActions}>
+            <Button size="sm" variant="primary" disabled={save.isPending || !draft.trim()} onClick={saveDraft}>
+              Save
+            </Button>
+            <Button size="sm" variant="ghost" disabled={save.isPending} onClick={() => setDraft(null)}>
+              Cancel
+            </Button>
+            {save.isError && (
+              <p className={styles.problem} role="alert">
+                {errorText(save.error)}
+              </p>
+            )}
+          </div>
+        </div>
+      ) : (
+        shown && (
+          // The pencil below does the same for the keyboard.
+          <div className={canEdit ? styles.editable : undefined} onClick={editOnClick}>
+            <MarkdownView text={text} phrases={searchPhrases} />
+          </div>
+        )
+      )}
+      {shown && draft == null && (
         <div className={styles.byline}>
           <span>
             Written {formatDateTime(new Date(shown.created_at))}
           </span>
+          {canEdit && (
+            <Button size="sm" variant="ghost" icon="edit" onClick={startEdit}>
+              Edit the summary
+            </Button>
+          )}
           {versions.data && versions.data.length > 1 && (
             <Menu
               label="Summary version"

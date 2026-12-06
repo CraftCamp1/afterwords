@@ -440,6 +440,11 @@ class RedoSummary(Request):
     )
 
 
+class SummaryEdit(Request):
+    base_id: DbId = Field(description="The version the edit was made on; 409 when it is not the latest")
+    body_markdown: str = Field(min_length=1, max_length=MAX_NOTE_CHARS)
+
+
 class CompareRequest(Request):
     engine: EngineName | None = Field(
         default=None, description="Engine for this run only; null uses the meeting's"
@@ -910,7 +915,7 @@ class SettingsOut(BaseModel):
     ollama_model: str
     mic_device: str
     system_device: str
-    export_dir: str = Field(description='Empty uses a "Meeting notes" folder in Documents')
+    export_dir: str = Field(description='Empty uses an "AfterWords" folder in Documents')
     logseq_graph_dir: str = Field(description="Empty turns the Logseq export off")
     obsidian_vault_dir: str = Field(description="An Obsidian vault folder; empty turns that export off")
     logseq_content: LogseqContent = Field(

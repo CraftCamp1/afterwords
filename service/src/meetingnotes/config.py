@@ -98,7 +98,7 @@ class Settings:
     mic_device: str = ""
     system_device: str = ""
 
-    # Empty is a "Meeting notes" folder in the user's Documents, found when exporting.
+    # Empty is an "AfterWords" folder in the user's Documents, found when exporting.
     export_dir: str = ""
     # A Logseq graph folder; empty turns the Logseq export off.
     logseq_graph_dir: str = ""

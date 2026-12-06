@@ -52,8 +52,16 @@ def test_load_reads_the_latest_summary_tags_note_and_transcript(conn):
         exporter.load(conn, 999)
 
 
-def test_export_folder_defaults_to_meeting_notes_in_documents(documents):
-    assert exporter.export_dir(Settings()) == documents / "Meeting notes"
+def test_export_folder_from_before_the_rename_stays_in_use(documents):
+    earlier = documents / "Meeting notes"
+    earlier.mkdir(parents=True)
+    assert exporter.export_dir(Settings()) == earlier
+    (documents / "AfterWords").mkdir()
+    assert exporter.export_dir(Settings()) == documents / "AfterWords"
+
+
+def test_export_folder_defaults_to_the_apps_name_in_documents(documents):
+    assert exporter.export_dir(Settings()) == documents / "AfterWords"
     assert exporter.export_dir(Settings(export_dir="D:\\Exports")).name == "Exports"
 
 

@@ -25,3 +25,36 @@
   font-size: var(--fs-meta);
   color: var(--muted);
 }
+
+.editable {
+  cursor: text;
+}
+
+.editor {
+  display: block;
+  width: 100%;
+  min-height: 8em;
+  field-sizing: content;
+  padding: 12px 14px;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  resize: none;
+}
+
+.editActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.problem {
+  margin: 0;
+  font-size: var(--fs-meta);
+  color: var(--danger-text);
+}

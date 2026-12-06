@@ -10,7 +10,7 @@ from typing import Literal
 
 from meetingnotes.core import export
 
-ROOT_CONTENT = "From Meeting notes (replaced on each export)"
+ROOT_CONTENT = "From AfterWords (replaced on each export)"
 
 PlanAction = Literal["create", "replace", "restore"]
 

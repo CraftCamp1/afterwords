@@ -169,7 +169,7 @@ describe('save and send', () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     await openMore(user)
     await user.click(screen.getByRole('menuitem', { name: 'Markdown file' }))
-    const path = await screen.findByText(/^C:\\Users\\you\\Documents\\Meeting notes\\.+ Weekly sync- release planning\.md$/)
+    const path = await screen.findByText(/^C:\\Users\\you\\Documents\\AfterWords\\.+ Weekly sync- release planning\.md$/)
     const status = path.closest('[title]')
     expect(status).toHaveTextContent(/^Saved to/)
     expect(status).toHaveAttribute('title', `Saved to ${path.textContent}`)
@@ -201,7 +201,7 @@ describe('save and send', () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     await openMore(user)
     await user.click(screen.getByRole('menuitem', { name: 'Word file' }))
-    const path = await screen.findByText(/^C:\\Users\\you\\Documents\\Meeting notes\\.+ Weekly sync- release planning\.docx$/)
+    const path = await screen.findByText(/^C:\\Users\\you\\Documents\\AfterWords\\.+ Weekly sync- release planning\.docx$/)
     expect(path.closest('[title]')).toHaveTextContent(/^Saved to/)
     expect(db.exported.size).toBe(1)
   })
@@ -367,7 +367,7 @@ describe('export settings', () => {
     const kind = within(section).getByRole('combobox', { name: 'Kind of graph' })
     expect(kind).toHaveValue('none')
     await user.selectOptions(kind, 'files')
-    await waitFor(() => expect(files).toHaveAttribute('placeholder', 'C:\\Users\\you\\Documents\\Meeting notes'))
+    await waitFor(() => expect(files).toHaveAttribute('placeholder', 'C:\\Users\\you\\Documents\\AfterWords'))
     const logseq = within(section).getByRole('textbox', { name: 'Graph folder' })
     await user.type(logseq, 'D:\\not-a-graph')
     await user.tab()
@@ -411,7 +411,7 @@ describe('export settings', () => {
     const busy = tagged.filter((m) => m.status !== 'done' && m.status !== 'failed').length
     const done = tagged.length - busy
     await within(section).findByText(
-      new RegExp(`^Exported ${done} meetings? to C:\\\\Users\\\\you\\\\Documents\\\\Meeting notes`),
+      new RegExp(`^Exported ${done} meetings? to C:\\\\Users\\\\you\\\\Documents\\\\AfterWords`),
     )
   })
 

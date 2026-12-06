@@ -328,6 +328,10 @@ def _settings(settings: Settings, conn: sqlite3.Connection) -> m.SettingsOut:
     return m.SettingsOut.model_validate(values)
 
 
+# The writer of a summary version the person edited; no engine has this name.
+EDITED_ENGINE = "edited"
+
+
 def _summary(conn: sqlite3.Connection, summary: models.Summary) -> m.Summary:
     # Only when the items were taken from this very summary can they stand in for its section.
     taken = store.action_items_taken_from(conn, summary.meeting_id) == summary.id
@@ -1475,6 +1479,33 @@ def create_app(
         summary = store.latest_summary(conn(), meeting_id)
         if summary is None:
             raise HTTPException(404, f"meeting {meeting_id} has no summary yet")
+        return _summary(conn(), summary)
+
+    @app.put(
+        "/meetings/{meeting_id}/summary",
+        operation_id="editSummary",
+        tags=["summaries"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def edit_summary(meeting_id: m.DbId, body: m.SummaryEdit) -> m.Summary:
+        """Save the summary as edited by hand, as a new version; earlier versions are kept. Its action
+        items are taken as for any new version. 409 when a newer version came since the edit began."""
+        meeting_or_404(meeting_id)
+        latest = store.latest_summary(conn(), meeting_id)
+        if latest is None:
+            raise HTTPException(404, f"meeting {meeting_id} has no summary yet")
+        if latest.id != body.base_id:
+            raise HTTPException(409, "the summary has a newer version; open it and edit that one")
+        summary = store.add_summary(
+            conn(),
+            meeting_id,
+            engine=EDITED_ENGINE,
+            model="",
+            template_id=None,
+            body_markdown=body.body_markdown,
+            engine_display_name="Edited by hand",
+        )
+        log.info("meeting %d summary edited by hand as version %d", meeting_id, summary.id)
         return _summary(conn(), summary)
 
     @app.get(

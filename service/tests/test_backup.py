@@ -277,7 +277,7 @@ def test_a_backup_holds_the_database_settings_and_audio_with_a_manifest(data, ta
     ))
 
     folder = only_backup(target)
-    assert folder == result.folder and folder.name.startswith("MeetingNotes backup ")
+    assert folder == result.folder and folder.name.startswith("AfterWords backup ")
     manifest = json.loads((folder / "backup.json").read_text(encoding="utf-8"))
     paths = [f["path"] for f in manifest["files"]]
     assert paths == [
@@ -379,7 +379,7 @@ def test_unusable_folders_are_refused_with_a_sentence(data, tmp_path, monkeypatc
     folders = {
         "data": data.data_dir,
         "inside_data": data.data_dir / "audio",
-        "work_export": tmp_path / "Documents" / "Meeting notes" / "Work",
+        "work_export": tmp_path / "Documents" / "AfterWords" / "Work",
         "logseq": logseq / "pages",
         "system": system / "Temp",
         "relative": "Backups",
@@ -484,7 +484,7 @@ def test_an_interrupted_run_is_cleaned_up_at_the_next_start_and_nothing_else(dat
     (other_pc / backup.MARKER_NAME).write_text(json.dumps({"owner": "someone else"}))
     no_marker = target / f"{backup.TEMP_PREFIX}20260302090000-fedcba"
     no_marker.mkdir()
-    whole = target / "MeetingNotes backup 2026-03-01 09.00.00"
+    whole = target / "AfterWords backup 2026-03-01 09.00.00"
     whole.mkdir()
     (whole / backup.MARKER_NAME).write_text(json.dumps({"owner": backup.owner_key(data.data_dir)}))
 
@@ -506,7 +506,7 @@ def test_a_second_backup_in_the_same_second_gets_its_own_folder(data, target):
 def first_started(result):
     from datetime import datetime
 
-    return datetime.strptime(result.folder.name, "MeetingNotes backup %Y-%m-%d %H.%M.%S").astimezone()
+    return datetime.strptime(result.folder.name, "AfterWords backup %Y-%m-%d %H.%M.%S").astimezone()
 
 
 # Checking a backup

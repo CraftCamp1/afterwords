@@ -1001,7 +1001,7 @@ export const DEFAULT_SETTINGS: Settings = {
 }
 
 /** An invented Documents folder, as the service would find it. */
-export const MOCK_EXPORT_DIR = 'C:\\Users\\you\\Documents\\Meeting notes'
+export const MOCK_EXPORT_DIR = 'C:\\Users\\you\\Documents\\AfterWords'
 
 export const DEFAULT_SUMMARY_PROMPT = `Write notes for this meeting from its transcript, in the language of the transcript.
 Use only what was said.
@@ -1192,7 +1192,7 @@ const BACKUP_BYTES = 1_874_329_600
 
 const backupFolderName = (d: Date) => {
   const p = (n: number) => String(n).padStart(2, '0')
-  return `MeetingNotes backup ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`
+  return `AfterWords backup ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`
 }
 
 export function backupRecord(folder: string, created: Date, bytes = BACKUP_BYTES): LastBackup {

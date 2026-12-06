@@ -123,7 +123,7 @@ def test_add_repo_refuses_relative_network_missing_and_root_paths(conn, tmp_path
 def test_add_repo_refuses_the_data_and_export_folders(conn, tmp_path, documents):
     settings = Settings(logseq_graph_dir=str(tmp_path / "graph"))
     keep_out = coderepos.app_folders(conn, tmp_path / "data", settings)
-    for folder in (tmp_path / "data", documents, documents / "Meeting notes" / "x", tmp_path / "graph"):
+    for folder in (tmp_path / "data", documents, documents / "AfterWords" / "x", tmp_path / "graph"):
         folder.mkdir(parents=True, exist_ok=True)
         with pytest.raises(coderepos.RepoError, match="data, export or Logseq folder"):
             coderepos.add_repo(conn, str(folder), "work", keep_out=keep_out)
