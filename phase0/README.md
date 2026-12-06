@@ -1,6 +1,6 @@
 # Phase 0: measurements
 
-Two tests that pick the defaults for the app (see "Phase 0" in `../PLAN.md`):
+Two tests that pick the defaults for the app:
 
 1. **Transcription speed and accuracy.** Each speech-to-text setup transcribes the same 10 minutes
    of audio on this PC. The script records load time, run time, speed (audio seconds per second of

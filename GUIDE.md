@@ -1,16 +1,19 @@
 # Using AfterWords
 
 A short tour of what the app does and where to find it. For installing, engines and where your data is
-kept, see `README.md`. For what leaves your PC and when, see `PRIVACY.md`.
+kept, see `README.md`. For what leaves your PC and when, see `PRIVACY.md`. The pictures show
+invented sample meetings.
 
 ## The window
 
-- **Side menu** on the left: New meeting, search, Action items, Decision log, the list of meetings
-  with its filters, and Settings at the bottom.
+- **Side menu** on the left: New meeting, Action items, Decision log, tags, the list of meetings,
+  and Settings at the bottom. The button beside New meeting hides the menu.
 - **Front page**: shown when no meeting is open. It has your latest meetings and your open action
   items.
 - **Meeting page**: one meeting, with tabs for its summary, your notes, the combined summary and its
   decisions.
+
+![The front page with the latest meetings and open action items](docs/images/front-page.png)
 
 ## Record a meeting
 
@@ -37,6 +40,8 @@ or make a meeting with notes only and no recording.
 A new summary can be written with another template or engine from the meeting's top bar. Templates
 are edited in Settings.
 
+![A meeting with its summary and the transcript beside it](docs/images/meeting.png)
+
 ## Compare notes with others
 
 1. Open the meeting's **Combined summary** tab and paste the notes someone else took.
@@ -48,11 +53,15 @@ are edited in Settings.
 **Compare notes** in the New meeting menu does the same without a recording, for two or more sets of
 pasted notes.
 
+![The combined summary of a meeting](docs/images/combined-summary.png)
+
 ## Action items
 
 Action items from a summary are listed under it and on the **Action items** page in the side menu,
 grouped as overdue, this week, later and no date. Tick one when it is done. Owner, deadline and text
 can be edited, and you can add items by hand.
+
+![The action items page](docs/images/action-items.png)
 
 ## Decision log
 
@@ -68,9 +77,11 @@ A decision log follows a meeting series, such as a weekly meeting with the same 
 in the print dialog for a PDF). The file holds only the decisions, their dates and the series name,
 plus who decided if you tick that. It never holds anything from a transcript.
 
+![The decision log of a meeting series as a timeline](docs/images/decision-log.png)
+
 ## Search
 
-The search box at the top of the side menu (Ctrl+K) searches transcripts, summaries and notes in all
+The search box at the top of the window (Ctrl+K) searches transcripts, summaries and notes in all
 meetings. A hit opens the meeting at that place. The filters for space, tag and date also apply to
 the search.
 
@@ -78,13 +89,16 @@ the search.
 
 The meeting's **More** menu has:
 
-- **Copy**: pick the parts and copy them as one text, for pasting into a chat or a notes app.
+- **Copy**: pick the parts and copy them as one text, for pasting into a chat or a notes app. Your
+  choice is remembered.
 - **Export contains**: what a file holds. Executive summary, Full summary or Combined summary.
   Exported files never hold the transcript.
 - **Send to**: Markdown file, Word file, Print or PDF, Obsidian and Logseq. Obsidian and Logseq show
   once their folder is set in Settings.
 
 Settings > Export has the export folder and can export many meetings at once.
+
+![The More menu with what an export contains and where it goes](docs/images/share-menu.png)
 
 ## Keep things tidy
 

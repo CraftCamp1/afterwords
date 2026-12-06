@@ -7,7 +7,9 @@ questions about a meeting and search across all of them.
 Your meetings are stored in one database file on your own PC. Nothing is shared between people who use the
 app: each person has their own database and their own engine key.
 
-How to use it is in `GUIDE.md`.
+![A meeting in AfterWords, with sample data](docs/images/meeting.png)
+
+How to use it is in [GUIDE.md](GUIDE.md).
 
 ## What you need
 

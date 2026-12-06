@@ -160,7 +160,7 @@ const SHOTS = [
       await page.keyboard.press('Enter')
       for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Add to the log' }).first().click()
       await page.getByRole('link', { name: 'Open the log' }).click()
-      await page.getByRole('button', { name: 'Export as a page' }).click()
+      await page.getByRole('button', { name: 'Markdown' }).click()
       await page.getByText(/^Saved: /).waitFor()
     },
   },
