@@ -67,6 +67,36 @@ class MeetingExport:
     other_notes: tuple[tuple[str, str], ...] = ()
 
 
+def first_section(markdown: str) -> str:
+    """The text up to the second heading; a heading with nothing under it yet does not count."""
+    kept: list[str] = []
+    has_text = fenced = False
+    for line in markdown.strip().splitlines():
+        if _FENCE.match(line):
+            fenced = not fenced
+        if not fenced and _HEADING.match(line):
+            if has_text:
+                break
+        elif line.strip():
+            has_text = True
+        kept.append(line)
+    return "\n".join(kept).rstrip()
+
+
+def for_logseq(
+    meeting: MeetingExport, parts: Iterable[str] | None, content: str
+) -> tuple[MeetingExport, Iterable[str] | None]:
+    """The meeting and parts a Logseq export writes. Named parts win over the setting; a meeting
+    without a summary sends its notes instead."""
+    if parts is not None or content == "all":
+        return meeting, parts
+    if not (meeting.summary or "").strip():
+        return meeting, ("combined", "notes", "other_notes")
+    if content == "executive":
+        meeting = replace(meeting, summary=first_section(meeting.summary or ""))
+    return meeting, ("summary",)
+
+
 def choose_parts(parts: Iterable[str] | None) -> tuple[Part, ...]:
     """The chosen parts in their fixed order; None means all of them."""
     if parts is None:

@@ -989,6 +989,7 @@ export const DEFAULT_SETTINGS: Settings = {
   system_device: '',
   export_dir: '',
   logseq_graph_dir: '',
+  logseq_content: 'summary',
 }
 
 /** An invented Documents folder, as the service would find it. */

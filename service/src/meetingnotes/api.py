@@ -2117,7 +2117,9 @@ def create_app(
         meeting_or_404(meeting_id)
         graph = logseq_or_409()
         try:
-            result = exporter.export_logseq(conn(), meeting_id, graph, body.parts if body else None)
+            result = exporter.export_logseq(
+                conn(), meeting_id, graph, body.parts if body else None, deps.settings.logseq_content
+            )
         except exporter.ExportError as exc:
             raise export_problem(exc) from None
         return m.LogseqExport(
@@ -2155,7 +2157,7 @@ def create_app(
             graph = logseq_api.chosen_graph(deps.settings)
             with logseq_db_writing, logseq_api.open_client(deps.settings) as client:
                 result = logseq_api.export_to_graph(
-                    db, meeting_id, client, graph, body.parts if body else None
+                    db, meeting_id, client, graph, body.parts if body else None, deps.settings.logseq_content
                 )
         except exporter.ExportError as exc:
             raise export_problem(exc) from None
@@ -2188,7 +2190,7 @@ def create_app(
             started_before=iso(body.started_before) if body.started_before else None,
         )
         try:
-            batch = exporter.Batch(conn(), body.target, folder, body.parts)
+            batch = exporter.Batch(conn(), body.target, folder, body.parts, deps.settings.logseq_content)
         except exporter.ExportError as exc:
             raise export_problem(exc) from None
         for meeting in found:

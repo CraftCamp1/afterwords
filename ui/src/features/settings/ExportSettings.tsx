@@ -22,7 +22,7 @@ export function ExportSettings({ settings }: { settings: Settings }) {
       id="export"
       title="Export"
       settings={settings}
-      keys={['export_dir', 'logseq_graph_dir']}
+      keys={['export_dir', 'logseq_graph_dir', 'logseq_content']}
       description="Where exports are written. Files the app did not write are never overwritten."
     >
       {(d) => (
@@ -46,6 +46,16 @@ export function ExportSettings({ settings }: { settings: Settings }) {
               after={<ChooseFolder start={d.get('logseq_graph_dir')} onPick={(v) => d.choose('logseq_graph_dir', v)} />}
             />
             {problem && <p className={styles.warning}>{problem}</p>}
+            <SelectField
+              label="What goes to Logseq"
+              value={d.get('logseq_content')}
+              onChange={(v) => d.choose('logseq_content', v === 'executive' || v === 'all' ? v : 'summary')}
+              options={[
+                { value: 'executive', label: 'Executive summary (the first section)' },
+                { value: 'summary', label: 'Full summary' },
+                { value: 'all', label: 'Everything: summary, notes and transcript' },
+              ]}
+            />
           </div>
           <LogseqDbSettings />
           <BatchExport logseqProblem={folders.data?.logseq_problem ?? null} />

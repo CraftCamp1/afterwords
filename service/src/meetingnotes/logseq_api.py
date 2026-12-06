@@ -356,9 +356,10 @@ def plan_export(
     client: LogseqClient,
     graph: str,
     parts: Iterable[str] | None = None,
+    content: str = "all",
 ) -> DryRun:
     """What an export would do, with read-only calls only."""
-    meeting = exporter.load_finished(conn, meeting_id)
+    meeting, parts = export.for_logseq(exporter.load_finished(conn, meeting_id), parts, content)
     blocks = lb.page_blocks(meeting, parts)
     info = guard(client, graph)
     survey = _survey(client, store.get_logseq_page(conn, meeting_id, graph), lb.page_title(meeting))
@@ -371,8 +372,9 @@ def export_to_graph(
     client: LogseqClient,
     graph: str,
     parts: Iterable[str] | None = None,
+    content: str = "all",
 ) -> DbResult:
-    meeting = exporter.load_finished(conn, meeting_id)
+    meeting, parts = export.for_logseq(exporter.load_finished(conn, meeting_id), parts, content)
     blocks = lb.page_blocks(meeting, parts)
     guard(client, graph)
     survey = _survey(client, store.get_logseq_page(conn, meeting_id, graph), lb.page_title(meeting))

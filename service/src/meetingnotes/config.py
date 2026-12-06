@@ -18,6 +18,7 @@ log = logging.getLogger(__name__)
 APP_NAME = "MeetingNotes"
 ENV_DATA_DIR = "MEETINGNOTES_DATA_DIR"
 TRANSCRIBERS = ("openvino", "faster-whisper")
+LOGSEQ_CONTENTS = ("executive", "summary", "all")
 SPEAKER_BACKENDS = ("sherpa-onnx", "pyannote")
 # Bounds of the retention settings, in days.
 RETENTION_MIN_DAYS = 7
@@ -106,6 +107,8 @@ class Settings:
     logseq_api_url: str = "http://127.0.0.1:12315"
     # The database graph the person chose; an export writes only while this graph is open in Logseq.
     logseq_db_graph: str = ""
+    # What a Logseq export holds: the summary's first section, the whole summary, or every part.
+    logseq_content: str = "summary"
     # Where "Back up now" writes; a network share is allowed here, unlike the export folders.
     backup_dir: str = ""
 
@@ -285,6 +288,7 @@ _CHECKS: dict[str, Callable[[Any], Any]] = {
     "whisper_models_by_language": _models_by_language,
     "export_dir": _folder,
     "logseq_graph_dir": _folder,
+    "logseq_content": _choice(LOGSEQ_CONTENTS),
     "backup_dir": _any_folder,
 }
 

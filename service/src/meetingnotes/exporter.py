@@ -169,9 +169,13 @@ def export_file(
 
 
 def export_logseq(
-    conn: sqlite3.Connection, meeting_id: int, graph: Path, parts: Iterable[str] | None = None
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    graph: Path,
+    parts: Iterable[str] | None = None,
+    content: str = "all",
 ) -> LogseqResult:
-    meeting = load_finished(conn, meeting_id)
+    meeting, parts = export.for_logseq(load_finished(conn, meeting_id), parts, content)
     with _writing():
         root = graph.resolve()
         pages = _inside(root, root / "pages")
@@ -222,10 +226,13 @@ class Batch:
         target: ExportTarget,
         folder: Path,
         parts: Iterable[str] | None = None,
+        logseq_content: str = "all",
     ) -> None:
         self.conn = conn
         self.target = target
-        self.parts = export.choose_parts(parts)
+        # Unnamed parts stay unnamed for Logseq, so the setting decides them per meeting.
+        self.parts = export.choose_parts(parts) if parts is not None or target == "file" else None
+        self.logseq_content = logseq_content
         self.root = _writing_folder(folder) if target == "file" else folder
         self.matched = self.created = self.replaced = self.skipped = self.failed = 0
         self.spaces: dict[str, int] = {}
@@ -236,7 +243,9 @@ class Batch:
             if self.target == "file":
                 replaced = export_file(self.conn, meeting_id, self.root, self.parts).replaced
             else:
-                replaced = export_logseq(self.conn, meeting_id, self.root, self.parts).replaced
+                replaced = export_logseq(
+                    self.conn, meeting_id, self.root, self.parts, self.logseq_content
+                ).replaced
         except KeyError:
             return  # Deleted while the batch ran.
         except ExportBusyError:

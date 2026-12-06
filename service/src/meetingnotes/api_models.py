@@ -57,6 +57,7 @@ StepName = Literal[
 ]
 RecorderState = Literal["idle", "recording", "paused", "stopped"]
 TranscriberName = Literal["openvino", "faster-whisper"]
+LogseqContent = Literal["executive", "summary", "all"]
 SpeakerBackend = Literal["sherpa-onnx", "pyannote"]
 ComputeType = Literal[
     "default", "auto", "int8", "int8_float32", "int8_float16", "int8_bfloat16", "int16", "float16",
@@ -908,6 +909,10 @@ class SettingsOut(BaseModel):
     system_device: str
     export_dir: str = Field(description='Empty uses a "Meeting notes" folder in Documents')
     logseq_graph_dir: str = Field(description="Empty turns the Logseq export off")
+    logseq_content: LogseqContent = Field(
+        description="What a Logseq export holds when it names no parts: the summary's first section,"
+        " the whole summary, or every part"
+    )
 
 
 class SettingsPatch(Request):
@@ -942,6 +947,7 @@ class SettingsPatch(Request):
     system_device: SettingText | MISSING = MISSING
     export_dir: FolderSetting | MISSING = MISSING
     logseq_graph_dir: FolderSetting | MISSING = MISSING
+    logseq_content: LogseqContent | MISSING = MISSING
 
     @field_validator("ollama_url")
     @classmethod

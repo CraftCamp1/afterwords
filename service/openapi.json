@@ -12197,6 +12197,16 @@
             "type": "string",
             "title": "Logseq Graph Dir",
             "description": "Empty turns the Logseq export off"
+          },
+          "logseq_content": {
+            "type": "string",
+            "enum": [
+              "executive",
+              "summary",
+              "all"
+            ],
+            "title": "Logseq Content",
+            "description": "What a Logseq export holds when it names no parts: the summary's first section, the whole summary, or every part"
           }
         },
         "type": "object",
@@ -12224,7 +12234,8 @@
           "mic_device",
           "system_device",
           "export_dir",
-          "logseq_graph_dir"
+          "logseq_graph_dir",
+          "logseq_content"
         ],
         "title": "SettingsOut"
       },
@@ -12409,6 +12420,15 @@
             "type": "string",
             "maxLength": 300,
             "title": "Logseq Graph Dir"
+          },
+          "logseq_content": {
+            "type": "string",
+            "enum": [
+              "executive",
+              "summary",
+              "all"
+            ],
+            "title": "Logseq Content"
           }
         },
         "additionalProperties": false,

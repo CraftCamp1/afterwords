@@ -204,6 +204,15 @@ def test_the_guard_runs_before_and_after_the_writes(conn, logseq, client):
 # Writing
 
 
+def test_the_content_setting_leaves_the_transcript_out(conn, logseq, client):
+    meeting_id = add_meeting(conn, title=TITLE)
+    logseq_api.export_to_graph(conn, meeting_id, client, GRAPH, None, "summary")
+    _, _, root = app_page(logseq, conn, meeting_id)
+    texts = contents(root["children"])
+    assert not any(SECRET_LINE in t for t in texts) and not any(SECRET_NOTE in t for t in texts)
+    assert any(t == "## Summary" for t in texts)
+
+
 def journal_links(logseq, day="2026-03-02"):
     return contents(logseq.page_named(day)["blocks"])
 
@@ -503,6 +512,13 @@ def test_cli_graph_switch_during_the_export_fails_with_the_warning(ready, logseq
     logseq.graphs = [GRAPH, GRAPH, "Personal"]
     code, _ = run(ready, "export", str(meeting_id), "--to", "logseq-db")
     assert code == 1 and "changed during the export" in capsys.readouterr().err
+
+
+def test_cli_a_failed_journal_link_warns_but_succeeds(ready, logseq, capsys):
+    meeting_id = cli_meeting(ready)
+    logseq.overrides["logseq.Editor.createJournalPage"] = (404, b'{"error": "MethodNotExist"}', {})
+    code, _ = run(ready, "export", str(meeting_id), "--to", "logseq-db")
+    assert code == 0 and "journal could not be added" in capsys.readouterr().err
 
 
 def test_cli_needs_a_token_and_a_chosen_graph(deps, logseq, capsys):

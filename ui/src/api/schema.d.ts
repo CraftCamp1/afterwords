@@ -3775,6 +3775,12 @@ export interface components {
              * @description Empty turns the Logseq export off
              */
             logseq_graph_dir: string;
+            /**
+             * Logseq Content
+             * @description What a Logseq export holds when it names no parts: the summary's first section, the whole summary, or every part
+             * @enum {string}
+             */
+            logseq_content: "executive" | "summary" | "all";
         };
         /** SettingsPatch */
         SettingsPatch: {
@@ -3850,6 +3856,11 @@ export interface components {
             export_dir?: string;
             /** Logseq Graph Dir */
             logseq_graph_dir?: string;
+            /**
+             * Logseq Content
+             * @enum {string}
+             */
+            logseq_content?: "executive" | "summary" | "all";
         };
         /** SetupDone */
         SetupDone: {

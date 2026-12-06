@@ -335,3 +335,26 @@ def test_collision_names_count_up_within_the_cap():
     assert export.numbered(long, 12) == "x" * (export.MAX_STEM_CHARS - 5) + " (12)"
     assert export.numbered("a " + "." * 200, 2) == "a (2)"
     assert len(list(export.candidate_stems("Sync"))) == export.MAX_NUMBER
+
+
+def test_first_section_stops_at_the_second_heading_with_text_before_it():
+    summary = "# Notes\n\n## Summary\nWe met.\nIt went well.\n\n## Decisions\n- Ship it"
+    assert export.first_section(summary) == "# Notes\n\n## Summary\nWe met.\nIt went well."
+    assert export.first_section("Intro line.\n\n## Decisions\n- Ship it") == "Intro line."
+    assert export.first_section("No headings at all.") == "No headings at all."
+    fenced = "## Summary\n```sh\n# not a heading\n```\n\n## Decisions"
+    assert export.first_section(fenced) == "## Summary\n```sh\n# not a heading\n```"
+
+
+def test_for_logseq_follows_the_setting_unless_parts_are_named():
+    full = replace(MEETING, summary="## Summary\nShort.\n\n## Topics\nLong.")
+    assert export.for_logseq(full, None, "all") == (full, None)
+    assert export.for_logseq(full, ["notes"], "executive") == (full, ["notes"])
+    assert export.for_logseq(full, None, "summary") == (full, ("summary",))
+    short, parts = export.for_logseq(full, None, "executive")
+    assert short.summary == "## Summary\nShort." and parts == ("summary",)
+
+
+def test_for_logseq_sends_the_notes_of_a_meeting_without_a_summary():
+    bare = replace(MEETING, summary=None)
+    assert export.for_logseq(bare, None, "summary") == (bare, ("combined", "notes", "other_notes"))

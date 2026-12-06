@@ -195,7 +195,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("export", help="print a meeting as Markdown, or write it as a file or to Logseq")
     p.add_argument("id", type=int)
-    p.add_argument("--parts", nargs="+", choices=export.PARTS, help="default: all of them")
+    p.add_argument(
+        "--parts", nargs="+", choices=export.PARTS,
+        help="default: all; for Logseq, the logseq_content setting",
+    )
     p.add_argument(
         "--to", choices=("stdout", "file", "logseq", "logseq-db"), default="stdout",
         help="file: the export folder; logseq: the Logseq graph folder (both from the settings);"
@@ -723,7 +726,9 @@ def cmd_export(args: argparse.Namespace, io: Io) -> int:
                 io.say(f"{'Updated' if result.replaced else 'Saved'} {result.path}")
             else:
                 graph = exporter.logseq_graph(io.deps.settings.logseq_graph_dir)
-                page = exporter.export_logseq(conn, args.id, graph, args.parts)
+                page = exporter.export_logseq(
+                    conn, args.id, graph, args.parts, io.deps.settings.logseq_content
+                )
                 io.say(f"{'Updated' if page.replaced else 'Saved'} the page {page.path}")
                 io.say(
                     f"{'Added a link to' if page.journal_added else 'Already linked from'} the journal"
@@ -743,7 +748,9 @@ def _export_logseq_db(args: argparse.Namespace, io: Io, conn) -> int:
         graph = logseq_api.chosen_graph(settings)
         with logseq_api.open_client(settings) as client:
             if args.dry_run:
-                dry = logseq_api.plan_export(conn, args.id, client, graph, args.parts)
+                dry = logseq_api.plan_export(
+                    conn, args.id, client, graph, args.parts, settings.logseq_content
+                )
                 io.say(f'The graph "{graph}" is open in Logseq.')
                 io.say(f"Database graph: {_yes_no(dry.graph.is_db)}")
                 if args.debug_shape:
@@ -751,14 +758,17 @@ def _export_logseq_db(args: argparse.Namespace, io: Io, conn) -> int:
                 io.say(f"The export would {dry.plan.describe(args.show_title)}.")
                 io.say("Nothing was written (dry run).")
                 return 0
-            result = logseq_api.export_to_graph(conn, args.id, client, graph, args.parts)
+            result = logseq_api.export_to_graph(
+                conn, args.id, client, graph, args.parts, settings.logseq_content
+            )
     except (exporter.ExportError, logseq_api.LogseqError) as exc:
         io.fail(str(exc))
         return 1
     io.say(f'Exported to the graph "{graph}": {result.plan.describe(args.show_title)}.')
     if warning := result.warning():
         io.fail(warning)
-        return 1
+        # A missing journal link leaves a correct page; only a changed graph is a failure.
+        return 1 if result.graph_changed else 0
     return 0
 
 

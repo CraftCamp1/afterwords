@@ -218,12 +218,14 @@ def test_send_to_a_logseq_database_graph_creates_then_replaces(deps, logseq, cap
     with client_for(deps) as client, caplog.at_level(logging.DEBUG):
         assert client.get("/export/folders").json()["logseq_db_graph"] == DB_GRAPH
         first = client.post(f"/meetings/{meeting_id}/export/logseq-db")
-        again = client.post(f"/meetings/{meeting_id}/export/logseq-db", json={"parts": ["summary"]})
+        again = client.post(
+            f"/meetings/{meeting_id}/export/logseq-db", json={"parts": ["summary", "transcript"]}
+        )
     assert first.status_code == 200, first.json()
     body = first.json()
     assert body["graph"] == DB_GRAPH and body["action"] == "create" and body["warning"] is None
     assert "Weekly sync" in body["page"] and body["blocks"] > 0
-    assert again.json()["action"] == "replace" and again.json()["blocks"] < body["blocks"]
+    assert again.json()["action"] == "replace" and again.json()["blocks"] > body["blocks"]
     assert len(logseq.meeting_pages()) == 1
     for text in (NOTE, SUMMARY, LINE, TOKEN, "Weekly sync"):
         assert text not in caplog.text

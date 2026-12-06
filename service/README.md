@@ -816,6 +816,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `system_device` | empty | Output to capture; empty is the Windows default |
 | `export_dir` | empty | Folder for Markdown files; empty uses `Meeting notes` in the user's Documents folder. Must be a full path on this PC, not a network path |
 | `logseq_graph_dir` | empty | Logseq graph folder; empty turns Logseq export off. Same rules as `export_dir` |
+| `logseq_content` | `summary` | What a Logseq export holds when no parts are named: `executive` (the summary's first section), `summary` or `all`. A meeting without a summary sends its notes |
 | `logseq_api_url` | `http://127.0.0.1:12315` | Logseq's API server, for `--to logseq-db`. Only `http://` on this PC (`127.0.0.1`, `localhost`, `[::1]`) is used |
 | `logseq_db_graph` | empty | The Logseq database graph exports may write to; set it with `meetingnotes logseq set-graph` |
 | `backup_dir` | empty | Folder that "Back up now" and `meetingnotes backup` write into; a full path, which may be on another drive or a network share |

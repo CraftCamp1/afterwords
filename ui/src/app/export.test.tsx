@@ -310,6 +310,15 @@ describe('export settings', () => {
     await within(section).findByText(/does not look like a graph/)
   })
 
+  it('saves what goes to Logseq', async () => {
+    const { user, db } = renderApp('default', '#/settings/export')
+    const section = await screen.findByRole('region', { name: 'Export' })
+    const choice = await within(section).findByRole('combobox', { name: 'What goes to Logseq' })
+    expect(choice).toHaveValue('summary')
+    await user.selectOptions(choice, 'executive')
+    await waitFor(() => expect(db.settings.logseq_content).toBe('executive'))
+  })
+
   it('exports several meetings by tag and shows the result', async () => {
     const { user, db } = renderApp('default', '#/settings/export')
     const section = await screen.findByRole('region', { name: 'Export' })
