@@ -1645,16 +1645,21 @@ def create_app(
         "/meetings/{meeting_id}/speakers/{label}",
         operation_id="renameSpeaker",
         tags=["transcript"],
-        responses=NOT_FOUND,
+        responses=NOT_FOUND_OR_CONFLICT,
     )
     async def rename_speaker(meeting_id: m.DbId, label: str, body: m.SpeakerRename) -> m.Speaker:
         """Sets the display name shown for a speaker label in this meeting; null resets it. A name
-        another speaker of the meeting has makes the two one, and that one is returned."""
+        another speaker of the meeting has makes the two one, and that one is returned; 409 when
+        that speaker is "others", or while the meeting is being processed."""
         meeting_or_404(meeting_id)
+        latest = store.latest_job(conn(), meeting_id)
+        busy = latest is not None and latest.state in ("queued", "running")
         try:
-            speaker = store.rename_speaker(conn(), meeting_id, label, body.display_name)
+            speaker = store.rename_speaker(conn(), meeting_id, label, body.display_name, busy=busy)
         except KeyError:
             raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
         return m.Speaker.model_validate(asdict(speaker))
 
     @app.delete(

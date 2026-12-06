@@ -1894,6 +1894,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         speaker.display_name = name
         return json(speaker)
       }
+      if (speaker.label === 'others' || other.label === 'others') return problem(409, '“others” cannot be made one with someone else')
       const [keep, gone] = speaker.is_me ? [speaker, other] : [other, speaker]
       for (const segment of m.segments) if (segment.speaker === gone.label) segment.speaker = keep.label
       m.speakers = m.speakers.filter((s) => s !== gone)

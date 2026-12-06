@@ -281,7 +281,7 @@ function SpeakerName({ meetingId, speaker }: { meetingId: number; speaker: Speak
             </button>
           )}
         </span>
-        {(rename.error ?? remove.error) && <span className={styles.error}>{errorText(rename.error ?? remove.error)}</span>}
+        {(rename.error ?? remove.error) && <span className={styles.error} role="alert">{errorText(rename.error ?? remove.error)}</span>}
         {removing && <RemoveSpeakerDialog meetingId={meetingId} speaker={speaker} onClose={() => setRemoving(false)} />}
       </span>
     )

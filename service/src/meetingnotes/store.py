@@ -446,11 +446,13 @@ def add_speaker(conn: sqlite3.Connection, meeting_id: int, name: str) -> Speaker
 
 
 def rename_speaker(
-    conn: sqlite3.Connection, meeting_id: int, label: str, display_name: str | None
+    conn: sqlite3.Connection, meeting_id: int, label: str, display_name: str | None, *, busy: bool = False
 ) -> Speaker:
     """Set the name shown for a speaker; None goes back to the label. A name another speaker of the
     meeting has makes the two one: the lines go to the one that had the name (the user's own speaker
-    always stays), and that one is returned."""
+    always stays), and that one is returned. ValueError when that would take "others" along, whose
+    lines are everyone not told apart, or while the meeting is busy with a job that rewrites the
+    speakers."""
     conn.execute("BEGIN IMMEDIATE")
     try:
         row = conn.execute(
@@ -460,6 +462,10 @@ def rename_speaker(
             raise KeyError(f"speaker {label!r}")
         other = _speaker_named(conn, meeting_id, display_name) if display_name else None
         if other is not None and other["id"] != row["id"]:
+            if OTHERS_LABEL in (label, other["label"]):
+                raise ValueError("“others” cannot be made one with someone else")
+            if busy:
+                raise ValueError("the meeting is being processed; try again when it is done")
             keep, gone = (row, other) if row["is_me"] else (other, row)
             conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (keep["id"], gone["id"]))
             conn.execute("DELETE FROM speakers WHERE id = ?", (gone["id"],))

@@ -73,7 +73,7 @@ export function Participants({ meetingId, speakers: unsorted }: { meetingId: num
       >
         <Icon name="plus" size={14} />
       </button>
-      {remove.isError && <span className={pills.error}>{errorText(remove.error)}</span>}
+      {remove.isError && <span className={pills.error} role="alert">{errorText(remove.error)}</span>}
       {open === 'rename' && (
         <Popover label="Rename participants" anchor={anchor} trigger={renameTrigger} onClose={() => setOpen(null)}>
           <div className={styles.rename}>

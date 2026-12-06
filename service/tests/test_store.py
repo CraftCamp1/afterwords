@@ -118,6 +118,19 @@ def test_a_name_another_speaker_has_makes_the_two_one(conn):
         store.rename_speaker(conn, meeting_id, "Speaker 9", "x")
 
 
+def test_others_and_a_busy_meeting_are_never_made_one_with_someone(conn):
+    meeting_id = labelled_meeting(conn)
+    store.remove_speaker(conn, meeting_id, "Speaker 2")
+    for label, name in (("others", "Speaker 1"), ("Speaker 1", "others"), ("me", "Others")):
+        with pytest.raises(ValueError):
+            store.rename_speaker(conn, meeting_id, label, name)
+    with pytest.raises(ValueError):
+        store.rename_speaker(conn, meeting_id, "Speaker 1", "me", busy=True)
+    # A plain rename goes through while busy, and nothing above changed a line.
+    assert store.rename_speaker(conn, meeting_id, "Speaker 1", "Kari", busy=True).display_name == "Kari"
+    assert [s.speaker for s in store.get_segments(conn, meeting_id)] == ["me", "Kari", "others"]
+
+
 def test_replace_segments_for_one_track_leaves_the_other(conn):
     meeting = new_meeting(conn)
     store.replace_segments(conn, meeting.id, [Segment(0, 1, "a", "mic"), Segment(0, 1, "b", "system")])

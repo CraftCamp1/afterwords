@@ -3652,7 +3652,7 @@
           "transcript"
         ],
         "summary": "Rename Speaker",
-        "description": "Sets the display name shown for a speaker label in this meeting; null resets it. A name\nanother speaker of the meeting has makes the two one, and that one is returned.",
+        "description": "Sets the display name shown for a speaker label in this meeting; null resets it. A name\nanother speaker of the meeting has makes the two one, and that one is returned; 409 when\nthat speaker is \"others\", or while the meeting is being processed.",
         "operationId": "renameSpeaker",
         "parameters": [
           {
@@ -3726,6 +3726,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         }
       },

@@ -712,7 +712,8 @@ export interface paths {
         /**
          * Rename Speaker
          * @description Sets the display name shown for a speaker label in this meeting; null resets it. A name
-         *     another speaker of the meeting has makes the two one, and that one is returned.
+         *     another speaker of the meeting has makes the two one, and that one is returned; 409 when
+         *     that speaker is "others", or while the meeting is being processed.
          */
         put: operations["renameSpeaker"];
         post?: never;
@@ -7306,6 +7307,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
