@@ -8,6 +8,7 @@ mod service_log;
 mod token;
 mod tray;
 mod watch;
+mod widget;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -19,7 +20,7 @@ use std::time::Duration;
 use tauri::webview::NewWindowResponse;
 use tauri::{
     AppHandle, Emitter, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindowBuilder,
-    WindowEvent,
+    WindowEvent, Wry,
 };
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
@@ -46,6 +47,10 @@ struct Shell {
     flush_seq: AtomicU64,
     quitting: AtomicBool,
     recording_busy: AtomicBool,
+    /// As last heard from the service.
+    recording: AtomicBool,
+    /// Where the widget was dragged to, in logical pixels; held while it is opened or closed.
+    widget_at: Mutex<Option<(f64, f64)>>,
     state_file: PathBuf,
 }
 
@@ -96,6 +101,11 @@ async fn pick_audio_file(window: tauri::WebviewWindow) -> Option<String> {
 }
 
 #[tauri::command]
+fn open_main(app: AppHandle) {
+    show_main(&app);
+}
+
+#[tauri::command]
 fn notes_flushed(shell: State<'_, Shell>, id: u64, ok: bool) {
     let mut waiting = shell.flush_reply.lock().unwrap_or_else(|p| p.into_inner());
     if waiting.as_ref().is_some_and(|(want, _)| *want == id)
@@ -128,20 +138,34 @@ pub fn run() {
             restart_service,
             notes_flushed,
             pick_folder,
-            pick_audio_file
+            pick_audio_file,
+            open_main
         ])
         .setup(|app| {
             install_panic_hook();
             setup(app.handle())?;
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event
-                && window.label() == MAIN
-            {
+        .on_window_event(|window, event| match (window.label(), event) {
+            (MAIN, WindowEvent::CloseRequested { api, .. }) => {
                 api.prevent_close();
                 hide_to_tray(window.app_handle());
             }
+            (MAIN, WindowEvent::Focused(true)) => {
+                // Windows are closed off the event loop's own thread.
+                let app = window.app_handle().clone();
+                thread::spawn(move || sync_widget(&app));
+            }
+            (widget::LABEL, WindowEvent::Moved(at)) => {
+                if let Some(shell) = window.try_state::<Shell>()
+                    && let Ok(scale) = window.scale_factor()
+                    && let Ok(mut kept) = shell.widget_at.try_lock()
+                {
+                    let at = at.to_logical::<f64>(scale);
+                    *kept = Some((at.x, at.y));
+                }
+            }
+            _ => {}
         })
         .build(tauri::generate_context!());
     let app = match result {
@@ -223,6 +247,8 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         flush_seq: AtomicU64::new(0),
         quitting: AtomicBool::new(false),
         recording_busy: AtomicBool::new(false),
+        recording: AtomicBool::new(false),
+        widget_at: Mutex::new(None),
         state_file: config_dir.join("shell-state.json"),
     });
     build_window(app)?;
@@ -235,12 +261,18 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn build_window(app: &AppHandle) -> tauri::Result<()> {
-    WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
-        .title("AfterWords")
-        // The page draws its own top bar.
-        .decorations(false)
+    app_window(app, MAIN)
         .inner_size(1280.0, 820.0)
         .min_inner_size(720.0, 600.0)
+        .build()?;
+    Ok(())
+}
+
+/// A window of the app's own page, which draws its own top bar and cannot leave the app.
+fn app_window<'a>(app: &'a AppHandle, label: &str) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
+    WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
+        .title("AfterWords")
+        .decorations(false)
         .on_navigation(|url| {
             let allowed = is_app_url(url, tauri::is_dev());
             if !allowed {
@@ -260,8 +292,59 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
             );
             NewWindowResponse::Deny
         })
-        .build()?;
-    Ok(())
+}
+
+/// Opens or closes the recording widget to match the recording and the main window.
+fn sync_widget(app: &AppHandle) {
+    let Some(shell) = app.try_state::<Shell>() else {
+        return;
+    };
+    let mut at = shell.widget_at.lock().unwrap_or_else(|p| p.into_inner());
+    let main_in_use = app.get_webview_window(MAIN).is_some_and(|w| {
+        w.is_visible().unwrap_or(false)
+            && !w.is_minimized().unwrap_or(false)
+            && w.is_focused().unwrap_or(false)
+    });
+    let wanted = widget::wanted(shell.recording.load(Ordering::SeqCst), main_in_use)
+        && !shell.quitting.load(Ordering::SeqCst);
+    match (wanted, app.get_webview_window(widget::LABEL)) {
+        (true, None) => {
+            let (x, y) = at.or_else(|| widget_corner(app)).unwrap_or((40.0, 40.0));
+            let built = app_window(app, widget::LABEL)
+                .inner_size(widget::WIDTH, widget::HEIGHT)
+                .position(x, y)
+                .resizable(false)
+                .maximizable(false)
+                .minimizable(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                // The meeting app the user is in keeps the keyboard.
+                .focused(false)
+                .build();
+            match built {
+                Ok(_) => *at = Some((x, y)),
+                Err(e) => log::warn!("could not open the recording widget: {e}"),
+            }
+        }
+        (false, Some(window)) => {
+            if let Err(e) = window.destroy() {
+                log::warn!("could not close the recording widget: {e}");
+            }
+        }
+        _ => {}
+    }
+}
+
+fn widget_corner(app: &AppHandle) -> Option<(f64, f64)> {
+    let monitor = app.primary_monitor().ok()??;
+    let area = monitor.work_area();
+    let work = (
+        f64::from(area.position.x),
+        f64::from(area.position.y),
+        f64::from(area.size.width),
+        f64::from(area.size.height),
+    );
+    Some(widget::corner(work, monitor.scale_factor()))
 }
 
 /// The app's own pages only: the bundled assets, or the Vite dev server under `tauri dev`.
@@ -396,6 +479,8 @@ fn watch_loop(app: AppHandle) {
         }
         let Some(connection) = shell.service.connection() else {
             prev = None;
+            shell.recording.store(false, Ordering::SeqCst);
+            sync_widget(&app);
             continue;
         };
         let api = Api::new(connection.clone(), CHECK_TIMEOUT);
@@ -404,6 +489,10 @@ fn watch_loop(app: AppHandle) {
             continue;
         };
         tray::update(&app, true, Some(next.recording.active));
+        shell
+            .recording
+            .store(next.recording.active, Ordering::SeqCst);
+        sync_widget(&app);
         if let Some((token, before)) = &prev
             && *token == connection.token
         {

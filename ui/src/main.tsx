@@ -1,9 +1,12 @@
 import { isTauri } from '@tauri-apps/api/core'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
 import { Providers } from './app/Providers'
+import { RecordingWidget } from './features/recording/RecordingWidget'
 import { ShellGate } from './shell/ShellGate'
+import { WIDGET_WINDOW } from './shell/shell'
 import { TitleBar } from './shell/TitleBar'
 import frame from './shell/TitleBar.module.css'
 import '@fontsource/instrument-sans/400.css'
@@ -22,7 +25,9 @@ async function main() {
   createRoot(root).render(
     <StrictMode>
       <Providers>
-        {isTauri() ? (
+        {isTauri() && getCurrentWindow().label === WIDGET_WINDOW ? (
+          <RecordingWidget />
+        ) : isTauri() ? (
           <div className={frame.window}>
             <TitleBar />
             <div className={frame.body}>

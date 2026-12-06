@@ -10,6 +10,11 @@ export const getServiceStatus = () => invoke<ServiceStatus>('service_status')
 
 export const restartService = () => invoke<undefined>('restart_service')
 
+export const WIDGET_WINDOW = 'widget'
+
+/** From the recording widget: brings the main window forward. */
+export const openMainWindow = () => invoke<undefined>('open_main').catch(() => undefined)
+
 /** Only the desktop window has Windows' folder dialog; a browser tab keeps the typed path. */
 export const canPickFolder = isTauri
 

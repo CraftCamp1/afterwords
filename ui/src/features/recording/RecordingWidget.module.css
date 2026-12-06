@@ -1,0 +1,28 @@
+/* The window is the pill. */
+:global(:root[data-window='widget']) body {
+  overflow: hidden;
+  background: var(--accent);
+  user-select: none;
+}
+
+.widget {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 0 8px 0 16px;
+  color: var(--on-accent);
+  cursor: default;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-label);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
