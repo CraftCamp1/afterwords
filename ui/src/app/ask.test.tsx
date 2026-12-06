@@ -37,7 +37,7 @@ function renderApp(hash: string) {
 }
 
 const WAIT = { timeout: 4000 }
-const CLAUDE = 'Ask Claude (Claude Code sign-in)?'
+const CLAUDE = 'Ask Claude (API key)?'
 
 // The panel with its thread loaded.
 const askView = async () => {
@@ -168,7 +168,7 @@ describe('ask about a meeting', () => {
     await waitFor(() => expect(field()).toHaveFocus())
     await user.type(field(), 'When does the recording bar hide?{Enter}')
     const notice = screen.getByRole('dialog', { name: CLAUDE })
-    expect(within(notice).getByText(/The question, the summary and the transcript are sent to Anthropic \(Claude\) to answer it/)).toBeInTheDocument()
+    expect(within(notice).getByText(/The question, the summary and the transcript are sent to Anthropic \(api\.anthropic\.com\) to answer it/)).toBeInTheDocument()
     await user.click(within(notice).getByRole('button', { name: 'Cancel' }))
     expect(db.questions.some((q) => q.meeting_id === 4)).toBe(false)
     expect(field()).toHaveFocus()
@@ -176,7 +176,7 @@ describe('ask about a meeting', () => {
 
     await user.keyboard('{Enter}')
     await user.click(within(screen.getByRole('dialog', { name: CLAUDE })).getByRole('button', { name: 'Continue' }))
-    expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['claude']))
+    expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['api.anthropic.com']))
     const item = await within(await screen.findByRole('list', { name: 'Questions and answers' }, WAIT)).findByText('When does the recording bar hide?')
     const sent = item.closest('li') as HTMLElement
     expect(within(sent).getByText('Answering…')).toBeInTheDocument()
@@ -185,7 +185,7 @@ describe('ask about a meeting', () => {
     expect(field()).toHaveFocus()
     expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('aria-disabled', 'true')
     const job = db.jobs.find((j) => j.meeting_id === 4 && j.kind === 'ask')
-    expect(job).toMatchObject({ state: 'running', engine: 'claude', progress_known: false })
+    expect(job).toMatchObject({ state: 'running', engine: 'claude_api', progress_known: false })
 
     // Finish at once instead of waiting for the mock's answer.
     if (job) db.jobStarted.set(job.id, Date.now() - 60_000)
@@ -205,11 +205,11 @@ describe('ask about a meeting', () => {
     const meeting = db.meetings.find((m) => m.id === 4)
     if (meeting) meeting.engine = 'ollama'
     await user.click(within(notice).getByRole('button', { name: 'Continue' }))
-    await waitFor(() => expect(db.jobs.find((j) => j.meeting_id === 4 && j.kind === 'ask')).toMatchObject({ engine: 'claude' }))
+    await waitFor(() => expect(db.jobs.find((j) => j.meeting_id === 4 && j.kind === 'ask')).toMatchObject({ engine: 'claude_api' }))
   })
 
   it('does not ask again for a host accepted when comparing', async () => {
-    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['api.anthropic.com']))
     const { user, db } = renderApp('#/meetings/4?tab=ask')
     await askView()
     await user.type(field(), 'Who owns the list?{Enter}')
@@ -218,7 +218,7 @@ describe('ask about a meeting', () => {
   })
 
   it('makes a new line with Shift+Enter and sends nothing empty', async () => {
-    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['api.anthropic.com']))
     const { user, db } = renderApp('#/meetings/4?tab=ask')
     await askView()
     await user.type(field(), '{Enter}')
@@ -261,13 +261,13 @@ describe('ask about a meeting', () => {
   it('asks before a retry goes to a cloud host not agreed to yet', async () => {
     const { user, db } = renderApp('#/meetings/5?tab=ask')
     const failedJob = db.jobs.find((j) => j.meeting_id === 5 && j.kind === 'ask')
-    if (failedJob) failedJob.engine = 'claude'
+    if (failedJob) failedJob.engine = 'claude_api'
     await askView()
     const failed = exchange(0)
     const retry = within(failed).getByRole('button', { name: 'Retry' })
     await user.click(retry)
     const notice = screen.getByRole('dialog', { name: CLAUDE })
-    expect(within(notice).getByText(/are sent to Anthropic \(Claude\) to answer it/)).toBeInTheDocument()
+    expect(within(notice).getByText(/are sent to Anthropic \(api\.anthropic\.com\) to answer it/)).toBeInTheDocument()
     await user.click(within(notice).getByRole('button', { name: 'Cancel' }))
     expect(retry).toHaveFocus()
     expect(db.questions.find((q) => q.meeting_id === 5)?.state).toBe('failed')
@@ -275,8 +275,8 @@ describe('ask about a meeting', () => {
     await user.click(retry)
     await user.click(within(screen.getByRole('dialog', { name: CLAUDE })).getByRole('button', { name: 'Continue' }))
     expect(await within(failed).findByText('Answering…', undefined, WAIT)).toBeInTheDocument()
-    expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['claude']))
-    expect(db.jobs.find((j) => j.meeting_id === 5 && j.kind === 'ask')).toMatchObject({ engine: 'claude', state: 'running' })
+    expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['api.anthropic.com']))
+    expect(db.jobs.find((j) => j.meeting_id === 5 && j.kind === 'ask')).toMatchObject({ engine: 'claude_api', state: 'running' })
   })
 
   it('says a question waits while other work runs, and that it is answered once its turn comes', async () => {
@@ -295,7 +295,7 @@ describe('ask about a meeting', () => {
   })
 
   it('announces a second answer in the same visit too', async () => {
-    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['api.anthropic.com']))
     const { user, db } = renderApp('#/meetings/4?tab=ask')
     await askView()
     const finish = () => {

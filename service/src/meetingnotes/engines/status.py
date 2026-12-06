@@ -14,8 +14,7 @@ from meetingnotes import runtime
 from meetingnotes.config import Settings
 from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, get_engine
 from meetingnotes.engines import keys as engine_keys
-from meetingnotes.engines.claude import OTHER_ENGINES
-from meetingnotes.engines.claude_api import API_HOST, INSTALL_COMMAND
+from meetingnotes.engines.claude_api import API_HOST, INSTALL_COMMAND, MAX_INPUT_CHARS
 from meetingnotes.engines.claude_api import PROVIDER as CLAUDE_API_PROVIDER
 from meetingnotes.engines.ollama import check_loopback_url
 from meetingnotes.engines.ollama import input_chars as ollama_input_chars
@@ -25,7 +24,7 @@ from meetingnotes.models import ENGINE_NAMES
 log = logging.getLogger(__name__)
 
 # The interface's names for the engines.
-ENGINE_LABELS = {"ollama": "free", "claude": "fast", "claude_api": "fast", "openai": "custom"}
+ENGINE_LABELS = {"ollama": "free", "claude_api": "fast", "openai": "custom"}
 PROBE_TIMEOUT_S = 2.0
 # Per call and for the whole test.
 TEST_TIMEOUT_S = 30.0
@@ -36,7 +35,6 @@ TEST_OUTPUT_TOKENS = 64
 # PATCH /engines/{name} and `engines set`: the fields and the settings they change, per engine.
 SETTING_FIELDS: dict[str, dict[str, str]] = {
     "ollama": {"model": "ollama_model", "context_tokens": "ollama_num_ctx"},
-    "claude": {"model": "claude_model"},
     "claude_api": {"model": "claude_api_model"},
     "openai": {
         "model": "openai_model",
@@ -106,8 +104,6 @@ def is_local(settings: Settings, name: str) -> bool:
 def display_name(settings: Settings, name: str) -> str:
     if name == "ollama":
         return "Ollama on this PC"
-    if name == "claude":
-        return "Claude (Claude Code sign-in)"
     if name == "claude_api":
         return CLAUDE_API_PROVIDER
     endpoint = openai_endpoint(settings)
@@ -115,11 +111,9 @@ def display_name(settings: Settings, name: str) -> str:
 
 
 def destination(settings: Settings, name: str) -> tuple[str, str | None]:
-    """Who receives the text, in words, and the host it goes to (None for the sign-in engine)."""
+    """Who receives the text, in words, and the host it goes to."""
     if name == "ollama":
         return "this PC", None
-    if name == "claude":
-        return "Anthropic (Claude)", None
     if name == "claude_api":
         return f"Anthropic ({API_HOST})", API_HOST
     endpoint = openai_endpoint(settings)
@@ -133,8 +127,6 @@ def destination(settings: Settings, name: str) -> tuple[str, str | None]:
 
 def destination_key(settings: Settings, name: str) -> str:
     """Where the engine sends the text now, as scheme://host:port, for fixing it on a queued job."""
-    if name == "claude":
-        return "claude-code"
     if name == "claude_api":
         return f"https://{API_HOST}:443"
     if name == "openai":
@@ -153,15 +145,12 @@ def input_limit(settings: Settings, name: str, max_output_tokens: int | None = N
         return ollama_input_chars(settings.ollama_num_ctx, max_output_tokens)
     if name == "openai":
         return ollama_input_chars(settings.openai_context_tokens, max_output_tokens)
-    from meetingnotes.engines.claude import MAX_INPUT_CHARS
-
     return MAX_INPUT_CHARS
 
 
 def engine_model(settings: Settings, name: str) -> str:
     models = {
         "ollama": settings.ollama_model,
-        "claude": settings.claude_model,
         "claude_api": settings.claude_api_model,
         "openai": settings.openai_model,
     }
@@ -189,18 +178,12 @@ def local_server_reachable(base_url: str) -> bool:
         return False
 
 
-def claude_sdk_installed() -> bool:
-    return importlib.util.find_spec("claude_agent_sdk") is not None
-
-
 def anthropic_sdk_installed() -> bool:
     return importlib.util.find_spec("anthropic") is not None
 
 
 def included(name: str) -> bool:
-    """Whether this app has the engine's library; an installed build leaves the sign-in engine out."""
-    if name == "claude":
-        return claude_sdk_installed()
+    """Whether this app has the engine's library."""
     if name == "claude_api":
         return anthropic_sdk_installed()
     return True
@@ -253,16 +236,6 @@ def ollama_status(settings: Settings) -> EngineStatus:
     return _status(settings, "ollama", None)
 
 
-def claude_status(settings: Settings) -> EngineStatus:
-    if not claude_sdk_installed():
-        if runtime.installed_build():
-            reason = runtime.NOT_INCLUDED.format("the Claude sign-in engine") + " " + OTHER_ENGINES
-            return _status(settings, "claude", reason, included=False)
-        reason = "The Claude sign-in engine is not installed in this app."
-        return _status(settings, "claude", reason, hint="uv sync --extra claude", included=False)
-    return _status(settings, "claude", None, "The Claude Code sign-in is checked at the first summary.")
-
-
 def claude_api_status(settings: Settings) -> EngineStatus:
     key_set, problem = engine_keys.key_state("claude_api", settings)
     extra = {"uses_key": True, "key_set": key_set}
@@ -304,8 +277,6 @@ def openai_status(settings: Settings, *, probe: bool = True) -> EngineStatus:
 def engine_status(settings: Settings, name: str) -> EngineStatus:
     if name == "ollama":
         return ollama_status(settings)
-    if name == "claude":
-        return claude_status(settings)
     if name == "claude_api":
         return claude_api_status(settings)
     return openai_status(settings)

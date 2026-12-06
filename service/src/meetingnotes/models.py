@@ -1,9 +1,9 @@
 from dataclasses import dataclass, field
 from typing import Literal
 
-# Summary engines; the interface calls them "free" (ollama), "fast" (claude, and claude_api with the
+# Summary engines; the interface calls them "free" (ollama), "fast" (claude_api, with the
 # person's own key) and "custom" (openai: any OpenAI-compatible service).
-ENGINE_NAMES = ("ollama", "claude", "claude_api", "openai")
+ENGINE_NAMES = ("ollama", "claude_api", "openai")
 Track = Literal["mic", "system"]
 MeetingStatus = Literal["recording", "queued", "processing", "done", "failed"]
 JobState = Literal["queued", "running", "done", "failed"]

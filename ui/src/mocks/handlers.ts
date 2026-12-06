@@ -80,7 +80,7 @@ const MAX_AUTHOR_CHARS = 100
 const MAX_NOTE_CHARS = 100_000
 const MAX_OTHER_NOTES = 20
 
-const ENGINE_NAMES: readonly EngineName[] = ['ollama', 'claude', 'claude_api', 'openai']
+const ENGINE_NAMES: readonly EngineName[] = ['ollama', 'claude_api', 'claude_api', 'openai']
 const engineName = (value: unknown) => ENGINE_NAMES.find((n) => n === value)
 
 /** The service's address rules, with its wording. */
@@ -343,7 +343,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         : { present: false, download_bytes: SPEECH_MODEL_BYTES },
     }
   }
-  const engineModel = (name: EngineName) => engineOf(name).model || (name === 'claude' ? 'claude-sonnet' : name)
+  const engineModel = (name: EngineName) => engineOf(name).model || (name === 'claude_api' ? 'claude-sonnet' : name)
 
   const bump = () => {
     db.revision += 1
@@ -1983,7 +1983,6 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const body = (await request.json()) as { model?: string; base_url?: string; display_name?: string; context_tokens?: number }
       const allowed: Record<EngineName, readonly string[]> = {
         ollama: ['model', 'context_tokens'],
-        claude: ['model'],
         claude_api: ['model'],
         openai: ['model', 'base_url', 'display_name', 'context_tokens'],
       }
@@ -2008,7 +2007,6 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (body.model !== undefined) {
         const model = body.model.trim()
         if (name === 'ollama') db.settings = { ...db.settings, ollama_model: model }
-        else if (name === 'claude') db.settings = { ...db.settings, claude_model: model }
         else if (name === 'claude_api') db.engines.claudeApi.model = model
         else o.model = model
       }

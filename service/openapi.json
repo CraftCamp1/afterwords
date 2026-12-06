@@ -1130,7 +1130,6 @@
                 {
                   "enum": [
                     "ollama",
-                    "claude",
                     "claude_api",
                     "openai"
                   ],
@@ -4563,7 +4562,6 @@
             "schema": {
               "enum": [
                 "ollama",
-                "claude",
                 "claude_api",
                 "openai"
               ],
@@ -4794,7 +4792,6 @@
             "schema": {
               "enum": [
                 "ollama",
-                "claude",
                 "claude_api",
                 "openai"
               ],
@@ -7768,7 +7765,6 @@
                 "type": "string",
                 "enum": [
                   "ollama",
-                  "claude",
                   "claude_api",
                   "openai"
                 ]
@@ -8326,7 +8322,6 @@
                 "type": "string",
                 "enum": [
                   "ollama",
-                  "claude",
                   "claude_api",
                   "openai"
                 ]
@@ -8471,7 +8466,6 @@
             "type": "string",
             "enum": [
               "ollama",
-              "claude",
               "claude_api",
               "openai"
             ],
@@ -8507,7 +8501,7 @@
               }
             ],
             "title": "Host",
-            "description": "The host the text is sent to; null for Ollama and the Claude Code sign-in"
+            "description": "The host the text is sent to; null for Ollama"
           }
         },
         "type": "object",
@@ -8534,7 +8528,6 @@
                 "type": "string",
                 "enum": [
                   "ollama",
-                  "claude",
                   "claude_api",
                   "openai"
                 ]
@@ -8927,7 +8920,6 @@
             "type": "string",
             "enum": [
               "ollama",
-              "claude",
               "claude_api",
               "openai"
             ],
@@ -8975,7 +8967,7 @@
               }
             ],
             "title": "Host",
-            "description": "The host the text is sent to; null for Ollama and the Claude Code sign-in"
+            "description": "The host the text is sent to; null for Ollama"
           },
           "own_note": {
             "type": "boolean",
@@ -9036,7 +9028,6 @@
                 "type": "string",
                 "enum": [
                   "ollama",
-                  "claude",
                   "claude_api",
                   "openai"
                 ]
@@ -9541,7 +9532,6 @@
             "type": "string",
             "enum": [
               "ollama",
-              "claude",
               "claude_api",
               "openai"
             ],
@@ -9568,7 +9558,7 @@
           "usable": {
             "type": "boolean",
             "title": "Usable",
-            "description": "Ready to run: set up, signed in or key set, and a local server answers"
+            "description": "Ready to run: set up, key set, and a local server answers"
           },
           "reason": {
             "anyOf": [
@@ -9699,7 +9689,7 @@
               }
             ],
             "title": "Included",
-            "description": "False: this app does not include the engine (an installed build leaves the sign-in engine out), so it cannot be set up here"
+            "description": "False: this app does not include the engine, so it cannot be set up here"
           }
         },
         "type": "object",
@@ -9971,7 +9961,6 @@
                 "type": "string",
                 "enum": [
                   "ollama",
-                  "claude",
                   "claude_api",
                   "openai"
                 ]
@@ -10112,7 +10101,6 @@
                 "type": "string",
                 "enum": [
                   "ollama",
-                  "claude",
                   "claude_api",
                   "openai"
                 ]
@@ -10134,7 +10122,7 @@
               }
             ],
             "title": "Destination",
-            "description": "Where this job sends the text, fixed when it was queued (and again by a retry): scheme://host:port, or claude-code for the Claude sign-in. Null when not known"
+            "description": "Where this job sends the text, fixed when it was queued (and again by a retry): scheme://host:port. Null when not known"
           },
           "applies_choices": {
             "type": "boolean",
@@ -10509,7 +10497,6 @@
             "type": "string",
             "enum": [
               "ollama",
-              "claude",
               "claude_api",
               "openai"
             ],
@@ -10733,7 +10720,6 @@
             "type": "string",
             "enum": [
               "ollama",
-              "claude",
               "claude_api",
               "openai"
             ],
@@ -10799,7 +10785,6 @@
                 "type": "string",
                 "enum": [
                   "ollama",
-                  "claude",
                   "claude_api",
                   "openai"
                 ]
@@ -11109,7 +11094,6 @@
                 "type": "string",
                 "enum": [
                   "ollama",
-                  "claude",
                   "claude_api",
                   "openai"
                 ]
@@ -11207,7 +11191,6 @@
                 "type": "string",
                 "enum": [
                   "ollama",
-                  "claude",
                   "claude_api",
                   "openai"
                 ]
@@ -11290,7 +11273,6 @@
             "type": "string",
             "enum": [
               "ollama",
-              "claude",
               "claude_api",
               "openai"
             ],
@@ -11326,7 +11308,7 @@
               }
             ],
             "title": "Host",
-            "description": "The host the text is sent to; null for Ollama and the Claude Code sign-in"
+            "description": "The host the text is sent to; null for Ollama"
           }
         },
         "type": "object",
@@ -11438,7 +11420,6 @@
                 "type": "string",
                 "enum": [
                   "ollama",
-                  "claude",
                   "claude_api",
                   "openai"
                 ]
@@ -12065,7 +12046,6 @@
             "type": "string",
             "enum": [
               "ollama",
-              "claude",
               "claude_api",
               "openai"
             ],
@@ -12176,10 +12156,6 @@
             "type": "string",
             "title": "Ollama Model"
           },
-          "claude_model": {
-            "type": "string",
-            "title": "Claude Model"
-          },
           "mic_device": {
             "type": "string",
             "title": "Mic Device"
@@ -12230,7 +12206,6 @@
           "whisper_batch_size",
           "ollama_url",
           "ollama_model",
-          "claude_model",
           "mic_device",
           "system_device",
           "export_dir",
@@ -12250,7 +12225,6 @@
             "type": "string",
             "enum": [
               "ollama",
-              "claude",
               "claude_api",
               "openai"
             ],
@@ -12396,11 +12370,6 @@
             "maxLength": 300,
             "title": "Ollama Model"
           },
-          "claude_model": {
-            "type": "string",
-            "maxLength": 300,
-            "title": "Claude Model"
-          },
           "mic_device": {
             "type": "string",
             "maxLength": 300,
@@ -12441,7 +12410,6 @@
             "type": "string",
             "enum": [
               "ollama",
-              "claude",
               "claude_api",
               "openai"
             ],
@@ -12467,7 +12435,6 @@
             "type": "string",
             "enum": [
               "ollama",
-              "claude",
               "claude_api",
               "openai"
             ],
@@ -12968,7 +12935,6 @@
                 "type": "string",
                 "enum": [
                   "ollama",
-                  "claude",
                   "claude_api",
                   "openai"
                 ]

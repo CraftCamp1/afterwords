@@ -143,12 +143,12 @@ def test_patch_changes_title_space_engine_and_moves_the_end_with_the_start(deps)
     with client_for(deps) as client:
         response = client.patch(
             f"/meetings/{meeting_id}",
-            json={"title": "  Planning ", "space": "personal", "engine": "claude",
+            json={"title": "  Planning ", "space": "personal", "engine": "claude_api",
                   "started_at": "2026-03-02T11:00:00+01:00"},
         )
         assert response.status_code == 200
         body = response.json()
-    assert (body["title"], body["space"], body["engine"]) == ("Planning", "personal", "claude")
+    assert (body["title"], body["space"], body["engine"]) == ("Planning", "personal", "claude_api")
     assert body["started_at"] == "2026-03-02T10:00:00Z"
     assert body["ended_at"] == "2026-03-02T10:30:00Z"
 
@@ -359,24 +359,24 @@ def test_summary_routes_answer_404(deps):
 
 
 def test_redo_keeps_earlier_versions_uses_the_override_and_the_notes(tmp_path, monkeypatch):
-    engines = {"ollama": FakeEngine(reply="first"), "claude": FakeEngine(reply="second")}
-    engines["claude"].name = "claude"
+    engines = {"ollama": FakeEngine(reply="first"), "claude_api": FakeEngine(reply="second")}
+    engines["claude_api"].name = "claude_api"
     deps = make_deps(tmp_path, monkeypatch)
     deps.engine_for = lambda name: engines[name]
     meeting_id = add_meeting(deps)
     with client_with_worker(deps) as client:
         client.put(f"/meetings/{meeting_id}/note", json={"body_markdown": "NOTE-POINT one"})
-        response = client.post(f"/meetings/{meeting_id}/summaries", json={"engine": "claude"})
+        response = client.post(f"/meetings/{meeting_id}/summaries", json={"engine": "claude_api"})
         assert response.status_code == 202
         job = response.json()
-        assert (job["step"], job["state"], job["engine"]) == ("summarize", "queued", "claude")
+        assert (job["step"], job["state"], job["engine"]) == ("summarize", "queued", "claude_api")
         wait_for_status(client, meeting_id, "done")
         versions = client.get(f"/meetings/{meeting_id}/summaries").json()
-        assert [v["engine"] for v in versions] == ["claude", "fake"]
+        assert [v["engine"] for v in versions] == ["claude_api", "fake"]
         assert client.get(f"/meetings/{meeting_id}/summary").json()["body_markdown"] == "second"
         # The meeting keeps its own engine; the override was for that job only.
         assert client.get(f"/meetings/{meeting_id}").json()["meeting"]["engine"] == "ollama"
-    assert "NOTE-POINT one" in engines["claude"].users[-1]
+    assert "NOTE-POINT one" in engines["claude_api"].users[-1]
 
 
 def test_redo_without_body_uses_the_meeting_engine(deps):
@@ -523,9 +523,9 @@ def test_levels_stream_numbers_while_recording_and_ends_when_it_stops(deps):
 
 def test_recording_stop_returns_the_full_meeting(deps):
     with client_for(deps) as client:
-        client.post("/recording/start", json={"title": "Daily", "engine": "claude"})
+        client.post("/recording/start", json={"title": "Daily", "engine": "claude_api"})
         stopped = client.post("/recording/stop").json()
-    assert stopped["meeting"]["title"] == "Daily" and stopped["meeting"]["engine"] == "claude"
+    assert stopped["meeting"]["title"] == "Daily" and stopped["meeting"]["engine"] == "claude_api"
     assert stopped["meeting"]["tags"] == [] and stopped["job"]["step_index"] == 0
 
 
@@ -581,18 +581,18 @@ def test_bad_values_in_settings_json_never_break_the_api(tmp_path, monkeypatch, 
         audio_retention_hours="soon", whisper_batch_size=True, ollama_model=7,
     )
     deps = make_deps(tmp_path, monkeypatch)
-    assert deps.settings.default_engine == "claude" and deps.settings.default_space == "personal"
+    assert deps.settings.default_engine == "claude_api" and deps.settings.default_space == "personal"
     logged = "\n".join(r.getMessage() for r in caplog.records)
     assert "invalid default_space" in logged and "Arbeid" not in logged
     with client_for(deps) as client:
         assert client.get("/settings").status_code == 200
-        assert client.patch("/settings", json={"claude_model": "x"}).status_code == 200
+        assert client.patch("/settings", json={"ollama_model": "x"}).status_code == 200
         meeting_id = client.post("/recording/start").json()["meeting_id"]
         client.post("/recording/stop")
-        assert client.get(f"/meetings/{meeting_id}").json()["meeting"]["engine"] == "claude"
+        assert client.get(f"/meetings/{meeting_id}").json()["meeting"]["engine"] == "claude_api"
         assert client.get("/meetings").status_code == 200
     saved = json.loads((deps.data_dir / "settings.json").read_text(encoding="utf-8"))
-    assert saved["default_engine"] == "claude" and saved["transcriber"] == "openvino"
+    assert saved["default_engine"] == "claude_api" and saved["transcriber"] == "openvino"
 
 
 def test_a_job_with_an_unknown_step_does_not_break_the_api(deps):

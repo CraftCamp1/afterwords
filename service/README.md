@@ -2,14 +2,14 @@
 
 The local service of the meeting notes app. It records a meeting as two audio tracks (your microphone
 and the computer audio), transcribes them on this PC with OpenVINO (or faster-whisper), merges them into one
-transcript and writes a summary with the chosen engine (Ollama on this PC, or Claude through Claude
-Code). Everything is stored in one SQLite file. A command-line tool drives it today; the desktop app
+transcript and writes a summary with the chosen engine (Ollama on this PC, Claude with your
+own API key, or any OpenAI-compatible service). Everything is stored in one SQLite file. A command-line tool drives it today; the desktop app
 will use the small HTTP API that `meetingnotes serve` starts.
 
 ## Install
 
 The Windows installer (`packaging/README.md`) ships its own Python with the service and the extras
-`audio`, `openvino`, `secrets` and `claude-api`; it leaves out `transcribe`, `speakers` and `claude`.
+`audio`, `openvino`, `secrets` and `claude-api`; it leaves out `transcribe` and `speakers`.
 In that build (a `meetingnotes-installed` file next to `python.exe`, read by `runtime.py`) the
 messages that would name a `uv sync` command say what the build does not include instead.
 The installer is not code signed, so Windows SmartScreen shows "Windows protected your PC" the first
@@ -27,8 +27,7 @@ uv sync --all-extras
 ```
 
 The extras are `audio` (recording, Windows only), `openvino` (the default transcriber),
-`transcribe` (faster-whisper, the other transcriber), `claude` (the Claude engine with the Claude
-Code sign-in), `claude-api` (the `claude_api` engine, the official `anthropic` SDK), `secrets`
+`transcribe` (faster-whisper, the other transcriber), `claude-api` (the `claude_api` engine, the official `anthropic` SDK), `secrets`
 (Windows Credential Manager, needed for API keys) and `speakers` (the optional pyannote speaker labels, about 0.9 GB with a CPU-only torch).
 Without them the rest still installs and the tests run. The built-in speaker labels need no extra:
 `sherpa-onnx` (about 30 MB installed, with its own ONNX Runtime) is a plain dependency. Only the transcriber you choose needs its
@@ -296,12 +295,12 @@ The running service does not serve the schema.
 
 Times are ISO 8601 in UTC (`2026-03-02T09:00:00Z`). The `from` and `to` filters and a new
 `started_at` must carry a UTC offset; `from` is inclusive, `to` exclusive. Engines are `ollama` (shown
-as "free"), `claude` and `claude_api` ("fast"), and `openai`, any OpenAI-compatible service ("custom"). Errors are `{"detail": ...}` and never hold transcript, note,
+as "free"), `claude_api` ("fast"), and `openai`, any OpenAI-compatible service ("custom"). Errors are `{"detail": ...}` and never hold transcript, note,
 summary, comparison, question or answer text, author names or file paths; a 422 lists the fields that failed, without the values sent.
 
 `PATCH /settings` takes only the fields `GET /settings` returns and saves `settings.json`; the job
 worker reads the file again before each job. `GET /engines` contacts only servers on this PC; the
-Claude sign-in and API keys are checked at the first summary or by `POST /engines/{name}/test`. A
+API keys are checked at the first summary or by `POST /engines/{name}/test`. A
 queued job keeps the address its engine had when it was queued and fails rather than send elsewhere;
 `POST /meetings/{id}/retry` is the person's own choice, so it takes the address the engine has now
 and the job it returns names it (`destination`). An API key belongs to one address (scheme, host and
@@ -781,7 +780,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `default_space` | `personal` | `work` or `personal` for new meetings |
-| `default_engine` | `claude` | `claude` or `ollama` |
+| `default_engine` | `claude_api` | `claude_api`, `openai` or `ollama` |
 | `label_speakers_default` | `false` | Speaker labels for new meetings (see Speaker labels) |
 | `speaker_labels_max_minutes` | `180` | Computer audio longer than this is not labelled; the meeting is processed without labels and says why |
 | `speaker_backend` | `sherpa-onnx` | `sherpa-onnx` (built in, no account) or `pyannote` (needs the `speakers` extra and a token). A settings file from before this setting gets `sherpa-onnx` |
@@ -803,7 +802,6 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `ollama_model` | empty | Ollama model name; needed for the `ollama` engine |
 | `ollama_num_ctx` | `8192` | Ollama context size |
 | `ollama_timeout_s` | `900` | Seconds before an Ollama call gives up |
-| `claude_model` | empty | Claude model; empty uses the Claude Code default |
 | `claude_api_model` | `claude-sonnet-5-5` | Model for the `claude_api` engine (own API key, kept in the Windows Credential Manager) |
 | `claude_api_timeout_s` | `600` | Seconds before a `claude_api` call gives up |
 | `openai_base_url` | empty | Base URL of an OpenAI-compatible service, such as `https://api.example.com/v1`; `https://` unless it is on this PC. Its key belongs to this address (scheme, host and port): a new address needs its key again, and the old address's key is deleted |
@@ -838,8 +836,8 @@ no service and download no model.
 - A headset is the supported setup. With speakers, the microphone also picks up the other people,
   so their words can appear twice.
 - Recording needs Windows (WASAPI).
-- The Ollama engine needs Ollama installed and the model pulled. The Claude engine needs Claude Code
-  installed and signed in on this PC.
+- The Ollama engine needs Ollama installed and the model pulled. The Claude engine needs your own
+  API key.
 - The first transcription downloads the speech model from Hugging Face: 828 MB for the default
   OpenVINO model, 1 to 3 GB for faster-whisper (see Transcription).
 - If the service is killed while recording, that meeting stays in status `recording` until the

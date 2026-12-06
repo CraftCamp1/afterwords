@@ -5,7 +5,7 @@ action items. You can also take notes without recording, compare your notes with
 questions about a meeting and search across all of them.
 
 Your meetings are stored in one database file on your own PC. Nothing is shared between people who use the
-app: each person has their own database and their own engine sign-in or key.
+app: each person has their own database and their own engine key.
 
 ## What you need
 
@@ -37,8 +37,7 @@ your notes, and the app shows where that text goes before it is sent.
 | OpenAI-compatible service | The address you enter | Its address, a model and, if it needs one, a key |
 | Ollama on this PC | Stays on this PC | Ollama installed separately, and a model |
 
-Keys are kept in Windows Credential Manager, never in a file. The first screen also lists a Claude Code
-sign-in engine; the installed app does not include it.
+Keys are kept in Windows Credential Manager, never in a file.
 
 ## Before you record
 

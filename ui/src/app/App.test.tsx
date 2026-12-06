@@ -70,7 +70,7 @@ describe('the app against the mock service', () => {
     const row = await within(list).findByRole('button', { name: /Weekly sync: release planning/ })
     await user.click(row)
     expect(await screen.findByRole('heading', { name: 'Decisions' })).toBeInTheDocument()
-    expect(await screen.findByText('Sent to Anthropic (Claude)')).toBeInTheDocument()
+    expect(await screen.findByText('Sent to api.anthropic.com')).toBeInTheDocument()
     expect(row).toHaveAttribute('aria-current', 'true')
     expect(window.location.hash).toBe('#/meetings/1')
   })

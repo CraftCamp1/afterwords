@@ -66,10 +66,8 @@ The installer lands in `out\installer\` (git-ignored, like everything under `out
 | `THIRD_PARTY_NOTICES.txt` | Licences of everything bundled |
 
 Left out on purpose: `transcribe` (faster-whisper brings PyAV, with GPL codecs, and ctranslate2),
-`speakers` (torch, and pyannote needs a Hugging Face account) and `claude` (the Claude Agent SDK
-bundles an executable that may not be redistributed). In the installed app the Claude Code sign-in
-engine shows as not included; the own-key Claude engine, an OpenAI-compatible service and Ollama
-work. The speech model (about 830 MB) and the speaker label models are downloaded on first use.
+and `speakers` (torch, and pyannote needs a Hugging Face account). The own-key Claude engine, an
+OpenAI-compatible service and Ollama work. The speech model (about 830 MB) and the speaker label models are downloaded on first use.
 
 ## Installing over an older version
 

@@ -316,7 +316,9 @@ def test_code_topics_still_leave_owner_and_deadline_out():
 
 
 def meeting(conn, started_at="2026-12-03T12:00:00+00:00", space="work", title="Sync"):
-    return store.create_notes_meeting(conn, title=title, space=space, engine="claude", started_at=started_at)
+    return store.create_notes_meeting(
+        conn, title=title, space=space, engine="claude_api", started_at=started_at
+    )
 
 
 def summary(conn, meeting_id, *lines, heading="## Action items"):
@@ -513,7 +515,7 @@ Nothing to do.', 't');
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 15
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 16
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     legacy = store.get_action_item(conn, 2, 5)
     assert (legacy.task, legacy.owner, legacy.done, legacy.source) == ("Legacy TASK-T", "me", True, "manual")

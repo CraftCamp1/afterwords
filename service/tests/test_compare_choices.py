@@ -463,7 +463,7 @@ def test_the_engine_and_destination_are_fixed_when_the_update_is_queued(cdeps, e
     assert json.loads(job.compare_choices) == [[1, 1]]
     # A choice made after queueing waits for the next update.
     store.set_choices(conn, comparison_id, {0: 0})
-    store.update_meeting(conn, meeting_id, engine="claude")
+    store.update_meeting(conn, meeting_id, engine="claude_api")
     runner = cdeps.job_runner(conn)
     asked = []
     runner.ctx.engine_for = lambda name: asked.append(name) or engine
@@ -724,7 +724,7 @@ def test_migration_11_keeps_a_version_10_database_and_adds_choices(tmp_path, mon
     templates = old.execute("SELECT * FROM templates ORDER BY id").fetchall()
     old.close()
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 15
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 16
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert [tuple(r) for r in conn.execute("SELECT * FROM templates ORDER BY id")] == templates
     assert store.get_summary(conn, 1, 1).template_id == 7

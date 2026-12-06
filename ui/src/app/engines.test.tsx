@@ -25,6 +25,7 @@ type Handlers = Parameters<ReturnType<typeof createMockServer>['server']['use']>
 
 function renderApp(scenario: Scenario, hash: string, ...overrides: Handlers) {
   const { server, db } = createMockServer(scenario)
+  db.engines.claudeApi.keySet = false
   server.listen({ onUnhandledFrame: 'error' })
   server.use(...overrides)
   resetClient()
@@ -67,8 +68,10 @@ function cached(client: QueryClient): string {
 
 describe('engine menu', () => {
   it('shows an engine that is not ready as disabled, with what is missing, and links to Settings', async () => {
-    const { user } = renderApp('default', '#/meetings/1')
-    await user.click(await screen.findByRole('button', { name: 'Summary engine: Claude (Claude Code sign-in)' }, WAIT))
+    const { db, user } = renderApp('default', '#/meetings/1')
+    const meeting = db.meetings.find((m) => m.id === 1)
+    if (meeting) meeting.engine = 'openai'
+    await user.click(await screen.findByRole('button', { name: 'Summary engine: llm.example.test' }, WAIT))
     const apiKey = screen.getByRole('menuitemradio', { name: /^Claude \(API key\)/ })
     expect(apiKey).toHaveAttribute('aria-disabled', 'true')
     expect(apiKey).toHaveTextContent('No Claude API key is set.')
@@ -231,7 +234,7 @@ describe('first-run setup', () => {
   it('lists the engines that need no other install first, and Ollama last as a separate install', async () => {
     renderApp('firstrun', '#/')
     const choices = await screen.findAllByRole('radio', undefined, WAIT)
-    const names = ['Claude (Claude Code sign-in)', 'Claude (API key)', 'OpenAI-compatible service', 'Ollama on this PC']
+    const names = ['Claude (API key)', 'OpenAI-compatible service', 'Ollama on this PC']
     expect(choices).toHaveLength(names.length)
     names.forEach((name, i) => expect(choices[i]).toHaveAccessibleName(name))
     expect(choices.at(-1)).toHaveAccessibleDescription(/Needs a separate install/)
@@ -317,26 +320,6 @@ describe('first-run setup, more', () => {
     expect(flashed).toBe(false)
   })
 
-  it('starts on an engine this build includes and says plainly that the sign-in is left out', async () => {
-    const { db, user } = renderApp('firstrun', '#/')
-    db.engines.claudeIncluded = false
-    expect(await screen.findByRole('radio', { name: 'Claude (API key)' }, WAIT)).toBeChecked()
-    const signIn = screen.getByRole('radio', { name: 'Claude (Claude Code sign-in)' })
-    expect(signIn).toHaveAccessibleDescription(/This build does not include the Claude sign-in engine/)
-    expect(signIn).not.toHaveAccessibleDescription(/Needs Claude Code installed/)
-    await user.click(signIn)
-    expect(screen.queryByRole('button', { name: 'Test' })).not.toBeInTheDocument()
-    expect(screen.queryByText('Uses the Claude Code sign-in on this PC, if you have it.')).not.toBeInTheDocument()
-  })
-
-  it('says the sign-in engine uses a Claude Code sign-in if there is one', async () => {
-    const { user } = renderApp('firstrun', '#/')
-    await user.click(await screen.findByRole('radio', { name: 'Claude (Claude Code sign-in)' }, WAIT))
-    expect(screen.getByText('Uses the Claude Code sign-in on this PC, if you have it.')).toBeInTheDocument()
-  })
-})
-
-describe('when the engine list could not be loaded', () => {
   it('says on the meeting that where the text goes could not be checked', async () => {
     renderApp('default', '#/meetings/3', http.get(url('/engines'), () => HttpResponse.json({ detail: 'broken' }, { status: 500 })))
     expect(await screen.findByText('Where the text goes could not be checked.', undefined, WAIT)).toBeInTheDocument()

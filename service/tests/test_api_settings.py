@@ -18,7 +18,7 @@ def saved_settings(deps) -> dict:
 def test_get_settings_shows_only_the_editable_ones(deps):
     with client_for(deps) as client:
         body = client.get("/settings").json()
-    assert body["default_engine"] == "claude" and body["default_space"] == "personal"
+    assert body["default_engine"] == "claude_api" and body["default_space"] == "personal"
     assert "ollama_num_ctx" not in body and "speaker_model" not in body
     assert body["label_speakers_default"] is False and body["speaker_labels_max_minutes"] == 180
 
@@ -176,14 +176,14 @@ def test_an_edited_template_is_used_by_the_next_summary(deps):
 
 
 def test_engines_report_what_is_missing(deps, monkeypatch):
-    monkeypatch.setattr(engine_status, "claude_sdk_installed", lambda: False)
+    monkeypatch.setattr(engine_status, "anthropic_sdk_installed", lambda: False)
     with client_for(deps) as client:
         ollama, claude, *_ = client.get("/engines").json()
     assert (ollama["name"], ollama["label"], ollama["usable"]) == ("ollama", "free", False)
     assert ollama["reason"] == "No Ollama model is chosen."
-    assert (claude["name"], claude["label"], claude["usable"]) == ("claude", "fast", False)
-    assert claude["reason"] == "The Claude sign-in engine is not installed in this app."
-    assert claude["hint"] == "uv sync --extra claude"
+    assert (claude["name"], claude["label"], claude["usable"]) == ("claude_api", "fast", False)
+    assert claude["reason"] == "The Claude API-key engine is not installed in this app."
+    assert claude["hint"] == "uv sync --extra claude-api"
 
 
 def test_engines_report_usable_when_ready(deps, monkeypatch):
@@ -194,12 +194,11 @@ def test_engines_report_usable_when_ready(deps, monkeypatch):
         return ["llama3.1:latest"]
 
     monkeypatch.setattr(engine_status, "ollama_models", models)
-    monkeypatch.setattr(engine_status, "claude_sdk_installed", lambda: True)
     deps.settings.ollama_model = "llama3.1"
     with client_for(deps) as client:
         ollama, claude, *_ = client.get("/engines").json()
     assert ollama["usable"] is True and ollama["reason"] is None and ollama["model"] == "llama3.1"
-    assert claude["usable"] is True and claude["note"]
+    assert claude["name"] == "claude_api"
     assert seen == ["http://127.0.0.1:11434"]
 
 
@@ -271,7 +270,7 @@ def test_meetings_on_a_local_default_do_not_follow_to_an_engine_elsewhere(deps):
     with client_for(deps) as client:
         client.patch("/settings", json={"default_engine": "ollama"})
         local = client.post("/meetings", json={"title": "A"}).json()["id"]
-        client.patch("/settings", json={"default_engine": "claude"})
+        client.patch("/settings", json={"default_engine": "claude_api"})
         assert client.get(f"/meetings/{local}").json()["meeting"]["engine"] == "ollama"
         client.patch("/settings", json={"default_engine": "ollama"})
         assert client.get(f"/meetings/{local}").json()["meeting"]["engine"] == "ollama"

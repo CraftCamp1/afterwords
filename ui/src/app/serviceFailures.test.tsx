@@ -194,11 +194,11 @@ describe('engines and failures', () => {
     const status = await screen.findByRole('region', { name: 'Status' })
     const engine = await within(status).findByRole('button', { name: 'Engine for the new try: Ollama on this PC' })
     await user.click(engine)
-    await user.click(screen.getByRole('menuitemradio', { name: /^Claude \(Claude Code sign-in\)/ }))
+    await user.click(screen.getByRole('menuitemradio', { name: /^Claude \(API key\)/ }))
     await user.click(within(status).getByRole('button', { name: 'Try again' }))
     await waitFor(() => {
       const last = db.jobs.filter((j) => j.meeting_id === 8).at(-1)
-      expect([last?.kind, last?.engine]).toEqual(['redo', 'claude'])
+      expect([last?.kind, last?.engine]).toEqual(['redo', 'claude_api'])
     })
   })
 

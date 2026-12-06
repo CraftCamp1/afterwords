@@ -39,7 +39,7 @@ def data_dir() -> Path:
 @dataclass
 class Settings:
     default_space: str = "personal"
-    default_engine: str = "claude"
+    default_engine: str = "claude_api"
     label_speakers_default: bool = False
     # Longer computer audio is not labelled (the meeting is still processed), to bound the CPU time.
     speaker_labels_max_minutes: int = 180
@@ -80,7 +80,6 @@ class Settings:
     ollama_model: str = ""
     ollama_num_ctx: int = 8192
     ollama_timeout_s: float = 900.0
-    claude_model: str = ""
     # Claude with the person's own API key (the claude_api engine); the key is in the credential store.
     claude_api_model: str = "claude-sonnet-5-5"
     claude_api_timeout_s: float = 600.0

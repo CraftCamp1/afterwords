@@ -29,5 +29,5 @@ export function acceptHost(host: string, key = CLOUD_HOSTS_KEY): string[] {
   return hosts
 }
 
-// The sign-in engine has no host of its own, so its engine name stands in.
+// An engine without a host is keyed by its name.
 export const hostKey = (info: { host?: string | null; engine: string }) => info.host ?? info.engine

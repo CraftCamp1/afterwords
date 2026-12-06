@@ -341,7 +341,7 @@ The engine interface from phase 1 already allows this: each engine is a plug-in,
 - [ ] A license for the code, a check of the licenses of every bundled model and library, and a short privacy statement saying what leaves the PC.
 - [ ] A README with install steps and known limits.
 - [ ] Licence notices generated at build time for the Rust and npm dependencies (for example `cargo about` and a licence report for the npm packages), shipped in the installer and shown from the app, next to the notices for the Python runtime and the models.
-- [ ] Remove the engine that signs in with a Claude subscription: the provider's terms no longer allow that sign-in in other products. Keep the engine that uses the person's own API key.
+- [x] Remove the engine that signs in with a Claude subscription: the provider's terms no longer allow that sign-in in other products. Keep the engine that uses the person's own API key.
 
 **Done when:** a colleague installs it on a different PC, connects their own engine, and gets a summary without your help.
 

@@ -9,7 +9,7 @@ from meetingnotes.models import Segment
 
 
 def new_meeting(conn, **overrides):
-    fields = {"title": "Sync", "space": "work", "engine": "claude"} | overrides
+    fields = {"title": "Sync", "space": "work", "engine": "claude_api"} | overrides
     return store.create_meeting(conn, **fields)
 
 
@@ -251,7 +251,9 @@ def test_speakers_can_be_renamed_and_reset(conn):
 def test_summary_versions_newest_first_and_per_meeting(conn):
     a, b = new_meeting(conn), new_meeting(conn)
     first = store.add_summary(conn, a.id, engine="ollama", model="m", template_id=None, body_markdown="1")
-    second = store.add_summary(conn, a.id, engine="claude", model="m", template_id=None, body_markdown="2")
+    second = store.add_summary(
+        conn, a.id, engine="claude_api", model="m", template_id=None, body_markdown="2"
+    )
     assert [s.id for s in store.list_summaries(conn, a.id)] == [second.id, first.id]
     assert store.get_summary(conn, a.id, first.id) == first
     with pytest.raises(KeyError):
@@ -279,10 +281,10 @@ def test_job_engine_latest_and_active_jobs(conn):
     a, b = new_meeting(conn), new_meeting(conn)
     first = store.enqueue_job(conn, a.id)
     store.update_job(conn, first.id, state="done")
-    redo = store.enqueue_job(conn, a.id, step="summarize", engine="claude")
+    redo = store.enqueue_job(conn, a.id, step="summarize", engine="claude_api")
     other = store.enqueue_job(conn, b.id)
     store.update_job(conn, other.id, state="running")
-    assert redo.engine == "claude" and first.engine is None
+    assert redo.engine == "claude_api" and first.engine is None
     latest = store.latest_jobs(conn, [a.id, b.id])
     assert {k: j.id for k, j in latest.items()} == {a.id: redo.id, b.id: other.id}
     assert store.latest_jobs(conn, []) == {}
@@ -317,7 +319,7 @@ INSERT INTO a VALUES (';')"""
 
 
 def test_database_is_at_the_latest_migration(conn):
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 15
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 16
     assert "engine" in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
 
 
@@ -351,7 +353,7 @@ def test_meetings_and_jobs_take_only_known_engines(conn):
     # The database refuses it too, whatever writes it.
     with pytest.raises(sqlite3.DatabaseError, match="unknown summary engine"):
         conn.execute("UPDATE meetings SET engine = 'gpt' WHERE id = ?", (meeting.id,))
-    assert store.get_meeting(conn, meeting.id).engine == "claude"
+    assert store.get_meeting(conn, meeting.id).engine == "claude_api"
 
 
 def test_migration_2_repairs_engine_names_from_a_hand_edited_settings_file(tmp_path):
@@ -368,7 +370,7 @@ def test_migration_2_repairs_engine_names_from_a_hand_edited_settings_file(tmp_p
     old.close()
     conn = connect(tmp_path / "a.db")
     assert [m.engine for m in sorted(store.list_meetings(conn), key=lambda m: m.id)] == [
-        "claude", "ollama", "claude", "ollama"
+        "claude_api", "ollama", "claude_api", "ollama"
     ]
     conn.close()
 
@@ -376,3 +378,46 @@ def test_migration_2_repairs_engine_names_from_a_hand_edited_settings_file(tmp_p
 def test_meeting_ids(conn):
     a, b = new_meeting(conn), new_meeting(conn)
     assert store.meeting_ids(conn) == {a.id, b.id}
+
+
+def test_migration_16_moves_the_sign_in_engine_to_the_own_key_engine(tmp_path):
+    path = tmp_path / "old.db"
+    raw = sqlite3.connect(path)
+    files = sorted(
+        (f for f in resources.files("meetingnotes.db.migrations").iterdir() if f.name.endswith(".sql")),
+        key=lambda f: f.name,
+    )
+    for f in files[:15]:
+        for statement in _split(f.read_text(encoding="utf-8")):
+            raw.execute(statement)
+    raw.execute("PRAGMA user_version = 15")
+    raw.execute(
+        "INSERT INTO meetings (id, title, started_at, space, status, engine)"
+        " VALUES (1, 'Sync', '2026-01-01T09:00:00+00:00', 'work', 'done', 'claude')"
+    )
+    raw.execute(
+        "INSERT INTO jobs (id, meeting_id, step, state, created_at, engine, destination)"
+        " VALUES (1, 1, 'summarize', 'queued', 't', 'claude', 'claude-code'),"
+        " (2, 1, 'summarize', 'done', 't', 'claude', 'claude-code'),"
+        " (3, 1, 'transcribe', 'queued', 't', NULL, 'claude-code')"
+    )
+    raw.execute(
+        "INSERT INTO summaries (id, meeting_id, engine, model, body_markdown, created_at)"
+        " VALUES (1, 1, 'claude', 'm', 'body', 't')"
+    )
+    raw.commit()
+    raw.close()
+
+    conn = connect(path)
+    assert conn.execute("SELECT engine FROM meetings").fetchone()[0] == "claude_api"
+    jobs = [tuple(r) for r in conn.execute("SELECT engine, destination FROM jobs ORDER BY id")]
+    assert jobs == [
+        ("claude_api", "https://api.anthropic.com:443"),
+        ("claude_api", "claude-code"),
+        (None, "https://api.anthropic.com:443"),
+    ]
+    summary = conn.execute("SELECT engine, engine_display_name FROM summaries").fetchone()
+    assert tuple(summary) == ("claude_api", "Claude (Claude Code sign-in)")
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("UPDATE meetings SET engine = 'claude'")
+    conn.close()

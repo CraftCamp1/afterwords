@@ -177,16 +177,16 @@ describe('compare and combine', () => {
     const compare = await screen.findByRole('button', { name: 'Compare and combine' }, WAIT)
     await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
     await user.click(compare)
-    const notice = screen.getByRole('dialog', { name: 'Compare with Claude (Claude Code sign-in)?' })
-    expect(within(notice).getByText(/are sent to Anthropic \(Claude\) to write the comparison/)).toBeInTheDocument()
+    const notice = screen.getByRole('dialog', { name: 'Compare with Claude (API key)?' })
+    expect(within(notice).getByText(/are sent to Anthropic \(api\.anthropic\.com\) to write the comparison/)).toBeInTheDocument()
     await user.click(within(notice).getByRole('button', { name: 'Cancel' }))
     expect(db.jobs.some((j) => j.meeting_id === 11)).toBe(false)
 
     await user.click(compare)
     await user.click(
-      within(screen.getByRole('dialog', { name: 'Compare with Claude (Claude Code sign-in)?' })).getByRole('button', { name: 'Continue' }),
+      within(screen.getByRole('dialog', { name: 'Compare with Claude (API key)?' })).getByRole('button', { name: 'Continue' }),
     )
-    expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['claude']))
+    expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['api.anthropic.com']))
     const status = await screen.findByText('Comparing the notes…', undefined, WAIT)
     // One engine call has no progress to show: words only, and the bar waits instead of counting.
     const live = status.closest('[aria-live]')
@@ -199,7 +199,7 @@ describe('compare and combine', () => {
     await user.click(compare)
     expect(db.jobs.filter((j) => j.meeting_id === 11)).toHaveLength(1)
     const job = db.jobs.find((j) => j.meeting_id === 11)
-    expect(job).toMatchObject({ kind: 'compare', engine: 'claude' })
+    expect(job).toMatchObject({ kind: 'compare', engine: 'claude_api' })
 
     const row = within(screen.getByRole('region', { name: 'All meetings' })).getByRole('button', { name: /Planning workshop/ })
     expect(within(row).getByText('Comparing notes')).toBeInTheDocument()
@@ -336,7 +336,7 @@ describe('the result', () => {
   })
 
   it('saves edits to the combined notes and asks before comparing again', async () => {
-    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['api.anthropic.com']))
     const { user, db } = renderApp('#/meetings/10')
     await openTab(user, /^Notes from others/)
     const editor = await screen.findByRole('textbox', { name: 'Combined notes' }, WAIT)
@@ -360,7 +360,7 @@ describe('the result', () => {
   })
 
   it('fails a run when the combined notes were edited meanwhile', async () => {
-    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['api.anthropic.com']))
     const { user, db } = renderApp('#/meetings/10')
     await openTab(user, /^Notes from others/)
     const compare = await screen.findByRole('button', { name: 'Compare again' }, WAIT)
@@ -385,7 +385,7 @@ describe('the result', () => {
   })
 
   it('does not wait for a transcript while comparing', async () => {
-    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['api.anthropic.com']))
     const { user, db } = renderApp('#/meetings/10')
     const meeting = db.meetings.find((m) => m.id === 10)
     if (meeting) meeting.segments = []
@@ -710,7 +710,7 @@ describe('the comparison view', () => {
     expect(update).not.toHaveClass('primary')
     await user.click(update)
     const ask = screen.getByRole('dialog', { name: 'Update combined notes with your choices' })
-    expect(within(ask).getByText(/are sent to Anthropic \(Claude\) to update them/)).toBeInTheDocument()
+    expect(within(ask).getByText(/are sent to Anthropic \(api\.anthropic\.com\) to update them/)).toBeInTheDocument()
     await user.click(within(ask).getByRole('button', { name: 'Update' }))
     expect(await within(view()).findByText('Updating the combined notes with your choices…', undefined, WAIT)).toBeInTheDocument()
     expect(update).toHaveFocus()
@@ -733,7 +733,7 @@ describe('the comparison view', () => {
   })
 
   it('offers the update beside the combined notes, and pauses editing while it runs', async () => {
-    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['api.anthropic.com']))
     const { user, db } = renderApp('#/meetings/10')
     await openTab(user, /^Notes from others/)
     const notes = await screen.findByRole('region', { name: 'Combined notes' }, WAIT)

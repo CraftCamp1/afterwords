@@ -29,7 +29,7 @@ const meeting = (partial: Partial<Meeting> = {}): Meeting => ({
   space: 'work',
   status: 'done',
   recorded: true,
-  engine: 'claude',
+  engine: 'claude_api',
   label_speakers: false,
   has_audio: false,
   labels_state: null,
@@ -113,13 +113,13 @@ describe('meetingState', () => {
       labels: false,
       step: 'Writing summary',
       error: 'Ollama is not running.',
-      engine: 'claude',
+      engine: 'claude_api',
       summary: true,
     })
   })
 
   it('names the engine a retry would use: the job engine before the meeting engine', () => {
-    const failed = meeting({ engine: 'claude', job: job({ state: 'failed', kind: 'redo', engine: 'ollama' }) })
+    const failed = meeting({ engine: 'claude_api', job: job({ state: 'failed', kind: 'redo', engine: 'ollama' }) })
     expect(meetingState(failed)).toMatchObject({ kind: 'failed', redo: true, engine: 'ollama' })
   })
 
@@ -260,7 +260,7 @@ describe('ask jobs', () => {
 })
 
 describe('compare jobs', () => {
-  const compare = (partial: Partial<Job>) => job({ kind: 'compare', step: 'compare', step_count: 1, engine: 'claude', ...partial })
+  const compare = (partial: Partial<Job>) => job({ kind: 'compare', step: 'compare', step_count: 1, engine: 'claude_api', ...partial })
 
   it('are neither processing nor a failure in the list', () => {
     expect(meetingState(meeting({ status: 'processing' }), compare({ progress: 0.5 }))).toEqual({ kind: 'comparing', queued: false })

@@ -34,7 +34,7 @@ def test_each_connect_is_a_new_connection_to_the_same_database(deps):
     first, second = deps.connect(), deps.connect()
     try:
         assert first is not second
-        store.create_meeting(first, title="x", space="work", engine="claude")
+        store.create_meeting(first, title="x", space="work", engine="claude_api")
         assert len(store.list_meetings(second)) == 1
     finally:
         first.close()
@@ -192,7 +192,7 @@ def test_worker_and_recorder_locks_are_separate(deps):
 
 def test_meeting_without_a_stored_duration_has_none(deps):
     conn = deps.connect()
-    meeting = store.create_meeting(conn, title="x", space="work", engine="claude")
+    meeting = store.create_meeting(conn, title="x", space="work", engine="claude_api")
     meeting = store.update_meeting(conn, meeting.id, ended_at="2026-03-02T10:00:30+00:00")
     assert meeting.duration_ms is None
     conn.close()
@@ -281,7 +281,7 @@ def test_reload_settings_rebuilds_the_transcriber_only_for_its_settings(tmp_path
 def test_reload_settings_keeps_the_old_values_when_the_file_is_broken(deps):
     (deps.data_dir / "settings.json").write_text("{broken", encoding="utf-8")
     assert deps.reload_settings() is False
-    assert deps.settings.default_engine == "claude"
+    assert deps.settings.default_engine == "claude_api"
 
 
 def test_build_deps_keeps_a_passed_transcriber(tmp_path):

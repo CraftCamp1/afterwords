@@ -5,8 +5,6 @@ import pytest
 
 from meetingnotes import app, diarize_sherpa, pipeline, runtime, speakers, transcribe, worker_process
 from meetingnotes.config import Settings
-from meetingnotes.engines import EngineError
-from meetingnotes.engines import claude as claude_engine
 from meetingnotes.engines import status as engine_status
 
 
@@ -36,15 +34,10 @@ def test_an_installed_build_never_names_a_uv_command(installed, monkeypatch):
         transcribe.missing_extra("faster-whisper", "transcribe"),
         transcribe.missing_extra("openvino", "openvino"),
     ]
-    monkeypatch.setattr(engine_status, "claude_sdk_installed", lambda: False)
     monkeypatch.setattr(engine_status, "anthropic_sdk_installed", lambda: False)
-    for status in (engine_status.claude_status(Settings()), engine_status.claude_api_status(Settings())):
-        texts.append(status.reason)
-        assert status.hint is None and status.included is False
-    monkeypatch.setitem(sys.modules, "claude_agent_sdk", None)
-    with pytest.raises(EngineError) as sdk_error:
-        claude_engine._load_sdk()
-    texts.append(str(sdk_error.value))
+    status = engine_status.claude_api_status(Settings())
+    texts.append(status.reason)
+    assert status.hint is None and status.included is False
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setitem(sys.modules, "pyaudiowpatch", None)
     with pytest.raises(app.AudioUnavailableError) as audio_error:
@@ -55,19 +48,13 @@ def test_an_installed_build_never_names_a_uv_command(installed, monkeypatch):
 
 
 def test_an_installed_build_says_what_it_leaves_out_and_what_to_use(installed, monkeypatch):
-    monkeypatch.setattr(engine_status, "claude_sdk_installed", lambda: False)
-    reason = engine_status.claude_status(Settings()).reason
-    assert reason == (
-        "This build does not include the Claude sign-in engine. Use your own Claude API key, an "
-        "OpenAI-compatible service or Ollama instead."
-    )
     assert speakers.not_installed().startswith("This build does not include pyannote speaker labels.")
     assert "Choose OpenVINO" in transcribe.missing_extra("faster-whisper", "transcribe")
 
 
 def test_included_engines_say_so(monkeypatch):
-    monkeypatch.setattr(engine_status, "claude_sdk_installed", lambda: True)
-    assert engine_status.claude_status(Settings()).included is True
+    monkeypatch.setattr(engine_status, "anthropic_sdk_installed", lambda: True)
+    assert engine_status.claude_api_status(Settings()).included is True
     assert engine_status.openai_status(Settings(), probe=False).included is True
 
 
@@ -83,10 +70,10 @@ def test_the_worker_keeps_isolated_mode_and_no_bytecode_writes(monkeypatch):
 
 
 def test_a_meeting_left_with_an_engine_the_build_lacks_waits_for_a_choice(installed, monkeypatch):
-    monkeypatch.setattr(engine_status, "claude_sdk_installed", lambda: False)
+    monkeypatch.setattr(engine_status, "anthropic_sdk_installed", lambda: False)
     asked = []
     ctx = SimpleNamespace(settings=Settings(), engine_for=lambda name: asked.append(name) or name)
-    meeting = SimpleNamespace(engine="claude")
+    meeting = SimpleNamespace(engine="claude_api")
     with pytest.raises(pipeline.PipelineError) as error:
         pipeline.engine_for_job(ctx, None, meeting)
     assert str(error.value) == pipeline.NO_ENGINE and asked == []
@@ -97,6 +84,6 @@ def test_a_meeting_left_with_an_engine_the_build_lacks_waits_for_a_choice(instal
 
 def test_development_keeps_the_engines_own_error(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "base_prefix", str(tmp_path))
-    monkeypatch.setattr(engine_status, "claude_sdk_installed", lambda: False)
+    monkeypatch.setattr(engine_status, "anthropic_sdk_installed", lambda: False)
     ctx = SimpleNamespace(settings=Settings(), engine_for=lambda name: name)
-    assert pipeline.engine_for_job(ctx, None, SimpleNamespace(engine="claude")) == "claude"
+    assert pipeline.engine_for_job(ctx, None, SimpleNamespace(engine="claude_api")) == "claude_api"

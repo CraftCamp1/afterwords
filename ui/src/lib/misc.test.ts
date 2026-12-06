@@ -31,8 +31,8 @@ describe('settingsDiff', () => {
   const saved: Settings = { ...DEFAULT_SETTINGS }
 
   it('sends only changed fields within the section', () => {
-    const draft = { ollama_model: ' qwen3:14b ', claude_model: '', default_space: 'personal' as const }
-    expect(settingsDiff(saved, draft, ['ollama_model', 'claude_model'])).toEqual({ ollama_model: 'qwen3:14b' })
+    const draft = { ollama_model: ' qwen3:14b ', mic_device: '', default_space: 'personal' as const }
+    expect(settingsDiff(saved, draft, ['ollama_model', 'mic_device'])).toEqual({ ollama_model: 'qwen3:14b' })
   })
 
   it('compares maps by value', () => {

@@ -1,16 +1,11 @@
-import asyncio
 import json
 import socket
-import sys
-import types
-from dataclasses import dataclass, field, replace
 
 import httpx
 import pytest
 
 from meetingnotes.config import Settings
 from meetingnotes.engines import ENGINE_NAMES, EngineConfigError, EngineError, get_engine
-from meetingnotes.engines.claude import ClaudeEngine
 from meetingnotes.engines.ollama import OllamaEngine, check_loopback_url
 
 
@@ -204,249 +199,18 @@ def test_ollama_default_client_ignores_proxy_env(monkeypatch):
     engine._client.close()
 
 
-# Claude
-
-
-@dataclass
-class TextBlock:
-    text: str
-
-
-@dataclass
-class ToolUseBlock:
-    name: str
-
-
-@dataclass
-class AssistantMessage:
-    content: list
-    model: str = "claude"
-    parent_tool_use_id: str | None = None
-    error: str | None = None
-
-
-@dataclass
-class ResultMessage:
-    subtype: str = "success"
-    is_error: bool = False
-    api_error_status: int | None = None
-
-
-@dataclass
-class SystemMessage:
-    data: dict = field(default_factory=dict)
-
-
-class ClaudeSDKError(Exception):
-    pass
-
-
-class CLINotFoundError(ClaudeSDKError):
-    pass
-
-
-class ProcessError(ClaudeSDKError):
-    def __init__(self, message, exit_code=None):
-        super().__init__(message)
-        self.exit_code = exit_code
-
-
-class ResultError(ProcessError):
-    def __init__(self, message, api_error_status=None):
-        super().__init__(message, exit_code=1)
-        self.api_error_status = api_error_status
-
-
-class Options:
-    def __init__(self, **kwargs):
-        self.__dict__.update(kwargs)
-
-
-def fake_sdk(monkeypatch, messages=(), raises=None):
-    calls = []
-
-    async def query(*, prompt, options):
-        calls.append({"prompt": prompt, "options": options})
-        for message in messages:
-            yield message
-        if raises:
-            raise raises
-
-    module = types.ModuleType("claude_agent_sdk")
-    module.__dict__.update(
-        query=query,
-        ClaudeAgentOptions=Options,
-        AssistantMessage=AssistantMessage,
-        ResultMessage=ResultMessage,
-        TextBlock=TextBlock,
-        ClaudeSDKError=ClaudeSDKError,
-        CLINotFoundError=CLINotFoundError,
-        ProcessError=ProcessError,
-    )
-    monkeypatch.setitem(sys.modules, "claude_agent_sdk", module)
-    return calls
-
-
-def test_claude_options_give_the_model_no_tools_and_the_template_as_system(monkeypatch):
-    calls = fake_sdk(monkeypatch, [AssistantMessage([TextBlock("Notes")]), ResultMessage()])
-
-    assert ClaudeEngine().complete("Template", "Transcript") == "Notes"
-
-    options = calls[0]["options"]
-    assert calls[0]["prompt"] == "Transcript"
-    assert options.system_prompt == "Template"
-    assert options.tools == []
-    assert options.allowed_tools == []
-    assert {"Bash", "Read", "Write", "Edit", "WebFetch", "WebSearch", "Task"} <= set(options.disallowed_tools)
-    assert options.mcp_servers == {}
-    assert options.strict_mcp_config is True
-    assert options.setting_sources == []
-    assert options.plugins == []
-    assert options.max_turns == 1
-    assert options.permission_mode == "dontAsk"
-    assert options.model is None
-    assert options.extra_args == {"no-session-persistence": None}
-
-
-def test_claude_runs_in_an_empty_temporary_folder(monkeypatch):
-    calls = fake_sdk(monkeypatch, [AssistantMessage([TextBlock("Notes")])])
-    ClaudeEngine().complete("s", "u")
-    cwd = calls[0]["options"].cwd
-    assert "meetingnotes-claude-" in cwd
-
-
-def test_claude_passes_the_chosen_model(monkeypatch):
-    calls = fake_sdk(monkeypatch, [AssistantMessage([TextBlock("x")])])
-    engine = ClaudeEngine(" claude-sonnet-5 ")
-    engine.complete("s", "u")
-    assert engine.model == "claude-sonnet-5"
-    assert calls[0]["options"].model == "claude-sonnet-5"
-
-
-def test_claude_engine_identifies_as_remote():
-    engine = ClaudeEngine()
-    assert (engine.name, engine.is_local, engine.model) == ("claude", False, "")
-    assert engine.max_input_chars >= 300_000
-
-
-def test_claude_joins_text_blocks_and_skips_other_blocks(monkeypatch):
-    fake_sdk(
-        monkeypatch,
-        [
-            SystemMessage(),
-            AssistantMessage([TextBlock("Part one. "), ToolUseBlock("Bash"), TextBlock("Part two.")]),
-            AssistantMessage([TextBlock("Sub-agent text")], parent_tool_use_id="t1"),
-            AssistantMessage([TextBlock("Part three.")]),
-            ResultMessage(),
-        ],
-    )
-    assert ClaudeEngine().complete("s", "u") == "Part one.\n\nPart two.\n\nPart three."
-
-
-def test_claude_empty_answer_raises(monkeypatch):
-    fake_sdk(monkeypatch, [AssistantMessage([TextBlock("  ")]), ResultMessage()])
-    with pytest.raises(EngineError, match="empty answer"):
-        ClaudeEngine().complete("s", "u")
-
-
-def test_claude_missing_sdk_is_a_clear_error(monkeypatch):
-    monkeypatch.setitem(sys.modules, "claude_agent_sdk", None)
-    with pytest.raises(EngineError, match="'claude' extra"):
-        ClaudeEngine().complete("s", "u")
-
-
-def test_claude_missing_cli_is_a_clear_error(monkeypatch):
-    fake_sdk(monkeypatch, raises=CLINotFoundError("Claude Code not found"))
-    with pytest.raises(EngineError, match="Claude Code was not found"):
-        ClaudeEngine().complete("s", "u")
-
-
-def test_claude_not_signed_in_is_a_clear_error(monkeypatch):
-    fake_sdk(monkeypatch, [AssistantMessage([TextBlock("Invalid API key")], error="authentication_failed")])
-    with pytest.raises(EngineError, match="not signed in"):
-        ClaudeEngine().complete("s", "u")
-
-
-def test_claude_401_result_error_means_not_signed_in(monkeypatch):
-    fake_sdk(monkeypatch, raises=ResultError("failed", api_error_status=401))
-    with pytest.raises(EngineError, match="not signed in"):
-        ClaudeEngine().complete("s", "u")
-
-
-def test_claude_error_result_raises_with_subtype(monkeypatch):
-    fake_sdk(monkeypatch, [ResultMessage(subtype="error_during_execution", is_error=True)])
-    with pytest.raises(EngineError, match="error_during_execution"):
-        ClaudeEngine().complete("s", "u")
-
-
-def test_claude_process_error_does_not_leak_its_output(monkeypatch):
-    fake_sdk(monkeypatch, raises=ProcessError("stderr with transcript text", exit_code=2))
-    with pytest.raises(EngineError) as info:
-        ClaudeEngine().complete("s", "u")
-    assert "exit code 2" in str(info.value)
-    assert "transcript text" not in str(info.value)
-
-
-def test_claude_plain_exception_from_the_sdk_does_not_leak_its_text(monkeypatch):
-    fake_sdk(monkeypatch, raises=Exception("transcript text from the CLI"))
-    with pytest.raises(EngineError) as info:
-        ClaudeEngine().complete("s", "u")
-    assert "transcript text" not in str(info.value)
-
-
-def test_claude_options_build_a_cli_command_without_tools_or_settings():
-    sdk = pytest.importorskip("claude_agent_sdk")
-    from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
-
-    # The real options class and command builder: catches option names the pinned SDK does not know.
-    options = replace(ClaudeEngine().options(sdk, "Template", "cwd"), cli_path="claude")
-    command = SubprocessCLITransport(prompt="", options=options)._build_command()
-
-    assert command[command.index("--tools") + 1] == ""
-    assert command[command.index("--max-turns") + 1] == "1"
-    assert "Bash" in command[command.index("--disallowedTools") + 1].split(",")
-    assert {"--strict-mcp-config", "--setting-sources=", "--no-session-persistence"} <= set(command)
-    assert "--allowedTools" not in command
-    assert "--mcp-config" not in command
-
-
-def test_claude_rate_limit_is_a_clear_error(monkeypatch):
-    fake_sdk(monkeypatch, [AssistantMessage([], error="rate_limit")])
-    with pytest.raises(EngineError, match="usage limit"):
-        ClaudeEngine().complete("s", "u")
-
-
-def test_claude_refuses_input_over_its_limit_without_calling(monkeypatch):
-    calls = fake_sdk(monkeypatch, [AssistantMessage([TextBlock("x")])])
-    engine = ClaudeEngine()
-    with pytest.raises(EngineError, match="over this engine's limit"):
-        engine.complete("", "x" * (engine.max_input_chars + 1))
-    assert calls == []
-
-
-def test_claude_complete_works_inside_a_running_event_loop(monkeypatch):
-    fake_sdk(monkeypatch, [AssistantMessage([TextBlock("Notes")])])
-
-    async def call_from_async():
-        return ClaudeEngine().complete("s", "u")
-
-    assert asyncio.run(call_from_async()) == "Notes"
-
-
 # Registry
 
 
 def test_get_engine_builds_each_engine_from_settings():
-    settings = Settings(ollama_url="http://localhost:11434", ollama_model="llama3", claude_model="opus")
+    settings = Settings(ollama_url="http://localhost:11434", ollama_model="llama3")
     ollama_engine = get_engine("ollama", settings)
-    claude_engine = get_engine("claude", settings)
     assert (ollama_engine.name, ollama_engine.model) == ("ollama", "llama3")
-    assert (claude_engine.name, claude_engine.model) == ("claude", "opus")
-    assert set(ENGINE_NAMES) == {"ollama", "claude", "claude_api", "openai"}
+    assert set(ENGINE_NAMES) == {"ollama", "claude_api", "openai"}
 
 
 def test_get_engine_unknown_name_lists_valid_names():
-    with pytest.raises(ValueError, match="ollama, claude"):
+    with pytest.raises(ValueError, match="ollama, claude_api"):
         get_engine("gpt", Settings())
 
 

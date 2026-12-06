@@ -67,7 +67,7 @@ def with_notes(deps, meeting_id, own=OWN, others=((AUTHOR, OTHER),)):
 def notes_meeting(deps, title="Notes only", **kwargs):
     conn = deps.connect()
     try:
-        return store.create_notes_meeting(conn, title=title, space="work", engine="claude", **kwargs).id
+        return store.create_notes_meeting(conn, title=title, space="work", engine="claude_api", **kwargs).id
     finally:
         conn.close()
 
@@ -160,7 +160,7 @@ def test_migration_6_keeps_every_row_of_a_version_5_database(tmp_path, monkeypat
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 15
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 16
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     first, second = store.get_meeting(conn, 1), store.get_meeting(conn, 2)
@@ -198,7 +198,7 @@ def test_migration_6_keeps_every_row_of_a_version_5_database(tmp_path, monkeypat
         conn.execute("UPDATE meetings SET recorded = 2 WHERE id = 1")
     store.add_other_note(conn, 1, AUTHOR, "nytt notat")
     store.add_comparison(
-        conn, 1, engine="claude", model="m", template_id=5, result_json="{}", draft_markdown="utkast",
+        conn, 1, engine="claude_api", model="m", template_id=5, result_json="{}", draft_markdown="utkast",
         job_id=job.id,
     )
     conn.execute("DELETE FROM templates WHERE id = 5")
@@ -575,12 +575,12 @@ def test_compare_info_says_which_engine_and_whether_the_notes_leave_the_pc(cdeps
     with client_for(cdeps) as client:
         info = client.get(f"/meetings/{meeting_id}/compare-info").json()
         assert info == {
-            "engine": "claude",
+            "engine": "claude_api",
             "label": "fast",
             "is_local": False,
-            "model": "",
-            "destination": "Anthropic (Claude)",
-            "host": None,
+            "model": "claude-sonnet-5-5",
+            "destination": "Anthropic (api.anthropic.com)",
+            "host": "api.anthropic.com",
             "own_note": False,
             "other_notes": 0,
             "has_transcript": False,
@@ -870,7 +870,7 @@ def test_cli_new_notes_and_compare(cdeps, tmp_path, caplog):
     conn.close()
 
     code, out = run(cdeps, "compare", str(meeting_id))
-    assert code == 0 and "are sent to Anthropic (Claude)" in out and "--parts combined" in out
+    assert code == 0 and "are sent to Anthropic (api.anthropic.com)" in out and "--parts combined" in out
     assert "COMBINED-DRAFT" not in out
     code, out = run(cdeps, "export", str(meeting_id), "--parts", "combined")
     assert code == 0 and "COMBINED-DRAFT" in out
@@ -1020,7 +1020,7 @@ def test_the_engine_is_fixed_when_the_run_is_queued(cdeps, engine):
     store.update_meeting(conn, meeting_id, engine="ollama")
     job = jobqueue.compare_notes(conn, meeting_id)
     assert job.engine == "ollama"
-    store.update_meeting(conn, meeting_id, engine="claude")
+    store.update_meeting(conn, meeting_id, engine="claude_api")
     runner = cdeps.job_runner(conn)
     asked = []
     runner.ctx.engine_for = lambda name: asked.append(name) or engine
@@ -1065,7 +1065,7 @@ def test_compare_info_says_when_the_notes_are_too_long_for_the_engine(cdeps):
         local = client.get(f"/meetings/{meeting_id}/compare-info", params={"engine": "ollama"}).json()
         assert local["can_compare"] is False and "too long for this engine" in local["reason"]
         assert AUTHOR not in local["reason"] and "word" not in local["reason"]
-        cloud = client.get(f"/meetings/{meeting_id}/compare-info", params={"engine": "claude"}).json()
+        cloud = client.get(f"/meetings/{meeting_id}/compare-info", params={"engine": "claude_api"}).json()
         assert (cloud["can_compare"], cloud["reason"]) == (True, None)
 
 

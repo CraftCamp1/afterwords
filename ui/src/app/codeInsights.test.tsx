@@ -40,7 +40,7 @@ function renderApp(hash: string, prepare?: (db: ReturnType<typeof createMockServ
 }
 
 const WAIT = { timeout: 4000 }
-const CLAUDE = 'Ask Claude (Claude Code sign-in)?'
+const CLAUDE = 'Ask Claude (API key)?'
 const WRITE = 'Write code insights'
 
 const codeSection = () => screen.findByRole('region', { name: 'Where in the code' }, WAIT)
@@ -89,7 +89,7 @@ describe('code insights on a meeting', () => {
   })
 
   it('asks before code goes to the cloud, even for a host accepted for meeting text', async () => {
-    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['api.anthropic.com']))
     const { user, db } = renderApp('#/meetings/1')
     const section = await codeSection()
     await user.click(await within(section).findByRole('button', { name: WRITE }, WAIT))
@@ -101,11 +101,11 @@ describe('code insights on a meeting', () => {
 
     await user.click(within(section).getByRole('button', { name: WRITE }))
     await user.click(within(screen.getByRole('dialog', { name: CLAUDE })).getByRole('button', { name: 'Continue' }))
-    expect(localStorage.getItem(CODE_CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['claude']))
+    expect(localStorage.getItem(CODE_CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['api.anthropic.com']))
     expect(await within(section).findByText('Writing code insights…', undefined, WAIT)).toBeInTheDocument()
     expect(within(section).getByRole('button', { name: WRITE })).toHaveAttribute('aria-disabled', 'true')
     const job = db.jobs.find((j) => j.meeting_id === 1 && j.kind === 'code_insights')
-    expect(job).toMatchObject({ engine: 'claude', progress_known: false })
+    expect(job).toMatchObject({ engine: 'claude_api', progress_known: false })
 
     // Finish at once instead of waiting for the mock's answer.
     if (job) db.jobStarted.set(job.id, Date.now() - 60_000)
@@ -126,7 +126,7 @@ describe('code insights on a meeting', () => {
     const meeting = db.meetings.find((m) => m.id === 1)
     if (meeting) meeting.engine = 'ollama'
     await user.click(within(notice).getByRole('button', { name: 'Continue' }))
-    await waitFor(() => expect(db.jobs.find((j) => j.meeting_id === 1 && j.kind === 'code_insights')).toMatchObject({ engine: 'claude' }))
+    await waitFor(() => expect(db.jobs.find((j) => j.meeting_id === 1 && j.kind === 'code_insights')).toMatchObject({ engine: 'claude_api' }))
   })
 
   it('shows what a version could not send', async () => {
@@ -172,7 +172,7 @@ describe('code insights on a meeting', () => {
   })
 
   it('retries a failed version and deletes a version', async () => {
-    localStorage.setItem(CODE_CLOUD_HOSTS_KEY, JSON.stringify(['claude']))
+    localStorage.setItem(CODE_CLOUD_HOSTS_KEY, JSON.stringify(['api.anthropic.com']))
     const { user, db } = renderApp('#/meetings/1', (db) => {
       db.codeInsights.push(failed({}))
     })

@@ -310,7 +310,7 @@ def test_settings_creates_the_file_and_prints_values(deps, tmp_path):
     assert code == 0
     path = tmp_path / "settings.json"
     assert path.is_file() and str(path) in out
-    assert '"default_engine": "claude"' in out
+    assert '"default_engine": "claude_api"' in out
     assert "Created" not in run(deps, "settings")[1]
 
 

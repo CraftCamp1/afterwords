@@ -33,7 +33,6 @@ export function EngineLines({ status }: { status: EngineStatus }) {
 }
 
 const EXPLAIN: Partial<Record<EngineName, string>> = {
-  claude: 'Uses the Claude Code sign-in on this PC, if you have it.',
   ollama: 'Needs a separate install: Ollama, running on this PC with the model pulled.',
 }
 
@@ -116,11 +115,7 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   const model = field('model', {
     label: 'Model',
     hint:
-      status.name === 'claude'
-        ? 'Empty uses the Claude Code default.'
-        : status.name === 'ollama'
-          ? 'A model you have pulled, such as qwen3:14b.'
-          : 'The model name the service expects.',
+      status.name === 'ollama' ? 'A model you have pulled, such as qwen3:14b.' : 'The model name the service expects.',
     saved: status.model,
     onSave: (v) => saveEngine('model', v),
   })

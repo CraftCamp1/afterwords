@@ -47,9 +47,9 @@ from meetingnotes.speakers import check_token_format
 
 # A space's key, as getSpaces lists them. It stays the same when the space is renamed.
 SpaceName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,40}$")]
-# "ollama" is shown as "free", "claude" and "claude_api" as "fast", and "openai" (any OpenAI-compatible
+# "ollama" is shown as "free", "claude_api" as "fast", and "openai" (any OpenAI-compatible
 # service) as "custom" (see EngineStatus.label).
-EngineName = Literal["ollama", "claude", "claude_api", "openai"]
+EngineName = Literal["ollama", "claude_api", "openai"]
 EngineLabel = Literal["free", "fast", "custom"]
 KeyEngineName = Literal["claude_api", "openai"]
 StepName = Literal[
@@ -212,7 +212,7 @@ class Job(BaseModel):
     destination: str | None = Field(
         None,
         description="Where this job sends the text, fixed when it was queued (and again by a retry):"
-        " scheme://host:port, or claude-code for the Claude sign-in. Null when not known",
+        " scheme://host:port. Null when not known",
     )
     applies_choices: bool = Field(
         default=False,
@@ -586,7 +586,7 @@ class CompareInfo(BaseModel):
     )
     host: str | None = Field(
         default=None,
-        description="The host the text is sent to; null for Ollama and the Claude Code sign-in",
+        description="The host the text is sent to; null for Ollama",
     )
     own_note: bool = Field(description="The owner's note has text")
     other_notes: int = Field(description="Added notes with text")
@@ -674,7 +674,7 @@ class QuestionThread(BaseModel):
         description='Who would get the text, in words: "this PC", or the service and its host'
     )
     host: str | None = Field(
-        description="The host the text is sent to; null for Ollama and the Claude Code sign-in"
+        description="The host the text is sent to; null for Ollama"
     )
 
 
@@ -904,7 +904,6 @@ class SettingsOut(BaseModel):
     whisper_batch_size: int
     ollama_url: str
     ollama_model: str
-    claude_model: str
     mic_device: str
     system_device: str
     export_dir: str = Field(description='Empty uses a "Meeting notes" folder in Documents')
@@ -942,7 +941,6 @@ class SettingsPatch(Request):
     whisper_batch_size: Annotated[int, Field(ge=1, le=64)] | MISSING = MISSING
     ollama_url: SettingText | MISSING = MISSING
     ollama_model: SettingText | MISSING = MISSING
-    claude_model: SettingText | MISSING = MISSING
     mic_device: SettingText | MISSING = MISSING
     system_device: SettingText | MISSING = MISSING
     export_dir: FolderSetting | MISSING = MISSING
@@ -1041,7 +1039,7 @@ class EngineStatus(BaseModel):
     label: EngineLabel
     is_local: bool = Field(description="True: the text stays on this PC; false: it goes to the destination")
     model: str
-    usable: bool = Field(description="Ready to run: set up, signed in or key set, and a local server answers")
+    usable: bool = Field(description="Ready to run: set up, key set, and a local server answers")
     reason: str | None = Field(description="Why the engine cannot be used now, in one sentence")
     note: str | None
     hint: str | None = Field(
@@ -1063,8 +1061,7 @@ class EngineStatus(BaseModel):
     )
     included: bool | None = Field(
         default=None,
-        description="False: this app does not include the engine (an installed build leaves the sign-in"
-        " engine out), so it cannot be set up here",
+        description="False: this app does not include the engine, so it cannot be set up here",
     )
 
 
@@ -1454,7 +1451,7 @@ class CodeInsights(BaseModel):
         description='Who would get the text, in words: "this PC", or the service and its host'
     )
     host: str | None = Field(
-        description="The host the text is sent to; null for Ollama and the Claude Code sign-in"
+        description="The host the text is sent to; null for Ollama"
     )
 
 

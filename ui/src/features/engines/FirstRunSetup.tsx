@@ -13,7 +13,6 @@ import { EngineLines, EngineSetup } from './EngineSetup'
 import styles from './FirstRun.module.css'
 
 const NEEDS: Record<EngineName, string> = {
-  claude: 'Needs Claude Code installed and signed in on this PC.',
   claude_api: 'Needs your own Claude API key.',
   openai: "Needs the service's address and model, and usually a key.",
   ollama: 'Needs a separate install: Ollama, running on this PC with a model pulled.',
@@ -27,7 +26,7 @@ interface Props {
   onLater: () => void
 }
 
-/** The default engine, unless this app does not include it (the installed build leaves the sign-in out). */
+/** The default engine, unless this app does not include it. */
 function firstChoice(setup: SetupStatus): EngineName {
   if (findEngine(setup.engines, setup.default_engine)?.included !== false) return setup.default_engine
   return ENGINE_ORDER.find((name) => findEngine(setup.engines, name)?.included !== false) ?? setup.default_engine

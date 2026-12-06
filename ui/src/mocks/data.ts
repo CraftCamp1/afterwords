@@ -438,7 +438,7 @@ function addRolloutComparisons(db: MockDb, meeting: MockMeeting, first: Date, se
   const base = {
     meeting_id: meeting.id,
     job_id: null,
-    engine: 'claude',
+    engine: 'claude_api',
     model: 'claude-sonnet',
     template_id: 3,
     edited: false,
@@ -580,7 +580,7 @@ function addKickoffComparison(db: MockDb, meeting: MockMeeting, created: Date) {
       id: Math.max(0, ...db.comparisons.map((c) => c.id)) + 1,
       meeting_id: meeting.id,
       job_id: null,
-      engine: 'claude',
+      engine: 'claude_api',
       model: 'claude-sonnet',
       template_id: 3,
       created_at: iso(created),
@@ -691,19 +691,19 @@ function addQuestions(db: MockDb, now: Date, job: (meetingId: number, partial: P
   const answered = (engine: EngineName, created: Date) => ({
     state: 'answered' as const,
     engine,
-    model: engine === 'claude' ? 'claude-sonnet' : 'qwen3:14b',
+    model: engine === 'claude_api' ? 'claude-sonnet' : 'qwen3:14b',
     answered_at: iso(new Date(created.getTime() + 20_000)),
   })
 
   const first = at(0, 10, 30, now)
   question(1, 'What did we decide about the export dialog?', first, {
-    ...answered('claude', first),
+    ...answered('claude_api', first),
     answer_markdown: 'It moves to the next release instead of being rushed. Design has not started on it, and nobody disagreed with moving it.',
     citations: [...line(1, 2), ...line(1, 3)],
   })
   const second = at(0, 10, 32, now)
   question(1, 'And who owns what before the release?', second, {
-    ...answered('claude', second),
+    ...answered('claude_api', second),
     answer_markdown: [
       '- **Release page:** Speaker 1, by Friday',
       '- **Migration checklist:** you, by Thursday',
@@ -714,12 +714,12 @@ function addQuestions(db: MockDb, now: Date, job: (meetingId: number, partial: P
 
   const done = at(2, 9, 10, now)
   question(6, 'Er fargen på en tagg påkrevd?', done, {
-    ...answered('claude', done),
+    ...answered('claude_api', done),
     answer_markdown: 'Nei. Fargen er valgfri, og den lagres som heksadesimal.',
     citations: line(6, 3),
   })
   // Never finishes: its start lies in the future, so mock mode always has a question being answered.
-  const asking = job(6, { kind: 'ask', step: 'ask', step_index: 0, step_count: 1, state: 'running', progress: 0, progress_known: false, engine: 'claude' })
+  const asking = job(6, { kind: 'ask', step: 'ask', step_index: 0, step_count: 1, state: 'running', progress: 0, progress_known: false, engine: 'claude_api' })
   db.jobStarted.set(asking.id, Number.MAX_SAFE_INTEGER)
   question(6, 'Hvem sjekker sorteringen av æ, ø og å?', at(0, 8, 45, now), { state: 'pending', job_id: asking.id })
 
@@ -952,8 +952,8 @@ function addCode(db: MockDb, now: Date, summaryOf: (meetingId: number) => number
     summary_changed: false,
     note: null,
     error: null,
-    engine: 'claude',
-    asked_engine: 'claude',
+    engine: 'claude_api',
+    asked_engine: 'claude_api',
     model: 'claude-sonnet',
     engine_display_name: null,
     destination: null,
@@ -964,7 +964,7 @@ function addCode(db: MockDb, now: Date, summaryOf: (meetingId: number) => number
 
 export const DEFAULT_SETTINGS: Settings = {
   default_space: 'work',
-  default_engine: 'claude',
+  default_engine: 'claude_api',
   label_speakers_default: false,
   speaker_labels_max_minutes: 180,
   speaker_backend: 'sherpa-onnx',
@@ -984,7 +984,6 @@ export const DEFAULT_SETTINGS: Settings = {
   whisper_batch_size: 8,
   ollama_url: 'http://127.0.0.1:11434',
   ollama_model: 'qwen3:14b',
-  claude_model: '',
   mic_device: '',
   system_device: '',
   export_dir: '',
@@ -1025,8 +1024,6 @@ export const DEVICES: AudioDevices = {
 /** The engines' own settings and stored keys, as far as the mock needs them; never a key's value. */
 export interface MockEngines {
   setupDone: boolean
-  /** False as in the installed build, which leaves the sign-in engine out. */
-  claudeIncluded: boolean
   ollamaRunning: boolean
   ollamaContextTokens: number
   claudeApi: { model: string; keySet: boolean }
@@ -1042,10 +1039,9 @@ const KEY_CHECKED_LATER = 'The key is checked at the first summary, or by a test
 export function createEngines(scenario: Scenario): MockEngines {
   const engines: MockEngines = {
     setupDone: scenario !== 'firstrun',
-    claudeIncluded: true,
     ollamaRunning: false,
     ollamaContextTokens: 8192,
-    claudeApi: { model: 'claude-sonnet-5-5', keySet: false },
+    claudeApi: { model: 'claude-sonnet-5-5', keySet: true },
     openai: {
       baseUrl: 'https://llm.example.test/v1',
       name: '',
@@ -1061,6 +1057,7 @@ export function createEngines(scenario: Scenario): MockEngines {
     engines.openai = { ...engines.openai, baseUrl: 'http://127.0.0.1:1234/v1', model: 'local-model', keySet: false }
   }
   if (scenario === 'firstrun') {
+    engines.claudeApi.keySet = false
     engines.openai = { ...engines.openai, baseUrl: '', model: '', keySet: false }
   }
   return engines
@@ -1112,21 +1109,6 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
       : engines.ollamaRunning
         ? null
         : `Ollama is not running at ${settings.ollama_url}.`,
-  )
-
-  const claude = status(
-    'claude',
-    'fast',
-    {
-      display_name: 'Claude (Claude Code sign-in)',
-      model: settings.claude_model,
-      destination: 'Anthropic (Claude)',
-      included: engines.claudeIncluded,
-    },
-    engines.claudeIncluded
-      ? null
-      : 'This build does not include the Claude sign-in engine. Use your own Claude API key, an OpenAI-compatible service or Ollama instead.',
-    'The Claude Code sign-in is checked at the first summary.',
   )
 
   const api = engines.claudeApi
@@ -1181,12 +1163,11 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
             : `No API key is set for ${host}.`,
     local ? null : KEY_CHECKED_LATER,
   )
-  return [ollama, claude, claudeApi, openai]
+  return [ollama, claudeApi, openai]
 }
 
 /** Where an engine sends text now, as the service fixes it on a job. */
 export function destinationKey(settings: Settings, engines: MockEngines, name: EngineName): string {
-  if (name === 'claude') return 'claude-code'
   if (name === 'claude_api') return 'https://api.anthropic.com:443'
   try {
     const url = new URL(name === 'ollama' ? settings.ollama_url : engines.openai.baseUrl)
@@ -1377,7 +1358,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       id: summaryId++,
       meeting_id: meetingId,
       engine,
-      model: engine === 'claude' ? 'claude-sonnet' : 'qwen3:14b',
+      model: engine === 'claude_api' ? 'claude-sonnet' : 'qwen3:14b',
       template_id: 1,
       job_id: null,
       created_at: iso(created),
@@ -1395,7 +1376,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     language: 'en',
     space: 'work',
     status: 'done',
-    engine: 'claude',
+    engine: 'claude_api',
     tagIds: [1, 2],
     note: '- Ask about the **dry run** before we commit to week 1\n- Export dialog: check with support\n',
     speakers: speakers(['me', 'Speaker 1', 'Speaker 2']),
@@ -1403,7 +1384,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     has_audio: true,
   })
   job(sync.id, {})
-  summary(sync.id, SUMMARY_SYNC, 'claude', at(0, 10, 4, now))
+  summary(sync.id, SUMMARY_SYNC, 'claude_api', at(0, 10, 4, now))
 
   const processing = add({
     id: 2,
@@ -1413,7 +1394,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     language: 'no',
     space: 'work',
     status: 'processing',
-    engine: 'claude',
+    engine: 'claude_api',
     tagIds: [6, 1],
     has_audio: true,
   })
@@ -1453,13 +1434,13 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     language: 'en',
     space: 'work',
     status: 'done',
-    engine: 'claude',
+    engine: 'claude_api',
     tagIds: [3, 1, 2, 5, 7, 9],
     speakers: speakers(['me', 'Speaker 1']),
     segments: DESIGN_SEGMENTS,
   })
   job(design.id, {})
-  summary(design.id, SUMMARY_DESIGN, 'claude', at(1, 15, 30, now))
+  summary(design.id, SUMMARY_DESIGN, 'claude_api', at(1, 15, 30, now))
 
   const personal = add({
     id: 5,
@@ -1485,7 +1466,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     language: 'no',
     space: 'work',
     status: 'done',
-    engine: 'claude',
+    engine: 'claude_api',
     tagIds: [5],
     speakers: speakers(['me', 'others']),
     segments: NO_SEGMENTS,
@@ -1493,7 +1474,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
   })
   job(arch.id, { kind: 'redo', step: 'summarize', step_index: 3 })
   summary(arch.id, SUMMARY_NO_V1, 'ollama', at(3, 14, 0, now))
-  summary(arch.id, SUMMARY_NO_V2, 'claude', at(2, 9, 0, now))
+  summary(arch.id, SUMMARY_NO_V2, 'claude_api', at(2, 9, 0, now))
 
   const queued = add({
     id: 7,
@@ -1503,7 +1484,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     language: null,
     space: 'work',
     status: 'queued',
-    engine: 'claude',
+    engine: 'claude_api',
     tagIds: [2],
     has_audio: true,
   })
@@ -1517,12 +1498,12 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     language: 'en',
     space: 'personal',
     status: 'done',
-    engine: 'claude',
+    engine: 'claude_api',
     tagIds: [9],
     speakers: speakers(['me', 'others']),
     segments: SYNC_SEGMENTS.slice(0, 3),
   })
-  summary(budget.id, SUMMARY_BUDGET, 'claude', at(40, 15, 30, now))
+  summary(budget.id, SUMMARY_BUDGET, 'claude_api', at(40, 15, 30, now))
   job(budget.id, {
     kind: 'redo',
     step: 'summarize',
@@ -1541,7 +1522,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     language: 'en',
     space: 'work',
     status: 'done',
-    engine: 'claude',
+    engine: 'claude_api',
     tagIds: [2],
     speakers: speakers(['me', 'others']),
     segments: ROLLOUT_SEGMENTS,
@@ -1549,7 +1530,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     others: [['Colleague A', ROLLOUT_OTHER]],
   })
   job(rollout.id, {})
-  summary(rollout.id, SUMMARY_ROLLOUT, 'claude', at(4, 10, 40, now))
+  summary(rollout.id, SUMMARY_ROLLOUT, 'claude_api', at(4, 10, 40, now))
   addRolloutComparisons(db, rollout, at(4, 11, 0, now), at(4, 11, 30, now))
   job(rollout.id, { kind: 'compare', step: 'compare', step_index: 0, step_count: 1 })
 
@@ -1562,7 +1543,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     space: 'work',
     status: 'done',
     recorded: false,
-    engine: 'claude',
+    engine: 'claude_api',
     tagIds: [2],
     note: WORKSHOP_NOTE,
     others: [
@@ -1580,7 +1561,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     space: 'work',
     status: 'done',
     recorded: false,
-    engine: 'claude',
+    engine: 'claude_api',
     tagIds: [4],
   })
 
@@ -1619,7 +1600,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     space: 'work',
     status: 'done',
     recorded: false,
-    engine: 'claude',
+    engine: 'claude_api',
     tagIds: [3],
     note: KICKOFF_NOTE,
     others: [
@@ -1645,7 +1626,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       language: null,
       space: 'work',
       status: 'recording',
-      engine: 'claude',
+      engine: 'claude_api',
       tagIds: [1],
       note: 'Blocked on the migration review.\n\n',
     })
@@ -1673,7 +1654,7 @@ function addOldMeetings(db: MockDb, now: Date, add: (m: NewMockMeeting) => MockM
       language: 'en',
       space: 'work',
       status: 'done',
-      engine: 'claude',
+      engine: 'claude_api',
       tagIds: [],
       ...extra,
     })

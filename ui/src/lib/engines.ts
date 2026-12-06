@@ -1,12 +1,11 @@
 import type { EngineName, EngineStatus } from '../api/types'
 
 /** Engines that need nothing else installed first; Ollama, a separate install, last. */
-export const ENGINE_ORDER: readonly EngineName[] = ['claude', 'claude_api', 'openai', 'ollama']
+export const ENGINE_ORDER: readonly EngineName[] = ['claude_api', 'openai', 'ollama']
 
 /** Names to show only while the service's list is loading; never used to say where text goes. */
 const FALLBACK_NAMES: Record<EngineName, string> = {
   ollama: 'Ollama on this PC',
-  claude: 'Claude (Claude Code sign-in)',
   claude_api: 'Claude (API key)',
   openai: 'OpenAI-compatible service',
 }
@@ -81,11 +80,10 @@ export function readyText(status: EngineStatus): string {
 }
 
 /**
- * Where the engine sends text now, in the form the service fixes on a job (scheme://host:port, or
- * claude-code for the sign-in). Null when it cannot be told from the list, as for Ollama's address.
+ * Where the engine sends text now, in the form the service fixes on a job (scheme://host:port).
+ * Null when it cannot be told from the list, as for Ollama's address.
  */
 export function destinationKey(status: EngineStatus): string | null {
-  if (status.name === 'claude') return 'claude-code'
   if (status.name === 'claude_api') return status.host ? `https://${status.host}:443` : null
   if (status.name === 'openai' && status.base_url) {
     try {

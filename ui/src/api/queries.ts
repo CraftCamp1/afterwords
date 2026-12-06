@@ -860,7 +860,7 @@ export function useRenameSpeaker(id: number) {
   })
 }
 
-const ENGINE_SETTINGS = ['ollama_url', 'ollama_model', 'claude_model', 'default_engine'] as const
+const ENGINE_SETTINGS = ['ollama_url', 'ollama_model', 'default_engine'] as const
 const EXPORT_SETTINGS = ['export_dir', 'logseq_graph_dir'] as const
 
 export function useUpdateSettings() {

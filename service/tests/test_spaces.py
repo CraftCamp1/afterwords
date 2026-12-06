@@ -12,7 +12,7 @@ from test_compare import database_at
 
 
 def meeting(conn, space="work", title="Sync"):
-    return store.create_notes_meeting(conn, title=title, space=space, engine="claude")
+    return store.create_notes_meeting(conn, title=title, space=space, engine="claude_api")
 
 
 # Migration 15
@@ -24,7 +24,7 @@ def test_migration_15_keeps_every_row_and_adds_the_two_spaces(tmp_path, monkeypa
     old.executescript(
         """
         INSERT INTO meetings (id, title, started_at, space, status, engine, keep, archived_at, created_at)
-          VALUES (1, 'A', '2026-12-01T10:00:00+00:00', 'work', 'done', 'claude', 1, NULL, 'c1'),
+          VALUES (1, 'A', '2026-12-01T10:00:00+00:00', 'work', 'done', 'claude_api', 1, NULL, 'c1'),
                  (2, 'B', '2026-12-02T10:00:00+00:00', 'personal', 'failed', 'ollama', 0, 'a2', 'c2');
         INSERT INTO notes (meeting_id, body_markdown, updated_at) VALUES (1, 'kept note', 't');
         INSERT INTO tags (id, name) VALUES (1, 'Planning');
@@ -42,7 +42,7 @@ def test_migration_15_keeps_every_row_and_adds_the_two_spaces(tmp_path, monkeypa
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 15
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 16
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     for table, rows in before.items():
         assert [tuple(r) for r in conn.execute(f"SELECT * FROM {table} ORDER BY 1")] == rows
@@ -98,7 +98,7 @@ def test_a_meeting_or_repo_needs_a_space_that_exists(conn):
     with pytest.raises(store.UnknownSpaceError):
         meeting(conn, space="gone")
     with pytest.raises(store.UnknownSpaceError):
-        store.create_meeting(conn, title="T", space="gone", engine="claude")
+        store.create_meeting(conn, title="T", space="gone", engine="claude_api")
     with pytest.raises(store.UnknownSpaceError):
         store.update_meeting(conn, meeting(conn).id, space="gone")
     with pytest.raises(store.UnknownSpaceError):

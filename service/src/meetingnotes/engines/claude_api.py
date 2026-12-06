@@ -5,10 +5,11 @@ import time
 from typing import Any
 
 from meetingnotes.engines import AnswerCutOff, EngineError
-from meetingnotes.engines.claude import MAX_INPUT_CHARS
 
 log = logging.getLogger(__name__)
 
+# 200k-token context at ~3 chars per token, minus room for the answer.
+MAX_INPUT_CHARS = 450_000
 API_BASE_URL = "https://api.anthropic.com"
 API_HOST = "api.anthropic.com"
 DEFAULT_MODEL = "claude-sonnet-5-5"

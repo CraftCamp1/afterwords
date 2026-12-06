@@ -671,7 +671,7 @@ def test_redo_and_compare_run_with_the_openai_engine_like_the_others(deps, caplo
 
 
 def test_a_meeting_can_use_each_engine(conn):
-    for name in ("ollama", "claude", "claude_api", "openai"):
+    for name in ("ollama", "claude_api", "openai"):
         meeting = store.create_meeting(conn, title="x", space="work", engine=name)
         assert store.get_meeting(conn, meeting.id).engine == name
     with pytest.raises(ValueError):
@@ -683,10 +683,9 @@ def test_a_meeting_can_use_each_engine(conn):
 
 def test_api_lists_every_engine_with_where_the_text_goes(deps, monkeypatch):
     monkeypatch.setattr(engine_status, "ollama_models", lambda url: [])
-    monkeypatch.setattr(engine_status, "claude_sdk_installed", lambda: True)
     with client_for(deps) as client:
         engines = {e["name"]: e for e in client.get("/engines").json()}
-    assert list(engines) == ["ollama", "claude", "claude_api", "openai"]
+    assert list(engines) == ["ollama", "claude_api", "openai"]
     assert engines["claude_api"]["destination"] == "Anthropic (api.anthropic.com)"
     assert engines["claude_api"]["uses_key"] is True and engines["claude_api"]["key_set"] is False
     assert (
@@ -731,9 +730,9 @@ def test_api_engine_settings_are_checked_per_engine(deps):
             "/engines/openai", json={"base_url": "https://u:pa55word@llm.example.test/v1"}
         )
         assert response.status_code == 422 and "pa55word" not in response.text
-        response = client.patch("/engines/claude", json={"base_url": HOSTED})
+        response = client.patch("/engines/claude_api", json={"base_url": HOSTED})
         assert response.status_code == 422 and response.json()["detail"][0]["loc"] == ["body", "base_url"]
-        assert client.get("/engines").json()[2]["model"] == "claude-sonnet-5-5"
+        assert client.get("/engines").json()[1]["model"] == "claude-sonnet-5-5"
         response = client.patch("/engines/claude_api", json={"model": "claude-opus-5-5"})
         assert response.status_code == 200 and response.json()["model"] == "claude-opus-5-5"
         response = client.patch("/engines/openai", json={"context_tokens": 100})
@@ -754,11 +753,11 @@ def test_api_test_route_reports_the_result(deps, monkeypatch):
 
 def test_api_first_run_setup(deps, monkeypatch, fake_keyring):
     monkeypatch.setattr(engine_status, "ollama_models", lambda url: [])
-    monkeypatch.setattr(engine_status, "claude_sdk_installed", lambda: False)
     with client_for(deps) as client:
         setup = client.get("/setup").json()
-        assert (setup["setup_done"], setup["default_engine"], setup["any_ready"]) == (False, "claude", False)
-        assert len(setup["engines"]) == 4
+        assert (setup["setup_done"], setup["default_engine"]) == (False, "claude_api")
+        assert setup["any_ready"] is False
+        assert len(setup["engines"]) == 3
         response = client.post("/setup", json={"default_engine": "claude_api"})
         assert response.status_code == 409 and "not ready" in response.json()["detail"]
         client.put("/engines/claude_api/key", json={"key": KEY})
@@ -799,7 +798,6 @@ def run(deps, *argv, stdin=""):
 
 def test_cli_engines_set_key_list_use_and_delete(deps, fake_keyring, monkeypatch, capsys):
     monkeypatch.setattr(engine_status, "ollama_models", lambda url: [])
-    monkeypatch.setattr(engine_status, "claude_sdk_installed", lambda: True)
     code, out = run(deps, "engines", "set-key", "claude_api", stdin=KEY + "\n")
     assert code == 0 and "Credential Manager" in out and KEY not in out
     assert fake_keyring[("MeetingNotes", "engine_key_claude_api")] == KEY
@@ -809,7 +807,7 @@ def test_cli_engines_set_key_list_use_and_delete(deps, fake_keyring, monkeypatch
     code, out = run(deps, "engines", "use", "openai")
     assert code == 1 and "not ready" in capsys.readouterr().err
     code, out = run(deps, "engines", "use", "claude_api")
-    assert code == 0 and "api.anthropic.com" in out and "0 earlier meetings" in out
+    assert code == 0 and "api.anthropic.com" in out
     saved = Settings.load(deps.data_dir)
     assert saved.default_engine == "claude_api" and saved.setup_done
     code, out = run(deps, "engines", "set-key", "openai", stdin=KEY + "\n")
@@ -841,7 +839,6 @@ def test_destination_keys_name_scheme_host_and_port():
     settings = Settings(openai_base_url="https://llm.example.test/v1", ollama_url="http://localhost:11434")
     assert engine_status.destination_key(settings, "openai") == "https://llm.example.test:443"
     assert engine_status.destination_key(settings, "claude_api") == "https://api.anthropic.com:443"
-    assert engine_status.destination_key(settings, "claude") == "claude-code"
     assert engine_status.destination_key(settings, "ollama") == "http://localhost:11434"
     assert (
         engine_status.destination_key(Settings(openai_base_url="http://[::1]/v1"), "openai")
@@ -988,7 +985,7 @@ def test_cli_engines_set_saves_checked_settings(deps, capsys, monkeypatch):
     assert code == 1 and "user name" in error and "pa55word" not in error
     code, _ = run(deps, "engines", "set", "openai", "--base-url", "http://llm.example.test/v1")
     assert code == 1 and "https://" in capsys.readouterr().err
-    code, _ = run(deps, "engines", "set", "claude", "--base-url", HOSTED)
+    code, _ = run(deps, "engines", "set", "claude_api", "--base-url", HOSTED)
     assert code == 1 and "no --base-url setting" in capsys.readouterr().err
     code, _ = run(deps, "engines", "set", "ollama", "--context-tokens", "100")
     assert code == 1 and "context_tokens" in capsys.readouterr().err
@@ -1221,7 +1218,7 @@ def test_field_errors_and_setup_refusals_are_plain_sentences(deps):
         assert response.json()["detail"][0]["msg"].startswith("The service address for llm.example.test")
         response = client.put("/engines/claude_api/key", json={"key": "short"})
         assert response.json()["detail"][0]["msg"].startswith("That does not look like an API key")
-        response = client.patch("/engines/claude", json={"base_url": HOSTED})
+        response = client.patch("/engines/claude_api", json={"base_url": HOSTED})
         assert response.json()["detail"][0]["msg"] == "This engine has no such setting."
         response = client.post("/setup", json={"default_engine": "claude_api"})
         assert response.json()["detail"] == "Claude (API key) is not ready: No Claude API key is set."
@@ -1229,7 +1226,6 @@ def test_field_errors_and_setup_refusals_are_plain_sentences(deps):
 
 def test_person_facing_reasons_hold_no_setting_keys_commands_or_quotes(monkeypatch):
     monkeypatch.setattr(engine_status, "ollama_models", lambda url: [])
-    monkeypatch.setattr(engine_status, "claude_sdk_installed", lambda: False)
     monkeypatch.setattr(engine_status, "anthropic_sdk_installed", lambda: False)
     settings = Settings(ollama_model="qwen3")
     reasons = [s.reason for s in engine_status.engine_statuses(settings)]

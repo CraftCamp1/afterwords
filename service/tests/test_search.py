@@ -16,7 +16,7 @@ TOKEN = "test-token-0123456789abcdef"
 
 
 def new_meeting(conn, title="Sync", started_at="2026-03-02T09:00:00+00:00", **fields):
-    fields = {"space": "work", "engine": "claude"} | fields
+    fields = {"space": "work", "engine": "claude_api"} | fields
     return store.create_meeting(conn, title=title, started_at=started_at, **fields)
 
 

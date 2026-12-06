@@ -2,7 +2,7 @@ import type { SetupStatus } from '../api/types'
 import { speechDownloadNote, speechModelBytes } from './speechModel'
 
 const setup = (speech_model?: SetupStatus['speech_model']): SetupStatus =>
-  ({ setup_done: true, default_engine: 'claude', any_ready: true, engines: [], speech_model }) as SetupStatus
+  ({ setup_done: true, default_engine: 'claude_api', any_ready: true, engines: [], speech_model }) as SetupStatus
 
 describe('speechDownloadNote', () => {
   it('names the size before the first download', () => {

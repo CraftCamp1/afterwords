@@ -29,10 +29,6 @@ def get_engine(name: str, settings: Settings) -> SummaryEngine:
             num_ctx=settings.ollama_num_ctx,
             timeout_s=settings.ollama_timeout_s,
         )
-    if name == "claude":
-        from meetingnotes.engines.claude import ClaudeEngine
-
-        return ClaudeEngine(settings.claude_model)
     if name == "claude_api":
         from meetingnotes.engines.claude_api import ClaudeApiEngine
         from meetingnotes.engines.keys import read_key

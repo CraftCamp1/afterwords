@@ -430,15 +430,15 @@ def test_run_forever_deletes_due_audio_while_the_queue_is_empty(conn, tmp_path):
 
 def test_redo_summary_queues_from_summarize_and_keeps_the_first_version(conn, tmp_path):
     claude = FakeEngine(reply="second")
-    engines = {"ollama": FakeEngine(reply="first"), "claude": claude}
+    engines = {"ollama": FakeEngine(reply="first"), "claude_api": claude}
     ctx = make_ctx(conn)
     ctx.engine_for = lambda name: engines[name]
     meeting, _ = queue_meeting(conn, tmp_path / "a")
     runner(ctx).run_next()
     store.save_note(conn, meeting.id, "NOTE-POINT")
 
-    job = jobqueue.redo_summary(conn, meeting.id, "claude")
-    assert (job.step, job.state, job.engine) == ("summarize", "queued", "claude")
+    job = jobqueue.redo_summary(conn, meeting.id, "claude_api")
+    assert (job.step, job.state, job.engine) == ("summarize", "queued", "claude_api")
     assert store.get_meeting(conn, meeting.id).status == "queued"
     runner(ctx).run_next()
 
@@ -507,12 +507,12 @@ def test_a_failed_redo_keeps_the_meeting_done_and_retry_runs_it_again(conn, tmp_
 
 
 def test_a_new_redo_is_allowed_after_a_failed_redo(conn, tmp_path):
-    engines = {"ollama": FakeEngine(reply="first"), "claude": FakeEngine(error=EngineError("not signed in"))}
+    engines = {"ollama": FakeEngine(reply="first"), "claude_api": FakeEngine(error=EngineError("no key"))}
     ctx = make_ctx(conn)
     ctx.engine_for = lambda name: engines[name]
     meeting, _ = queue_meeting(conn, tmp_path / "a")
     runner(ctx).run_next()
-    failed = jobqueue.redo_summary(conn, meeting.id, "claude")
+    failed = jobqueue.redo_summary(conn, meeting.id, "claude_api")
     runner(ctx).run_next()
     assert store.get_job(conn, failed.id).state == "failed"
 
@@ -543,12 +543,12 @@ def test_before_job_runs_only_when_there_is_a_job(conn, tmp_path):
 
 
 def test_a_failed_job_and_its_meeting_status_are_written_together(conn, tmp_path):
-    engines = {"ollama": FakeEngine(reply="first"), "claude": FakeEngine(error=EngineError("down"))}
+    engines = {"ollama": FakeEngine(reply="first"), "claude_api": FakeEngine(error=EngineError("down"))}
     ctx = make_ctx(conn)
     ctx.engine_for = lambda name: engines[name]
     meeting, _ = queue_meeting(conn, tmp_path / "a")
     runner(ctx).run_next()
-    redo = jobqueue.redo_summary(conn, meeting.id, "claude")
+    redo = jobqueue.redo_summary(conn, meeting.id, "claude_api")
 
     other = connect(tmp_path / "test.db")
     other.execute("PRAGMA busy_timeout = 0")
