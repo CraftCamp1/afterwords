@@ -861,7 +861,7 @@ export function useRenameSpeaker(id: number) {
 }
 
 const ENGINE_SETTINGS = ['ollama_url', 'ollama_model', 'default_engine'] as const
-const EXPORT_SETTINGS = ['export_dir', 'logseq_graph_dir'] as const
+const EXPORT_SETTINGS = ['export_dir', 'logseq_graph_dir', 'obsidian_vault_dir'] as const
 
 export function useUpdateSettings() {
   const queryClient = useQueryClient()
@@ -1096,6 +1096,30 @@ export function useExportFile(id: number) {
     mutationFn: (parts: readonly ExportPart[] | null) =>
       api((c) =>
         c.POST('/meetings/{meeting_id}/export/file', {
+          params: { path: { meeting_id: id } },
+          body: { parts: parts ? [...parts] : null },
+        }),
+      ),
+  })
+}
+
+export function useExportWord(id: number) {
+  return useMutation({
+    mutationFn: (parts: readonly ExportPart[] | null) =>
+      api((c) =>
+        c.POST('/meetings/{meeting_id}/export/word', {
+          params: { path: { meeting_id: id } },
+          body: { parts: parts ? [...parts] : null },
+        }),
+      ),
+  })
+}
+
+export function useExportObsidian(id: number) {
+  return useMutation({
+    mutationFn: (parts: readonly ExportPart[] | null) =>
+      api((c) =>
+        c.POST('/meetings/{meeting_id}/export/obsidian', {
           params: { path: { meeting_id: id } },
           body: { parts: parts ? [...parts] : null },
         }),

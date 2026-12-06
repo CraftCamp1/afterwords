@@ -1079,14 +1079,24 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   }
 
   /** Writes nothing: remembers the name, so a second export of the same meeting replaces it. */
-  const mockWrite = (m: MockMeeting, target: 'file' | 'logseq') => {
-    const key = `${target}:${m.id}:${target === 'file' ? m.space : ''}`
+  const mockWrite = (m: MockMeeting, target: 'file' | 'logseq' | 'word' | 'obsidian') => {
+    const inSpace = target === 'file' || target === 'word'
+    const key = `${target}:${m.id}:${inSpace ? m.space : ''}`
     const replaced = db.exported.has(key)
     const space = db.spaces.find((s) => s.key === m.space)
-    const folder = target === 'file' ? (space ? spaceFolder(space) : exportFolder()) : `${db.settings.logseq_graph_dir}\\pages`
-    const path = db.exported.get(key) ?? `${folder}\\${fileName(m)}.md`
+    const folder =
+      inSpace ? (space ? spaceFolder(space) : exportFolder())
+      : target === 'obsidian' ? `${db.settings.obsidian_vault_dir}\\Meetings`
+      : `${db.settings.logseq_graph_dir}\\pages`
+    const path = db.exported.get(key) ?? `${folder}\\${fileName(m)}.${target === 'word' ? 'docx' : 'md'}`
     db.exported.set(key, path)
     return { path, replaced }
+  }
+
+  const obsidianProblem = () => {
+    const folder = db.settings.obsidian_vault_dir.trim()
+    if (!folder) return 'Set the Obsidian vault folder in Settings.'
+    return folder.includes('missing') ? 'The Obsidian vault folder does not exist.' : null
   }
 
   const otherNoteProblem = (body: { author: string; body_markdown: string }) => {
@@ -2221,6 +2231,26 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json({ path, folder: exportFolder(), replaced })
     }),
 
+    http.post(url('/meetings/:id/export/word'), ({ params }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      if (unfinished(m)) return problem(409, BUSY)
+      if (db.exportFailure) return problem(db.exportFailure.status, db.exportFailure.detail)
+      const { path, replaced } = mockWrite(m, 'word')
+      return json({ path, folder: exportFolder(), replaced })
+    }),
+
+    http.post(url('/meetings/:id/export/obsidian'), ({ params }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const reason = obsidianProblem()
+      if (reason) return problem(409, reason)
+      if (unfinished(m)) return problem(409, BUSY)
+      if (db.exportFailure) return problem(db.exportFailure.status, db.exportFailure.detail)
+      const { path, replaced } = mockWrite(m, 'obsidian')
+      return json({ path, folder: db.settings.obsidian_vault_dir, replaced })
+    }),
+
     http.post(url('/meetings/:id/export/logseq-db'), ({ params }) => {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
@@ -2482,6 +2512,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         logseq_ready: reason == null,
         logseq_problem: reason,
         logseq_db_graph: db.logseqDb.chosen,
+        obsidian_vault_dir: db.settings.obsidian_vault_dir,
+        obsidian_problem: obsidianProblem(),
       })
     }),
 

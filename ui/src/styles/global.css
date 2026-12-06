@@ -109,3 +109,32 @@ mark {
   cursor: col-resize;
   user-select: none;
 }
+
+/* Printing shows only the sheet a print action put in the page. */
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  html,
+  body {
+    height: auto;
+    background: #fff;
+  }
+
+  body > :not(.print-sheet) {
+    display: none !important;
+  }
+
+  /* The light theme's colours, so a dark theme does not print light text on white paper. */
+  .print-sheet {
+    display: block;
+    color-scheme: light;
+    --text: #000;
+    --muted: #5c5f68;
+    --field: #f3f4f7;
+    --accent: #1f47ff;
+    color: var(--text);
+    font-size: 11pt;
+  }
+}

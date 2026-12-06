@@ -1778,6 +1778,9 @@ def create_app(
         graph = updated.logseq_graph_dir
         if "logseq_graph_dir" in changes and graph and coderepos.linked_repo_clash(db, Path(graph)):
             return "the Logseq folder is, holds or sits in a linked repo folder; choose another folder"
+        vault = updated.obsidian_vault_dir
+        if "obsidian_vault_dir" in changes and vault and coderepos.linked_repo_clash(db, Path(vault)):
+            return "the Obsidian vault is, holds or sits in a linked repo folder; choose another folder"
         return None
 
     def follow_default(old: str) -> None:
@@ -2104,6 +2107,45 @@ def create_app(
         return m.ExportedFile(path=str(result.path), folder=str(result.folder), replaced=result.replaced)
 
     @app.post(
+        "/meetings/{meeting_id}/export/word",
+        operation_id="exportMeetingWord",
+        tags=["export"],
+        responses=EXPORT_PROBLEMS,
+    )
+    async def export_meeting_word(meeting_id: m.DbId, body: m.ExportRequest | None = None) -> m.ExportedFile:
+        """Writes the meeting as a Word file (.docx) in its space's folder, beside the Markdown files,
+        with the same rules for names and re-exports. 409 while the meeting is recording or being
+        processed."""
+        meeting_or_404(meeting_id)
+        try:
+            result = exporter.export_word(
+                conn(), meeting_id, exporter.export_dir(deps.settings), body.parts if body else None
+            )
+        except exporter.ExportError as exc:
+            raise export_problem(exc) from None
+        return m.ExportedFile(path=str(result.path), folder=str(result.folder), replaced=result.replaced)
+
+    @app.post(
+        "/meetings/{meeting_id}/export/obsidian",
+        operation_id="exportMeetingObsidian",
+        tags=["export"],
+        responses=EXPORT_PROBLEMS,
+    )
+    async def export_meeting_obsidian(
+        meeting_id: m.DbId, body: m.ExportRequest | None = None
+    ) -> m.ExportedFile:
+        """Writes the meeting as a note in the Meetings folder of the Obsidian vault, with the date,
+        space and tags as properties. 409 when the vault folder is not set or does not exist, or while
+        the meeting is recording or being processed."""
+        meeting_or_404(meeting_id)
+        try:
+            vault = exporter.obsidian_vault(deps.settings.obsidian_vault_dir)
+            result = exporter.export_obsidian(conn(), meeting_id, vault, body.parts if body else None)
+        except exporter.ExportError as exc:
+            raise export_problem(exc) from None
+        return m.ExportedFile(path=str(result.path), folder=str(result.folder), replaced=result.replaced)
+
+    @app.post(
         "/meetings/{meeting_id}/export/logseq",
         operation_id="exportMeetingLogseq",
         tags=["export"],
@@ -2224,6 +2266,8 @@ def create_app(
             logseq_ready=problem is None,
             logseq_problem=problem,
             logseq_db_graph=db_graph,
+            obsidian_vault_dir=settings.obsidian_vault_dir,
+            obsidian_problem=exporter.obsidian_problem(settings.obsidian_vault_dir),
         )
 
     def logseq_status() -> m.LogseqStatus:

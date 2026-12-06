@@ -1,5 +1,6 @@
 """One meeting as Markdown, as a block to paste into an LLM, or as a Logseq page, and the file-name
 rules for writing them. Pure: the caller reads the meeting and writes the files."""
+import json
 import re
 import unicodedata
 from collections.abc import Iterable, Iterator, Sequence
@@ -212,6 +213,29 @@ def render_markdown(meeting: MeetingExport, parts: Iterable[str] | None = None) 
         else:
             blocks.append("\n".join(f"- {line}" for line in transcript_lines(meeting.transcript)))
     return "\n\n".join(blocks) + "\n"
+
+
+_TAG_UNSAFE = re.compile(r"[^\w/-]+")
+
+
+def obsidian_tag(tag: str) -> str | None:
+    """A tag Obsidian accepts: no spaces, and not only digits."""
+    cleaned = _TAG_UNSAFE.sub("-", tag.strip()).strip("-")
+    return cleaned if cleaned and not cleaned.isdigit() else None
+
+
+def render_obsidian(meeting: MeetingExport, parts: Iterable[str] | None = None) -> str:
+    """The Markdown export under properties Obsidian reads: the date, the space and the tags."""
+    tags = list(dict.fromkeys(t for t in map(obsidian_tag, ("meeting", *meeting.tags)) if t))
+    front = [
+        "---",
+        f"date: {meeting.started_at:%Y-%m-%d}",
+        f"space: {json.dumps(one_line(meeting.space), ensure_ascii=False)}",
+        "tags:",
+        *(f"  - {json.dumps(tag, ensure_ascii=False)}" for tag in tags),
+        "---",
+    ]
+    return "\n".join(front) + "\n\n" + render_markdown(meeting, parts)
 
 
 def _other_notes(meeting: MeetingExport) -> list[tuple[str, str]]:

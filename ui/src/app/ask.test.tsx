@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import { CLOUD_HOSTS_KEY } from '../lib/cloudHosts'
 import { createMockServer } from '../mocks/node'
+import { unsentQuestions } from '../features/meeting/unsentQuestions'
 import { App } from './App'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
@@ -14,6 +15,7 @@ afterEach(() => {
   stop = null
   window.location.hash = ''
   localStorage.clear()
+  unsentQuestions.clear()
   vi.restoreAllMocks()
 })
 
@@ -71,12 +73,18 @@ describe('ask about a meeting', () => {
     expect(screen.getByRole('region', { name: 'Summary' })).toBeInTheDocument()
   })
 
-  it('closes on a click on the page beside it', async () => {
+  it('closes on a click on the page beside it, and keeps a question that was not sent', async () => {
     const { user } = renderApp('#/meetings/1')
     await user.click(await screen.findByRole('button', { name: 'Ask' }, WAIT))
     await askView()
+    await user.type(field(), 'Who owns the')
     await user.click(screen.getByRole('region', { name: 'Summary' }))
     await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Ask' })).not.toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Ask' }))
+    await askView()
+    expect(field()).toHaveValue('Who owns the')
+    await user.clear(field())
+    expect(unsentQuestions.size).toBe(0)
   })
 
   it('shows the thread oldest first, who answered, and opens the transcript at a cited line', async () => {

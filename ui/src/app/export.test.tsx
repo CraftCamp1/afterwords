@@ -12,9 +12,13 @@ import { openTab } from './openTab'
 
 let stop: (() => void) | null = null
 
-afterEach(() => {
+function cleanupAndStop() {
   stop?.()
   stop = null
+}
+
+afterEach(() => {
+  cleanupAndStop()
   window.location.hash = ''
   localStorage.clear()
   vi.restoreAllMocks()
@@ -193,11 +197,66 @@ describe('save and send', () => {
     expect(screen.queryAllByRole('status').some((el) => el.textContent.includes('Saved to'))).toBe(false)
   })
 
+  it('saves a Word file beside the Markdown file', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    await openMore(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Word file' }))
+    const path = await screen.findByText(/^C:\\Users\\you\\Documents\\Meeting notes\\.+ Weekly sync- release planning\.docx$/)
+    expect(path.closest('[title]')).toHaveTextContent(/^Saved to/)
+    expect(db.exported.size).toBe(1)
+  })
+
+  it('offers Obsidian once a vault is set, and says why when the folder is gone', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    const menu = await openMore(user)
+    await within(menu).findByRole('menuitem', { name: /^Logseq/ })
+    expect(within(menu).queryByRole('menuitem', { name: /^Obsidian/ })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    cleanupAndStop()
+
+    const second = renderApp('default', '#/meetings/1')
+    second.db.settings.obsidian_vault_dir = 'D:\\Vault'
+    await openMore(second.user)
+    await second.user.click(await screen.findByRole('menuitem', { name: 'Obsidian' }))
+    await screen.findByText(/^Sent to Obsidian:/)
+    expect(screen.getByText(/^D:\\Vault\\Meetings\\.+\.md$/)).toBeInTheDocument()
+    await openMore(second.user)
+    await second.user.click(screen.getByRole('menuitem', { name: 'Obsidian' }))
+    await screen.findByText(/^Updated in Obsidian:/)
+    cleanupAndStop()
+
+    const third = renderApp('default', '#/meetings/1')
+    third.db.settings.obsidian_vault_dir = 'D:\\missing'
+    const blocked = await within(await openMore(third.user)).findByRole('menuitem', { name: /^Obsidian/ })
+    expect(blocked).toHaveAttribute('aria-disabled', 'true')
+    expect(blocked).toHaveTextContent('The Obsidian vault folder does not exist')
+    expect(db.exported.size).toBe(0)
+  })
+
+  it('prints the meeting as its own page and takes the page away afterwards', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    const print = vi.fn()
+    vi.stubGlobal('print', print)
+    await openMore(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Print or PDF…' }))
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
+    const sheet = document.querySelector('.print-sheet')
+    expect(sheet).toHaveTextContent('Weekly sync: release planning')
+    expect(sheet?.parentElement).toBe(document.body)
+    // Without afterprint the sheet stays, and printing again still opens the dialog.
+    await openMore(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Print or PDF…' }))
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(2))
+    window.dispatchEvent(new Event('afterprint'))
+    await waitFor(() => expect(document.querySelector('.print-sheet')).not.toBeInTheDocument())
+    vi.unstubAllGlobals()
+  })
+
   it('does not export a meeting that is still being processed', async () => {
     const { user, db } = renderApp('default', '#/meetings/7')
     db.settings.logseq_graph_dir = 'D:\\Notes\\graph'
     const menu = await openMore(user)
-    for (const name of [/^Markdown file/, /^Logseq/]) {
+    for (const name of [/^Markdown file/, /^Word file/, /^Print or PDF/, /^Logseq/]) {
       const item = within(menu).getByRole('menuitem', { name })
       await waitFor(() => expect(item).toHaveTextContent('Still being processed'))
       expect(item).toHaveAttribute('aria-disabled', 'true')
@@ -317,6 +376,15 @@ describe('export settings', () => {
     await user.selectOptions(kind, 'db')
     await waitFor(() => expect(db.settings.logseq_graph_dir).toBe(''))
     expect(within(section).queryByRole('textbox', { name: 'Graph folder' })).not.toBeInTheDocument()
+  })
+
+  it('saves the Obsidian vault folder and says when it does not exist', async () => {
+    const { user, db } = renderApp('default', '#/settings/export')
+    const section = await screen.findByRole('region', { name: 'Export' })
+    await user.type(within(section).getByRole('textbox', { name: 'Vault folder' }), 'D:\\missing')
+    await user.tab()
+    await waitFor(() => expect(db.settings.obsidian_vault_dir).toBe('D:\\missing'))
+    await within(section).findByText('The Obsidian vault folder does not exist.')
   })
 
   it('saves what goes to Logseq', async () => {

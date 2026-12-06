@@ -18,13 +18,15 @@ from platformdirs import user_documents_dir
 
 from meetingnotes import store
 from meetingnotes.config import Settings, is_local_folder, replace_file
-from meetingnotes.core import export
+from meetingnotes.core import docx, export
 from meetingnotes.models import ExportTarget, Meeting, Space
 
 log = logging.getLogger(__name__)
 
 EXPORT_FOLDER_NAME = "Meeting notes"
 GRAPH_MARKERS = ("pages", "journals", "logseq")
+# Meetings get their own folder in the vault, beside the person's other notes.
+OBSIDIAN_FOLDER = "Meetings"
 # Not finished yet: an export now would miss the transcript or the summary.
 BUSY_STATUSES = ("recording", "queued", "processing")
 
@@ -95,6 +97,26 @@ def logseq_problem(folder: str) -> str | None:
     return None
 
 
+def obsidian_vault(folder: str) -> Path:
+    """The configured vault folder, or ExportConfigError saying what is wrong with it."""
+    if not folder.strip():
+        raise ExportConfigError("Set the Obsidian vault folder in Settings.")
+    path = Path(folder.strip())
+    if not is_local_folder(str(path)):
+        raise ExportConfigError("The Obsidian vault must be a full path to a folder on this PC.")
+    if not path.is_dir():
+        raise ExportConfigError("The Obsidian vault folder does not exist.")
+    return path.resolve()
+
+
+def obsidian_problem(folder: str) -> str | None:
+    try:
+        obsidian_vault(folder)
+    except ExportConfigError as exc:
+        return str(exc)
+    return None
+
+
 def load(conn: sqlite3.Connection, meeting_id: int) -> export.MeetingExport:
     """The meeting with its latest summary and combined draft, notes, tags and transcript. KeyError when
     it is missing."""
@@ -152,19 +174,57 @@ def export_file(
     has one. A meeting moved to another space is written there; the file in the old space's folder is
     left as it is."""
     meeting = load_finished(conn, meeting_id)
-    space = store.get_space(conn, store.get_meeting(conn, meeting_id).space)
     text = export.render_markdown(meeting, parts)
+    return _export_to_space(conn, meeting_id, meeting, folder, "file", ".md", text)
+
+
+def export_word(
+    conn: sqlite3.Connection, meeting_id: int, folder: Path, parts: Iterable[str] | None = None
+) -> FileResult:
+    """The same text as export_file, as a Word file in the same folder."""
+    meeting = load_finished(conn, meeting_id)
+    data = docx.render_docx(export.render_markdown(meeting, parts))
+    return _export_to_space(conn, meeting_id, meeting, folder, "word", ".docx", data)
+
+
+def _export_to_space(
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    meeting: export.MeetingExport,
+    folder: Path,
+    target: ExportTarget,
+    suffix: str,
+    content: str | bytes,
+) -> FileResult:
+    space = store.get_space(conn, store.get_meeting(conn, meeting_id).space)
     with _writing():
         if space.export_dir:
-            root = target = _prepare(Path(space.export_dir))
+            root = into = _prepare(Path(space.export_dir))
         else:
             root = _prepare(folder)
-            target = _inside(root, space_folder(root, space))
-            target.mkdir(exist_ok=True)
+            into = _inside(root, space_folder(root, space))
+            into.mkdir(exist_ok=True)
         path, replaced = _write_owned(
-            conn, meeting_id, "file", root, target, export.file_stem(meeting), lambda _: text
+            conn, meeting_id, target, root, into, export.file_stem(meeting), lambda _: content, suffix
         )
-    log.info("meeting %d exported to a file (%s)", meeting_id, "replaced" if replaced else "new")
+    log.info("meeting %d exported to a %s file (%s)", meeting_id, suffix, "replaced" if replaced else "new")
+    return FileResult(path=path, folder=root, replaced=replaced)
+
+
+def export_obsidian(
+    conn: sqlite3.Connection, meeting_id: int, vault: Path, parts: Iterable[str] | None = None
+) -> FileResult:
+    """Writes <vault>/Meetings/<date title>.md with the date, space and tags as properties."""
+    meeting = load_finished(conn, meeting_id)
+    text = export.render_obsidian(meeting, parts)
+    with _writing():
+        root = _prepare(vault)
+        into = _inside(root, root / OBSIDIAN_FOLDER)
+        into.mkdir(exist_ok=True)
+        path, replaced = _write_owned(
+            conn, meeting_id, "obsidian", root, into, export.file_stem(meeting), lambda _: text
+        )
+    log.info("meeting %d exported to Obsidian (%s)", meeting_id, "replaced" if replaced else "new")
     return FileResult(path=path, folder=root, replaced=replaced)
 
 
@@ -346,7 +406,8 @@ def _write_owned(
     root: Path,
     folder: Path,
     stem: str,
-    content: Callable[[str], str],
+    content: Callable[[str], str | bytes],
+    suffix: str = ".md",
 ) -> tuple[Path, bool]:
     """Writes the meeting's file in folder: over its earlier export when that is unchanged, else
     under the first free name of stem, stem (2), stem (3) and so on. Returns the path and whether it
@@ -357,18 +418,18 @@ def _write_owned(
     if record is not None:
         previous = _inside(root, root / record.rel_path)
         if previous.parent == folder and _is_ours(previous, record.sha256):
-            data = content(previous.stem).encode("utf-8")
+            data = _bytes(content(previous.stem))
             _atomic_write(previous, data)
             store.save_export(conn, meeting_id, target, key, _relative(root, previous), _hash(data))
             return previous, True
         if previous.parent == folder and not previous.exists():
             # Deleted since: the export goes back to the name it had.
             first.append(previous)
-    for path in first + [folder / f"{s}.md" for s in export.candidate_stems(stem)]:
+    for path in first + [folder / f"{s}{suffix}" for s in export.candidate_stems(stem)]:
         path = _inside(root, path)
         if not _reserve(path):
             continue
-        data = content(path.stem).encode("utf-8")
+        data = _bytes(content(path.stem))
         try:
             _atomic_write(path, data)
         except BaseException:
@@ -377,6 +438,10 @@ def _write_owned(
         store.save_export(conn, meeting_id, target, key, _relative(root, path), _hash(data))
         return path, False
     raise ExportWriteError("No free file name was left for the export.")
+
+
+def _bytes(content: str | bytes) -> bytes:
+    return content if isinstance(content, bytes) else content.encode("utf-8")
 
 
 def _relative(root: Path, path: Path) -> str:

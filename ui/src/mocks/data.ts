@@ -988,6 +988,7 @@ export const DEFAULT_SETTINGS: Settings = {
   system_device: '',
   export_dir: '',
   logseq_graph_dir: '',
+  obsidian_vault_dir: '',
   logseq_content: 'summary',
 }
 

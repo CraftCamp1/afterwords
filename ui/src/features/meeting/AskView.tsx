@@ -14,6 +14,7 @@ import { cx } from '../../lib/cx'
 import { engineName, findEngine } from '../../lib/engines'
 import { formatTimestamp } from '../../lib/format'
 import { FLASH_MS } from '../../lib/useSavedFlash'
+import { unsentQuestions } from './unsentQuestions'
 import styles from './AskView.module.css'
 import bar from './MeetingTopBar.module.css'
 import drawer from './TranscriptDrawer.module.css'
@@ -42,7 +43,14 @@ export function AskPanel({ meetingId, queueBusy, overlay, onClose, onOpenLine }:
   const thread = useQuestions(meetingId, true)
   const { ask, retry, remove } = useQuestionActions(meetingId)
   const engines = useEngines().data
-  const [text, setText] = useState('')
+  const [text, setTyped] = useState(() => unsentQuestions.get(meetingId) ?? '')
+  const setText = (next: string | ((now: string) => string)) =>
+    setTyped((now) => {
+      const value = typeof next === 'function' ? next(now) : next
+      if (value) unsentQuestions.set(meetingId, value)
+      else unsentQuestions.delete(meetingId)
+      return value
+    })
   // 'ask' for a new question, or the id of a failed one to ask again.
   const [confirming, setConfirming] = useState<'ask' | number | null>(null)
   const [acceptedHosts, setAcceptedHosts] = useState(storedHosts)

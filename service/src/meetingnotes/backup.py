@@ -166,10 +166,14 @@ def rule_problem(
         if value and Path(value).is_absolute() and _is_or_within(key, _key(value)):
             return "The backup folder is a Windows system folder. Choose another folder."
     app_areas = list(space_folders)
-    if settings.logseq_graph_dir:
-        app_areas.append(Path(settings.logseq_graph_dir))
+    for notes_folder in (settings.logseq_graph_dir, settings.obsidian_vault_dir):
+        if notes_folder:
+            app_areas.append(Path(notes_folder))
     if any(_is_or_within(key, _key(area)) for area in app_areas):
-        return "The backup folder is inside the export folders or the Logseq graph. Choose another folder."
+        return (
+            "The backup folder is inside the export folders, the Logseq graph or the Obsidian vault."
+            " Choose another folder."
+        )
     return None
 
 

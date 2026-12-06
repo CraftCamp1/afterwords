@@ -1219,6 +1219,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meetings/{meeting_id}/export/word": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Meeting Word
+         * @description Writes the meeting as a Word file (.docx) in its space's folder, beside the Markdown files,
+         *     with the same rules for names and re-exports. 409 while the meeting is recording or being
+         *     processed.
+         */
+        post: operations["exportMeetingWord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/export/obsidian": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Meeting Obsidian
+         * @description Writes the meeting as a note in the Meetings folder of the Obsidian vault, with the date,
+         *     space and tags as properties. 409 when the vault folder is not set or does not exist, or while
+         *     the meeting is recording or being processed.
+         */
+        post: operations["exportMeetingObsidian"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/{meeting_id}/export/logseq": {
         parameters: {
             query?: never;
@@ -2752,6 +2796,13 @@ export interface components {
              * @description The chosen Logseq database graph; empty when none is chosen
              */
             logseq_db_graph: string;
+            /** Obsidian Vault Dir */
+            obsidian_vault_dir: string;
+            /**
+             * Obsidian Problem
+             * @description Why Send to Obsidian cannot run now
+             */
+            obsidian_problem: string | null;
         };
         /** ExportRequest */
         ExportRequest: {
@@ -3779,6 +3830,11 @@ export interface components {
              */
             logseq_graph_dir: string;
             /**
+             * Obsidian Vault Dir
+             * @description An Obsidian vault folder; empty turns that export off
+             */
+            obsidian_vault_dir: string;
+            /**
              * Logseq Content
              * @description What a Logseq export holds when it names no parts: the summary's first section, the whole summary, or every part
              * @enum {string}
@@ -3857,6 +3913,8 @@ export interface components {
             export_dir?: string;
             /** Logseq Graph Dir */
             logseq_graph_dir?: string;
+            /** Obsidian Vault Dir */
+            obsidian_vault_dir?: string;
             /**
              * Logseq Content
              * @enum {string}
@@ -8306,6 +8364,148 @@ export interface operations {
         };
     };
     exportMeetingFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportedFile"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exportMeetingWord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportedFile"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exportMeetingObsidian: {
         parameters: {
             query?: never;
             header?: never;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
 import {
   exportText,
@@ -7,6 +7,8 @@ import {
   useExportFolders,
   useExportLogseq,
   useExportLogseqDb,
+  useExportObsidian,
+  useExportWord,
   useRedoSummary,
   useRetryMeeting,
   useTranscript,
@@ -36,6 +38,7 @@ import { CopyForLlm } from './CopyForLlm'
 import { EngineMenu } from './EngineMenu'
 import { combinedKey, saveTypedText, useCombinedDraft, useCombinedDrafts } from './combinedDraftsContext'
 import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
+import { PrintSheet } from './PrintSheet'
 import styles from './MeetingTopBar.module.css'
 import { TriggerText } from './TriggerText'
 import { ASK_TOGGLE_ID, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
@@ -238,6 +241,11 @@ function MoreMenu({
   const exportFile = useExportFile(meeting.id)
   const exportLogseq = useExportLogseq(meeting.id)
   const exportLogseqDb = useExportLogseqDb(meeting.id)
+  const exportWord = useExportWord(meeting.id)
+  const exportObsidian = useExportObsidian(meeting.id)
+  // A new id per print: a sheet left over when afterprint never came still prints again.
+  const [printing, setPrinting] = useState<{ id: number; text: string } | null>(null)
+  const printed = useCallback(() => setPrinting(null), [])
   const folders = useExportFolders()
   const engines = useEngines().data
   const logseqProblem = folders.data && !folders.data.logseq_ready ? (folders.data.logseq_problem ?? '') : null
@@ -291,14 +299,28 @@ function MoreMenu({
     )
   }
 
-  const saveFile = () => {
+  const saveAs = (to: typeof exportFile, done: (replaced: boolean) => string) => () => {
     onError(null)
     void saveNotes().then((saved) => {
       if (!saved) return
-      exportFile.mutate(null, {
-        onSuccess: (result) => onFlash({ text: 'Saved to', path: result.path }),
+      to.mutate(null, {
+        onSuccess: (result) => onFlash({ text: done(result.replaced), path: result.path }),
         onError: failed,
       })
+    })
+  }
+  const saveFile = saveAs(exportFile, () => 'Saved to')
+  const saveWord = saveAs(exportWord, () => 'Saved to')
+  const sendToObsidian = saveAs(exportObsidian, (replaced) => (replaced ? 'Updated in Obsidian:' : 'Sent to Obsidian:'))
+
+  const print = () => {
+    onError(null)
+    void saveNotes().then((saved) => {
+      if (!saved) return
+      exportText(meeting.id, 'markdown', []).then(
+        (result) => setPrinting((now) => ({ id: (now?.id ?? 0) + 1, text: result.text })),
+        (e: unknown) => onError(`Not printed: ${errorText(e)}`),
+      )
     })
   }
 
@@ -330,6 +352,7 @@ function MoreMenu({
   }
 
   const logseqBlocked = unfinished ?? logseqProblem?.replace(/\.$/, '')
+  const obsidianBlocked = unfinished ?? folders.data?.obsidian_problem?.replace(/\.$/, '')
   const items: MenuItem[] = [
     {
       key: 'copy-llm',
@@ -357,6 +380,34 @@ function MoreMenu({
       hint: unfinished ?? undefined,
       onSelect: saveFile,
     },
+    {
+      key: 'save-word',
+      group: 'Send to',
+      label: 'Word file',
+      disabled: unfinished != null,
+      hint: unfinished ?? undefined,
+      onSelect: saveWord,
+    },
+    {
+      key: 'print',
+      group: 'Send to',
+      label: 'Print or PDF…',
+      disabled: unfinished != null,
+      hint: unfinished ?? undefined,
+      onSelect: print,
+    },
+    ...(folders.data?.obsidian_vault_dir
+      ? [
+          {
+            key: 'obsidian',
+            group: 'Send to',
+            label: 'Obsidian',
+            disabled: obsidianBlocked != null,
+            hint: obsidianBlocked,
+            onSelect: sendToObsidian,
+          },
+        ]
+      : []),
     // With a database graph chosen and no graph folder set, the folder export only adds a dead row.
     ...(dbGraph && folders.data?.logseq_graph_dir === ''
       ? []
@@ -461,6 +512,7 @@ function MoreMenu({
         items={items}
         triggerRef={trigger}
       />
+      {printing && <PrintSheet key={printing.id} text={printing.text} onDone={printed} />}
       {open === 'copy' && (
         <CopyForLlm
           detail={detail}

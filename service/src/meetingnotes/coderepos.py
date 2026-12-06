@@ -81,6 +81,8 @@ def app_folders(conn: sqlite3.Connection, data_dir: Path | None, settings: Setti
         folders.insert(0, data_dir)
     if settings.logseq_graph_dir:
         folders.append(Path(settings.logseq_graph_dir))
+    if settings.obsidian_vault_dir:
+        folders.append(Path(settings.obsidian_vault_dir))
     return folders
 
 

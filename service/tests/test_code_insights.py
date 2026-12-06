@@ -668,7 +668,7 @@ def test_migration_13_keeps_jobs_and_moves_the_code_template(tmp_path, monkeypat
     )
     old.close()
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 16
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 17
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     job = store.get_job(conn, 7)
     assert (job.kind, job.state, job.attempts, job.destination) == ("ask", "failed", 2, "claude-code")
@@ -725,7 +725,11 @@ def test_an_export_or_logseq_folder_in_a_linked_repo_is_refused(cdeps, repo, tmp
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     with client_for(cdeps) as client:
-        for key, words in (("export_dir", "export folder"), ("logseq_graph_dir", "Logseq folder")):
+        for key, words in (
+            ("export_dir", "export folder"),
+            ("logseq_graph_dir", "Logseq folder"),
+            ("obsidian_vault_dir", "Obsidian vault"),
+        ):
             for folder in (repo / "src", repo, tmp_path):
                 refused = client.patch("/settings", json={key: str(folder)})
                 assert refused.status_code == 409

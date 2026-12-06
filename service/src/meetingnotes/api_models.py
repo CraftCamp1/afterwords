@@ -908,6 +908,7 @@ class SettingsOut(BaseModel):
     system_device: str
     export_dir: str = Field(description='Empty uses a "Meeting notes" folder in Documents')
     logseq_graph_dir: str = Field(description="Empty turns the Logseq export off")
+    obsidian_vault_dir: str = Field(description="An Obsidian vault folder; empty turns that export off")
     logseq_content: LogseqContent = Field(
         description="What a Logseq export holds when it names no parts: the summary's first section,"
         " the whole summary, or every part"
@@ -945,6 +946,7 @@ class SettingsPatch(Request):
     system_device: SettingText | MISSING = MISSING
     export_dir: FolderSetting | MISSING = MISSING
     logseq_graph_dir: FolderSetting | MISSING = MISSING
+    obsidian_vault_dir: FolderSetting | MISSING = MISSING
     logseq_content: LogseqContent | MISSING = MISSING
 
     @field_validator("ollama_url")
@@ -1295,6 +1297,8 @@ class ExportFolders(BaseModel):
     logseq_ready: bool
     logseq_problem: str | None = Field(description="Why Send to Logseq cannot run now")
     logseq_db_graph: str = Field(description="The chosen Logseq database graph; empty when none is chosen")
+    obsidian_vault_dir: str
+    obsidian_problem: str | None = Field(description="Why Send to Obsidian cannot run now")
 
 
 # Where in the code

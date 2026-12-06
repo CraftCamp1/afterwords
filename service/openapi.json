@@ -5697,6 +5697,210 @@
         }
       }
     },
+    "/meetings/{meeting_id}/export/word": {
+      "post": {
+        "tags": [
+          "export"
+        ],
+        "summary": "Export Meeting Word",
+        "description": "Writes the meeting as a Word file (.docx) in its space's folder, beside the Markdown files,\nwith the same rules for names and re-exports. 409 while the meeting is recording or being\nprocessed.",
+        "operationId": "exportMeetingWord",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ExportRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportedFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/export/obsidian": {
+      "post": {
+        "tags": [
+          "export"
+        ],
+        "summary": "Export Meeting Obsidian",
+        "description": "Writes the meeting as a note in the Meetings folder of the Obsidian vault, with the date,\nspace and tags as properties. 409 when the vault folder is not set or does not exist, or while\nthe meeting is recording or being processed.",
+        "operationId": "exportMeetingObsidian",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ExportRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportedFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/meetings/{meeting_id}/export/logseq": {
       "post": {
         "tags": [
@@ -9783,6 +9987,22 @@
             "type": "string",
             "title": "Logseq Db Graph",
             "description": "The chosen Logseq database graph; empty when none is chosen"
+          },
+          "obsidian_vault_dir": {
+            "type": "string",
+            "title": "Obsidian Vault Dir"
+          },
+          "obsidian_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obsidian Problem",
+            "description": "Why Send to Obsidian cannot run now"
           }
         },
         "type": "object",
@@ -9792,7 +10012,9 @@
           "logseq_graph_dir",
           "logseq_ready",
           "logseq_problem",
-          "logseq_db_graph"
+          "logseq_db_graph",
+          "obsidian_vault_dir",
+          "obsidian_problem"
         ],
         "title": "ExportFolders"
       },
@@ -12186,6 +12408,11 @@
             "title": "Logseq Graph Dir",
             "description": "Empty turns the Logseq export off"
           },
+          "obsidian_vault_dir": {
+            "type": "string",
+            "title": "Obsidian Vault Dir",
+            "description": "An Obsidian vault folder; empty turns that export off"
+          },
           "logseq_content": {
             "type": "string",
             "enum": [
@@ -12222,6 +12449,7 @@
           "system_device",
           "export_dir",
           "logseq_graph_dir",
+          "obsidian_vault_dir",
           "logseq_content"
         ],
         "title": "SettingsOut"
@@ -12401,6 +12629,11 @@
             "type": "string",
             "maxLength": 300,
             "title": "Logseq Graph Dir"
+          },
+          "obsidian_vault_dir": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Obsidian Vault Dir"
           },
           "logseq_content": {
             "type": "string",

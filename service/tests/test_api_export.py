@@ -1,13 +1,17 @@
 import io
 import logging
+import sqlite3
 import threading
 import time
+import zipfile
 
 import pytest
 
 from logseq_standin import TOKEN, LogseqStandIn
 from meetingnotes import api, cli, exporter, logseq_api, store
 from meetingnotes.config import Settings
+from meetingnotes.core import export
+from meetingnotes.db.connection import migrate
 from meetingnotes.models import Segment
 from test_api import client_for
 
@@ -142,6 +146,100 @@ def test_a_write_failure_is_503_without_a_path(deps, tmp_path):
     assert "could not be written" in response.json()["detail"] and str(tmp_path) not in response.text
 
 
+# Word and Obsidian
+
+
+def test_save_as_word_writes_a_docx_beside_the_markdown_file(deps, tmp_path):
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        configure(client, export_dir=str(tmp_path / "out"))
+        markdown = client.post(f"/meetings/{meeting_id}/export/file").json()
+        first = client.post(f"/meetings/{meeting_id}/export/word").json()
+        second = client.post(f"/meetings/{meeting_id}/export/word", json={"parts": ["notes"]}).json()
+    assert first["path"] == markdown["path"][:-3] + ".docx" and not first["replaced"]
+    assert second["path"] == first["path"] and second["replaced"]
+    with zipfile.ZipFile(second["path"]) as archive:
+        document = archive.read("word/document.xml").decode("utf-8")
+    assert NOTE in document and "SUMMARY-TEXT" not in document
+    with open(markdown["path"], encoding="utf-8") as f:
+        assert "SUMMARY-TEXT" in f.read()
+
+
+def test_obsidian_is_409_until_the_vault_is_set_and_exists(deps, tmp_path):
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        response = client.post(f"/meetings/{meeting_id}/export/obsidian")
+        assert response.status_code == 409 and "Set the Obsidian vault" in response.json()["detail"]
+        configure(client, obsidian_vault_dir=str(tmp_path / "missing"))
+        response = client.post(f"/meetings/{meeting_id}/export/obsidian")
+        assert response.status_code == 409 and "does not exist" in response.json()["detail"]
+        assert client.get("/export/folders").json()["obsidian_problem"] is not None
+        for bad in ("relative/folder", "\\\\server\\share"):
+            assert client.patch("/settings", json={"obsidian_vault_dir": bad}).status_code == 422
+    assert not (tmp_path / "missing").exists()
+
+
+def test_send_to_obsidian_writes_a_note_with_properties(deps, tmp_path):
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    meeting_id = add_meeting(deps, tag=add_tag(deps, "Budget 2026"))
+    with client_for(deps) as client:
+        configure(client, obsidian_vault_dir=str(vault))
+        folders = client.get("/export/folders").json()
+        first = client.post(f"/meetings/{meeting_id}/export/obsidian").json()
+        second = client.post(f"/meetings/{meeting_id}/export/obsidian").json()
+    assert folders["obsidian_vault_dir"] == str(vault) and folders["obsidian_problem"] is None
+    assert first["folder"] == str(vault.resolve()) and not first["replaced"] and second["replaced"]
+    notes = list(vault.rglob("*.md"))
+    assert [n.parent.name for n in notes] == ["Meetings"] and str(notes[0]) == second["path"]
+    text = notes[0].read_text(encoding="utf-8")
+    assert text.startswith(
+        '---\ndate: 2026-03-02\nspace: "Work"\ntags:\n  - "meeting"\n  - "Budget-2026"\n---\n\n'
+    )
+    assert NOTE in text and "SUMMARY-TEXT" in text
+
+
+def test_obsidian_tags_drop_what_obsidian_refuses():
+    assert export.obsidian_tag(" Q1 plan! ") == "Q1-plan"
+    assert export.obsidian_tag("team/økonomi") == "team/økonomi"
+    assert export.obsidian_tag("2026") is None and export.obsidian_tag("!!") is None
+
+
+def test_migration_17_keeps_earlier_exports_and_takes_the_new_targets(deps, tmp_path):
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        configure(client, export_dir=str(tmp_path / "out"))
+        client.post(f"/meetings/{meeting_id}/export/file")
+    conn = deps.connect()
+    try:
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute("ALTER TABLE exports RENAME TO exports_new_targets")
+        conn.execute(
+            "CREATE TABLE exports (id INTEGER PRIMARY KEY, meeting_id INTEGER NOT NULL REFERENCES"
+            " meetings(id) ON DELETE CASCADE, target TEXT NOT NULL CHECK (target IN ('file', 'logseq')),"
+            " folder TEXT NOT NULL, rel_path TEXT NOT NULL, sha256 TEXT NOT NULL, exported_at TEXT NOT NULL,"
+            " UNIQUE (meeting_id, target, folder))"
+        )
+        conn.execute("INSERT INTO exports SELECT * FROM exports_new_targets")
+        conn.execute("DROP TABLE exports_new_targets")
+        conn.execute("PRAGMA user_version = 16")
+        conn.commit()
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO exports (meeting_id, target, folder, rel_path, sha256, exported_at)"
+                " VALUES (?, 'word', 'f', 'p', 's', 't')",
+                (meeting_id,),
+            )
+        assert migrate(conn) == 17
+        assert [r[0] for r in conn.execute("SELECT target FROM exports")] == ["file"]
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        conn.close()
+    with client_for(deps) as client:
+        assert client.post(f"/meetings/{meeting_id}/export/file").json()["replaced"]
+        assert not client.post(f"/meetings/{meeting_id}/export/word").json()["replaced"]
+
+
 # Logseq
 
 
@@ -194,6 +292,8 @@ def test_export_folders_shows_the_default_and_the_logseq_state(deps, documents, 
             "logseq_ready": False,
             "logseq_problem": "Set the Logseq folder in Settings.",
             "logseq_db_graph": "",
+            "obsidian_vault_dir": "",
+            "obsidian_problem": "Set the Obsidian vault folder in Settings.",
         }
         configure(client, logseq_graph_dir=str(graph))
         body = client.get("/export/folders").json()
@@ -453,24 +553,29 @@ def test_batch_export_needs_a_known_tag_and_a_logseq_graph(deps):
 
 
 @pytest.mark.parametrize("status", ["recording", "queued", "processing"])
-def test_a_busy_meeting_is_409_for_file_and_logseq(deps, graph, tmp_path, status):
+def test_a_busy_meeting_is_409_for_every_target(deps, graph, tmp_path, status):
     meeting_id = add_meeting(deps, status=status)
     with client_for(deps) as client:
-        configure(client, export_dir=str(tmp_path / "out"), logseq_graph_dir=str(graph))
-        for target in ("file", "logseq"):
+        configure(
+            client,
+            export_dir=str(tmp_path / "out"),
+            logseq_graph_dir=str(graph),
+            obsidian_vault_dir=str(graph),
+        )
+        for target in ("file", "logseq", "word", "obsidian"):
             response = client.post(f"/meetings/{meeting_id}/export/{target}")
             assert response.status_code == 409 and "still being recorded" in response.json()["detail"]
-    assert not list(tmp_path.rglob("*.md"))
+    assert not list(tmp_path.rglob("*.md")) and not list(tmp_path.rglob("*.docx"))
 
 
 def test_exports_log_no_meeting_text(deps, graph, caplog):
     caplog.set_level(logging.DEBUG)
     meeting_id = add_meeting(deps, title="Secret title")
     with client_for(deps) as client:
-        configure(client, logseq_graph_dir=str(graph))
+        configure(client, logseq_graph_dir=str(graph), obsidian_vault_dir=str(graph))
         client.get(f"/meetings/{meeting_id}/export")
-        client.post(f"/meetings/{meeting_id}/export/file")
-        client.post(f"/meetings/{meeting_id}/export/logseq")
+        for target in ("file", "logseq", "word", "obsidian"):
+            assert client.post(f"/meetings/{meeting_id}/export/{target}").status_code == 200
     for secret in (NOTE, "SUMMARY-TEXT", LINE, "Secret title"):
         assert secret not in caplog.text
 

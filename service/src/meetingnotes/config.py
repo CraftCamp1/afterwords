@@ -102,6 +102,8 @@ class Settings:
     export_dir: str = ""
     # A Logseq graph folder; empty turns the Logseq export off.
     logseq_graph_dir: str = ""
+    # An Obsidian vault folder; empty turns that export off.
+    obsidian_vault_dir: str = ""
     # Logseq's local API server, for database graphs. Only an address on this PC is used.
     logseq_api_url: str = "http://127.0.0.1:12315"
     # The database graph the person chose; an export writes only while this graph is open in Logseq.
@@ -287,6 +289,7 @@ _CHECKS: dict[str, Callable[[Any], Any]] = {
     "whisper_models_by_language": _models_by_language,
     "export_dir": _folder,
     "logseq_graph_dir": _folder,
+    "obsidian_vault_dir": _folder,
     "logseq_content": _choice(LOGSEQ_CONTENTS),
     "backup_dir": _any_folder,
 }

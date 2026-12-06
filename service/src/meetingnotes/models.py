@@ -17,7 +17,7 @@ SIDE_JOB_KINDS = ("ask", "code_insights")
 LabelsState = Literal["done", "skipped", "failed"]
 TemplateKind = Literal["summary", "code_insights", "combine", "ask", "resolve"]
 SearchSource = Literal["transcript", "summary", "note", "other_note", "combined"]
-ExportTarget = Literal["file", "logseq"]
+ExportTarget = Literal["file", "logseq", "word", "obsidian"]
 
 # Order matters: a job resumes at its stored step and runs the rest in this order.
 STEPS = ("transcribe", "label", "merge", "summarize", "cleanup")

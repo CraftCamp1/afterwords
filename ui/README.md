@@ -127,10 +127,12 @@ The meeting's More menu has Copy (a popover to pick summary, combined notes, you
 others and transcript, copied as one Markdown block with a short header for pasting into an LLM or a
 notes app, with the size, and a note when the text may be too long to paste; the choice is
 remembered), Copy summary,
-Save as Markdown file (the path shows in the status text next to the menu) and Send to Logseq
-(unavailable until the Logseq folder is set). Saving and sending wait until a meeting is recorded and
+and a "Send to" group: Markdown file and Word file (the path shows in the status text next to the
+menu), Print or PDF (the meeting as its own page in the print dialog, where saving as PDF is one of
+the printers), Obsidian (only when a vault folder is set) and Logseq (unavailable until the Logseq
+folder is set). Saving and sending wait until a meeting is recorded and
 processed, and nothing is copied or exported while the typed notes cannot be saved. Settings > Export
-holds both folders and exports several meetings from one space or both (the default space unless All
+holds the folders and exports several meetings from one space or both (the default space unless All
 is chosen), by tag, dates or both; that request may run for up to 15 minutes before the interface
 gives up on it. The service renders all text and writes all files; the interface only copies what it
 gets back. Only the parts a meeting has are offered: one without a recording has no summary or
@@ -168,7 +170,7 @@ status in the list. Each answer is
 Markdown with its cited lines as time chips (a chip opens the transcript drawer at that line), names
 the engine that wrote it, and has Copy and Delete; a failed one shows the reason and Retry. A new
 answer is announced once to screen readers, and focus stays in the field. An empty thread offers
-example questions that fill the field. Before the first question (or a retry, which uses the engine of
+example questions that fill the field. A question typed but not sent is kept for that meeting while the app is open, so closing the view does not lose it. Before the first question (or a retry, which uses the engine of
 the failed try) goes to a cloud engine the view asks once per host; a host accepted when comparing is not asked again (both keep it in
 `meetingnotes.compareCloudHosts`). The view says why when a question cannot be asked now. See Ask about
 a meeting in `../service/README.md`.
@@ -388,10 +390,10 @@ Windows shows notifications as coming from PowerShell.
 
 ### Icons
 
-`src-tauri/icons-src/app.svg` and `recording.svg` are the sources. To regenerate:
-`npx tauri icon src-tauri/icons-src/app.svg`, then delete the `android`, `ios`, `Square*`, `StoreLogo`
-and `icon.icns` outputs, copy `icons/32x32.png` to `icons/tray.png`, and make `icons/tray-recording.png`
-from the 32x32 output of `npx tauri icon src-tauri/icons-src/recording.svg -o <temp folder>`.
+The sources are in `src-tauri/icons-src/`: `app.svg`, `app-small.svg` (drawn on a 16 px grid and used
+up to 32 px, where the full drawing would blur) and `recording.svg` (the tray while recording).
+`node scripts/icons.mjs` draws every file in `src-tauri/icons/` from them, with Playwright on
+`NODE_PATH` as for the screenshots. The favicon in `index.html` is `app-small.svg` as a data address.
 
 ## Notes on the shell seams
 

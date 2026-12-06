@@ -29,12 +29,13 @@ export function ExportSettings({ settings }: { settings: Settings }) {
   const [picked, setPicked] = useState<GraphKind | null>(null)
   const fallback = folders.data?.default_export_dir
   const problem = folders.data?.logseq_graph_dir ? folders.data.logseq_problem : null
+  const vaultProblem = folders.data?.obsidian_vault_dir ? folders.data.obsidian_problem : null
   return (
     <SettingsSection
       id="export"
       title="Export"
       settings={settings}
-      keys={['export_dir', 'logseq_graph_dir', 'logseq_content']}
+      keys={['export_dir', 'logseq_graph_dir', 'logseq_content', 'obsidian_vault_dir']}
       description="Where a meeting goes when you send it out of the app. Files the app did not write are never overwritten."
     >
       {(d) => {
@@ -47,10 +48,10 @@ export function ExportSettings({ settings }: { settings: Settings }) {
         }
         return (
           <>
-            <h3 className={styles.subTitle}>Markdown files</h3>
+            <h3 className={styles.subTitle}>Markdown and Word files</h3>
             <TextField
               label="Folder"
-              hint="Empty uses the folder shown in the box."
+              hint="Empty uses the folder shown in the box. Word files go to the same folder."
               placeholder={fallback}
               value={d.get('export_dir')}
               onChange={(v) => d.set('export_dir', v)}
@@ -93,6 +94,16 @@ export function ExportSettings({ settings }: { settings: Settings }) {
                 />
               )}
             </div>
+            <h3 className={styles.subTitle}>Obsidian</h3>
+            <TextField
+              label="Vault folder"
+              hint="Meetings go to a Meetings folder in the vault, with the date, space and tags as properties. Empty leaves Obsidian out of the meeting menu."
+              value={d.get('obsidian_vault_dir')}
+              onChange={(v) => d.set('obsidian_vault_dir', v)}
+              onBlur={d.commit}
+              after={<ChooseFolder start={d.get('obsidian_vault_dir')} onPick={(v) => d.choose('obsidian_vault_dir', v)} />}
+            />
+            {vaultProblem && <p className={styles.warning}>{vaultProblem}</p>}
             <BatchExport logseqProblem={folders.data?.logseq_problem ?? null} />
           </>
         )
