@@ -12,6 +12,11 @@ import { openTab, pickSpace } from './openTab'
 
 let stop: (() => void) | null = null
 
+beforeAll(() => {
+  // jsdom has no pointer capture.
+  HTMLElement.prototype.setPointerCapture = () => undefined
+})
+
 afterEach(() => {
   stop?.()
   stop = null
@@ -264,6 +269,20 @@ describe('action items page', () => {
     db.actionItems.push({ ...taken, id: 99, task: 'Taken after the start' })
     db.revision += 1
     expect(await screen.findByRole('checkbox', { name: 'Taken after the start' }, { timeout: 6000 })).toBeInTheDocument()
+  })
+
+  it('widens a column from the keyboard and keeps the width', async () => {
+    const { user } = renderApp('#/action-items')
+    const handle = await screen.findByRole('separator', { name: 'Width of the Owner column' })
+    expect(handle).toHaveAttribute('aria-valuenow', '116')
+
+    handle.focus()
+    await user.keyboard('{ArrowLeft}')
+    expect(handle).toHaveAttribute('aria-valuenow', '132')
+    expect(window.localStorage.getItem('meetingnotes.actionItemColumns')).toContain('"owner":132')
+
+    await user.dblClick(handle)
+    expect(handle).toHaveAttribute('aria-valuenow', '116')
   })
 
   it('says plainly when there is nothing', async () => {

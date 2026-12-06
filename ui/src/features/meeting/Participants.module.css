@@ -2,8 +2,9 @@
   --tag: var(--muted);
 }
 
-/* No remove button: the same space on both sides of the name. */
-.fixed {
+/* No remove button: the same space on both sides of the name, at the height of the others. */
+.pill.fixed {
+  min-height: 24px;
   padding-right: 10px;
 }
 

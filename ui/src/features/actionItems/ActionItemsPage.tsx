@@ -1,10 +1,11 @@
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useActionItemActions, useActionItems } from '../../api/queries'
 import { errorText } from '../../api/errors'
 import type { ActionItem } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { Icon } from '../../components/Icon'
+import { ResizeHandle } from '../../components/ResizeHandle'
 import { ErrorState, Loading } from '../../components/States'
 import {
   filterItems,
@@ -16,6 +17,7 @@ import {
   type Group,
   type StateFilter,
 } from '../../lib/actionItems'
+import { COLUMN_DEFAULTS, COLUMN_MAX, COLUMN_MIN, readColumnWidths, writeColumnWidths, type Column } from '../../lib/columnWidths'
 import { cx } from '../../lib/cx'
 import type { SpaceFilter } from '../../lib/filters'
 import { useSpaceChoices } from '../../lib/spaces'
@@ -57,6 +59,30 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
   const spaceName = space === 'all' ? null : spaces.nameOf(space) || null
   // Picking several to delete: null while the list is the usual one.
   const [picked, setPicked] = useState<ReadonlySet<number> | null>(null)
+  const [widths, setWidths] = useState(() => readColumnWidths(window.localStorage))
+  const sized = useRef<HTMLDivElement>(null)
+  const columnStyle = {
+    '--col-owner': `${widths.owner}px`,
+    '--col-due': `${widths.due}px`,
+    '--col-meeting': `${widths.meeting}px`,
+  } as CSSProperties
+  const handle = (column: Column, name: string) => (
+    <ResizeHandle
+      label={`Width of the ${name} column`}
+      growsTo="left"
+      value={widths[column]}
+      min={COLUMN_MIN}
+      max={COLUMN_MAX}
+      initial={COLUMN_DEFAULTS[column]}
+      className={styles.columnHandle}
+      onPreview={(width) => sized.current?.style.setProperty(`--col-${column}`, `${width}px`)}
+      onCommit={(width) => {
+        const next = { ...widths, [column]: width }
+        setWidths(next)
+        writeColumnWidths(window.localStorage, next)
+      }}
+    />
+  )
   const pickedItems = picked ? shown.filter((i) => picked.has(i.id)) : []
 
   return (
@@ -65,7 +91,7 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
         <SidebarButton />
       </div>
       <div className={styles.scroll}>
-        <div>
+        <div ref={sized} style={columnStyle}>
           <h1 id={TITLE_ID} className={styles.pageTitle} tabIndex={-1}>
             Action items
           </h1>
@@ -131,11 +157,20 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
           {items.isPending && <Loading label="Loading action items" />}
           {items.isError && <ErrorState title="Action items could not be loaded" error={items.error} onRetry={() => void items.refetch()} />}
           {!picked && groups.length > 0 && (
-            <div className={styles.columns} aria-hidden="true">
+            <div className={styles.columns}>
               <span>Task</span>
-              <span className={styles.columnOwner}>Owner</span>
-              <span className={styles.columnDue}>Due</span>
-              <span className={styles.columnMeeting}>Meeting</span>
+              <span className={styles.columnOwner}>
+                {handle('owner', 'Owner')}
+                Owner
+              </span>
+              <span className={styles.columnDue}>
+                {handle('due', 'Due')}
+                Due
+              </span>
+              <span className={styles.columnMeeting}>
+                {handle('meeting', 'Meeting')}
+                Meeting
+              </span>
               <span className={styles.columnDay}>Date</span>
             </div>
           )}

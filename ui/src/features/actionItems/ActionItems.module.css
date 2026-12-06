@@ -201,19 +201,31 @@
   flex: 1;
 }
 
-.columnOwner {
-  width: 116px;
+.columnOwner,
+.columnDue,
+.columnMeeting {
+  position: relative;
+  flex: none;
   padding-left: 10px;
+}
+
+.columnOwner {
+  width: var(--col-owner, 116px);
 }
 
 .columnDue {
-  width: 104px;
-  padding-left: 10px;
+  width: var(--col-due, 104px);
 }
 
 .columnMeeting {
-  width: 170px;
-  padding-left: 10px;
+  width: var(--col-meeting, 170px);
+}
+
+/* On the column's left edge. */
+.columns .columnHandle {
+  top: -4px;
+  left: -4px;
+  z-index: auto;
 }
 
 .columnDay {
@@ -282,7 +294,8 @@
 }
 
 .owner {
-  width: 116px;
+  flex: none;
+  width: var(--col-owner, 116px);
   border: 0;
   background: transparent;
   color: var(--text);
@@ -312,7 +325,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  width: 104px;
+  flex: none;
+  width: var(--col-due, 104px);
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -354,7 +368,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  width: 170px;
+  flex: none;
+  width: var(--col-meeting, 170px);
   color: var(--accent-text);
   text-decoration: none;
   white-space: nowrap;
@@ -404,6 +419,15 @@
     grid-column: 2;
     flex-wrap: wrap;
     margin-left: -10px;
+  }
+
+  /* The chosen widths are for the columns, which are not shown here. */
+  .owner {
+    width: 116px;
+  }
+
+  .date {
+    width: 104px;
   }
 
   .meetingLink {
