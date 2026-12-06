@@ -128,9 +128,9 @@ describe('archive and keep', () => {
     expect(within(details).getByText('Archived')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'More actions' }))
-    await user.click(screen.getByRole('menuitem', { name: /^Keep/ }))
+    await user.click(screen.getByRole('menuitem', { name: /^Never archive or delete/ }))
     await waitFor(() => expect(db.meetings.find((m) => m.id === 1)?.keep).toBe(true))
-    expect(await within(details).findByText('Kept')).toBeInTheDocument()
+    expect(await within(details).findByText('Protected')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Archived' }))
     expect(screen.getByRole('button', { name: 'Archived' })).toHaveAttribute('aria-current', 'page')
@@ -233,7 +233,7 @@ describe('against an older service', () => {
     await user.keyboard('{Escape}')
     await user.click(screen.getByRole('button', { name: 'More actions' }))
     expect(screen.queryByRole('menuitem', { name: /^Archive/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: /^Keep/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /^Never archive or delete/ })).not.toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: /^Delete/ })).toBeInTheDocument()
 
     window.location.hash = '#/settings/old-meetings'

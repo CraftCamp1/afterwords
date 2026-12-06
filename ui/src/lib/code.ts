@@ -12,6 +12,7 @@ export function repoStateText(repo: CodeRepo): string {
     case 'new':
       return 'Waiting to be indexed.'
     case 'indexing':
+      if (repo.index_progress != null) return `Indexing: ${Math.round(repo.index_progress * 100)}% of the files gone through.`
       return repo.last_indexed_at ? 'Indexing the changed files…' : 'Indexing the folder, this can take a few minutes…'
     case 'ready':
       return 'Indexed.'

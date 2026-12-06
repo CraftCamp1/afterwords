@@ -351,7 +351,8 @@ function MoreMenu({
       : []),
     {
       key: 'save-file',
-      label: 'Save as Markdown file',
+      group: 'Send to',
+      label: 'Markdown file',
       disabled: unfinished != null,
       hint: unfinished ?? undefined,
       onSelect: saveFile,
@@ -362,7 +363,8 @@ function MoreMenu({
       : [
           {
             key: 'logseq',
-            label: 'Send to Logseq',
+            group: 'Send to',
+            label: 'Logseq',
             disabled: logseqBlocked != null,
             hint: logseqBlocked,
             onSelect: sendToLogseq,
@@ -372,7 +374,8 @@ function MoreMenu({
       ? [
           {
             key: 'logseq-db',
-            label: `Send to Logseq graph "${dbGraph}"`,
+            group: 'Send to',
+            label: `Logseq graph "${dbGraph}"`,
             disabled: unfinished != null,
             hint: unfinished ?? undefined,
             onSelect: sendToLogseqDb,
@@ -426,13 +429,15 @@ function MoreMenu({
       meeting.keep
         ? {
             key: 'keep',
-            label: 'Stop keeping',
-            onSelect: () => change({ keep: false }, 'No longer kept'),
+            label: 'Allow archiving and deleting',
+            hint: 'The rules for old meetings apply again',
+            onSelect: () => change({ keep: false }, 'No longer protected'),
           }
         : {
             key: 'keep',
-            label: 'Keep',
-            onSelect: () => change({ keep: true }, 'Kept'),
+            label: 'Never archive or delete',
+            hint: 'Skipped by the rules for old meetings',
+            onSelect: () => change({ keep: true }, 'Protected'),
           },
     )
   }

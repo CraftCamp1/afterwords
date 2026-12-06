@@ -273,6 +273,14 @@ def test_links_out_of_the_repo_are_never_followed(conn, tmp_path):
     assert conn.execute("SELECT COUNT(*) FROM code_symbols WHERE name = 'outside_only'").fetchone()[0] == 0
 
 
+def test_indexing_reports_the_share_of_files_gone_through(conn, shop):
+    repo = coderepos.add_repo(conn, str(shop), "work", None)
+    shares = []
+    coderepos.index_repo(conn, repo.id, on_progress=shares.append)
+    assert shares[0] == 0 and shares[-1] == 1.0 and shares == sorted(shares)
+    assert len(shares) > 3
+
+
 def test_reindex_parses_only_changed_files_and_drops_deleted_ones(conn, shop, monkeypatch):
     repo = indexed(conn, shop)
     parsed = []

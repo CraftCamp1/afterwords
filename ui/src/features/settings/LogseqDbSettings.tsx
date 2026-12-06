@@ -12,10 +12,6 @@ export function LogseqDbSettings() {
   const s = status.data
   return (
     <>
-      <h3 className={styles.subTitle}>Logseq database graph</h3>
-      <p className={styles.engineText}>
-        For a graph without page files. Exports go through Logseq's API server on this PC.
-      </p>
       {s ? (
         <>
           <p className={styles.engineText} role="status">

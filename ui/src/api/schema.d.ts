@@ -2269,6 +2269,11 @@ export interface components {
              * @description Why the last run did not finish; no file names
              */
             index_error: string | null;
+            /**
+             * Index Progress
+             * @description While indexing: the share of the files gone through, 0 to 1; null while the files are still being listed, or when no run is going
+             */
+            index_progress?: number | null;
             /** Last Indexed At */
             last_indexed_at: string | null;
             /** File Count */

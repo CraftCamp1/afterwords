@@ -8740,6 +8740,18 @@
             "title": "Index Error",
             "description": "Why the last run did not finish; no file names"
           },
+          "index_progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Progress",
+            "description": "While indexing: the share of the files gone through, 0 to 1; null while the files are still being listed, or when no run is going"
+          },
           "last_indexed_at": {
             "anyOf": [
               {

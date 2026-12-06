@@ -71,6 +71,14 @@ describe('ask about a meeting', () => {
     expect(screen.getByRole('region', { name: 'Summary' })).toBeInTheDocument()
   })
 
+  it('closes on a click on the page beside it', async () => {
+    const { user } = renderApp('#/meetings/1')
+    await user.click(await screen.findByRole('button', { name: 'Ask' }, WAIT))
+    await askView()
+    await user.click(screen.getByRole('region', { name: 'Summary' }))
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Ask' })).not.toBeInTheDocument())
+  })
+
   it('shows the thread oldest first, who answered, and opens the transcript at a cited line', async () => {
     const { user } = renderApp('#/meetings/1?tab=ask')
     await askView()

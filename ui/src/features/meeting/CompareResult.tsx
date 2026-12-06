@@ -72,7 +72,7 @@ export function CompareResult({ detail, liveJob, version, onOpenComparison, paus
           <div className={styles.found}>
             <p>{foundText(shown)}</p>
             <Button size="sm" variant="accent" onClick={onOpenComparison}>
-              Open comparison
+              See the differences
             </Button>
           </div>
           {!older && shown.disagreements.length > 0 && choicesSupported(shown) && (

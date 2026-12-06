@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { cx } from '../lib/cx'
 import styles from './Floating.module.css'
 import { Icon } from './Icon'
@@ -12,6 +12,8 @@ export interface MenuItem {
   checked?: boolean
   disabled?: boolean
   danger?: boolean
+  /** Neighbouring items with the same group stand under it as their heading. */
+  group?: string
   onSelect: () => void
 }
 
@@ -29,6 +31,22 @@ interface Props {
   items: readonly MenuItem[]
   align?: 'start' | 'end'
   triggerRef?: RefObject<HTMLButtonElement | null>
+}
+
+interface Run {
+  group: string | undefined
+  items: MenuItem[]
+}
+
+/** Items in order, split where the group changes; a menu without groups is one run. */
+function runs(items: readonly MenuItem[]): Run[] {
+  const out: Run[] = []
+  for (const item of items) {
+    const last = out.at(-1)
+    if (last && last.group === item.group) last.items.push(item)
+    else out.push({ group: item.group, items: [item] })
+  }
+  return out
 }
 
 /** A menu button: arrow keys move, Enter picks, Escape closes and gives focus back to the button. */
@@ -105,28 +123,45 @@ export function Menu({ button, buttonLabel, buttonClassName, buttonId, className
           className={cx(styles.surface, align === 'end' && styles.end)}
           onKeyDown={onKeyDown}
         >
-          {items.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
-              aria-checked={item.checked}
-              aria-disabled={item.disabled ? true : undefined}
-              tabIndex={-1}
-              className={cx(styles.item, item.danger && styles.danger)}
-              onClick={() => {
-                if (item.disabled) return
-                close(true)
-                item.onSelect()
-              }}
-            >
-              {item.checked !== undefined && <span className={styles.mark}>{item.checked && <Icon name="check" size={14} />}</span>}
-              <span className={styles.itemText}>
-                <span>{item.label}</span>
-                {item.hint && <span className={styles.hint}>{item.hint}</span>}
-              </span>
-            </button>
-          ))}
+          {runs(items).map((run, index) => {
+            const buttons = run.items.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                aria-checked={item.checked}
+                aria-disabled={item.disabled ? true : undefined}
+                tabIndex={-1}
+                className={cx(styles.item, item.danger && styles.danger)}
+                onClick={() => {
+                  if (item.disabled) return
+                  close(true)
+                  item.onSelect()
+                }}
+              >
+                {item.checked !== undefined && <span className={styles.mark}>{item.checked && <Icon name="check" size={14} />}</span>}
+                <span className={styles.itemText}>
+                  <span>{item.label}</span>
+                  {item.hint && <span className={styles.hint}>{item.hint}</span>}
+                </span>
+              </button>
+            ))
+            return (
+              <Fragment key={run.items[0]?.key}>
+                {index > 0 && <div className={styles.rule} role="separator" />}
+                {run.group ? (
+                  <div role="group" aria-label={run.group}>
+                    <div className={styles.groupLabel} aria-hidden="true">
+                      {run.group}
+                    </div>
+                    {buttons}
+                  </div>
+                ) : (
+                  buttons
+                )}
+              </Fragment>
+            )
+          })}
         </div>
       )}
     </div>

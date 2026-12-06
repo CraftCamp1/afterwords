@@ -145,6 +145,7 @@ class _State:
     silence_stop: tuple[int, int] | None = None
     worker: Worker | None = None
     index_threads: dict[int, threading.Thread] = dataclasses.field(default_factory=dict)
+    index_progress: dict[int, float] = dataclasses.field(default_factory=dict)
     stop_indexing: threading.Event = dataclasses.field(default_factory=threading.Event)
     backup: "_Backup | None" = None
     backup_starting: threading.Lock = dataclasses.field(default_factory=threading.Lock)
@@ -2282,6 +2283,10 @@ def create_app(
         except KeyError:
             raise HTTPException(404, f"repo {repo_id} not found") from None
 
+    def code_repo(repo: models.Repo) -> m.CodeRepo:
+        progress = state.index_progress.get(repo.id) if repo.index_state == "indexing" else None
+        return _code_repo(repo).model_copy(update={"index_progress": progress})
+
     def start_indexing(repo_id: int) -> None:
         """Index a claimed repo on its own thread and connection, so the loop keeps serving."""
 
@@ -2290,6 +2295,7 @@ def create_app(
             try:
                 coderepos.index_repo(
                     db, repo_id, claimed=True, stop=state.stop_indexing,
+                    on_progress=lambda share: state.index_progress.__setitem__(repo_id, share),
                     keep_out=coderepos.app_folders(db, deps.data_dir, deps.settings),
                 )
             except BaseException:
@@ -2297,6 +2303,7 @@ def create_app(
             finally:
                 db.close()
                 state.index_threads.pop(repo_id, None)
+                state.index_progress.pop(repo_id, None)
 
         thread = threading.Thread(target=run, name=f"index-repo-{repo_id}", daemon=True)
         state.index_threads[repo_id] = thread
@@ -2305,7 +2312,7 @@ def create_app(
     @app.get("/code/repos", operation_id="listCodeRepos", tags=["code"])
     async def list_code_repos(space: m.SpaceName | None = None) -> list[m.CodeRepo]:
         """Linked repo folders with their index state and counts."""
-        return [_code_repo(r) for r in store.list_repos(conn(), space=space)]
+        return [code_repo(r) for r in store.list_repos(conn(), space=space)]
 
     @app.post("/code/repos", operation_id="addCodeRepo", tags=["code"], status_code=201, responses=CONFLICT)
     async def add_code_repo(body: m.CodeRepoCreate) -> m.CodeRepo:
@@ -2321,11 +2328,11 @@ def create_app(
             raise HTTPException(409, str(exc)) from None
         if body.index and coderepos.claim(conn(), repo.id):
             start_indexing(repo.id)
-        return _code_repo(store.get_repo(conn(), repo.id))
+        return code_repo(store.get_repo(conn(), repo.id))
 
     @app.get("/code/repos/{repo_id}", operation_id="getCodeRepo", tags=["code"], responses=NOT_FOUND)
     async def get_code_repo(repo_id: m.DbId) -> m.CodeRepo:
-        return _code_repo(repo_or_404(repo_id))
+        return code_repo(repo_or_404(repo_id))
 
     @app.delete(
         "/code/repos/{repo_id}",
@@ -2359,7 +2366,7 @@ def create_app(
         repo_or_404(repo_id)
         if coderepos.claim(conn(), repo_id):
             start_indexing(repo_id)
-        return _code_repo(store.get_repo(conn(), repo_id))
+        return code_repo(store.get_repo(conn(), repo_id))
 
     @app.get(
         "/meetings/{meeting_id}/code-matches",

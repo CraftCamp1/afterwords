@@ -117,14 +117,14 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
             />
             <SelectField
               label="Computer audio"
-              hint="The output whose sound is recorded, usually your headset."
+              hint="Where you hear the other people, usually your headset. Its sound is recorded as their side of the meeting."
               value={d.get('system_device')}
               onChange={(v) => d.choose('system_device', v)}
               options={deviceOptions(devices.data?.system)}
             />
             <SelectField
               label="Stop when the computer has been silent"
-              hint="Only the computer's sound counts, so keep this off for in-person meetings."
+              hint="Ends a recording you forgot to stop. Only sound from the computer counts, so keep it off for meetings in a room."
               value={String(d.get('stop_after_silence_min'))}
               onChange={(v) => d.choose('stop_after_silence_min', Number(v))}
               options={silenceStops(d.get('stop_after_silence_min'))}
@@ -150,7 +150,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
           'whisper_compute_type',
           'whisper_batch_size',
         ]}
-        description="The language is detected per meeting. The default is for when it cannot be."
+        description="Turns the recording into text on this PC. Each meeting's language is detected on its own; the default language is used when that fails."
       >
         {(d) => (
           <div className={styles.grid}>
@@ -185,7 +185,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
                 />
                 <TextField
                   label="Model revision"
-                  hint="Change together with the model. Empty takes the latest."
+                  hint="The exact version of the model. Empty takes the latest; change it only together with the model."
                   value={d.get('openvino_model_revision')}
                   onChange={(v) => d.set('openvino_model_revision', v)}
                   onBlur={d.commit}
@@ -214,7 +214,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
                 />
                 <NumberField
                   label="Batch size"
-                  hint="1 turns batching off."
+                  hint="How many stretches of speech are transcribed at once. Higher is faster and uses more memory; 1 does one at a time."
                   value={d.get('whisper_batch_size')}
                   onChange={(v) => d.set('whisper_batch_size', v)}
                   onBlur={d.commit}
@@ -235,7 +235,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
         title="Audio retention"
         settings={settings}
         keys={['audio_retention_hours']}
-        description="Audio is deleted this long after transcription. Transcripts, summaries and notes are kept."
+        description="The recorded sound is deleted this long after it has become text. Transcripts, summaries and notes are kept."
       >
         {(d) => (
           <NumberField

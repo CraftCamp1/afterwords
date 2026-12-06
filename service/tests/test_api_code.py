@@ -72,6 +72,7 @@ def test_link_index_list_and_remove_a_repo(deps, shop):
         ready = wait_until_indexed(client, repo["id"])
         assert (ready["index_state"], ready["file_count"], ready["index_error"]) == ("ready", 6, None)
         assert ready["symbol_count"] > 5 and ready["last_indexed_at"]
+        assert ready["index_progress"] is None
 
         assert [r["id"] for r in client.get("/code/repos").json()] == [repo["id"]]
         assert client.get("/code/repos", params={"space": "personal"}).json() == []

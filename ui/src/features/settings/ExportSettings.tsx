@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { errorText } from '../../api/errors'
-import { useBatchExport, useExportFolders, useTags } from '../../api/queries'
+import { useBatchExport, useExportFolders, useLogseqGraph, useLogseqStatus, useTags } from '../../api/queries'
 import type { Settings } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Field } from '../../components/Field'
@@ -13,8 +13,20 @@ import { LogseqDbSettings } from './LogseqDbSettings'
 import styles from './SettingsPage.module.css'
 import { SettingsSection } from './SettingsSection'
 
+type GraphKind = 'none' | 'db' | 'files'
+
+const GRAPH_KINDS = [
+  { value: 'none', label: 'Not used' },
+  { value: 'db', label: 'Database graph (new Logseq)' },
+  { value: 'files', label: 'Folder of Markdown files (classic Logseq)' },
+]
+
 export function ExportSettings({ settings }: { settings: Settings }) {
   const folders = useExportFolders()
+  const logseq = useLogseqStatus()
+  const graph = useLogseqGraph()
+  // null until a kind is picked here: the page then follows what is set up.
+  const [picked, setPicked] = useState<GraphKind | null>(null)
   const fallback = folders.data?.default_export_dir
   const problem = folders.data?.logseq_graph_dir ? folders.data.logseq_problem : null
   return (
@@ -23,13 +35,21 @@ export function ExportSettings({ settings }: { settings: Settings }) {
       title="Export"
       settings={settings}
       keys={['export_dir', 'logseq_graph_dir', 'logseq_content']}
-      description="Where exports are written. Files the app did not write are never overwritten."
+      description="Where a meeting goes when you send it out of the app. Files the app did not write are never overwritten."
     >
-      {(d) => (
-        <>
-          <div className={styles.folders}>
+      {(d) => {
+        const kind: GraphKind = picked ?? (d.get('logseq_graph_dir') ? 'files' : logseq.data?.chosen_graph ? 'db' : 'none')
+        // One kind at a time: what the other kind had set is cleared, so the meeting menu shows one Logseq row.
+        const pick = (next: GraphKind) => {
+          setPicked(next)
+          if (next !== 'files' && d.get('logseq_graph_dir')) d.choose('logseq_graph_dir', '')
+          if (next !== 'db' && logseq.data?.chosen_graph) graph.mutate('')
+        }
+        return (
+          <>
+            <h3 className={styles.subTitle}>Markdown files</h3>
             <TextField
-              label="Folder for Markdown files"
+              label="Folder"
               hint="Empty uses the folder shown in the box."
               placeholder={fallback}
               value={d.get('export_dir')}
@@ -37,30 +57,46 @@ export function ExportSettings({ settings }: { settings: Settings }) {
               onBlur={d.commit}
               after={<ChooseFolder start={d.get('export_dir') || (fallback ?? '')} onPick={(v) => d.choose('export_dir', v)} />}
             />
-            <TextField
-              label="Logseq graph folder"
-              hint="For a graph with page files. Leave empty for a database graph."
-              value={d.get('logseq_graph_dir')}
-              onChange={(v) => d.set('logseq_graph_dir', v)}
-              onBlur={d.commit}
-              after={<ChooseFolder start={d.get('logseq_graph_dir')} onPick={(v) => d.choose('logseq_graph_dir', v)} />}
-            />
-            {problem && <p className={styles.warning}>{problem}</p>}
-            <SelectField
-              label="What goes to Logseq"
-              value={d.get('logseq_content')}
-              onChange={(v) => d.choose('logseq_content', v === 'executive' || v === 'all' ? v : 'summary')}
-              options={[
-                { value: 'executive', label: 'Executive summary (the first section)' },
-                { value: 'summary', label: 'Full summary' },
-                { value: 'all', label: 'Everything: summary, notes and transcript' },
-              ]}
-            />
-          </div>
-          <LogseqDbSettings />
-          <BatchExport logseqProblem={folders.data?.logseq_problem ?? null} />
-        </>
-      )}
+            <h3 className={styles.subTitle}>Logseq</h3>
+            <div className={styles.folders}>
+              <SelectField
+                label="Kind of graph"
+                hint="A database graph has no pages folder on this PC, and is reached through Logseq while it is open."
+                value={kind}
+                onChange={(v) => pick(v === 'db' || v === 'files' ? v : 'none')}
+                options={GRAPH_KINDS}
+              />
+              {kind === 'files' && (
+                <>
+                  <TextField
+                    label="Graph folder"
+                    hint="The folder that holds the graph's pages and journals folders."
+                    value={d.get('logseq_graph_dir')}
+                    onChange={(v) => d.set('logseq_graph_dir', v)}
+                    onBlur={d.commit}
+                    after={<ChooseFolder start={d.get('logseq_graph_dir')} onPick={(v) => d.choose('logseq_graph_dir', v)} />}
+                  />
+                  {problem && <p className={styles.warning}>{problem}</p>}
+                </>
+              )}
+              {kind === 'db' && <LogseqDbSettings />}
+              {kind !== 'none' && (
+                <SelectField
+                  label="What is sent"
+                  value={d.get('logseq_content')}
+                  onChange={(v) => d.choose('logseq_content', v === 'executive' || v === 'all' ? v : 'summary')}
+                  options={[
+                    { value: 'executive', label: 'Executive summary (the first section)' },
+                    { value: 'summary', label: 'Full summary' },
+                    { value: 'all', label: 'Everything: summary, notes and transcript' },
+                  ]}
+                />
+              )}
+            </div>
+            <BatchExport logseqProblem={folders.data?.logseq_problem ?? null} />
+          </>
+        )
+      }}
     </SettingsSection>
   )
 }
@@ -83,7 +119,7 @@ function BatchExport({ logseqProblem }: { logseqProblem: string | null }) {
   return (
     <div className={styles.batch}>
       <h3 className={styles.subTitle}>Export several meetings</h3>
-      <p className={styles.hint}>From one space or all, by tag, by dates or both. Meetings still being processed are left out.</p>
+      <p className={styles.sectionText}>From one space or all, by tag, by dates or both. Meetings still being processed are left out.</p>
       <div className={styles.batchFields}>
         <SelectField
           label="Space"

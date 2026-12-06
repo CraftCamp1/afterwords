@@ -95,7 +95,7 @@ export function RetentionSettings({ settings }: { settings: Settings }) {
       </div>
       <p className={styles.sectionText}>
         Off unless you turn it on. The rules run in the background shortly after the app starts and then once a day,
-        never during a recording. Meetings marked Keep, and meetings still recording or being processed, are left alone.
+        never during a recording. Protected meetings, and meetings still recording or being processed, are left alone.
       </p>
 
       <div className={styles.retentionRule}>

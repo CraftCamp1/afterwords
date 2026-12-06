@@ -198,7 +198,7 @@ function MeetingView({
   }
   const noteTabs: TabItem<Part | 'comparison'>[] = [
     { key: 'notes', label: 'Your notes', short: 'Notes', id: tabId('notes') },
-    { key: 'others', label: 'Notes from others', short: 'Others', count: detail.other_notes?.length, id: tabId('others') },
+    { key: 'others', label: 'Compare', short: 'Compare', count: detail.other_notes?.length, id: tabId('others') },
   ]
   // While recording there is only the notepad.
   const tabs: TabItem<Part | 'comparison'>[] =
@@ -207,7 +207,7 @@ function MeetingView({
       : [
           ...summaryTab,
           ...(meeting.recorded ? [itemsTab, ...noteTabs] : [...noteTabs, itemsTab]),
-          ...(detail.comparison ? [{ key: 'comparison' as const, label: 'Comparison', count: toChoose, countLabel: `${String(toChoose)} left to choose`, id: tabId('comparison') }] : []),
+          ...(detail.comparison ? [{ key: 'comparison' as const, label: 'Differences', count: toChoose, countLabel: `${String(toChoose)} left to choose`, id: tabId('comparison') }] : []),
         ]
   const selectedTab = tabs.length === 0 ? null : comparisonOpen ? 'comparison' : part
   const selectTab = (key: Part | 'comparison') => {
@@ -274,7 +274,7 @@ function MeetingView({
               <span title="Deleted automatically after the retention time in Settings">Audio kept on this PC</span>
             )}
             {meeting.archived && <span>Archived</span>}
-            {meeting.keep && <span title="Never archived or deleted by the rules for old meetings">Kept</span>}
+            {meeting.keep && <span title="Never archived or deleted by the rules for old meetings">Protected</span>}
           </div>
           <MeetingDetails detail={detail} />
           {state.kind === 'processing' && (
@@ -340,7 +340,6 @@ function MeetingView({
                   <ActionItemsBlock meetingId={meeting.id} hasSummary={detail.summary != null} />
                 </div>
                 <div className={styles.part} hidden={shown !== 'others'}>
-                  <OtherNotesSection ref={othersRef} detail={detail} liveJob={liveJob} />
                   {detail.comparison && (
                     <CompareResult
                       ref={combinedRef}
@@ -351,6 +350,7 @@ function MeetingView({
                       paused={state.kind === 'comparing'}
                     />
                   )}
+                  <OtherNotesSection ref={othersRef} detail={detail} liveJob={liveJob} />
                 </div>
               </>
             )}

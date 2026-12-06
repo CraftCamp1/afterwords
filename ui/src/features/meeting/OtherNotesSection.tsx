@@ -41,7 +41,10 @@ export function OtherNotesSection({ detail, liveJob, ref }: Props) {
         Notes from others
       </h2>
       {notes.length === 0 && !adding && (
-        <p className={styles.empty}>Notes someone else took in this meeting, to compare with yours and combine.</p>
+        <p className={styles.empty}>
+          Add the notes someone else took in this meeting. Compare then shows where they and your notes differ, and
+          writes combined notes that appear here.
+        </p>
       )}
       {notes.length > 0 && (
         <ul className={styles.notes}>

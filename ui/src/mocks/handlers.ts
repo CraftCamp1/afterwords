@@ -1134,6 +1134,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     created_at: r.created_at,
     index_state: r.index_state,
     index_error: r.index_error,
+    // A run over an indexed folder shows a share; a first run is still listing its files.
+    index_progress: r.index_state === 'indexing' && r.last_indexed_at ? 0.42 : null,
     last_indexed_at: r.last_indexed_at,
     file_count: r.file_count,
     symbol_count: r.symbol_count,

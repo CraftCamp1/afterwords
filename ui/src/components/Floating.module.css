@@ -76,6 +76,18 @@
   color: var(--muted);
 }
 
+.rule {
+  height: 1px;
+  margin: 4px 10px;
+  background: var(--divider);
+}
+
+.groupLabel {
+  padding: 6px 10px 2px;
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+
 .itemText {
   display: grid;
   flex: 1;

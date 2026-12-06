@@ -6,6 +6,7 @@ import { Button } from '../../components/Button'
 import { Field } from '../../components/Field'
 import floating from '../../components/Floating.module.css'
 import { Popover } from '../../components/Popover'
+import { ProgressBar } from '../../components/ProgressBar'
 import { ErrorState, Loading } from '../../components/States'
 import { cleanFolder, repoChangeText, repoCounts, repoStateText } from '../../lib/code'
 import { cx } from '../../lib/cx'
@@ -93,12 +94,18 @@ function RepoRow({ repo, onRemoved }: { repo: CodeRepo; onRemoved: () => void })
         </p>
         <p className={styles.repoPath}>{repo.path}</p>
         <p className={cx(styles.repoState, trouble && styles.repoTrouble)}>{repoStateText(repo)}</p>
-        <p className={cx(styles.hint, 'num')}>
-          {repo.last_indexed_at
-            ? `${repoCounts(repo)}, last indexed ${formatDateTime(new Date(repo.last_indexed_at))}.`
-            : 'Nothing indexed yet.'}
-          {repo.truncated && ' The folder has more files than are indexed.'}
-        </p>
+        {indexing ? (
+          <div className={styles.repoProgress}>
+            <ProgressBar value={repo.index_progress ?? 0} label={`Indexing ${repo.name}`} working={repo.index_progress == null} />
+          </div>
+        ) : (
+          <p className={cx(styles.hint, 'num')}>
+            {repo.last_indexed_at
+              ? `${repoCounts(repo)}, last indexed ${formatDateTime(new Date(repo.last_indexed_at))}.`
+              : 'Nothing indexed yet.'}
+            {repo.truncated && ' The folder has more files than are indexed.'}
+          </p>
+        )}
         {index.error && <p className={styles.error}>Not started: {errorText(index.error)}</p>}
       </div>
       <div className={styles.repoActions}>

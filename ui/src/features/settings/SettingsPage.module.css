@@ -22,12 +22,12 @@
 .reading {
   flex: 1;
   min-width: 0;
-  max-width: var(--reading-width);
+  max-width: 820px;
 }
 
 .section {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-5);
   padding-bottom: var(--space-6);
 }
 
@@ -52,7 +52,7 @@
 .sectionText {
   margin: 0;
   color: var(--muted);
-  font-size: var(--fs-label);
+  font-size: var(--fs-ui);
 }
 
 .hint {
@@ -166,7 +166,7 @@
 
 .folders {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-5);
 }
 
 .batch {
@@ -176,8 +176,10 @@
 }
 
 .subTitle {
-  margin: 0;
-  font-size: var(--fs-ui);
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--divider);
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 
@@ -312,6 +314,11 @@
   margin-top: var(--space-1);
   color: var(--muted);
   font-size: var(--fs-label);
+}
+
+.repoProgress {
+  max-width: 360px;
+  margin-top: var(--space-1);
 }
 
 /* A missing folder or a failed run is said in plain text, not muted. */

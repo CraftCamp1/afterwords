@@ -22,6 +22,7 @@ describe('repoStateText', () => {
   it('says a first run and a later run differently', () => {
     expect(repoStateText(repo({ index_state: 'indexing', last_indexed_at: null }))).toMatch(/^Indexing the folder/)
     expect(repoStateText(repo({ index_state: 'indexing' }))).toBe('Indexing the changed files…')
+    expect(repoStateText(repo({ index_state: 'indexing', index_progress: 0.416 }))).toBe('Indexing: 42% of the files gone through.')
   })
 
   it('gives the reason of a failed run as one sentence', () => {

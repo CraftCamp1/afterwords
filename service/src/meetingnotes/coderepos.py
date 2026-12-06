@@ -417,6 +417,7 @@ def _index(
     for number, rel in enumerate(candidates, start=1):
         if stop.is_set():
             raise IndexStopped
+        on_progress((number - 1) / len(candidates))
         if time.monotonic() - written_at > HEARTBEAT_S:
             _write(conn, repo.id, batch, touched)
             batch, touched, batch_bytes = [], [], 0
@@ -454,7 +455,6 @@ def _index(
             _write(conn, repo.id, batch, touched)
             batch, touched, batch_bytes = [], [], 0
             written_at = time.monotonic()
-            on_progress(number / max(len(candidates), 1))
     gone = [file_id for path, (file_id, *_rest) in known.items() if path not in kept]
     _write(conn, repo.id, batch, touched, gone)
     store.finish_repo_index(

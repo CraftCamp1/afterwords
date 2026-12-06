@@ -1326,6 +1326,11 @@ class CodeRepo(BaseModel):
         " is not there (the last index is kept); failed: see index_error"
     )
     index_error: str | None = Field(description="Why the last run did not finish; no file names")
+    index_progress: float | None = Field(
+        default=None,
+        description="While indexing: the share of the files gone through, 0 to 1; null while the files"
+        " are still being listed, or when no run is going",
+    )
     last_indexed_at: str | None
     file_count: int
     symbol_count: int

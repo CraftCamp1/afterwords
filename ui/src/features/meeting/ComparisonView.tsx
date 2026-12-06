@@ -35,7 +35,7 @@ export function ComparisonView({ detail, liveJob, version, onOpenLine, headingRe
   return (
     <section className={styles.view} aria-labelledby={headingId}>
       <h2 ref={headingRef} id={headingId} className={styles.heading} tabIndex={-1}>
-        Comparison
+        Differences
       </h2>
       {older && <p className={styles.muted}>{OLDER_VERSION_HINT}</p>}
       <CompareRunStatus detail={detail} liveJob={liveJob} />

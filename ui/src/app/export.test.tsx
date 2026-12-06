@@ -183,7 +183,7 @@ describe('save and send', () => {
   it('saves a Markdown file and shows its path in the status text', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Save as Markdown file' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Markdown file' }))
     const path = await screen.findByText(/^C:\\Users\\you\\Documents\\Meeting notes\\.+ Weekly sync- release planning\.md$/)
     const status = path.closest('[title]')
     expect(status).toHaveTextContent(/^Saved to/)
@@ -197,10 +197,11 @@ describe('save and send', () => {
     const { user, db } = renderApp('default', '#/meetings/7')
     db.settings.logseq_graph_dir = 'D:\\Notes\\graph'
     const menu = await openMore(user)
-    for (const name of [/Save as Markdown file/, /Send to Logseq/]) {
+    for (const name of [/^Markdown file/, /^Logseq/]) {
       const item = within(menu).getByRole('menuitem', { name })
       await waitFor(() => expect(item).toHaveTextContent('Still being processed'))
       expect(item).toHaveAttribute('aria-disabled', 'true')
+      expect(within(menu).getByRole('group', { name: 'Send to' })).toContainElement(item)
     }
     expect(db.exported.size).toBe(0)
   })
@@ -211,7 +212,7 @@ describe('save and send', () => {
     await openTab(user, 'Your notes')
     await user.type(await screen.findByRole('textbox', { name: 'Your notes' }), ' more')
     await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Save as Markdown file' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Markdown file' }))
     expect(await screen.findByText(/^Notes not saved, so nothing was exported/)).toBeInTheDocument()
     expect(db.exported.size).toBe(0)
   })
@@ -220,7 +221,7 @@ describe('save and send', () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     db.exportFailure = { status: 503, detail: 'The export could not be written (PermissionError).' }
     await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Save as Markdown file' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Markdown file' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Export failed: The export could not be written (PermissionError).',
     )
@@ -229,7 +230,7 @@ describe('save and send', () => {
   it('keeps Send to Logseq unavailable until the folder is set', async () => {
     const { user } = renderApp('default', '#/meetings/1')
     const menu = await openMore(user)
-    const item = await within(menu).findByRole('menuitem', { name: /Send to Logseq/ })
+    const item = await within(menu).findByRole('menuitem', { name: /^Logseq/ })
     await waitFor(() => expect(item).toHaveAttribute('aria-disabled', 'true'))
     expect(item).toHaveTextContent('Set the Logseq folder in Settings')
     await user.click(item)
@@ -240,13 +241,13 @@ describe('save and send', () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     db.settings.logseq_graph_dir = 'D:\\Notes\\graph'
     await openMore(user)
-    const item = screen.getByRole('menuitem', { name: 'Send to Logseq' })
+    const item = screen.getByRole('menuitem', { name: 'Logseq' })
     await waitFor(() => expect(item).not.toHaveAttribute('aria-disabled'))
     await user.click(item)
     await screen.findByText(/^\d{4}-\d{2}-\d{2} Weekly sync- release planning$/)
     expect(screen.getByText(/^Sent to Logseq:/)).toBeInTheDocument()
     await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Send to Logseq' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Logseq' }))
     await screen.findByText(/^Updated in Logseq:/)
   })
 
@@ -254,17 +255,17 @@ describe('save and send', () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     db.logseqDb = { chosen: 'Demo', open: 'Other', token: true, running: true }
     await openMore(user)
-    const item = await screen.findByRole('menuitem', { name: 'Send to Logseq graph "Demo"' })
+    const item = await screen.findByRole('menuitem', { name: 'Logseq graph "Demo"' })
     // No graph folder is set, so the folder export is not offered beside it.
-    expect(screen.queryByRole('menuitem', { name: 'Send to Logseq' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Logseq' })).not.toBeInTheDocument()
     await user.click(item)
     expect(await screen.findByRole('alert')).toHaveTextContent('The graph "Other" is open in Logseq')
     db.logseqDb.open = 'Demo'
     await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Send to Logseq graph "Demo"' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Logseq graph "Demo"' }))
     await screen.findByText(/^Sent to Logseq graph "Demo":/)
     await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Send to Logseq graph "Demo"' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Logseq graph "Demo"' }))
     await screen.findByText(/^Updated in Logseq graph "Demo":/)
   })
 })
@@ -273,6 +274,8 @@ describe('export settings', () => {
   it('sets up a Logseq database graph: token, then the open graph', async () => {
     const { user, db } = renderApp('default', '#/settings/export')
     const section = await screen.findByRole('region', { name: 'Export' })
+    expect(within(section).queryByLabelText('Logseq API token')).not.toBeInTheDocument()
+    await user.selectOptions(within(section).getByRole('combobox', { name: 'Kind of graph' }), 'db')
     await within(section).findByText(/^Logseq did not answer\. .* The app asks at http:\/\/127\.0\.0\.1:12315\/api\.$/)
     db.logseqDb.running = true
     db.logseqDb.open = 'Demo'
@@ -298,22 +301,29 @@ describe('export settings', () => {
     await waitFor(() => expect(db.logseqDb.token).toBe(false))
   })
 
-  it('saves the folders and shows the default and a folder that is not a graph', async () => {
+  it('saves the folders, shows the default and a folder that is not a graph, and keeps one kind of graph', async () => {
     const { user, db } = renderApp('default', '#/settings/export')
     const section = await screen.findByRole('region', { name: 'Export' })
-    const files = within(section).getByRole('textbox', { name: 'Folder for Markdown files' })
+    const files = within(section).getByRole('textbox', { name: 'Folder' })
+    const kind = within(section).getByRole('combobox', { name: 'Kind of graph' })
+    expect(kind).toHaveValue('none')
+    await user.selectOptions(kind, 'files')
     await waitFor(() => expect(files).toHaveAttribute('placeholder', 'C:\\Users\\you\\Documents\\Meeting notes'))
-    const logseq = within(section).getByRole('textbox', { name: 'Logseq graph folder' })
+    const logseq = within(section).getByRole('textbox', { name: 'Graph folder' })
     await user.type(logseq, 'D:\\not-a-graph')
     await user.tab()
     await waitFor(() => expect(db.settings.logseq_graph_dir).toBe('D:\\not-a-graph'))
     await within(section).findByText(/does not look like a graph/)
+    await user.selectOptions(kind, 'db')
+    await waitFor(() => expect(db.settings.logseq_graph_dir).toBe(''))
+    expect(within(section).queryByRole('textbox', { name: 'Graph folder' })).not.toBeInTheDocument()
   })
 
   it('saves what goes to Logseq', async () => {
     const { user, db } = renderApp('default', '#/settings/export')
     const section = await screen.findByRole('region', { name: 'Export' })
-    const choice = await within(section).findByRole('combobox', { name: 'What goes to Logseq' })
+    await user.selectOptions(within(section).getByRole('combobox', { name: 'Kind of graph' }), 'files')
+    const choice = await within(section).findByRole('combobox', { name: 'What is sent' })
     expect(choice).toHaveValue('summary')
     await user.selectOptions(choice, 'executive')
     await waitFor(() => expect(db.settings.logseq_content).toBe('executive'))
