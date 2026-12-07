@@ -4120,6 +4120,90 @@
         }
       }
     },
+    "/meetings/{meeting_id}/speakers/{label}/clip": {
+      "get": {
+        "tags": [
+          "transcript"
+        ],
+        "summary": "Get Speaker Clip",
+        "description": "A few seconds from the speaker's longest line, to hear who it is before naming them. 409\nfor someone without lines, once the audio is deleted, or while a recording runs (the clip\nwould be recorded with the computer audio).",
+        "operationId": "getSpeakerClip",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "label",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Label"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeakerClip"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/series": {
       "get": {
         "tags": [
@@ -15169,6 +15253,20 @@
           "name"
         ],
         "title": "SpeakerAdd"
+      },
+      "SpeakerClip": {
+        "properties": {
+          "wav_base64": {
+            "type": "string",
+            "title": "Wav Base64",
+            "description": "A few seconds of the speaker's voice, as a WAV file"
+          }
+        },
+        "type": "object",
+        "required": [
+          "wav_base64"
+        ],
+        "title": "SpeakerClip"
       },
       "SpeakerRename": {
         "properties": {

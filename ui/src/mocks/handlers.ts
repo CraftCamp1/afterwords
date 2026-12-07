@@ -1129,6 +1129,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     decisions: db.decisions.filter((d) => d.series_id === series.id).length,
   })
 
+  /** A valid WAV file with 10 ms of silence. */
+  const SILENT_WAV = 'UklGRmYBAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YUIBAAAA' + 'A'.repeat(428)
+
   const words = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
 
   /** The service's rule in short: lines under "## Decisions", and the standing decision sharing most words. */
@@ -1937,6 +1940,16 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         m.speakers.find((s) => s.label === label)?.display_name ?? label
       const segments = m.segments.map((s) => ({ ...s, speaker: name(s.speaker) }))
       return json({ segments, text: segments.map((s) => `${s.speaker ?? ''}: ${s.text}`).join('\n'), speakers: m.speakers })
+    }),
+
+    http.get(url('/meetings/:id/speakers/:label/clip'), ({ params }) => {
+      const m = find(params.id)
+      const speaker = m?.speakers.find((s) => s.label === params.label)
+      if (!m || !speaker) return problem(404, `meeting ${String(params.id)} has no such speaker`)
+      if (speaker.added) return problem(409, 'this participant has no lines to play')
+      if (!m.has_audio) return problem(409, 'the audio was deleted, so there is nothing to play')
+      db.clipsPlayed.push(speaker.label)
+      return json({ wav_base64: SILENT_WAV })
     }),
 
     http.put(url('/meetings/:id/speakers/:label'), async ({ params, request }) => {

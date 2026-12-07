@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { MAX_PICTURE_BYTES, toBase64, TOO_LARGE } from '../lib/pictures'
+import { playWav } from '../lib/playClip'
 import { withChoices } from '../lib/compare'
 import { liveLink, type LiveLink } from '../lib/status'
 import { api, IMPORT_TIMEOUT_MS, timedFetch } from './client'
@@ -926,6 +927,18 @@ export function useAddSpeaker(id: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.transcript(id) })
       void queryClient.invalidateQueries({ queryKey: keys.meeting(id) })
+    },
+  })
+}
+
+/** Fetches a few seconds of the speaker's voice and plays them. */
+export function usePlaySpeakerClip(id: number) {
+  return useMutation({
+    mutationFn: async (label: string) => {
+      const clip = await api((c) =>
+        c.GET('/meetings/{meeting_id}/speakers/{label}/clip', { params: { path: { meeting_id: id, label } } }),
+      )
+      await playWav(clip.wav_base64)
     },
   })
 }

@@ -775,6 +775,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meetings/{meeting_id}/speakers/{label}/clip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Speaker Clip
+         * @description A few seconds from the speaker's longest line, to hear who it is before naming them. 409
+         *     for someone without lines, once the audio is deleted, or while a recording runs (the clip
+         *     would be recorded with the computer audio).
+         */
+        get: operations["getSpeakerClip"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/series": {
         parameters: {
             query?: never;
@@ -4616,6 +4638,14 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** SpeakerClip */
+        SpeakerClip: {
+            /**
+             * Wav Base64
+             * @description A few seconds of the speaker's voice, as a WAV file
+             */
+            wav_base64: string;
+        };
         /** SpeakerRename */
         SpeakerRename: {
             /**
@@ -7717,6 +7747,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Speaker"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getSpeakerClip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                label: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeakerClip"];
                 };
             };
             /** @description Unauthorized */

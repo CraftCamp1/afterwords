@@ -335,6 +335,10 @@ class Speaker(BaseModel):
     added: bool = Field(False, description="Added by hand, with no lines of their own in the transcript")
 
 
+class SpeakerClip(BaseModel):
+    wav_base64: str = Field(description="A few seconds of the speaker's voice, as a WAV file")
+
+
 class OtherNote(BaseModel):
     id: int
     meeting_id: int

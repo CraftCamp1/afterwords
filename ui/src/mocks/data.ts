@@ -156,6 +156,8 @@ export interface MockDb {
   decisions: Decision[]
   /** What was said about a found decision line, by `${meetingId}:${key}`. */
   decisionOutcomes: Map<string, { outcome: 'recorded' | 'same' | 'ignored'; versionId: number | null }>
+  /** Labels of the speakers a clip was asked for, in order. */
+  clipsPlayed: string[]
   /** For trying a failed export: the service's answer to every write. */
   exportFailure: { status: number; detail: string } | null
   /** The chosen Logseq database graph, and the graph open in Logseq. */
@@ -1292,6 +1294,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     series: [],
     decisions: [],
     decisionOutcomes: new Map(),
+    clipsPlayed: [],
     exportFailure: null,
     logseqDb: { chosen: '', open: '', token: false, running: false },
     speechDevices: [

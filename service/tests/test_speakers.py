@@ -640,6 +640,36 @@ def test_api_labels_again_looks_for_the_number_of_voices_the_person_gave(tmp_pat
         assert diarizer.speakers is None
 
 
+def test_api_plays_a_clip_of_a_speaker_while_the_audio_is_kept(tmp_path, monkeypatch):
+    import base64
+    import io
+
+    import soundfile as sf
+
+    deps = make_deps(tmp_path, monkeypatch, diarizer=FakeDiarizer([SpeakerTurn(0, 2000, "SPEAKER_00")]))
+    meeting_id = system_meeting(deps)
+    write_wav(deps.audio_dir_for(meeting_id) / "system.wav", 5.0)
+    with client_for(deps) as client:
+        label = client.get(f"/meetings/{meeting_id}/speakers").json()[0]["label"]
+        clip = client.get(f"/meetings/{meeting_id}/speakers/{label}/clip")
+        assert clip.status_code == 200
+        audio, rate = sf.read(io.BytesIO(base64.b64decode(clip.json()["wav_base64"])))
+        assert rate == 16000 and len(audio) == 24000
+        assert client.get(f"/meetings/{meeting_id}/speakers/nobody/clip").status_code == 404
+        added = client.post(f"/meetings/{meeting_id}/speakers", json={"name": "Kari"}).json()
+        silent = next(s["label"] for s in added if s["added"])
+        assert client.get(f"/meetings/{meeting_id}/speakers/{silent}/clip").status_code == 409
+        client.post("/recording/start")
+        recording = client.get(f"/meetings/{meeting_id}/speakers/{label}/clip")
+        client.post("/recording/stop")
+        assert recording.status_code == 409 and "recording" in recording.json()["detail"]
+        conn = deps.connect()
+        store.update_meeting(conn, meeting_id, audio_deleted_at=store.now_iso())
+        conn.close()
+        gone = client.get(f"/meetings/{meeting_id}/speakers/{label}/clip")
+        assert gone.status_code == 409 and "deleted" in gone.json()["detail"]
+
+
 def test_api_add_labels_is_409_once_audio_is_gone(deps):
     meeting_id = system_meeting(deps)
     conn = deps.connect()

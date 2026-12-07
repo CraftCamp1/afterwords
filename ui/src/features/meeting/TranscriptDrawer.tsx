@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
-import { useMeeting, useRemoveSpeaker, useRenameSpeaker, useTranscript } from '../../api/queries'
+import { useMeeting, usePlaySpeakerClip, useRemoveSpeaker, useRenameSpeaker, useTranscript } from '../../api/queries'
 import type { Job, Meeting, Speaker } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
@@ -250,6 +250,8 @@ export function RemoveSpeakerDialog({ meetingId, speaker, onClose }: { meetingId
 function SpeakerName({ meetingId, speaker }: { meetingId: number; speaker: Speaker }) {
   const rename = useRenameSpeaker(meetingId)
   const remove = useRemoveSpeaker(meetingId)
+  const play = usePlaySpeakerClip(meetingId)
+  const hasAudio = useMeeting(meetingId).data?.meeting.has_audio ?? false
   const [draft, setDraft] = useState<string | null>(null)
   const [removing, setRemoving] = useState(false)
   const name = speaker.display_name ?? speaker.label
@@ -260,6 +262,18 @@ function SpeakerName({ meetingId, speaker }: { meetingId: number; speaker: Speak
         <span className={cx(styles.speakerName, speaker.is_me && styles.me)}>{name}</span>
         {speaker.display_name && !speaker.added && <span className={styles.originalLabel}>{speaker.label}</span>}
         <span className={styles.speakerActions}>
+          {hasAudio && !speaker.added && (
+            <button
+              type="button"
+              className={cx(styles.speakerAction, 'press')}
+              disabled={play.isPending}
+              onClick={() => play.mutate(speaker.label)}
+              aria-label={`Play a clip of ${name}`}
+              title="Play a clip"
+            >
+              <Icon name="play" size={15} />
+            </button>
+          )}
           <button
             type="button"
             className={cx(styles.speakerAction, 'press')}
@@ -281,7 +295,11 @@ function SpeakerName({ meetingId, speaker }: { meetingId: number; speaker: Speak
             </button>
           )}
         </span>
-        {(rename.error ?? remove.error) && <span className={styles.error} role="alert">{errorText(rename.error ?? remove.error)}</span>}
+        {(rename.error ?? remove.error ?? play.error) && (
+          <span className={styles.error} role="alert">
+            {errorText(rename.error ?? remove.error ?? play.error)}
+          </span>
+        )}
         {removing && <RemoveSpeakerDialog meetingId={meetingId} speaker={speaker} onClose={() => setRemoving(false)} />}
       </span>
     )

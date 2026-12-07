@@ -31,6 +31,7 @@ from meetingnotes import api_models as m
 from meetingnotes import (
     audio_import,
     backup,
+    clips,
     coderepos,
     config,
     decisions,
@@ -1732,6 +1733,27 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         return m.Speaker.model_validate(asdict(speaker))
+
+    @app.get(
+        "/meetings/{meeting_id}/speakers/{label}/clip",
+        operation_id="getSpeakerClip",
+        tags=["transcript"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def get_speaker_clip(meeting_id: m.DbId, label: str) -> m.SpeakerClip:
+        """A few seconds from the speaker's longest line, to hear who it is before naming them. 409
+        for someone without lines, once the audio is deleted, or while a recording runs (the clip
+        would be recorded with the computer audio)."""
+        meeting_or_404(meeting_id)
+        if state.session is not None:
+            raise HTTPException(409, "a recording is running; play the clip when it has stopped")
+        try:
+            wav = clips.speaker_clip(conn(), meeting_id, label)
+        except KeyError:
+            raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return m.SpeakerClip(wav_base64=base64.b64encode(wav).decode("ascii"))
 
     @app.delete(
         "/meetings/{meeting_id}/speakers/{label}",
