@@ -236,7 +236,7 @@ describe('the app against the mock service', () => {
     db.spaces.push({ key: 'side', name: 'Side project', export_dir: '' })
     const moved = db.meetings.find((m) => m.title === 'Kaffeprat om flytting')
     if (moved) moved.space = 'side'
-    expect((await screen.findByText('Kaffeprat om flytting')).closest('button')).toHaveTextContent('Side project')
+    expect(await screen.findByRole('button', { name: /Kaffeprat om flytting/ })).toHaveTextContent('Side project')
     await pickSpace(user, 'Side project')
     const list = await screen.findByRole('region', { name: 'Side project' })
     await waitFor(() => expect(within(list).queryByText('Weekly sync: release planning')).not.toBeInTheDocument())

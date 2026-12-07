@@ -263,8 +263,21 @@ describe('the front page', () => {
     renderApp('#/')
     const meetings = await screen.findByRole('region', { name: 'Latest meetings' })
     expect(within(meetings).getAllByRole('link').length).toBeGreaterThan(0)
-    expect(within(meetings).getAllByRole('link').length).toBeLessThanOrEqual(4)
-    const items = await screen.findByRole('region', { name: 'Open action items' })
+    expect(within(meetings).getAllByRole('link').length).toBeLessThanOrEqual(5)
+    const items = await screen.findByRole('region', { name: 'Action items' })
     expect(within(items).getAllByRole('link')[0]).toHaveAttribute('href', expect.stringMatching(/^#\/(meetings\/\d+|action-items)$/))
+  })
+
+  it('ticks an action item off and moves focus to the next one', async () => {
+    const { user } = renderApp('#/')
+    const items = await screen.findByRole('region', { name: 'Action items' })
+    const boxes = within(items).getAllByRole('checkbox')
+    const [first, second] = boxes
+    if (!first || !second) throw new Error('needs two open items')
+    const next = second.getAttribute('aria-label')
+    await user.click(first)
+    await waitFor(() => expect(within(items).getAllByRole('checkbox')[0]).toHaveAccessibleName(next ?? ''))
+    expect(within(items).getAllByRole('checkbox')[0]).toHaveFocus()
+    expect(within(items).getByRole('status')).toHaveTextContent(/^Marked done: /)
   })
 })

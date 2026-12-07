@@ -93,7 +93,7 @@ export function MeetingPane(props: Props) {
           <SidebarButton />
         </header>
         <div className={styles.scroll}>
-          <div className={styles.reading}>
+          <div className={notice || searching || firstRun ? styles.reading : undefined}>
             {notice ? (
               <Notice text={notice} />
             ) : searching ? null : firstRun ? (

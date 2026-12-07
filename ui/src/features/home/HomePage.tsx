@@ -1,15 +1,19 @@
-import { useActionItems, useMeetings, usePendingDecisions } from '../../api/queries'
+import { useEffect, useRef, useState } from 'react'
+import { errorText } from '../../api/errors'
+import { useActionItemActions, useActionItems, useMeetings, usePendingDecisions } from '../../api/queries'
 import type { MeetingsQuery } from '../../api/types'
 import button from '../../components/Button.module.css'
 import { formatDay, groupItems, ownerOf, setDate } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import type { SpaceFilter } from '../../lib/filters'
-import { formatDateTime } from '../../lib/format'
+import { formatLength, formatTime } from '../../lib/format'
 import { useToday } from '../../lib/useToday'
+import controls from '../../styles/controls.module.css'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
 import styles from './Home.module.css'
 
-const MEETINGS = 4
+const MEETINGS = 5
+const DECISIONS = 4
 const ITEMS = 5
 
 interface Props {
@@ -21,6 +25,7 @@ interface Props {
 /** What shows before a meeting is picked: the latest meetings and the action items that wait. */
 export function HomePage({ query, space }: Props) {
   const today = useToday()
+  const { tick } = useActionItemActions()
   const { pending } = usePendingDeletesState()
   const meetings = (useMeetings(query).data ?? []).filter((m) => !pending.some((p) => p.id === m.id))
   const items = useActionItems(space === 'all' ? {} : { space }).data ?? []
@@ -30,66 +35,116 @@ export function HomePage({ query, space }: Props) {
   // Only for meetings in the list, so the section follows its space and filters.
   const decisions = (usePendingDecisions().data ?? []).filter((d) => meetings.some((m) => m.id === d.meeting_id))
 
+  const list = useRef<HTMLUListElement>(null)
+  const more = useRef<HTMLAnchorElement>(null)
+  const ticked = useRef<number | null>(null)
+  const [said, setSaid] = useState('')
+  // The ticked row leaves the list, so focus moves to the row that took its place.
+  useEffect(() => {
+    if (ticked.current == null) return
+    const next = list.current?.querySelectorAll('input')[ticked.current] ?? more.current
+    ticked.current = null
+    next?.focus()
+  }, [open.length])
+  const openIn = (meetingId: number) => open.filter((i) => i.meeting_id === meetingId).length
+
   return (
     <section className={styles.home} aria-label="Start">
       <h1 className={styles.title}>{today.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
       <div className={styles.columns}>
-        {meetings.length > 0 && (
-          <section aria-labelledby="home-meetings">
-            <h2 id="home-meetings" className={styles.heading}>
-              Latest meetings
-            </h2>
-            <ul className={styles.list}>
-              {meetings.slice(0, MEETINGS).map((m) => (
-                <li key={m.id}>
-                  <a className={styles.row} href={`#/meetings/${String(m.id)}`}>
-                    <span className={styles.main}>{m.title}</span>
-                    <span className={styles.meta}>{formatDateTime(new Date(m.started_at))}</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <div className={styles.wide}>
+          {meetings.length > 0 && (
+            <section className={styles.group} aria-labelledby="home-meetings">
+              <h2 id="home-meetings" className={styles.heading}>
+                Latest meetings
+              </h2>
+              <ul className={styles.list}>
+                {meetings.slice(0, MEETINGS).map((m) => {
+                  const started = new Date(m.started_at)
+                  const waiting = openIn(m.id)
+                  return (
+                    <li key={m.id}>
+                      <a className={styles.card} href={`#/meetings/${String(m.id)}`}>
+                        <span className={styles.date}>
+                          <span className={styles.day}>{started.getDate()}</span>
+                          <span className={styles.month}>{started.toLocaleDateString(undefined, { month: 'short' })}</span>
+                        </span>
+                        <span className={styles.text}>
+                          <span className={styles.main}>{m.title}</span>
+                          <span className={styles.meta}>{[formatTime(started), formatLength(m.duration_ms)].filter(Boolean).join(' · ')}</span>
+                        </span>
+                        {waiting > 0 && <span className={styles.pill}>{waiting} open items</span>}
+                      </a>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          )}
+          {decisions.length > 0 && (
+            <section className={styles.group} aria-labelledby="home-decisions">
+              <h2 id="home-decisions" className={styles.heading}>
+                Decisions to go through
+              </h2>
+              <ul className={styles.list}>
+                {decisions.slice(0, DECISIONS).map((d) => (
+                  <li key={d.meeting_id}>
+                    <a className={styles.card} href={`#/meetings/${String(d.meeting_id)}?tab=decisions`}>
+                      <span className={styles.text}>
+                        <span className={styles.main}>{d.title}</span>
+                        <span className={styles.meta}>
+                          {d.count} found{d.series_id == null ? ' · no series yet' : ''}
+                        </span>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
         {open.length > 0 && (
-          <section aria-labelledby="home-items">
-            <h2 id="home-items" className={styles.heading}>
-              Open action items
-            </h2>
-            <ul className={styles.list}>
-              {open.slice(0, ITEMS).map((item) => (
-                <li key={item.id}>
-                  <a className={styles.row} href={`#/meetings/${String(item.meeting_id)}`}>
-                    <span className={styles.main}>{item.task}</span>
-                    <span className={styles.meta}>{[ownerOf(item), setDate(item) ? formatDay(setDate(item) ?? '') : null, item.meeting_title].filter(Boolean).join(' · ')}</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-            {open.length > ITEMS && (
-              <a className={cx(button.button, button.secondary, button.sm, styles.more)} href="#/action-items">
-                All {open.length} open action items
+          <section className={cx(styles.group, styles.side)} aria-labelledby="home-items">
+            <div className={styles.headingRow}>
+              <h2 id="home-items" className={styles.heading}>
+                Action items
+              </h2>
+              <span className={styles.pill}>{open.length} open</span>
+            </div>
+            <div className={styles.box}>
+              <ul ref={list} className={styles.items}>
+                {open.slice(0, ITEMS).map((item, index) => (
+                  <li key={item.id} className={styles.item}>
+                    <input
+                      type="checkbox"
+                      className={controls.check}
+                      checked={item.done}
+                      aria-label={`Done: ${item.task}`}
+                      onChange={() => {
+                        ticked.current = index
+                        setSaid(`Marked done: ${item.task}`)
+                        tick.mutate({ item, done: true })
+                      }}
+                    />
+                    <a className={styles.text} href={`#/meetings/${String(item.meeting_id)}`}>
+                      <span className={styles.task}>{item.task}</span>
+                      <span className={styles.meta}>{[ownerOf(item), setDate(item) ? formatDay(setDate(item) ?? '') : null, item.meeting_title].filter(Boolean).join(' · ')}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              {tick.error && (
+                <p className={styles.error} role="alert">
+                  Not marked done: {errorText(tick.error)}
+                </p>
+              )}
+              <a ref={more} className={cx(button.button, button.secondary, styles.more)} href="#/action-items">
+                All action items
               </a>
-            )}
-          </section>
-        )}
-        {decisions.length > 0 && (
-          <section aria-labelledby="home-decisions">
-            <h2 id="home-decisions" className={styles.heading}>
-              Decisions to go through
-            </h2>
-            <ul className={styles.list}>
-              {decisions.slice(0, MEETINGS).map((d) => (
-                <li key={d.meeting_id}>
-                  <a className={styles.row} href={`#/meetings/${String(d.meeting_id)}?tab=decisions`}>
-                    <span className={styles.main}>{d.title}</span>
-                    <span className={styles.meta}>
-                      {d.count} found{d.series_id == null ? ' · no series yet' : ''}
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
+              <div className="visually-hidden" role="status">
+                {said}
+              </div>
+            </div>
           </section>
         )}
       </div>
