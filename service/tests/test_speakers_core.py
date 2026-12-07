@@ -1,10 +1,10 @@
 import pytest
 
 from meetingnotes.core.speakers import (
-    MAX_CLEAR_SPEAKERS,
     MAX_GAP_MS,
     MIN_SPEAKER_MS,
     MIN_TURN_MS,
+    MINOR_SHARE,
     assign_speakers,
     drop_minor_speakers,
     final_labels,
@@ -95,17 +95,29 @@ def test_turn_order_does_not_matter():
 # drop_minor_speakers
 
 
-def test_a_few_speakers_are_all_kept_however_brief():
+def test_in_a_short_meeting_a_brief_speaker_is_kept():
     found = ["A", "B", None, "A"]
-    assert drop_minor_speakers(found, [60_000, 500, 1000, 1000]) == found
+    assert drop_minor_speakers(found, [20_000, 4000, 1000, 10_000]) == found
 
 
-def test_among_many_speakers_the_brief_ones_are_not_told_apart():
-    many = [f"S{i}" for i in range(MAX_CLEAR_SPEAKERS)]
-    found = [*many, "BRIEF", "SPLIT", "SPLIT", None]
-    half = MIN_SPEAKER_MS // 2
-    weights = [MIN_SPEAKER_MS] * len(many) + [MIN_SPEAKER_MS - 1, half, half, 1000]
-    assert drop_minor_speakers(found, weights) == [*many, None, "SPLIT", "SPLIT", None]
+def test_a_fragment_beside_a_long_speaker_is_not_told_apart():
+    long = MIN_SPEAKER_MS * 8
+    found = ["A", "FRAGMENT", "B", "SPLIT", "SPLIT", None]
+    weights = [long, MIN_SPEAKER_MS // 2, MIN_SPEAKER_MS, MIN_SPEAKER_MS // 2, MIN_SPEAKER_MS // 2, 1000]
+    assert drop_minor_speakers(found, weights) == ["A", None, "B", "SPLIT", "SPLIT", None]
+    assert MIN_SPEAKER_MS // 2 < long * MINOR_SHARE
+
+
+def test_no_speakers_found_stays_empty():
+    assert drop_minor_speakers([None, None], [1000, 1000]) == [None, None]
+    assert drop_minor_speakers([], []) == []
+
+
+@pytest.mark.parametrize("longest", [MIN_SPEAKER_MS * 20, 100_000])
+def test_a_speaker_right_at_the_floor_is_kept(longest):
+    floor = min(MIN_SPEAKER_MS, int(longest * MINOR_SHARE))
+    found = ["A", "B", "C"]
+    assert drop_minor_speakers(found, [longest, floor, floor - 1]) == ["A", "B", None]
 
 
 # final_labels

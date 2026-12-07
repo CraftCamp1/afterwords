@@ -45,8 +45,9 @@ MODEL_FILES = (
     ),
 )
 MODEL_NAME = "pyannote segmentation 3.0 + 3D-Speaker ERes2Net"
-# Measured on public two- and four-speaker samples: 0.5 split one voice in two, 0.9 merged voices.
-CLUSTER_THRESHOLD = 0.7
+# Higher merges more. Measured on real meetings with 3 and 8 people over a call: 0.7 and 0.8 split
+# each voice into several, 0.9 gave the right count, 0.95 began to merge two people.
+CLUSTER_THRESHOLD = 0.9
 MIN_DURATION_ON_S = 0.3
 MIN_DURATION_OFF_S = 0.5
 MAX_THREADS = 8

@@ -115,9 +115,9 @@ Two backends, chosen with the `speaker_backend` setting (Settings > Speaker labe
   downloads, the live job in `GET /events/state` has `activity: "downloading_speaker_model"` and its
   progress is the download's; labelling then counts from 0. `meetingnotes speakers download` fetches
   the files ahead of time. It uses half the logical processors (at least 1, at most 8); the worker's
-  lowered priority while recording covers these threads too. The clustering threshold (0.7) found the
-  right number of speakers on public two- and four-speaker samples; it has not been compared with
-  pyannote on real meetings. Licences of the package and both models: `THIRD_PARTY.md` at the repo root.
+  lowered priority while recording covers these threads too. The clustering threshold (0.9) found the
+  right number of main speakers on two recorded calls with 3 and 8 people, where 0.7 and 0.8 split
+  each voice into several; it has not been compared with pyannote on real meetings. Licences of the package and both models: `THIRD_PARTY.md` at the repo root.
 - `pyannote`: [pyannote.audio](https://github.com/pyannote/pyannote-audio) with the community-1
   pipeline. It needs the `speakers` extra, a free Hugging Face account, its model terms accepted and
   a token. Existing installs are not switched to it: choose it in Settings, or set
