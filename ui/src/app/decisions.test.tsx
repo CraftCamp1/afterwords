@@ -51,7 +51,9 @@ describe('the decision log on a meeting', () => {
     await user.click(link)
     await screen.findByRole('region', { name: 'Decisions' })
     const first = await within(block()).findByRole('group', { name: EXPORT_LINE })
-    expect(within(first).queryByRole('button', { name: 'Add to the log' })).not.toBeInTheDocument()
+    await user.click(within(first).getByRole('button', { name: 'Add to the log' }))
+    expect(screen.getByRole('menuitem', { name: 'New series…' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
     await user.click(within(first).getByRole('button', { name: 'Not a decision' }))
     const second = within(block()).getByRole('group', { name: MIGRATION_LINE })
     await user.click(within(second).getByRole('button', { name: 'Not a decision' }))
@@ -65,11 +67,11 @@ describe('the decision log on a meeting', () => {
   it('asks for a series first, then logs the lines the person confirms', async () => {
     const { user, db } = renderApp('#/meetings/1')
     await openTab(user, 'Decisions')
-    expect(within(block()).getByText(/^Put the meeting in a series/)).toBeInTheDocument()
-    await user.click(within(block()).getByRole('button', { name: 'Meeting series: none' }))
+    expect(within(block()).getByText(/^Choose a series/)).toBeInTheDocument()
+    await user.click(within(block()).getByRole('button', { name: 'Series: none' }))
     await user.click(screen.getByRole('menuitem', { name: 'New series…' }))
     await user.type(screen.getByRole('textbox', { name: 'Name of the series' }), 'Customer X{Enter}')
-    await within(block()).findByRole('button', { name: 'Meeting series: Customer X' })
+    await within(block()).findByRole('button', { name: 'Series: Customer X' })
     expect(db.meetings.find((m) => m.id === 1)?.series_id).toBe(db.series[0]?.id)
 
     const first = await within(block()).findByRole('group', { name: EXPORT_LINE })
@@ -78,6 +80,17 @@ describe('the decision log on a meeting', () => {
     await user.click(within(first).getByRole('button', { name: 'Add to the log' }))
     await within(block()).findByRole('button', { name: `Remove from the log: ${EXPORT_LINE}` })
     expect(db.decisions.map((d) => [d.number, d.status, d.title])).toEqual([[1, 'agreed', EXPORT_LINE]])
+
+    await user.click(within(block()).getByRole('button', { name: `Edit: ${EXPORT_LINE}` }))
+    await user.type(within(block()).getByRole('textbox', { name: 'Decision' }), ' Again.')
+    await user.click(within(block()).getByRole('button', { name: 'Save' }))
+    await within(block()).findByRole('button', { name: `Edit: ${EXPORT_LINE} Again.` })
+    expect(db.decisions[0]?.title).toBe(`${EXPORT_LINE} Again.`)
+    await user.click(within(block()).getByRole('button', { name: `Edit: ${EXPORT_LINE} Again.` }))
+    await user.clear(within(block()).getByRole('textbox', { name: 'Decision' }))
+    await user.type(within(block()).getByRole('textbox', { name: 'Decision' }), EXPORT_LINE)
+    await user.click(within(block()).getByRole('button', { name: 'Save' }))
+    await within(block()).findByRole('button', { name: `Remove from the log: ${EXPORT_LINE}` })
 
     const second = within(block()).getByRole('group', { name: MIGRATION_LINE })
     await user.click(within(second).getByRole('button', { name: 'Not a decision' }))
@@ -114,7 +127,7 @@ describe('the decision log on a meeting', () => {
     await waitFor(() => expect(db.decisions[0]?.status).toBe('changed'))
     expect(db.decisions[0]?.versions.map((v) => v.kind)).toEqual(['changed', 'agreed'])
 
-    await user.click(within(block()).getByRole('button', { name: 'Add a decision' }))
+    await user.click(within(block()).getByRole('button', { name: 'Add decision' }))
     const form = within(block()).getByRole('form', { name: 'Add a decision' })
     await user.type(within(form).getByRole('textbox', { name: 'What was decided' }), 'The export dialog is cancelled.')
     await user.type(within(form).getByRole('textbox', { name: 'Who decided (optional)' }), 'Kari')
@@ -208,7 +221,7 @@ describe('the decision log page', () => {
       'D-2AgreedWe keep the weekly meeting.',
     ])
 
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Meeting series' }), 'Board')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Series' }), 'Board')
     expect(await screen.findByText(/^Nothing in the log yet/)).toBeInTheDocument()
     expect(window.location.hash).toBe('#/decisions/910')
   })
@@ -241,7 +254,7 @@ describe('the decision log page', () => {
     const { user } = renderApp('#/', withLog)
     await user.click(await screen.findByRole('button', { name: 'Decision log' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Board' })).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: 'Meeting series' })).toHaveDisplayValue('Board')
+    expect(screen.getByRole('combobox', { name: 'Series' })).toHaveDisplayValue('Board')
   })
 })
 

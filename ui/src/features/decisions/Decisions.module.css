@@ -17,8 +17,73 @@
 
 .seriesRow {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.rowLabel {
+  font-size: var(--fs-label);
+  font-weight: 600;
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.rowActions a {
+  text-decoration: none;
+}
+
+.seriesPill {
+  display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
+  max-width: 320px;
+  height: 28px;
+  padding: 0 8px 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--field);
+  color: var(--text);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.seriesPill:hover,
+.seriesPill[aria-expanded='true'] {
+  background: var(--hover);
+}
+
+.callout {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: var(--radius-row);
+  background: var(--surface-2);
+  font-size: var(--fs-ui);
+}
+
+.logged {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  padding: 16px 18px;
+}
+
+.cardTools {
+  display: flex;
+  gap: 2px;
+}
+
+.cardEdit {
+  padding: 0 18px 16px 74px;
 }
 
 .muted {
@@ -26,24 +91,10 @@
   font-size: var(--fs-label);
 }
 
-.list {
-  display: grid;
-  gap: 8px;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.item {
-  padding: 10px 12px;
-  border: 1px solid var(--hair);
-  border-radius: var(--radius-box);
-}
-
 .line {
   display: grid;
-  gap: 6px;
+  gap: 8px;
+  padding: 16px 18px;
 }
 
 .text {
@@ -60,17 +111,6 @@
 .actions select {
   width: auto;
   max-width: 280px;
-}
-
-.state,
-.kind {
-  font-size: var(--fs-meta);
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.kind[data-kind='dropped'] {
-  color: var(--danger-text);
 }
 
 .number {
@@ -292,6 +332,7 @@
 .cards {
   display: grid;
   gap: 10px;
+  width: 100%;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -307,11 +348,13 @@
   position: absolute;
   top: 10px;
   right: 48px;
+  display: flex;
+  gap: 2px;
 }
 
 .cardHead {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 36px auto;
+  grid-template-columns: 44px minmax(0, 1fr) 70px auto;
   gap: 12px;
   align-items: start;
   width: 100%;

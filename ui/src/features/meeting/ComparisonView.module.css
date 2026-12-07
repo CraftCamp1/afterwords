@@ -126,23 +126,14 @@
    from on the left, what the recording says on the right. */
 .bar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px var(--space-4);
-  margin-bottom: var(--space-2);
-}
-
-.barText {
-  font-size: var(--fs-label);
-  color: var(--muted);
+  justify-content: flex-end;
 }
 
 .barActions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  margin-left: -4px;
+  gap: 8px;
 }
 
 .error {
@@ -187,18 +178,6 @@
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
-}
-
-/* Plain words, not a pill; warm while there is still something to choose. */
-.state {
-  flex: none;
-  font-size: var(--fs-meta);
-  color: var(--muted);
-}
-
-.stateOpen {
-  color: var(--text);
-  font-weight: 500;
 }
 
 .claims {

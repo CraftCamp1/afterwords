@@ -277,6 +277,10 @@ def topic_terms(text: str, *, keep_stopwords: bool = False) -> tuple[str, ...]:
     return tuple(found[:MAX_TERMS])
 
 
+# Written with dots like a module path, but only words.
+_ABBREVIATIONS = frozenset({"f.eks", "bl.a", "m.m", "o.l", "d.v.s", "m.a.o", "f.o.m", "t.o.m", "e.g", "i.e"})
+
+
 def _names_in(text: str) -> list[str]:
     names: list[str] = []
     for span in _CODE_SPAN.findall(text):
@@ -286,7 +290,7 @@ def _names_in(text: str) -> list[str]:
             if pattern is _FILE_NAME and match.group("ext").lower() not in _EXTENSIONS:
                 continue
             names.append(match.group(0).removesuffix("()"))
-    return list(dict.fromkeys(n for n in names if n))
+    return list(dict.fromkeys(n for n in names if n and n.lower() not in _ABBREVIATIONS))
 
 
 def _named_topics(summary_markdown: str) -> list[Topic]:

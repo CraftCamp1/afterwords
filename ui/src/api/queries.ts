@@ -1313,6 +1313,11 @@ export function useLogVersionActions() {
       api((c) => c.PATCH('/decisions/versions/{version_id}', { params: { path: { version_id: to.id } }, body: { kind: to.kind } })),
     onSuccess: settle,
   })
+  const setText = useMutation({
+    mutationFn: (to: { id: number; meetingId: number | null; text: string }) =>
+      api((c) => c.PATCH('/decisions/versions/{version_id}', { params: { path: { version_id: to.id } }, body: { text: to.text } })),
+    onSuccess: settle,
+  })
   const remove = useMutation({
     mutationFn: (to: { id: number; meetingId: number | null }) =>
       api((c) => c.DELETE('/decisions/versions/{version_id}', { params: { path: { version_id: to.id } } })),
@@ -1324,7 +1329,7 @@ export function useLogVersionActions() {
     // Any meeting may have fed it, so every meeting's found lines are asked for again.
     onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: keys.series }), queryClient.invalidateQueries({ queryKey: ['meeting'] })]),
   })
-  return { setKind, remove, removeDecision }
+  return { setKind, setText, remove, removeDecision }
 }
 
 export function useMeetingDecisions(meetingId: number) {

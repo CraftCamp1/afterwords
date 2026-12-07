@@ -435,7 +435,7 @@ describe('the app against the mock service', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/'))
     window.location.hash = '#/meetings/5'
     await waitFor(() => expect(window.location.hash).toBe('#/meetings/5'))
-    expect(await screen.findByText('Pick a meeting from the list.')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Start' })).toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: 'Your notes' })).not.toBeInTheDocument()
   })
 
@@ -656,7 +656,7 @@ describe('the app against the mock service', () => {
   it('leaves the page empty while a search finds nothing', async () => {
     renderApp('default', '#/?q=zebra')
     expect(await screen.findByText(/No meetings match/, undefined, WAIT)).toBeInTheDocument()
-    expect(screen.queryByText('Pick a meeting from the list.')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Start' })).not.toBeInTheDocument()
   })
 
   it('makes the meeting list one Tab stop and moves with the arrow keys', async () => {

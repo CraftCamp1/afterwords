@@ -11,11 +11,6 @@
   letter-spacing: -0.02em;
 }
 
-.lead {
-  color: var(--muted);
-  font-size: var(--fs-body);
-}
-
 .columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
@@ -63,8 +58,6 @@
 }
 
 .more {
-  display: inline-block;
   margin-top: 8px;
-  color: var(--accent-text);
-  font-size: var(--fs-ui);
+  text-decoration: none;
 }

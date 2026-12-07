@@ -1,6 +1,8 @@
 import { useActionItems, useMeetings, usePendingDecisions } from '../../api/queries'
 import type { MeetingsQuery } from '../../api/types'
+import button from '../../components/Button.module.css'
 import { formatDay, groupItems, ownerOf, setDate } from '../../lib/actionItems'
+import { cx } from '../../lib/cx'
 import type { SpaceFilter } from '../../lib/filters'
 import { formatDateTime } from '../../lib/format'
 import { useToday } from '../../lib/useToday'
@@ -29,9 +31,8 @@ export function HomePage({ query, space }: Props) {
   const decisions = (usePendingDecisions().data ?? []).filter((d) => meetings.some((m) => m.id === d.meeting_id))
 
   return (
-    <div className={styles.home}>
+    <section className={styles.home} aria-label="Start">
       <h1 className={styles.title}>{today.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
-      <p className={styles.lead}>Pick a meeting from the list.</p>
       <div className={styles.columns}>
         {meetings.length > 0 && (
           <section aria-labelledby="home-meetings">
@@ -66,7 +67,7 @@ export function HomePage({ query, space }: Props) {
               ))}
             </ul>
             {open.length > ITEMS && (
-              <a className={styles.more} href="#/action-items">
+              <a className={cx(button.button, button.secondary, button.sm, styles.more)} href="#/action-items">
                 All {open.length} open action items
               </a>
             )}
@@ -92,6 +93,6 @@ export function HomePage({ query, space }: Props) {
           </section>
         )}
       </div>
-    </div>
+    </section>
   )
 }

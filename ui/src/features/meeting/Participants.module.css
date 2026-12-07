@@ -1,5 +1,5 @@
 .pill {
-  --tag: var(--muted);
+  --tag: var(--text);
 }
 
 /* No remove button: the same space on both sides of the name, at the height of the others. */
@@ -26,4 +26,17 @@
 .addForm p {
   grid-column: 1 / -1;
   margin: 0;
+}
+
+/* The name opens the rename list, like the pencil beside the pills. */
+.name {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.name:hover {
+  text-decoration: underline;
 }

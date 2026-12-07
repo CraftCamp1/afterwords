@@ -993,11 +993,11 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Set Decision Version Kind
-         * @description Corrects whether a version agreed, changed or dropped its decision. 409 for making the first
-         *     version of a decision anything but agreed.
+         * Correct Decision Version
+         * @description Corrects whether a version agreed, changed or dropped its decision, or its wording. 409 for
+         *     making the first version of a decision anything but agreed.
          */
-        patch: operations["setDecisionVersionKind"];
+        patch: operations["correctDecisionVersion"];
         trace?: never;
     };
     "/decisions/{decision_id}": {
@@ -3025,13 +3025,12 @@ export interface components {
              */
             meeting_title?: string | null;
         };
-        /** DecisionVersionKind */
-        DecisionVersionKind: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "agreed" | "changed" | "dropped";
+        /** DecisionVersionPatch */
+        DecisionVersionPatch: {
+            /** Kind */
+            kind?: ("agreed" | "changed" | "dropped") | null;
+            /** Text */
+            text?: string | null;
         };
         /** Disagreement */
         Disagreement: {
@@ -8635,7 +8634,7 @@ export interface operations {
             };
         };
     };
-    setDecisionVersionKind: {
+    correctDecisionVersion: {
         parameters: {
             query?: never;
             header?: never;
@@ -8646,7 +8645,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DecisionVersionKind"];
+                "application/json": components["schemas"]["DecisionVersionPatch"];
             };
         };
         responses: {

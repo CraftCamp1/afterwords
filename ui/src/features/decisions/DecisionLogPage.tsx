@@ -23,7 +23,7 @@ import controls from '../../styles/controls.module.css'
 import { PrintSheet } from '../meeting/PrintSheet'
 import { SidebarButton } from '../sidebar/Sidebar'
 import styles from './Decisions.module.css'
-import { DecisionForm } from './DecisionsBlock'
+import { DecisionForm, TextEditor } from './DecisionsBlock'
 
 const KIND_WORDS: Record<DecisionKind, string> = { agreed: 'Agreed', changed: 'Changed', dropped: 'Dropped' }
 
@@ -45,7 +45,7 @@ interface Props {
   onSeries: (id: number) => void
 }
 
-/** The log of one meeting series: each decision with its history, or meeting by meeting. */
+/** The log of one series: each decision with its history, or meeting by meeting. */
 export function DecisionLogPage({ seriesId, onSeries }: Props) {
   const series = useSeries()
   const [view, setView] = useState<View>('decision')
@@ -63,7 +63,7 @@ export function DecisionLogPage({ seriesId, onSeries }: Props) {
           {series.isPending && <Loading label="Loading the decision log" />}
           {series.isError && <ErrorState title="The decision log could not be loaded" error={series.error} onRetry={() => void series.refetch()} />}
           {series.data && !shown && (
-            <p className={styles.muted}>No meeting series yet. Put a meeting in a series on its Decisions tab.</p>
+            <p className={styles.muted}>No series yet. Put a meeting in a series on its Decisions tab.</p>
           )}
           {shown && <SeriesLog key={shown.id} shown={shown} all={all} onSeries={onSeries} view={view} onView={setView} />}
         </div>
@@ -89,7 +89,7 @@ function SeriesLog({ shown, all, onSeries, view, onView }: SeriesLogProps) {
   const decisions = log.data ?? []
   const versions = decisions.flatMap((d) => d.versions).sort((a, b) => a.number - b.number || a.id - b.id)
   const meetings = new Set(versions.map((v) => v.meeting_id).filter((id) => id != null))
-  const error = actions.setKind.error ?? actions.remove.error ?? actions.removeDecision.error
+  const error = actions.setKind.error ?? actions.setText.error ?? actions.remove.error ?? actions.removeDecision.error
 
   return (
     <>
@@ -111,7 +111,7 @@ function SeriesLog({ shown, all, onSeries, view, onView }: SeriesLogProps) {
         <div className={styles.headActions}>
           {all.length > 1 && (
             <select
-              aria-label="Meeting series"
+              aria-label="Series"
               className={`${controls.select} ${styles.seriesSelect}`}
               value={shown.id}
               onChange={(e) => onSeries(Number(e.target.value))}
@@ -215,6 +215,7 @@ const firstIds = (decisions: readonly Decision[]) => new Set(decisions.map((d) =
 /** One decision as it stands now, with the meetings that agreed, changed or dropped it underneath. */
 function DecisionCard({ decision, actions, onDelete }: { decision: Decision; actions: VersionActions; onDelete: () => void }) {
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
   const historyId = useId()
   const latest = decision.versions[0]
   const first = decision.versions.at(-1)
@@ -229,9 +230,14 @@ function DecisionCard({ decision, actions, onDelete }: { decision: Decision; act
 
   return (
     <li className={styles.card} data-dropped={dropped ? '' : undefined}>
-      <Button icon="trash" variant="ghost" size="sm" className={styles.cardDelete} onClick={onDelete}>
-        {`Delete D-${String(decision.number)}`}
-      </Button>
+      <div className={styles.cardDelete}>
+        <Button icon="edit" variant="ghost" size="sm" disabled={editing} onClick={() => setEditing(true)}>
+          {`Edit D-${String(decision.number)}`}
+        </Button>
+        <Button icon="trash" variant="ghost" size="sm" onClick={onDelete}>
+          {`Delete D-${String(decision.number)}`}
+        </Button>
+      </div>
       <button
         type="button"
         className={cx(styles.cardHead, 'press')}
@@ -253,6 +259,18 @@ function DecisionCard({ decision, actions, onDelete }: { decision: Decision; act
           <Icon name="chevron" size={16} />
         </span>
       </button>
+      {editing && (
+        <div className={styles.cardEdit}>
+          <TextEditor
+            text={latest.text}
+            busy={actions.setText.isPending}
+            onCancel={() => setEditing(false)}
+            onSave={(text) =>
+              actions.setText.mutate({ id: latest.id, meetingId: latest.meeting_id ?? null, text }, { onSuccess: () => setEditing(false) })
+            }
+          />
+        </div>
+      )}
       {open && (
         <ol id={historyId} className={styles.history} aria-label={`History of D-${String(decision.number)}`}>
           {decision.versions.map((v) => (

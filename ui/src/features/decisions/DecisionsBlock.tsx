@@ -1,9 +1,12 @@
-import { useId, useState, type SubmitEvent } from 'react'
+import { useId, useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
-import { useDecisionActions, useMeetingDecisions, useSeriesDecisions } from '../../api/queries'
+import { useDecisionActions, useLogVersionActions, useMeetingDecisions, useSeriesDecisions } from '../../api/queries'
 import type { Decision, DecisionKind, DecisionVersion, FoundDecision, Meeting, RecordDecision } from '../../api/types'
 import { Button } from '../../components/Button'
+import button from '../../components/Button.module.css'
+import { Icon } from '../../components/Icon'
 import { ErrorState } from '../../components/States'
+import { cx } from '../../lib/cx'
 import { dayKey } from '../../lib/dates'
 import controls from '../../styles/controls.module.css'
 import styles from './Decisions.module.css'
@@ -20,11 +23,19 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
   const view = useMeetingDecisions(meeting.id)
   const log = useSeriesDecisions(meeting.series_id ?? null)
   const { record, setAside, remove } = useDecisionActions(meeting.id)
+  const { setText } = useLogVersionActions()
   const [adding, setAdding] = useState(false)
   const headingId = useId()
+  const seriesTrigger = useRef<HTMLButtonElement>(null)
   const decisions = log.data ?? []
-  const problem = record.error ?? setAside.error ?? remove.error
-  const busy = record.isPending || setAside.isPending || remove.isPending
+  const inSeries = meeting.series_id != null
+  const problem = record.error ?? setAside.error ?? remove.error ?? setText.error
+  const busy = record.isPending || setAside.isPending || remove.isPending || setText.isPending
+  const failed = inSeries ? (view.error ?? log.error) : null
+  const chooseSeries = () => {
+    seriesTrigger.current?.scrollIntoView({ block: 'center' })
+    seriesTrigger.current?.click()
+  }
 
   return (
     <section className={styles.section} aria-labelledby={headingId}>
@@ -32,47 +43,24 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
         Decisions
       </h2>
       <div className={styles.seriesRow}>
-        <span className={styles.muted}>Meeting series</span>
-        <SeriesPicker meeting={meeting} />
-        {meeting.series_id != null && (
-          <a className={styles.logLink} href={`#/decisions/${String(meeting.series_id)}`}>
-            Open the log
-          </a>
+        <span className={styles.rowLabel}>Series</span>
+        <SeriesPicker meeting={meeting} triggerRef={seriesTrigger} />
+        {inSeries && (
+          <div className={styles.rowActions}>
+            <a className={cx(button.button, button.secondary)} href={`#/decisions/${String(meeting.series_id)}`}>
+              Decision log
+            </a>
+            <Button variant="primary" disabled={adding} onClick={() => setAdding(true)}>
+              <Icon name="plus" size={14} /> Add decision
+            </Button>
+          </div>
         )}
       </div>
-      {meeting.series_id == null ? (
-        <>
-          <p className={styles.muted}>
-            Put the meeting in a series, such as all meetings with one customer, to keep a log of what the series
-            decided, changed and dropped.
-          </p>
-          {view.data && view.data.found.length > 0 && (
-            <>
-              <h3 className={styles.subTitle}>Found in the {meeting.recorded ? 'summary' : 'combined summary'}</h3>
-              <ul className={styles.list}>
-                {view.data.found.map((line) => (
-                  <li key={line.key} className={styles.item}>
-                    <FoundLine
-                      line={line}
-                      decisions={decisions}
-                      busy={busy}
-                      onSetAside={(outcome) => setAside.mutate({ key: line.key, outcome })}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {problem && (
-            <p className={styles.error} role="alert">
-              Not saved: {errorText(problem)}
-            </p>
-          )}
-        </>
-      ) : (view.error ?? log.error) ? (
+      {!inSeries && <p className={styles.callout}>Choose a series to keep a log of what its meetings decide, change and drop.</p>}
+      {failed ? (
         <ErrorState
           title="The decisions could not be loaded"
-          error={view.error ?? log.error}
+          error={failed}
           onRetry={() => {
             void view.refetch()
             void log.refetch()
@@ -81,17 +69,28 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
       ) : (
         view.data && (
           <>
+            {adding && (
+              <div className={styles.addByHand}>
+                <DecisionForm
+                  decisions={decisions}
+                  busy={busy}
+                  onCancel={() => setAdding(false)}
+                  onRecord={(body) => record.mutate(body, { onSuccess: () => setAdding(false) })}
+                />
+              </div>
+            )}
             {view.data.found.length > 0 && (
               <>
                 <h3 className={styles.subTitle}>Found in the {meeting.recorded ? 'summary' : 'combined summary'}</h3>
-                <ul className={styles.list}>
+                <ul className={styles.cards}>
                   {view.data.found.map((line) => (
-                    <li key={line.key} className={styles.item}>
+                    <li key={line.key} className={styles.card}>
                       <FoundLine
                         line={line}
                         decisions={decisions}
                         busy={busy}
-                        onRecord={(body) => record.mutate({ ...body, candidate_key: line.key })}
+                        onRecord={inSeries ? (body) => record.mutate({ ...body, candidate_key: line.key }) : chooseSeries}
+                        withAbout={inSeries}
                         onSetAside={(outcome) => setAside.mutate({ key: line.key, outcome })}
                       />
                     </li>
@@ -99,27 +98,27 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
                 </ul>
               </>
             )}
-            <h3 className={styles.subTitle}>In the log from this meeting</h3>
-            {view.data.recorded.length === 0 ? (
-              <p className={styles.muted}>Nothing yet. Nothing goes in the log until you add it.</p>
-            ) : (
-              <ul className={styles.list}>
-                {view.data.recorded.map((version) => (
-                  <li key={version.id} className={styles.item}>
-                    <Recorded version={version} elsewhere={version.series_id !== meeting.series_id} busy={busy} onRemove={() => remove.mutate(version.id)} />
-                  </li>
-                ))}
-              </ul>
-            )}
-            {adding ? (
-              <DecisionForm
-                decisions={decisions}
-                busy={busy}
-                onCancel={() => setAdding(false)}
-                onRecord={(body) => record.mutate(body, { onSuccess: () => setAdding(false) })}
-              />
-            ) : (
-              <Button onClick={() => setAdding(true)}>Add a decision</Button>
+            {inSeries && (
+              <>
+                <h3 className={styles.subTitle}>In the log from this meeting</h3>
+                {view.data.recorded.length === 0 ? (
+                  <p className={styles.callout}>Nothing yet. Nothing goes in the log until you add it.</p>
+                ) : (
+                  <ul className={styles.cards}>
+                    {view.data.recorded.map((version) => (
+                      <li key={version.id} className={styles.card}>
+                        <Recorded
+                          version={version}
+                          elsewhere={version.series_id !== meeting.series_id}
+                          busy={busy}
+                          onRemove={() => remove.mutate(version.id)}
+                          onText={(text, done) => setText.mutate({ id: version.id, meetingId: meeting.id, text }, { onSuccess: done })}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
             )}
             {problem && (
               <p className={styles.error} role="alert">
@@ -180,12 +179,13 @@ interface FoundProps {
   line: FoundDecision
   decisions: readonly Decision[]
   busy: boolean
-  /** Without it the meeting has no series yet: the line can only be said not to be a decision. */
-  onRecord?: (body: RecordDecision) => void
+  onRecord: (body: RecordDecision) => void
+  /** Off while the meeting has no series: there is no log to place the line in yet. */
+  withAbout: boolean
   onSetAside: (outcome: 'same' | 'ignored' | null) => void
 }
 
-function FoundLine({ line, decisions, busy, onRecord, onSetAside }: FoundProps) {
+function FoundLine({ line, decisions, busy, onRecord, withAbout, onSetAside }: FoundProps) {
   const suggested = decisions.find((d) => d.id === line.suggestion?.decision_id)
   const [picked, setChoice] = useState<{ about: number | null; kind: DecisionKind } | null>(null)
   // A pick of a decision that has since left the log falls back to the suggestion.
@@ -198,9 +198,11 @@ function FoundLine({ line, decisions, busy, onRecord, onSetAside }: FoundProps) 
       <div className={styles.line}>
         <p className={styles.text}>{line.text}</p>
         <div className={styles.actions}>
-          <span className={styles.state}>{OUTCOME_WORDS[line.outcome]}</span>
+          <span className={styles.pill} data-kind={line.outcome === 'recorded' ? 'agreed' : 'dropped'}>
+            {OUTCOME_WORDS[line.outcome]}
+          </span>
           {line.outcome !== 'recorded' && (
-            <Button size="sm" variant="ghost" disabled={busy} aria-label={`Ask again about: ${line.text}`} onClick={() => onSetAside(null)}>
+            <Button size="sm" disabled={busy} aria-label={`Ask again about: ${line.text}`} onClick={() => onSetAside(null)}>
               Undo
             </Button>
           )}
@@ -217,18 +219,16 @@ function FoundLine({ line, decisions, busy, onRecord, onSetAside }: FoundProps) 
         </p>
       )}
       <div className={styles.actions}>
-        {onRecord && (
-          <>
-            <About decisions={decisions} about={about} kind={kind} onChange={(a, k) => setChoice({ about: a, kind: k })} />
-            <Button size="sm" variant="primary" disabled={busy} onClick={() => onRecord({ kind, text: line.text, decision_id: about })}>
-              Add to the log
-            </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => onSetAside('same')}>
-              Same as before
-            </Button>
-          </>
+        {withAbout && <About decisions={decisions} about={about} kind={kind} onChange={(a, k) => setChoice({ about: a, kind: k })} />}
+        <Button size="sm" variant="primary" disabled={busy} onClick={() => onRecord({ kind, text: line.text, decision_id: about })}>
+          Add to the log
+        </Button>
+        {withAbout && (
+          <Button size="sm" disabled={busy} onClick={() => onSetAside('same')}>
+            Same as before
+          </Button>
         )}
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => onSetAside('ignored')}>
+        <Button size="sm" disabled={busy} onClick={() => onSetAside('ignored')}>
           Not a decision
         </Button>
       </div>
@@ -236,23 +236,75 @@ function FoundLine({ line, decisions, busy, onRecord, onSetAside }: FoundProps) 
   )
 }
 
-function Recorded({ version, elsewhere, busy, onRemove }: { version: DecisionVersion; elsewhere: boolean; busy: boolean; onRemove: () => void }) {
+interface RecordedProps {
+  version: DecisionVersion
+  elsewhere: boolean
+  busy: boolean
+  onRemove: () => void
+  onText: (text: string, done: () => void) => void
+}
+
+/** One line this meeting put in the log, laid out like a card of the log page. */
+function Recorded({ version, elsewhere, busy, onRemove, onText }: RecordedProps) {
+  const [editing, setEditing] = useState(false)
   return (
-    <div className={styles.line}>
-      <p className={styles.text}>
-        <span className={styles.kind} data-kind={version.kind}>
-          {KIND_WORDS[version.kind]}
-        </span>{' '}
-        <span className={styles.number}>D-{version.number}</span> {version.text}
-        {version.person && <span className={styles.muted}> ({version.person})</span>}
-        {elsewhere && <span className={styles.muted}> In the log of the series the meeting was in before.</span>}
-      </p>
-      <div className={styles.actions}>
+    <div className={styles.logged}>
+      <span className={styles.number}>D-{version.number}</span>
+      <div className={styles.cardBody}>
+        {editing ? (
+          <TextEditor text={version.text} busy={busy} onCancel={() => setEditing(false)} onSave={(text) => onText(text, () => setEditing(false))} />
+        ) : (
+          <p className={styles.cardText}>{version.text}</p>
+        )}
+        <div className={styles.cardMeta}>
+          <span className={styles.pill} data-kind={version.kind}>
+            {KIND_WORDS[version.kind]}
+          </span>
+          {version.person && <span className={styles.muted}>{version.person}</span>}
+          {elsewhere && <span className={styles.muted}>In the log of the series the meeting was in before.</span>}
+        </div>
+      </div>
+      <div className={styles.cardTools}>
+        <Button icon="edit" size="sm" variant="ghost" disabled={busy || editing} aria-label={`Edit: ${version.text}`} onClick={() => setEditing(true)}>
+          Edit
+        </Button>
         <Button icon="trash" size="sm" variant="ghost" disabled={busy} aria-label={`Remove from the log: ${version.text}`} onClick={onRemove}>
           Remove
         </Button>
       </div>
     </div>
+  )
+}
+
+interface EditorProps {
+  text: string
+  busy: boolean
+  onCancel: () => void
+  onSave: (text: string) => void
+}
+
+/** The wording of a logged decision, corrected in place. */
+export function TextEditor({ text, busy, onCancel, onSave }: EditorProps) {
+  const [draft, setDraft] = useState(text)
+  const typed = draft.trim()
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault()
+    if (!typed) return
+    if (typed === text) onCancel()
+    else onSave(typed)
+  }
+  return (
+    <form className={styles.form} aria-label="Edit the decision" onSubmit={submit}>
+      <textarea className={controls.textarea} aria-label="Decision" rows={2} maxLength={1000} value={draft} autoFocus onChange={(e) => setDraft(e.target.value)} />
+      <div className={styles.actions}>
+        <Button size="sm" type="submit" variant="primary" disabled={busy || !typed}>
+          Save
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   )
 }
 

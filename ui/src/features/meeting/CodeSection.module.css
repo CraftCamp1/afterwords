@@ -47,7 +47,9 @@
 }
 
 .matches {
-  margin: 0;
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -56,37 +58,55 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 32px;
+  padding: 12px 16px;
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-row);
 }
 
 .where {
-  display: flex;
+  display: grid;
   flex: 1;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-2);
+  gap: 4px;
   min-width: 0;
 }
 
+.symbolLine,
+.source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+}
+
 .symbol {
-  font-weight: 500;
+  font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.kind,
+.repo {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--field);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+}
+
+.repo {
+  background: var(--accent-tint);
+  color: var(--accent-text);
 }
 
 .path {
   min-width: 0;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: var(--fs-label);
   overflow-wrap: anywhere;
 }
 
-.quiet {
-  color: var(--muted);
-  font-size: var(--fs-label);
-}
-
-/* The ghost button's padding hangs past the column's right edge, so the text lines up. */
 .copy {
   flex: none;
-  margin-right: -12px;
 }
 
 .insights {

@@ -180,7 +180,7 @@ describe('archive and keep', () => {
     const count = await within(meetingList()).findByText(/^\d+ archived meetings\. Archived meetings are not in this list\.$/, {}, WAIT)
     expect(count).toBeInTheDocument()
     expect(screen.queryByText(/Your meetings will appear here/)).not.toBeInTheDocument()
-    expect(screen.getByText('Pick a meeting from the list.')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Start' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Show archived meetings' }))
     expect(screen.getByText('Archived meetings', { selector: 'span' })).toBeInTheDocument()
     expect(await within(meetingList()).findByRole('button', { name: /Weekly sync: release planning/ }, WAIT)).toBeInTheDocument()

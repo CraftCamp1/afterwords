@@ -128,7 +128,7 @@ function Result({ comparison, stale, onOpenLine, meetingRecorded, choosing }: Re
       </div>
 
       {show('disagreements') && (
-        <Group title="Disagreements" count={counts.disagreements}>
+        <Group title="Disagreements" count={counts.disagreements} quiet>
           {disagreements.length === 0 ? (
             <p className={styles.muted}>No disagreements found.</p>
           ) : (
@@ -224,11 +224,19 @@ function Chips<T extends string>({ label, items, value, onChange }: { label: str
   )
 }
 
-function Group({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+interface GroupProps {
+  title: string
+  count: number
+  /** The title is only read out: the filter above already says what the group is. */
+  quiet?: boolean
+  children: ReactNode
+}
+
+function Group({ title, count, quiet, children }: GroupProps) {
   const id = useId()
   return (
     <section className={styles.group} aria-labelledby={id}>
-      <h3 id={id} className={styles.groupTitle}>
+      <h3 id={id} className={cx(styles.groupTitle, quiet && 'visually-hidden')}>
         {title} <span className={cx(styles.count, 'num')}>{count}</span>
       </h3>
       {children}
@@ -340,6 +348,7 @@ function ChoicesBar({ comparison, onAccept, onClear }: { comparison: Comparison;
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const suggested = comparison.disagreements.filter((d) => d.choice == null && d.suggested != null).length
+  const anySuggested = comparison.disagreements.some((d) => d.suggested != null)
   const chosen = comparison.disagreements.some((d) => d.choice != null)
   const close = () => {
     setConfirming(false)
@@ -348,26 +357,27 @@ function ChoicesBar({ comparison, onAccept, onClear }: { comparison: Comparison;
   return (
     <div className={styles.bar}>
       {/* Only the count changes as choices are made, so this says little. */}
-      <p className={styles.barText} aria-live="polite">
+      <p className="visually-hidden" aria-live="polite">
         {choicesLine(comparison.disagreements)}
       </p>
       <div className={styles.barActions}>
         {/* aria-disabled, not disabled, so focus stays on the button that just did its work. */}
-        <Button
-          size="sm"
-          variant={suggested > 0 ? 'primary' : 'ghost'}
-          aria-disabled={suggested === 0 ? true : undefined}
-          onClick={() => {
-            if (suggested > 0) onAccept()
-          }}
-        >
-          Accept suggestions
-        </Button>
+        {anySuggested && (
+          <Button
+            size="sm"
+            variant={suggested > 0 ? 'primary' : 'secondary'}
+            aria-disabled={suggested === 0 ? true : undefined}
+            onClick={() => {
+              if (suggested > 0) onAccept()
+            }}
+          >
+            Accept suggestions
+          </Button>
+        )}
         <div className={floating.anchor} ref={anchor}>
           <Button
             ref={trigger}
             size="sm"
-            variant="ghost"
             aria-disabled={chosen ? undefined : true}
             onClick={() => {
               if (chosen) setConfirming(true)
@@ -445,7 +455,7 @@ function DisagreementBlock({ item, index, rank, recorded, noRecording, name, cho
           {item.topic || 'Untitled'}
         </h4>
         {choices !== 'none' && (
-          <span className={cx(styles.state, choice == null && styles.stateOpen)}>{choice == null ? 'Not chosen yet' : 'Chosen'}</span>
+          <span className="visually-hidden">{choice == null ? 'Not chosen yet' : 'Chosen'}</span>
         )}
       </div>
       {choices === 'none' ? (
@@ -497,7 +507,7 @@ function DisagreementBlock({ item, index, rank, recorded, noRecording, name, cho
           </label>
         </div>
       )}
-      <div className={styles.recording}>
+      <div className={cx(styles.recording, noRecording && 'visually-hidden')}>
         <span className={styles.recordingLabel}>In the recording</span>
         {lines.length > 0 && (
           <span className={styles.lines}>

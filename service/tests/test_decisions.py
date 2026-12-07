@@ -367,6 +367,13 @@ def test_the_kind_of_a_version_is_corrected_but_the_first_stays_agreed(deps):
         assert client.patch("/decisions/versions/999", json={"kind": "agreed"}).status_code == 404
         assert client.get(url).json()[0]["versions"][0]["meeting_title"] is None
 
+        assert client.patch(f"/decisions/versions/{later}", json={"text": "Ship in July."}).status_code == 204
+        assert client.patch(f"/decisions/versions/{oldest}", json={"text": "In April."}).status_code == 204
+        assert client.patch(f"/decisions/versions/{oldest}", json={"text": " "}).status_code == 422
+        (corrected,) = client.get(url).json()
+        assert [v["text"] for v in corrected["versions"]] == ["Ship in July.", "In April."]
+        assert (corrected["title"], corrected["status"]) == ("In April.", "dropped")
+
         before = store.revision(conn)
         assert client.delete(f"/decisions/{decision['id']}").status_code == 204
         assert store.revision(conn) > before

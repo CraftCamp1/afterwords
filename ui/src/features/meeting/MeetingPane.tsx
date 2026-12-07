@@ -194,7 +194,7 @@ function MeetingView({
   const tabId = (key: Part | 'comparison') => (key === 'comparison' ? COMPARISON_TOGGLE_ID : `${panelId}-${key}`)
   // Lists and cards use the width; running text keeps to the reading column.
   const shown: Part | null = view ? null : state.kind === 'recording' ? 'notes' : part
-  const wide = shown === 'actions' || shown === 'others' || shown === 'decisions'
+  const wide = shown === 'actions' || shown === 'others' || shown === 'decisions' || shown === 'code'
   const openItems = openCount(useActionItems({ meeting_id: meeting.id }).data)
   const toDecide = (useMeetingDecisions(meeting.id).data?.found ?? []).filter((line) => !line.outcome).length
   const toChoose = detail.comparison ? openChoices((version.shown ?? detail.comparison).disagreements).open : 0

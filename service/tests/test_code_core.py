@@ -241,6 +241,12 @@ def test_a_sub_heading_starts_a_section_of_its_own_and_a_note_in_brackets_is_par
     assert topics["Fix the retry widget - Speaker 1 - Friday"].kind == "topic"
 
 
+def test_abbreviations_with_dots_are_not_code_names():
+    found = topics_by_text("## Decisions\n- Vi bruker parse_config, f.eks. i importen, bl.a. der.\n")
+    assert "parse_config" in found
+    assert not {"f.eks", "bl.a"} & set(found)
+
+
 def test_code_blocks_in_a_summary_are_not_topics():
     assert cm.extract_topics("## Topics\n```\n- not_a_topic here\n```\n") == []
 

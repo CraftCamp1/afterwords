@@ -31,7 +31,9 @@ export function Participants({ meetingId, speakers: unsorted }: { meetingId: num
         <ul className={pills.pills} aria-label="Participants">
           {speakers.map((speaker) => (
             <li key={speaker.label} className={cx(pills.pill, styles.pill, !isRemovable(speaker) && styles.fixed)} title={nameOf(speaker)}>
-              <span className={pills.pillName}>{nameOf(speaker)}</span>
+              <button type="button" className={cx(pills.pillName, styles.name)} onClick={() => setOpen('rename')}>
+                {nameOf(speaker)}
+              </button>
               {isRemovable(speaker) && (
                 <button
                   type="button"

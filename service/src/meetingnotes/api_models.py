@@ -1754,8 +1754,9 @@ class SetAsideDecision(Request):
     outcome: Literal["same", "ignored"] | None = Field(description="null asks about the line again")
 
 
-class DecisionVersionKind(Request):
-    kind: DecisionKind
+class DecisionVersionPatch(Request):
+    kind: DecisionKind | None = None
+    text: DecisionText | None = None
 
 
 class DecisionLogExport(Request):

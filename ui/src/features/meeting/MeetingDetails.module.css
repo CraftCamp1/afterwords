@@ -13,8 +13,8 @@
 .label {
   flex: none;
   width: 96px;
-  font-size: var(--fs-meta);
-  color: var(--muted);
+  font-size: var(--fs-label);
+  font-weight: 600;
 }
 
 .value {

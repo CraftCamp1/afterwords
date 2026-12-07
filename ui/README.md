@@ -157,8 +157,8 @@ disagreements not yet chosen): disagreements first, each topic a section with th
 (yours first) and Keep both, and what the recording says with its lines in a column on the right
 (below when the view is narrow; a line opens the transcript drawer there); then what only one note
 has, by person; then what both have, folded away. Choices can only change on the latest version. A
-line above says how many are left to choose and how many the recording has an answer for (a live
-region); Accept suggestions fills those in and Clear choices asks first. A choice is saved at once
+line above, read out but not shown, says how many are left to choose and how many the recording has
+an answer for (a live region); Accept suggestions (shown when the recording suggests any) fills those in and Clear choices asks first. A choice is saved at once
 and rolled back with a sentence when the save fails. "Update combined summary with your choices",
 below the disagreements and beside the combined summary, rewrites the combined summary as a new version;
 it asks first for a cloud host not yet accepted and says why when it cannot run. Chips filter on one
@@ -169,14 +169,15 @@ it; opening another meeting goes to its notes page.
 
 ## Decision log
 
-The meeting's Decisions tab holds its meeting series (pick one, make one, or none) and, once it has
+The meeting's Decisions tab holds its series (pick one, make one, or none) and, once it has
 one, the decision lines found in the summary. Each line is confirmed by the person: added to the log
 as a new decision or as a change to, or the dropping of, an earlier one (pre-selected when the service
 suggests one), or set aside as the same as before or not a decision. What the meeting added to the log
-is listed with Remove, and a decision can be typed by hand. See Decision log in `../service/README.md`.
+is listed as cards with Edit (the wording) and Remove, and a decision can be typed by hand. Without a
+series, Add to the log opens the series menu first. See Decision log in `../service/README.md`.
 
 The Decision log page (`#/decisions`, `#/decisions/<series id>`; in the side menu once a series exists,
-and behind Open the log on the tab) shows one series in two views. By decision (the default) has one card per decision
+and behind the Decision log button on the tab) shows one series in two views. By decision (the default) has one card per decision
 with its text as it stands, whether it stands, was changed or was dropped, and its history behind the
 card. By meeting is a timeline: one heading per meeting day, newest first, where a line a later
 meeting changed or dropped is dimmed and marked Replaced later. In both, a line's kind is a menu that

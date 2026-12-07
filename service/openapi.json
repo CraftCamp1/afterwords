@@ -5198,9 +5198,9 @@
         "tags": [
           "decisions"
         ],
-        "summary": "Set Decision Version Kind",
-        "description": "Corrects whether a version agreed, changed or dropped its decision. 409 for making the first\nversion of a decision anything but agreed.",
-        "operationId": "setDecisionVersionKind",
+        "summary": "Correct Decision Version",
+        "description": "Corrects whether a version agreed, changed or dropped its decision, or its wording. 409 for\nmaking the first version of a decision anything but agreed.",
+        "operationId": "correctDecisionVersion",
         "parameters": [
           {
             "name": "version_id",
@@ -5219,7 +5219,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DecisionVersionKind"
+                "$ref": "#/components/schemas/DecisionVersionPatch"
               }
             }
           }
@@ -11521,24 +11521,41 @@
         ],
         "title": "DecisionVersion"
       },
-      "DecisionVersionKind": {
+      "DecisionVersionPatch": {
         "properties": {
           "kind": {
-            "type": "string",
-            "enum": [
-              "agreed",
-              "changed",
-              "dropped"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "agreed",
+                  "changed",
+                  "dropped"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Kind"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "kind"
-        ],
-        "title": "DecisionVersionKind"
+        "title": "DecisionVersionPatch"
       },
       "Disagreement": {
         "properties": {

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type SubmitEvent } from 'react'
+import { useId, useRef, useState, type RefObject, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useSeries, useSetMeetingSeries } from '../../api/queries'
 import type { Meeting } from '../../api/types'
@@ -7,21 +7,27 @@ import floating from '../../components/Floating.module.css'
 import { Menu, type MenuItem } from '../../components/Menu'
 import { Popover } from '../../components/Popover'
 import controls from '../../styles/controls.module.css'
-import bar from '../meeting/MeetingTopBar.module.css'
 import { TriggerText } from '../meeting/TriggerText'
 import styles from './Decisions.module.css'
 
 const MAX_NAME_CHARS = 80
 
-/** The meeting series this meeting belongs to: pick one, make one, or none. */
-export function SeriesPicker({ meeting }: { meeting: Meeting }) {
+interface Props {
+  meeting: Meeting
+  /** To open the menu from elsewhere, such as a line that needs a series first. */
+  triggerRef?: RefObject<HTMLButtonElement | null>
+}
+
+/** The series this meeting belongs to: pick one, make one, or none. */
+export function SeriesPicker({ meeting, triggerRef }: Props) {
   const series = useSeries()
   const set = useSetMeetingSeries(meeting.id)
   const [naming, setNaming] = useState(false)
   const nameId = useId()
   const [name, setName] = useState('')
   const anchor = useRef<HTMLDivElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
+  const ownTrigger = useRef<HTMLButtonElement>(null)
+  const trigger = triggerRef ?? ownTrigger
   const current = series.data?.find((s) => s.id === meeting.series_id)
 
   const items: MenuItem[] = [
@@ -62,14 +68,14 @@ export function SeriesPicker({ meeting }: { meeting: Meeting }) {
     <div className={floating.anchor} ref={anchor}>
       <Menu
         triggerRef={trigger}
-        label="Meeting series"
-        buttonLabel={`Meeting series: ${current?.name ?? 'none'}`}
-        buttonClassName={bar.ghost}
+        label="Series"
+        buttonLabel={`Series: ${current?.name ?? 'none'}`}
+        buttonClassName={styles.seriesPill}
         button={<TriggerText text={current?.name ?? 'None'} />}
         items={items}
       />
       {naming && (
-        <Popover label="New meeting series" anchor={anchor} trigger={trigger} onClose={() => setNaming(false)}>
+        <Popover label="New series" anchor={anchor} trigger={trigger} onClose={() => setNaming(false)}>
           <form className={styles.newSeries} onSubmit={create}>
             <label htmlFor={nameId} className={styles.fieldLabel}>
               Name of the series

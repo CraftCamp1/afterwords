@@ -85,15 +85,20 @@ export function CodeSection({ meetingId, queueBusy, onFlash, onError }: Props) {
                 const location = matchLocation(match)
                 return (
                   <li key={`${match.repo_id}:${location}:${match.symbol ?? ''}`} className={styles.match}>
-                    <p className={styles.where}>
-                      {match.symbol && <span className={styles.symbol}>{match.symbol}</span>}
-                      {match.symbol && match.kind && <span className={styles.quiet}>{match.kind}</span>}
-                      <span className={styles.path}>{location}</span>
-                      <span className={styles.quiet}>{match.repo_name}</span>
-                    </p>
+                    <div className={styles.where}>
+                      {match.symbol && (
+                        <p className={styles.symbolLine}>
+                          <span className={styles.symbol}>{match.symbol}</span>
+                          {match.kind && <span className={styles.kind}>{match.kind}</span>}
+                        </p>
+                      )}
+                      <p className={styles.source}>
+                        <span className={styles.repo}>{match.repo_name}</span>
+                        <span className={styles.path}>{location}</span>
+                      </p>
+                    </div>
                     <Button
                       size="sm"
-                      variant="ghost"
                       className={styles.copy}
                       aria-label={`Copy path ${location}`}
                       onClick={() => copy(match)}

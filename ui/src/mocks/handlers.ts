@@ -2251,11 +2251,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const id = Number(params.id)
       const decision = db.decisions.find((d) => d.versions.some((v) => v.id === id))
       if (!decision) return problem(404, `decision version ${String(params.id)} not found`)
-      const { kind } = (await request.json()) as { kind: DecisionKind }
-      if (decision.versions.at(-1)?.id === id && kind !== 'agreed') {
-        return problem(409, 'the first version of a decision is where it was agreed')
-      }
-      decision.versions = decision.versions.map((v) => (v.id === id ? { ...v, kind } : v))
+      const { kind, text } = (await request.json()) as { kind?: DecisionKind; text?: string }
+      const first = decision.versions.at(-1)?.id === id
+      if (first && kind && kind !== 'agreed') return problem(409, 'the first version of a decision is where it was agreed')
+      decision.versions = decision.versions.map((v) => (v.id === id ? { ...v, kind: kind ?? v.kind, text: text ?? v.text } : v))
+      if (first && text) decision.title = text.slice(0, 80)
       decision.status = decision.versions[0]?.kind ?? decision.status
       bump()
       return new HttpResponse(null, { status: 204 })

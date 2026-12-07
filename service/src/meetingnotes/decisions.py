@@ -457,8 +457,11 @@ def remove_version(conn: sqlite3.Connection, version_id: int) -> None:
         raise
 
 
-def set_version_kind(conn: sqlite3.Connection, version_id: int, kind: Kind) -> None:
-    """Corrects what a version says happened to its decision. A decision starts as agreed."""
+def correct_version(
+    conn: sqlite3.Connection, version_id: int, *, kind: Kind | None = None, body: str | None = None
+) -> None:
+    """Corrects what a version says happened to its decision, or its wording. A decision starts as
+    agreed, and is named after its first version."""
     row = conn.execute("SELECT decision_id FROM decision_versions WHERE id = ?", (version_id,)).fetchone()
     if row is None:
         raise KeyError(f"decision version {version_id}")
@@ -468,9 +471,16 @@ def set_version_kind(conn: sqlite3.Connection, version_id: int, kind: Kind) -> N
             "SELECT id FROM decision_versions WHERE decision_id = ? ORDER BY decided_on, id LIMIT 1",
             (row["decision_id"],),
         ).fetchone()
-        if first["id"] == version_id and kind != "agreed":
-            raise DecisionError("the first version of a decision is where it was agreed")
-        conn.execute("UPDATE decision_versions SET kind = ? WHERE id = ?", (kind, version_id))
+        if kind is not None:
+            if first["id"] == version_id and kind != "agreed":
+                raise DecisionError("the first version of a decision is where it was agreed")
+            conn.execute("UPDATE decision_versions SET kind = ? WHERE id = ?", (kind, version_id))
+        if body is not None:
+            conn.execute("UPDATE decision_versions SET text = ? WHERE id = ?", (body, version_id))
+            if first["id"] == version_id:
+                conn.execute(
+                    "UPDATE decisions SET title = ? WHERE id = ?", (text.title_of(body), row["decision_id"])
+                )
         _refresh(conn, row["decision_id"], store.now_iso())
         conn.execute("COMMIT")
     except BaseException:
