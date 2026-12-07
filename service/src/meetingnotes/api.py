@@ -1671,6 +1671,7 @@ def create_app(
                 with_summary=with_summary,
                 max_minutes=deps.settings.speaker_labels_max_minutes,
                 settings=deps.settings,
+                other_voices=body.other_voices if body else None,
             )
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None

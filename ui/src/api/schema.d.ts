@@ -2119,6 +2119,11 @@ export interface components {
              * @default false
              */
             with_summary: boolean;
+            /**
+             * Other Voices
+             * @description How many people besides the person were heard; null lets the labelling find out
+             */
+            other_voices?: number | null;
         };
         /** ApplyChoicesRequest */
         ApplyChoicesRequest: {
@@ -3526,6 +3531,11 @@ export interface components {
              * @description Why labelling was skipped or failed
              */
             labels_reason: string | null;
+            /**
+             * Other Voices
+             * @description How many people besides the person labelling looks for; null: it finds out
+             */
+            other_voices?: number | null;
             /**
              * Recorded
              * @description False for a meeting created without a recording (createMeeting): it is done from the start and never has audio, a transcript or a process job. Always sent

@@ -326,8 +326,10 @@ def add_speaker_labels(
     with_summary: bool = False,
     max_minutes: int | None = None,
     settings: Settings | None = None,
+    other_voices: int | None = None,
 ) -> Job:
     """Queue labelling of a processed meeting's computer audio, while that audio is still kept.
+    other_voices is how many people besides the person to look for; None finds the number.
 
     Labels and renames already there are kept where the same voice is found again. The summary is
     written again only with with_summary; earlier versions stay.
@@ -357,7 +359,7 @@ def add_speaker_labels(
     job = store.enqueue_job(
         conn, meeting_id, step="label", kind="label", with_summary=with_summary, destination=destination
     )
-    store.update_meeting(conn, meeting_id, status="queued")
+    store.update_meeting(conn, meeting_id, status="queued", other_voices=other_voices)
     return job
 
 

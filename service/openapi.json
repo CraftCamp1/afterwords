@@ -9421,6 +9421,20 @@
             "title": "With Summary",
             "description": "Also write the summary again, with the names",
             "default": false
+          },
+          "other_voices": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 30.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other Voices",
+            "description": "How many people besides the person were heard; null lets the labelling find out"
           }
         },
         "additionalProperties": false,
@@ -12555,6 +12569,18 @@
             ],
             "title": "Labels Reason",
             "description": "Why labelling was skipped or failed"
+          },
+          "other_voices": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other Voices",
+            "description": "How many people besides the person labelling looks for; null: it finds out"
           },
           "recorded": {
             "type": "boolean",

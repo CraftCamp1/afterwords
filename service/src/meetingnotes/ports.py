@@ -60,7 +60,11 @@ class Diarizer(Protocol):
     """Finds who spoke when in one 16 kHz mono track. Runs on this PC; nothing is sent anywhere.
     Progress starts again from 0 once when the models were downloaded first."""
 
-    def diarize(self, audio_path: Path, *, on_progress: Progress | None = None) -> list[SpeakerTurn]: ...
+    def diarize(
+        self, audio_path: Path, *, on_progress: Progress | None = None, speakers: int | None = None
+    ) -> list[SpeakerTurn]:
+        """speakers: how many voices to find; None finds the number too."""
+        ...
 
 
 class SummaryEngine(Protocol):

@@ -233,6 +233,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     label_speakers: m.label_speakers,
     labels_state: m.labels_state,
     labels_reason: m.labels_reason,
+    other_voices: m.other_voices ?? null,
     label_speakers_editable: labelsEditable(m),
     has_audio: m.has_audio,
     series_id: m.series_id ?? null,
@@ -1986,7 +1987,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.post(url('/meetings/:id/speaker-labels'), async ({ params, request }) => {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
-      const body = (await request.json().catch(() => null)) as { with_summary?: boolean } | null
+      const body = (await request.json().catch(() => null)) as { with_summary?: boolean; other_voices?: number | null } | null
       const last = latestJob(m.id)
       if (m.status !== 'done' || last?.state === 'running' || last?.state === 'queued')
         return problem(409, `meeting ${m.id} is not processed yet`)
@@ -1995,6 +1996,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const withSummary = body?.with_summary ?? false
       const job = newJob(m.id, { kind: 'label', step: 'label', with_summary: withSummary, step_count: withSummary ? 3 : 2 })
       m.status = 'queued'
+      m.other_voices = body?.other_voices ?? null
       bump()
       return json(job, 202)
     }),

@@ -56,9 +56,15 @@ describe('speaker labels', () => {
     await user.click(await screen.findByRole('button', { name: 'Add speaker labels' }))
     const dialog = screen.getByRole('dialog', { name: 'Add speaker labels?' })
     expect(within(dialog).getByRole('checkbox', { name: /Also write the summary again/ })).toBeChecked()
+    const people = within(dialog).getByRole('spinbutton', { name: 'People in the call besides you' })
+    await user.type(people, '0')
+    expect(within(dialog).getByRole('button', { name: 'Add labels' })).toBeDisabled()
+    await user.clear(people)
+    await user.type(people, '3')
     await user.click(within(dialog).getByRole('button', { name: 'Add labels' }))
     await waitFor(() => expect(db.jobs.filter((j) => j.meeting_id === 5).at(-1)).toMatchObject({ kind: 'label', with_summary: true }))
     expect(meeting.status).toBe('queued')
+    expect(meeting.other_voices).toBe(3)
   })
 
   it('says labels can no longer be added once the audio is deleted', async () => {

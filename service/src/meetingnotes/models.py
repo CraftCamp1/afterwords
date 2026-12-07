@@ -63,6 +63,8 @@ class Meeting:
     labels_state: LabelsState | None = None
     # Why labelling was skipped or failed; safe to show (no text, no paths).
     labels_reason: str | None = None
+    # The voices besides the person's own that labelling looks for; None lets it find the number.
+    other_voices: int | None = None
     # False for a meeting made without a recording: it never has audio, a transcript or a process job.
     recorded: bool = True
     archived_at: str | None = None

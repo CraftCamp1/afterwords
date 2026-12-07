@@ -66,6 +66,7 @@ ComputeType = Literal[
 ]
 
 MAX_NOTE_CHARS = 1_000_000
+MAX_OTHER_VOICES = 30
 # SQLite's integer range: a larger id in a request is refused (422) before it reaches the database.
 DbId = Annotated[int, Field(ge=-(2**63), le=2**63 - 1)]
 # A position in a list, such as a comparison's disagreements.
@@ -245,6 +246,9 @@ class Meeting(BaseModel):
         description="How speaker labelling went; null when it was not asked for or was removed"
     )
     labels_reason: str | None = Field(description="Why labelling was skipped or failed")
+    other_voices: int | None = Field(
+        default=None, description="How many people besides the person labelling looks for; null: it finds out"
+    )
     # Fields added after the interface was built have defaults, so its existing mocks still type-check;
     # responses always carry them.
     recorded: bool = Field(
@@ -717,6 +721,12 @@ class QuestionQueued(BaseModel):
 
 class AddSpeakerLabels(Request):
     with_summary: bool = Field(default=False, description="Also write the summary again, with the names")
+    other_voices: int | None = Field(
+        default=None,
+        ge=1,
+        le=MAX_OTHER_VOICES,
+        description="How many people besides the person were heard; null lets the labelling find out",
+    )
 
 
 class SpeakerAdd(Request):

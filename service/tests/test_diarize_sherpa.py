@@ -255,6 +255,10 @@ class FakeEngine:
         self.segments = segments
         self.chunks = chunks
         self.samples = None
+        self.clusters: list[int] = []
+
+    def set_config(self, config):
+        self.clusters.append(config.clustering.num_clusters)
 
     def process(self, samples, callback=None):
         self.samples = samples
@@ -323,6 +327,16 @@ def test_first_labelling_downloads_then_labels_with_progress_restarting(tmp_path
     progress.clear()
     diarizer.diarize(wav, on_progress=progress.append)
     assert calls == [2] and len(library.loads) == 1 and 0.0 not in progress
+    assert library.engine.clusters == []
+
+
+def test_a_given_number_of_voices_is_set_on_the_loaded_engine_and_taken_off_again(tmp_path):
+    library = FakeLibrary()
+    diarizer = sherpa(tmp_path, make_engine=library, fetch=fake_fetch([]))
+    wav = write_wav(tmp_path / "system.wav", 2.0)
+    for count in (3, 3, None, 5):
+        diarizer.diarize(wav, speakers=count)
+    assert library.engine.clusters == [3, -1, 5] and len(library.loads) == 1
 
 
 def test_models_already_on_this_pc_are_not_fetched(tmp_path):
@@ -515,7 +529,7 @@ class RestartingDiarizer(FakeDiarizer):
         self.steps = steps
         self.rows: list[float] = []
 
-    def diarize(self, audio_path, *, on_progress=None):
+    def diarize(self, audio_path, *, on_progress=None, speakers=None):
         job = self.job
         for p in self.steps:
             on_progress(p)

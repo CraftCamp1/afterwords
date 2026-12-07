@@ -194,9 +194,14 @@ def label_speakers(ctx: PipelineContext, meeting: Meeting, on_progress: Progress
         return 0
     if ctx.diarizer is None:
         raise PipelineError("speaker labelling is not set up in this service")
-    turns = ctx.diarizer.diarize(path, on_progress=lambda p: on_progress(min(max(p, 0.0), 1.0) * 0.95))
+    turns = ctx.diarizer.diarize(
+        path, on_progress=lambda p: on_progress(min(max(p, 0.0), 1.0) * 0.95), speakers=meeting.other_voices
+    )
     weights = [s.end_ms - s.start_ms for s in segments]
-    found = drop_minor_speakers(assign_speakers(segments, turns), weights)
+    found = assign_speakers(segments, turns)
+    # A number the person gave is kept: a quiet participant is not a fragment.
+    if meeting.other_voices is None:
+        found = drop_minor_speakers(found, weights)
     labels = final_labels([s.speaker for s in segments], found, weights)
     store.set_segment_speakers(
         ctx.conn,

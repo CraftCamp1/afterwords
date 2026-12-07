@@ -70,7 +70,8 @@ class FakeDiarizer:
         self.progress_steps = progress_steps
         self.calls: list[str] = []
 
-    def diarize(self, audio_path, *, on_progress=None):
+    def diarize(self, audio_path, *, on_progress=None, speakers=None):
+        self.speakers = speakers
         self.calls.append(audio_path.name)
         if self.error:
             raise self.error

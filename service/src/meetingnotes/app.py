@@ -173,8 +173,10 @@ class BackendDiarizer:
         self._folder = folder
         self._backends: dict[str, Diarizer] = {}
 
-    def diarize(self, audio_path: Path, *, on_progress: Progress | None = None) -> list[SpeakerTurn]:
-        return self._backend().diarize(audio_path, on_progress=on_progress)
+    def diarize(
+        self, audio_path: Path, *, on_progress: Progress | None = None, speakers: int | None = None
+    ) -> list[SpeakerTurn]:
+        return self._backend().diarize(audio_path, on_progress=on_progress, speakers=speakers)
 
     def _backend(self) -> Diarizer:
         name = "pyannote" if self._settings.speaker_backend == "pyannote" else "sherpa-onnx"

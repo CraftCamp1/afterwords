@@ -66,7 +66,9 @@ class PyannoteDiarizer:
         self._key: tuple[str, str] | None = None
         self._pipe: Any = None
 
-    def diarize(self, audio_path: Path, *, on_progress: Progress | None = None) -> list[SpeakerTurn]:
+    def diarize(
+        self, audio_path: Path, *, on_progress: Progress | None = None, speakers: int | None = None
+    ) -> list[SpeakerTurn]:
         # First, so a missing extra never resolves or downloads a model.
         if not self._installed():
             raise SpeakersUnavailableError(not_installed())
@@ -78,7 +80,7 @@ class PyannoteDiarizer:
         pipe = self._pipeline()
         try:
             with hub_offline():
-                turns = run_pipeline(pipe, audio, progress_hook(report))
+                turns = run_pipeline(pipe, audio, progress_hook(report), speakers)
         except _hub_offline_errors() as exc:
             raise SpeakersUnavailableError(NOT_LOCAL) from exc
         report(1.0)
@@ -223,9 +225,12 @@ def _waveform(audio: np.ndarray) -> Any:
     return torch.from_numpy(np.ascontiguousarray(audio, dtype=np.float32)).unsqueeze(0)
 
 
-def run_pipeline(pipe: Any, audio: np.ndarray, hook: Callable[..., None]) -> list[SpeakerTurn]:
+def run_pipeline(
+    pipe: Any, audio: np.ndarray, hook: Callable[..., None], speakers: int | None = None
+) -> list[SpeakerTurn]:
+    known = {} if speakers is None else {"num_speakers": speakers}
     # In memory as {"waveform", "sample_rate"}: no file decoding (torchcodec, ffmpeg) is involved.
-    output = pipe({"waveform": _waveform(audio), "sample_rate": SAMPLE_RATE}, hook=hook)
+    output = pipe({"waveform": _waveform(audio), "sample_rate": SAMPLE_RATE}, hook=hook, **known)
     # Community-1 also gives an exclusive diarization (one speaker at a time), which suits a
     # transcript; older pipelines return a single annotation.
     annotation = getattr(output, "exclusive_speaker_diarization", None)

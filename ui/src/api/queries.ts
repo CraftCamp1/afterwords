@@ -516,11 +516,11 @@ export function useEditSummary(id: number) {
 export function useAddSpeakerLabels(id: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (withSummary: boolean) =>
+    mutationFn: ({ withSummary, otherVoices }: { withSummary: boolean; otherVoices: number | null }) =>
       api((c) =>
         c.POST('/meetings/{meeting_id}/speaker-labels', {
           params: { path: { meeting_id: id } },
-          body: { with_summary: withSummary },
+          body: { with_summary: withSummary, other_voices: otherVoices },
         }),
       ),
     onSuccess: () => invalidateAfterJob(queryClient, id),

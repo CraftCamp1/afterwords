@@ -97,16 +97,23 @@ class SherpaDiarizer:
         self._threads = threads or default_threads()
         self._lock = threading.Lock()
         self._engine: Any = None
+        self._speakers: int | None = None
 
-    def diarize(self, audio_path: Path, *, on_progress: Progress | None = None) -> list[SpeakerTurn]:
+    def diarize(
+        self, audio_path: Path, *, on_progress: Progress | None = None, speakers: int | None = None
+    ) -> list[SpeakerTurn]:
         report = on_progress or (lambda p: None)
         audio = load_audio(audio_path)
         if is_silent(audio):
             report(1.0)
             return []
+        # Held for the whole run: the number of voices is set on the one loaded engine.
         with self._lock:
             engine = self._load(report)
-        turns = run_engine(engine, audio, report)
+            if speakers != self._speakers:
+                engine.set_config(engine_config(self._folder, self._threads, speakers))
+                self._speakers = speakers
+            turns = run_engine(engine, audio, report)
         report(1.0)
         log.info(
             "diarized %.0f s of audio: %d turns, %d speakers",
@@ -156,18 +163,24 @@ def import_sherpa() -> Any:
     return sherpa_onnx
 
 
-def load_engine(folder: Path, threads: int) -> Any:
+def engine_config(folder: Path, threads: int, speakers: int | None = None) -> Any:
+    """speakers fixes the number of voices; without it the threshold decides how many there are."""
     so = import_sherpa()
-    config = so.OfflineSpeakerDiarizationConfig(
+    return so.OfflineSpeakerDiarizationConfig(
         segmentation=so.OfflineSpeakerSegmentationModelConfig(
             pyannote=so.OfflineSpeakerSegmentationPyannoteModelConfig(model=str(folder / SEGMENTATION)),
             num_threads=threads,
         ),
         embedding=so.SpeakerEmbeddingExtractorConfig(model=str(folder / EMBEDDING), num_threads=threads),
-        clustering=so.FastClusteringConfig(num_clusters=-1, threshold=CLUSTER_THRESHOLD),
+        clustering=so.FastClusteringConfig(num_clusters=speakers or -1, threshold=CLUSTER_THRESHOLD),
         min_duration_on=MIN_DURATION_ON_S,
         min_duration_off=MIN_DURATION_OFF_S,
     )
+
+
+def load_engine(folder: Path, threads: int) -> Any:
+    so = import_sherpa()
+    config = engine_config(folder, threads)
     if not config.validate():
         raise SpeakersUnavailableError("The speaker model files could not be used: delete models/speakers.")
     engine = so.OfflineSpeakerDiarization(config)

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { errorText } from '../../api/errors'
 import { useAddSpeakerLabels, useRemoveSpeakerLabels, useSpeakersStatus, useUpdateMeeting } from '../../api/queries'
 import type { Meeting } from '../../api/types'
@@ -8,7 +8,10 @@ import { Dialog } from '../../components/Dialog'
 import { formatDateTime } from '../../lib/format'
 import { speakerDownloadNote } from '../../lib/speakers'
 import type { MeetingState } from '../../lib/status'
+import controls from '../../styles/controls.module.css'
 import styles from './SpeakerLabels.module.css'
+
+const MAX_OTHER_VOICES = 30
 
 /**
  * The meeting's speaker-label switch. Before processing labels it is a checkbox; after, labels are
@@ -80,11 +83,22 @@ function stateText(meeting: Meeting): string {
 function AddLabels({ meeting, again, setupNote }: { meeting: Meeting; again: boolean; setupNote: string | null }) {
   const [open, setOpen] = useState(false)
   const [withSummary, setWithSummary] = useState(true)
+  const [voices, setVoices] = useState(meeting.other_voices == null ? '' : String(meeting.other_voices))
+  const voicesId = useId()
+  const count = voices.trim() === '' ? null : Number(voices)
+  const countOk = count == null || (Number.isInteger(count) && count >= 1 && count <= MAX_OTHER_VOICES)
   const add = useAddSpeakerLabels(meeting.id)
   const until = meeting.audio_delete_after ? formatDateTime(new Date(meeting.audio_delete_after)) : null
   return (
     <>
-      <Button size="sm" variant="accent" onClick={() => setOpen(true)}>
+      <Button
+        size="sm"
+        variant="accent"
+        onClick={() => {
+          setVoices(meeting.other_voices == null ? '' : String(meeting.other_voices))
+          setOpen(true)
+        }}
+      >
         {again ? 'Label speakers again' : 'Add speaker labels'}
       </Button>
       <Dialog
@@ -96,8 +110,8 @@ function AddLabels({ meeting, again, setupNote }: { meeting: Meeting; again: boo
             <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
             <Button
               variant="primary"
-              disabled={add.isPending}
-              onClick={() => add.mutate(withSummary, { onSuccess: () => setOpen(false) })}
+              disabled={add.isPending || !countOk}
+              onClick={() => add.mutate({ withSummary, otherVoices: count }, { onSuccess: () => setOpen(false) })}
             >
               {add.isPending ? 'Queuing…' : again ? 'Label again' : 'Add labels'}
             </Button>
@@ -109,6 +123,21 @@ function AddLabels({ meeting, again, setupNote }: { meeting: Meeting; again: boo
           each other.{again ? ' Names you gave stay with the same voice.' : ''}
         </p>
         {until && <p className={styles.reason}>The audio is kept until {until}; after that labels can no longer be added.</p>}
+        <div className={styles.voices}>
+          <label htmlFor={voicesId}>People in the call besides you</label>
+          <input
+            id={voicesId}
+            type="number"
+            className={`${controls.input} ${styles.voicesInput}`}
+            min={1}
+            max={MAX_OTHER_VOICES}
+            step={1}
+            placeholder="Auto"
+            aria-invalid={countOk ? undefined : true}
+            value={voices}
+            onChange={(e) => setVoices(e.target.value)}
+          />
+        </div>
         <Checkbox
           label="Also write the summary again, with the names"
           checked={withSummary}

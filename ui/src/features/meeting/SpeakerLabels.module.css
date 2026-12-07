@@ -30,3 +30,15 @@
   color: var(--danger-text);
   font-size: var(--fs-label);
 }
+
+.voices {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+
+.voicesInput {
+  width: 5.5rem;
+}

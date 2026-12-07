@@ -622,6 +622,24 @@ def test_api_add_labels_afterwards_runs_a_label_job(tmp_path, monkeypatch):
         assert [s["label"] for s in client.get(f"/meetings/{meeting_id}/speakers").json()] == ["others"]
 
 
+def test_api_labels_again_looks_for_the_number_of_voices_the_person_gave(tmp_path, monkeypatch):
+    diarizer = FakeDiarizer([SpeakerTurn(0, 2000, "SPEAKER_00")])
+    deps = make_deps(tmp_path, monkeypatch, diarizer=diarizer)
+    meeting_id = system_meeting(deps)
+    with client_with_worker(deps) as client:
+        for bad in (0, 31):
+            refused = client.post(f"/meetings/{meeting_id}/speaker-labels", json={"other_voices": bad})
+            assert refused.status_code == 422
+        url = f"/meetings/{meeting_id}/speaker-labels"
+        assert client.post(url, json={"other_voices": 3}).status_code == 202
+        assert wait_for_status(client, meeting_id, "done")["meeting"]["other_voices"] == 3
+        assert diarizer.speakers == 3
+        # Without a number the labelling finds out again.
+        assert client.post(f"/meetings/{meeting_id}/speaker-labels", json={}).status_code == 202
+        assert wait_for_status(client, meeting_id, "done")["meeting"]["other_voices"] is None
+        assert diarizer.speakers is None
+
+
 def test_api_add_labels_is_409_once_audio_is_gone(deps):
     meeting_id = system_meeting(deps)
     conn = deps.connect()

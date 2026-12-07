@@ -70,6 +70,7 @@ export interface MockMeeting {
   label_speakers: boolean
   labels_state: 'done' | 'skipped' | 'failed' | null
   labels_reason: string | null
+  other_voices?: number | null
   has_audio: boolean
   tagIds: number[]
   series_id?: number | null

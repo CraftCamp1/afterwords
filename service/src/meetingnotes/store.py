@@ -191,6 +191,7 @@ _MEETING_FIELDS = {
     "status",
     "engine",
     "label_speakers",
+    "other_voices",
     "audio_dir",
     "audio_delete_after",
     "audio_deleted_at",
