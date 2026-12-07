@@ -130,7 +130,7 @@ describe('the decision log on a meeting', () => {
 describe('the decision log page', () => {
   const withLog = (db: ReturnType<typeof createMockServer>['db']) => {
     db.series.push({ id: 900, name: 'Customer X' }, { id: 910, name: 'Board' })
-    const first = { id: 902, decision_id: 901, meeting_id: 2, kind: 'agreed' as const, text: 'Delivery by 20 December.', person: 'Kari', decided_on: '2026-11-20', number: 1, series_id: 900 }
+    const first = { id: 902, decision_id: 901, meeting_id: 2, meeting_title: 'Customer sync', kind: 'agreed' as const, text: 'Delivery by 20 December.', person: 'Kari', decided_on: '2026-11-20', number: 1, series_id: 900 }
     const second = { ...first, id: 903, meeting_id: 1, kind: 'changed' as const, text: 'Delivery by 15 January.', person: null, decided_on: '2026-12-04' }
     const other = { ...first, id: 905, decision_id: 904, text: 'We keep the weekly meeting.', person: null, number: 2 }
     db.decisions.push(
@@ -141,7 +141,7 @@ describe('the decision log page', () => {
 
   it('adds a decision by hand, with no meeting behind it', async () => {
     const { user, db } = renderApp('#/decisions/900', withLog)
-    await user.click(await screen.findByRole('button', { name: 'Add a decision' }))
+    await user.click(await screen.findByRole('button', { name: 'Add decision' }))
     await user.type(screen.getByRole('textbox', { name: 'What was decided' }), 'Reports are sent as PDF only.')
     const day = screen.getByLabelText('Decided on')
     await user.clear(day)
@@ -151,7 +151,7 @@ describe('the decision log page', () => {
     const added = db.decisions.find((d) => d.title === 'Reports are sent as PDF only.')?.versions[0]
     expect([added?.meeting_id, added?.decided_on]).toEqual([null, '2026-11-28'])
     expect(await screen.findByText('Reports are sent as PDF only.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add a decision' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add decision' })).toBeInTheDocument()
   })
 
   it('shows each decision as it stands, with its history and a kind that can be corrected', async () => {
@@ -169,8 +169,8 @@ describe('the decision log page', () => {
     await user.click(top)
     const history = screen.getByRole('list', { name: 'History of D-1' })
     expect(within(history).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      expect.stringMatching(/2026ChangedOpen meetingDelivery by 15 January\.$/),
-      expect.stringMatching(/2026AgreedOpen meetingDelivery by 20 December\. \(Kari\)$/),
+      expect.stringMatching(/2026ChangedlatestDelivery by 15 January\.Customer sync$/),
+      expect.stringMatching(/2026AgreedDelivery by 20 December\. \(Kari\)Customer sync$/),
     ])
 
     await user.click(within(history).getByRole('button', { name: /^Agreed: change D-1/ }))
@@ -186,6 +186,12 @@ describe('the decision log page', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Remove from the log' }))
     await waitFor(() => expect(db.decisions.find((d) => d.id === 901)?.versions).toHaveLength(1))
     expect(await screen.findByText('2 decisions · 0 changed · 0 dropped · 1 meeting')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Delete D-2' }))
+    const dialog = screen.getByRole('dialog', { name: 'Delete D-2?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(db.decisions.some((d) => d.id === 904)).toBe(false))
+    expect(await screen.findByText('1 decision · 0 changed · 0 dropped · 1 meeting')).toBeInTheDocument()
   })
 
   it('shows the decisions as a timeline, newest meeting first', async () => {
@@ -194,7 +200,7 @@ describe('the decision log page', () => {
     const first = await screen.findByText('Delivery by 15 January.')
     const days = within(first.closest('ol') as HTMLElement).getAllByRole('heading', { level: 2 })
     expect(days).toHaveLength(2)
-    expect(days[0]).toHaveTextContent(/2026.*Open meeting/)
+    expect(days[0]).toHaveTextContent(/2026.*Customer sync/)
     const lines = screen.getAllByRole('listitem').filter((li) => li.textContent.startsWith('D-'))
     expect(lines.map((li) => li.textContent)).toEqual([
       'D-1ChangedDelivery by 15 January.',
@@ -209,14 +215,14 @@ describe('the decision log page', () => {
 
   it('exports the log as a Word or Markdown file and says where it went, or why not', async () => {
     const { user, db } = renderApp('#/decisions/900', withLog)
-    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    await user.click(await screen.findByRole('button', { name: 'Export' }))
     await user.click(screen.getByRole('menuitem', { name: 'Word file' }))
     expect(await screen.findByText(/^Saved: .*Decision log.*Customer X decisions\.docx$/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('button', { name: 'Export' }))
     await user.click(screen.getByRole('menuitem', { name: 'Markdown file' }))
     expect(await screen.findByText(/^Saved: .*Customer X decisions\.md$/)).toBeInTheDocument()
     db.exportFailure = { status: 409, detail: 'A file with that name is in the folder.' }
-    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('button', { name: 'Export' }))
     await user.click(screen.getByRole('menuitem', { name: 'Markdown file' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Not exported: A file with that name is in the folder.')
   })
@@ -224,7 +230,7 @@ describe('the decision log page', () => {
   it('prints the log from its own page', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined)
     const { user } = renderApp('#/decisions/900', withLog)
-    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    await user.click(await screen.findByRole('button', { name: 'Export' }))
     await user.click(screen.getByRole('menuitem', { name: 'Print or PDF…' }))
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
     expect(document.querySelector('.print-title')).toHaveTextContent('Customer X: decisions')
@@ -234,7 +240,7 @@ describe('the decision log page', () => {
   it('is in the side menu once a series exists', async () => {
     const { user } = renderApp('#/', withLog)
     await user.click(await screen.findByRole('button', { name: 'Decision log' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Decision log' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Board' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Meeting series' })).toHaveDisplayValue('Board')
   })
 })

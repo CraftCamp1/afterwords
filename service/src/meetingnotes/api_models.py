@@ -1693,6 +1693,7 @@ class DecisionVersion(BaseModel):
     decided_on: date
     number: int = Field(description="Of its decision")
     series_id: DbId = Field(description="Of its decision; another than the meeting's after a move")
+    meeting_title: str | None = Field(default=None, description="null without a meeting")
 
 
 class Decision(BaseModel):

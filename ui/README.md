@@ -180,7 +180,9 @@ and behind Open the log on the tab) shows one series in two views. By decision (
 with its text as it stands, whether it stands, was changed or was dropped, and its history behind the
 card. By meeting is a timeline: one heading per meeting day, newest first, where a line a later
 meeting changed or dropped is dimmed and marked Replaced later. In both, a line's kind is a menu that
-corrects it or removes the line from the log, and Add a decision takes the day it was made. Export writes the log as a Word or Markdown
+corrects it or removes the line from the log. The bin on a card deletes the whole decision after a
+confirmation, and Add decision takes the day it was made. The page title is the series name; with
+more than one series a select switches between them. Export writes the log as a Word or Markdown
 file and shows where, or opens it in the print dialog; Show who decided adds the person.
 
 ## Ask about a meeting

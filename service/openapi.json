@@ -5271,6 +5271,64 @@
         }
       }
     },
+    "/decisions/{decision_id}": {
+      "delete": {
+        "tags": [
+          "decisions"
+        ],
+        "summary": "Remove Decision",
+        "description": "Takes a decision out of the log with all its versions.",
+        "operationId": "removeDecision",
+        "parameters": [
+          {
+            "name": "decision_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Decision Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/tags": {
       "get": {
         "tags": [
@@ -11435,6 +11493,18 @@
             "minimum": -9.223372036854776e+18,
             "title": "Series Id",
             "description": "Of its decision; another than the meeting's after a move"
+          },
+          "meeting_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meeting Title",
+            "description": "null without a meeting"
           }
         },
         "type": "object",

@@ -1994,6 +1994,20 @@ def create_app(
         except KeyError:
             raise HTTPException(404, f"decision version {version_id} not found") from None
 
+    @app.delete(
+        "/decisions/{decision_id}",
+        operation_id="removeDecision",
+        tags=["decisions"],
+        status_code=204,
+        responses=NOT_FOUND,
+    )
+    async def remove_decision(decision_id: m.DbId) -> None:
+        """Takes a decision out of the log with all its versions."""
+        try:
+            decisions.remove_decision(conn(), decision_id)
+        except KeyError:
+            raise HTTPException(404, f"decision {decision_id} not found") from None
+
     @app.patch(
         "/decisions/versions/{version_id}",
         operation_id="setDecisionVersionKind",

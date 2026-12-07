@@ -1318,7 +1318,13 @@ export function useLogVersionActions() {
       api((c) => c.DELETE('/decisions/versions/{version_id}', { params: { path: { version_id: to.id } } })),
     onSuccess: settle,
   })
-  return { setKind, remove }
+  const removeDecision = useMutation({
+    mutationFn: (decisionId: number) =>
+      api((c) => c.DELETE('/decisions/{decision_id}', { params: { path: { decision_id: decisionId } } })),
+    // Any meeting may have fed it, so every meeting's found lines are asked for again.
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: keys.series }), queryClient.invalidateQueries({ queryKey: ['meeting'] })]),
+  })
+  return { setKind, remove, removeDecision }
 }
 
 export function useMeetingDecisions(meetingId: number) {

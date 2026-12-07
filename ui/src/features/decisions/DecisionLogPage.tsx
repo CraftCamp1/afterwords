@@ -9,8 +9,10 @@ import {
   useSeries,
   useSeriesDecisions,
 } from '../../api/queries'
-import type { Decision, DecisionKind, DecisionVersion } from '../../api/types'
+import type { Decision, DecisionKind, DecisionVersion, Series } from '../../api/types'
 import { Button } from '../../components/Button'
+import button from '../../components/Button.module.css'
+import { Dialog } from '../../components/Dialog'
 import { Icon } from '../../components/Icon'
 import { Menu, type MenuItem } from '../../components/Menu'
 import { ErrorState, Loading } from '../../components/States'
@@ -18,7 +20,6 @@ import { cx } from '../../lib/cx'
 import { parseDayKey } from '../../lib/dates'
 import { chooseSaveFolder } from '../../lib/saveFolder'
 import controls from '../../styles/controls.module.css'
-import bar from '../meeting/MeetingTopBar.module.css'
 import { PrintSheet } from '../meeting/PrintSheet'
 import { SidebarButton } from '../sidebar/Sidebar'
 import styles from './Decisions.module.css'
@@ -47,7 +48,6 @@ interface Props {
 /** The log of one meeting series: each decision with its history, or meeting by meeting. */
 export function DecisionLogPage({ seriesId, onSeries }: Props) {
   const series = useSeries()
-  const selectId = useId()
   const [view, setView] = useState<View>('decision')
   const all = series.data ?? []
   const shown = all.find((s) => s.id === seriesId) ?? all[0]
@@ -59,124 +59,152 @@ export function DecisionLogPage({ seriesId, onSeries }: Props) {
       </div>
       <div className={styles.scroll}>
         <div className={styles.reading}>
-          <h1 className={styles.pageTitle}>Decision log</h1>
+          {!shown && <h1 className={styles.pageTitle}>Decision log</h1>}
           {series.isPending && <Loading label="Loading the decision log" />}
           {series.isError && <ErrorState title="The decision log could not be loaded" error={series.error} onRetry={() => void series.refetch()} />}
           {series.data && !shown && (
             <p className={styles.muted}>No meeting series yet. Put a meeting in a series on its Decisions tab.</p>
           )}
-          {shown && (
-            <>
-              <div className={styles.logBar}>
-                <label htmlFor={selectId} className={styles.fieldLabel}>
-                  Meeting series
-                </label>
-                <select
-                  id={selectId}
-                  className={`${controls.select} ${styles.seriesSelect}`}
-                  value={shown.id}
-                  onChange={(e) => onSeries(Number(e.target.value))}
-                >
-                  {all.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-                <div role="group" aria-label="Show" className={styles.views}>
-                  {VIEWS.map((v) => (
-                    <button
-                      key={v.value}
-                      type="button"
-                      className={cx(styles.viewButton, view === v.value && styles.viewOn, 'press')}
-                      aria-pressed={view === v.value}
-                      onClick={() => setView(v.value)}
-                    >
-                      {v.label}
-                    </button>
-                  ))}
-                </div>
-                <ExportMenu key={shown.id} seriesId={shown.id} />
-              </div>
-              <AddByHand key={`add-${String(shown.id)}`} seriesId={shown.id} />
-              <SeriesLog key={shown.id} seriesId={shown.id} view={view} />
-            </>
-          )}
+          {shown && <SeriesLog key={shown.id} shown={shown} all={all} onSeries={onSeries} view={view} onView={setView} />}
         </div>
       </div>
     </div>
   )
 }
 
-/** A decision no meeting stands behind, such as a requirement agreed in a chat. */
-function AddByHand({ seriesId }: { seriesId: number }) {
-  const decisions = useSeriesDecisions(seriesId).data ?? []
-  const record = useRecordDecisionByHand(seriesId)
-  const [adding, setAdding] = useState(false)
-  if (!adding) {
-    return (
-      <div className={styles.addByHand}>
-        <Button onClick={() => setAdding(true)}>Add a decision</Button>
-      </div>
-    )
-  }
-  return (
-    <div className={styles.addByHand}>
-      <DecisionForm
-        withDay
-        decisions={decisions}
-        busy={record.isPending}
-        onCancel={() => setAdding(false)}
-        onRecord={(body) => record.mutate(body, { onSuccess: () => setAdding(false) })}
-      />
-      {record.error && (
-        <p className={styles.error} role="alert">
-          Not saved: {errorText(record.error)}
-        </p>
-      )}
-    </div>
-  )
+interface SeriesLogProps {
+  shown: Series
+  all: readonly Series[]
+  onSeries: (id: number) => void
+  view: View
+  onView: (view: View) => void
 }
 
-function SeriesLog({ seriesId, view }: { seriesId: number; view: View }) {
-  const log = useSeriesDecisions(seriesId)
+function SeriesLog({ shown, all, onSeries, view, onView }: SeriesLogProps) {
+  const log = useSeriesDecisions(shown.id)
+  const record = useRecordDecisionByHand(shown.id)
   const actions = useLogVersionActions()
-  if (log.isPending) return <Loading label="Loading the decisions" />
-  if (log.isError) return <ErrorState title="The decisions could not be loaded" error={log.error} onRetry={() => void log.refetch()} />
-  const decisions = log.data
-  if (decisions.length === 0) {
-    return <p className={styles.muted}>Nothing in the log yet. Add a decision here, or on a meeting&apos;s Decisions tab.</p>
-  }
+  const [adding, setAdding] = useState(false)
+  const [deleting, setDeleting] = useState<Decision | null>(null)
+  const decisions = log.data ?? []
   const versions = decisions.flatMap((d) => d.versions).sort((a, b) => a.number - b.number || a.id - b.id)
   const meetings = new Set(versions.map((v) => v.meeting_id).filter((id) => id != null))
-  const error = actions.setKind.error ?? actions.remove.error
+  const error = actions.setKind.error ?? actions.remove.error ?? actions.removeDecision.error
 
   return (
     <>
-      <p className={styles.muted}>
-        {[
-          count(decisions.length, 'decision'),
-          `${String(decisions.filter((d) => d.status !== 'dropped' && d.versions.some((v) => v.kind === 'changed')).length)} changed`,
-          `${String(decisions.filter((d) => d.status === 'dropped').length)} dropped`,
-          count(meetings.size, 'meeting'),
-        ].join(' · ')}
-      </p>
+      <header className={styles.head}>
+        <div className={styles.headText}>
+          <p className={styles.muted}>Decision log</p>
+          <h1 className={styles.pageTitle}>{shown.name}</h1>
+          {log.data && (
+            <p className={styles.muted}>
+              {[
+                count(decisions.length, 'decision'),
+                `${String(decisions.filter((d) => d.status !== 'dropped' && d.versions.some((v) => v.kind === 'changed')).length)} changed`,
+                `${String(decisions.filter((d) => d.status === 'dropped').length)} dropped`,
+                count(meetings.size, 'meeting'),
+              ].join(' · ')}
+            </p>
+          )}
+        </div>
+        <div className={styles.headActions}>
+          {all.length > 1 && (
+            <select
+              aria-label="Meeting series"
+              className={`${controls.select} ${styles.seriesSelect}`}
+              value={shown.id}
+              onChange={(e) => onSeries(Number(e.target.value))}
+            >
+              {all.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <div role="group" aria-label="Show" className={styles.views}>
+            {VIEWS.map((v) => (
+              <button
+                key={v.value}
+                type="button"
+                className={cx(styles.viewButton, view === v.value && styles.viewOn, 'press')}
+                aria-pressed={view === v.value}
+                onClick={() => onView(v.value)}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+          <ExportMenu seriesId={shown.id} />
+          <Button variant="primary" disabled={adding} onClick={() => setAdding(true)}>
+            <Icon name="plus" size={14} /> Add decision
+          </Button>
+        </div>
+      </header>
+      {adding && (
+        <div className={styles.addByHand}>
+          <DecisionForm
+            withDay
+            decisions={decisions}
+            busy={record.isPending}
+            onCancel={() => setAdding(false)}
+            onRecord={(body) => record.mutate(body, { onSuccess: () => setAdding(false) })}
+          />
+          {record.error && (
+            <p className={styles.error} role="alert">
+              Not saved: {errorText(record.error)}
+            </p>
+          )}
+        </div>
+      )}
       {error && (
         <p className={styles.error} role="alert">
           Not changed: {errorText(error)}
         </p>
       )}
-      {view === 'decision' ? (
-        <ul className={styles.cards}>
-          {[...decisions]
-            .sort((a, b) => a.number - b.number)
-            .map((d) => (
-              <DecisionCard key={d.id} decision={d} actions={actions} />
-            ))}
-        </ul>
-      ) : (
-        <Timeline decisions={decisions} versions={versions} actions={actions} />
+      {log.isPending && <Loading label="Loading the decisions" />}
+      {log.isError && <ErrorState title="The decisions could not be loaded" error={log.error} onRetry={() => void log.refetch()} />}
+      {log.data && decisions.length === 0 && (
+        <p className={styles.muted}>Nothing in the log yet. Add a decision here, or on a meeting&apos;s Decisions tab.</p>
       )}
+      {decisions.length > 0 &&
+        (view === 'decision' ? (
+          <ul className={styles.cards}>
+            {[...decisions]
+              .sort((a, b) => a.number - b.number)
+              .map((d) => (
+                <DecisionCard key={d.id} decision={d} actions={actions} onDelete={() => setDeleting(d)} />
+              ))}
+          </ul>
+        ) : (
+          <Timeline decisions={decisions} versions={versions} actions={actions} />
+        ))}
+      <Dialog
+        open={deleting !== null}
+        title={deleting ? `Delete D-${String(deleting.number)}?` : 'Delete?'}
+        onClose={() => setDeleting(null)}
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => setDeleting(null)} autoFocus>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              disabled={actions.removeDecision.isPending}
+              onClick={() => {
+                actions.setKind.reset()
+                actions.remove.reset()
+                if (deleting) actions.removeDecision.mutate(deleting.id, { onSettled: () => setDeleting(null) })
+              }}
+            >
+              Delete
+            </Button>
+          </>
+        }
+      >
+        <p>The decision leaves the log with its whole history. The meetings and their summaries stay. This cannot be undone.</p>
+      </Dialog>
     </>
   )
 }
@@ -185,7 +213,7 @@ function SeriesLog({ seriesId, view }: { seriesId: number; view: View }) {
 const firstIds = (decisions: readonly Decision[]) => new Set(decisions.map((d) => d.versions.at(-1)?.id))
 
 /** One decision as it stands now, with the meetings that agreed, changed or dropped it underneath. */
-function DecisionCard({ decision, actions }: { decision: Decision; actions: VersionActions }) {
+function DecisionCard({ decision, actions, onDelete }: { decision: Decision; actions: VersionActions; onDelete: () => void }) {
   const [open, setOpen] = useState(false)
   const historyId = useId()
   const latest = decision.versions[0]
@@ -201,6 +229,9 @@ function DecisionCard({ decision, actions }: { decision: Decision; actions: Vers
 
   return (
     <li className={styles.card} data-dropped={dropped ? '' : undefined}>
+      <Button icon="trash" variant="ghost" size="sm" className={styles.cardDelete} onClick={onDelete}>
+        {`Delete D-${String(decision.number)}`}
+      </Button>
       <button
         type="button"
         className={cx(styles.cardHead, 'press')}
@@ -229,12 +260,13 @@ function DecisionCard({ decision, actions }: { decision: Decision; actions: Vers
               <div className={styles.stepHead}>
                 <span className={styles.stepDay}>{dayText(v.decided_on)}</span>
                 <KindMenu version={v} first={v === first} alone={decision.versions.length === 1} actions={actions} />
-                <VersionSource version={v} />
+                {v === latest && decision.versions.length > 1 && <span className={styles.muted}>latest</span>}
               </div>
               <p className={styles.entryText}>
                 {v.text}
                 {v.person && <span className={styles.muted}> ({v.person})</span>}
               </p>
+              <VersionSource version={v} />
             </li>
           ))}
         </ol>
@@ -247,7 +279,7 @@ function VersionSource({ version }: { version: DecisionVersion }) {
   if (version.meeting_id == null) return <span className={styles.logLink}>Added by hand</span>
   return (
     <a className={styles.logLink} href={`#/meetings/${String(version.meeting_id)}?tab=decisions`}>
-      Open meeting
+      {version.meeting_title ?? 'Open meeting'}
     </a>
   )
 }
@@ -344,7 +376,7 @@ function Day({ day, versions, newest, first, later, actions }: DayProps) {
         {dayText(day)}
         {meetings.length === 1 && versions.every((v) => v.meeting_id != null) && (
           <a className={styles.logLink} href={`#/meetings/${String(meetings[0])}`}>
-            Open meeting
+            {versions[0]?.meeting_title ?? 'Open meeting'}
           </a>
         )}
       </h2>
@@ -398,10 +430,9 @@ function ExportMenu({ seriesId }: { seriesId: number }) {
     <div className={styles.exportMenu}>
       <Menu
         align="end"
-        label="More actions"
-        buttonLabel="More actions"
-        buttonClassName={bar.iconButton}
-        button={<Icon name="more" size={16} />}
+        label="Export"
+        buttonClassName={`${button.button} ${button.secondary}`}
+        button="Export"
         items={items}
       />
       <p className={styles.saved} role="status">

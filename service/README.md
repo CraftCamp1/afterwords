@@ -594,7 +594,9 @@ hand, with no meeting behind it. `POST /meetings/{id}/decisions` adds a version 
 the next version of one in the same series),
 `PUT /meetings/{id}/decisions/found` sets a line aside as the same as before or not a decision, and
 `DELETE /decisions/versions/{id}` takes a version out again; a decision left without versions goes
-too. `PATCH /decisions/versions/{id}` corrects a version's kind (409 for making a decision's first
+too. `DELETE /decisions/{id}` takes a
+whole decision out. Each version carries its meeting's title for the page.
+`PATCH /decisions/versions/{id}` corrects a version's kind (409 for making a decision's first
 version anything but agreed; migration 023 makes the correction count as a change for open windows). Deleting a meeting keeps its versions, with the day and without the link to the meeting.
 Migration 018 adds the tables. Decision texts, people and series names are never logged. A suggestion
 only counts decisions as they stood on the meeting's day, and each version carries the number and

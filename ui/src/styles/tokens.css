@@ -56,6 +56,8 @@
   --warm: #ff7a1a;
   --warm-tint: rgba(255, 122, 26, 0.3);
   --warm-text: #2a1300;
+  --ok-tint: #dff3e5;
+  --ok-text: #1d5a34;
   --live: #e5484d;
   --danger-text: #c62828;
   --backdrop: rgba(18, 19, 24, 0.3);
@@ -78,6 +80,8 @@
     --warm: #ff8a2a;
     --warm-tint: rgba(255, 138, 42, 0.32);
     --warm-text: #ffc48c;
+    --ok-tint: rgba(64, 184, 112, 0.22);
+    --ok-text: #8fe0ae;
     --danger-text: #ff8a80;
     --backdrop: rgba(0, 0, 0, 0.5);
   }
@@ -99,6 +103,8 @@
   --warm: #ff8a2a;
   --warm-tint: rgba(255, 138, 42, 0.32);
   --warm-text: #ffc48c;
+  --ok-tint: rgba(64, 184, 112, 0.22);
+  --ok-text: #8fe0ae;
   --danger-text: #ff8a80;
   --backdrop: rgba(0, 0, 0, 0.5);
 }

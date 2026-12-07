@@ -38,6 +38,7 @@ class Version:
     # Of its decision, which may be in another series than the meeting is in now.
     number: int
     series_id: int
+    meeting_title: str | None = None
 
 
 @dataclass(frozen=True)
@@ -91,8 +92,10 @@ _SERIES = (
     " FROM series s"
 )
 _VERSION = (
-    "SELECT v.id, v.decision_id, v.meeting_id, v.kind, v.text, v.person, v.decided_on, d.number, d.series_id"
+    "SELECT v.id, v.decision_id, v.meeting_id, v.kind, v.text, v.person, v.decided_on, d.number, d.series_id,"
+    " m.title AS meeting_title"
     " FROM decision_versions v JOIN decisions d ON d.id = v.decision_id"
+    " LEFT JOIN meetings m ON m.id = v.meeting_id"
 )
 
 
@@ -473,3 +476,9 @@ def set_version_kind(conn: sqlite3.Connection, version_id: int, kind: Kind) -> N
     except BaseException:
         conn.execute("ROLLBACK")
         raise
+
+
+def remove_decision(conn: sqlite3.Connection, decision_id: int) -> None:
+    """Takes a whole decision out of the log; the lines it came from are asked about again."""
+    if conn.execute("DELETE FROM decisions WHERE id = ?", (decision_id,)).rowcount == 0:
+        raise KeyError(f"decision {decision_id}")

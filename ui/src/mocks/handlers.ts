@@ -2210,6 +2210,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         id: db.nextId++,
         decision_id: decision.id,
         meeting_id: m.id,
+        meeting_title: m.title,
         kind: body.kind,
         text: body.text,
         person: body.person ?? null,
@@ -2234,6 +2235,16 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       else db.decisionOutcomes.delete(at)
       bump()
       return json(meetingDecisions(m))
+    }),
+
+    http.delete(url('/decisions/:id'), ({ params }) => {
+      const decision = db.decisions.find((d) => d.id === Number(params.id))
+      if (!decision) return problem(404, `decision ${String(params.id)} not found`)
+      const gone = new Set(decision.versions.map((v) => v.id))
+      db.decisions = db.decisions.filter((d) => d !== decision)
+      for (const [key, value] of db.decisionOutcomes) if (value.versionId != null && gone.has(value.versionId)) db.decisionOutcomes.delete(key)
+      bump()
+      return new HttpResponse(null, { status: 204 })
     }),
 
     http.patch(url('/decisions/versions/:id'), async ({ params, request }) => {

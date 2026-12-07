@@ -88,7 +88,8 @@ A decision log follows a meeting series, such as a weekly meeting with the same 
    see its history: when it was agreed, changed or dropped, and in which meeting. **By meeting** shows
    the same log meeting by meeting, newest first.
 4. If a line got the wrong label, click its label (Agreed, Changed, Dropped) to correct it or to take
-   the line out of the log. **Add a decision** adds one that no meeting stands behind, with its date.
+   the line out of the log. The bin on a decision deletes the whole decision with its history.
+   **Add decision** adds one that no meeting stands behind, with its date.
 
 **Export** on that page writes the log as a Word or Markdown file, or prints it (choose "Save as PDF"
 in the print dialog for a PDF). The file holds only the decisions, their dates and the series name,

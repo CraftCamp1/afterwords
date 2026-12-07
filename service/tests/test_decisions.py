@@ -109,6 +109,7 @@ def test_a_decision_is_agreed_changed_and_dropped_across_meetings(deps, caplog):
         assert [f["outcome"] for f in after.json()["found"]] == ["recorded", "recorded"]
         assert client.post(f"/meetings/{first}/decisions", json=body).status_code == 409
         assert [v["decided_on"] for v in after.json()["recorded"]] == ["2026-11-20", "2026-11-20"]
+        assert after.json()["recorded"][0]["meeting_title"] == "Customer sync"
 
         found = client.get(f"/meetings/{second}/decisions").json()["found"]
         delivery, weekly = (f["suggestion"] for f in found)
@@ -364,6 +365,13 @@ def test_the_kind_of_a_version_is_corrected_but_the_first_stays_agreed(deps):
         assert client.patch(f"/decisions/versions/{oldest}", json={"kind": "changed"}).status_code == 409
         assert client.patch(f"/decisions/versions/{oldest}", json={"kind": "agreed"}).status_code == 204
         assert client.patch("/decisions/versions/999", json={"kind": "agreed"}).status_code == 404
+        assert client.get(url).json()[0]["versions"][0]["meeting_title"] is None
+
+        before = store.revision(conn)
+        assert client.delete(f"/decisions/{decision['id']}").status_code == 204
+        assert store.revision(conn) > before
+        assert client.delete(f"/decisions/{decision['id']}").status_code == 404
+        assert client.get(url).json() == []
         assert client.patch(f"/decisions/versions/{later}", json={"kind": "gone"}).status_code == 422
 
 
