@@ -19,7 +19,7 @@ invented sample meetings.
 
 1. Choose **New recording** at the bottom of the window. Tell the others that you record.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
-   with Ctrl+V, or use the picture button under the notes, to keep a picture with them.
+   with Ctrl+V to keep a picture with them.
 3. Stop the recording. The app transcribes it on your PC and then asks your summary engine for a
    summary. The status line shows which step it is on.
 

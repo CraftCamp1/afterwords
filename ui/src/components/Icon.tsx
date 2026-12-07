@@ -53,13 +53,6 @@ const PATHS = {
   edit: <path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17v3zM14.5 7.5l3 3" />,
   trash: <path d="M4 7h16M9 7V4.5h6V7m-8.5 0 .8 12a1.5 1.5 0 0 0 1.5 1.5h6.4a1.5 1.5 0 0 0 1.5-1.5L17.5 7M10 11v5.5m4-5.5v5.5" />,
   open: <path d="M14 5h5v5M19 5l-8 8M10 6H6.5A1.5 1.5 0 0 0 5 7.5v10A1.5 1.5 0 0 0 6.5 19h10a1.5 1.5 0 0 0 1.5-1.5V14" />,
-  image: (
-    <>
-      <rect x="3" y="4" width="18" height="16" rx="3" />
-      <circle cx="8.5" cy="9.5" r="1.5" />
-      <path d="m4 17 5-5 4 4 3-3 4 4" />
-    </>
-  ),
   more: (
     <>
       <circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none" />

@@ -14,7 +14,7 @@ from meetingnotes.core import code_insights as insights
 from meetingnotes.core import compare as compare_notes
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import merge_tracks
-from meetingnotes.core.speakers import assign_speakers, final_labels
+from meetingnotes.core.speakers import assign_speakers, drop_minor_speakers, final_labels
 from meetingnotes.core.summarize import summarize as summarize_segments
 from meetingnotes.models import (
     ASK_STEP,
@@ -195,10 +195,9 @@ def label_speakers(ctx: PipelineContext, meeting: Meeting, on_progress: Progress
     if ctx.diarizer is None:
         raise PipelineError("speaker labelling is not set up in this service")
     turns = ctx.diarizer.diarize(path, on_progress=lambda p: on_progress(min(max(p, 0.0), 1.0) * 0.95))
-    found = assign_speakers(segments, turns)
-    labels = final_labels(
-        [s.speaker for s in segments], found, [s.end_ms - s.start_ms for s in segments]
-    )
+    weights = [s.end_ms - s.start_ms for s in segments]
+    found = drop_minor_speakers(assign_speakers(segments, turns), weights)
+    labels = final_labels([s.speaker for s in segments], found, weights)
     store.set_segment_speakers(
         ctx.conn,
         meeting.id,

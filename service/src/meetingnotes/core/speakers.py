@@ -11,6 +11,10 @@ MIN_TURN_MS = 300
 # A segment that no turn overlaps takes the nearest turn within this distance, else no speaker.
 MAX_GAP_MS = 1000
 SPEAKER_PREFIX = "Speaker "
+# The model splits one voice into many in a long meeting with many people: past this many found
+# speakers, those who said less than MIN_SPEAKER_MS in total are not told apart.
+MAX_CLEAR_SPEAKERS = 8
+MIN_SPEAKER_MS = 30_000
 
 
 def assign_speakers(
@@ -61,6 +65,17 @@ def _nearest(segment: Segment, turns: list[SpeakerTurn], max_gap_ms: int) -> str
         if gap <= max_gap_ms and (best is None or (gap, turn.start_ms) < best[:2]):
             best = (gap, turn.start_ms, turn.label)
     return best[2] if best else None
+
+
+def drop_minor_speakers(found: Sequence[str | None], weights: Sequence[int]) -> list[str | None]:
+    """The found speakers, with None for those too brief to trust when many were found."""
+    total: dict[str, int] = defaultdict(int)
+    for label, weight in zip(found, weights, strict=True):
+        if label is not None:
+            total[label] += weight
+    if len(total) <= MAX_CLEAR_SPEAKERS:
+        return list(found)
+    return [label if label is not None and total[label] >= MIN_SPEAKER_MS else None for label in found]
 
 
 def final_labels(

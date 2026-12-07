@@ -381,7 +381,14 @@ function MeetingView({
 function StatusMeta({ state, paused }: { state: MeetingState; paused: boolean }) {
   switch (state.kind) {
     case 'recording':
-      return <span>{paused ? 'Recording paused' : 'Recording now'}</span>
+      return paused ? (
+        <span>Recording paused</span>
+      ) : (
+        <span className={styles.recordingNow}>
+          <span className={styles.liveDot} aria-hidden="true" />
+          Recording now
+        </span>
+      )
     case 'queued':
       return (
         <span>

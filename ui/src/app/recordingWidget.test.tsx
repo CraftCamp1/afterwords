@@ -44,7 +44,7 @@ describe('the recording widget', () => {
     expect(await screen.findByLabelText(/^Elapsed \d+:\d\d/, undefined, WAIT)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Pause recording' }))
-    expect(await screen.findByText('Paused', undefined, WAIT)).toBeInTheDocument()
+    expect(await screen.findByLabelText(/^Paused at \d+:\d\d/, undefined, WAIT)).toBeInTheDocument()
     expect(db.recording?.state).toBe('paused')
 
     await user.click(screen.getByRole('button', { name: 'Resume recording' }))

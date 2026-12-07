@@ -62,16 +62,16 @@ describe('pictures in the notes', () => {
     expect(db.meetings.find((m) => m.id === 1)?.pictures).toHaveLength(0)
   })
 
-  it('leaves a paste with text to the notes, and adds a chosen file', async () => {
+  it('leaves a paste with text to the notes', async () => {
     const { db, user } = renderApp('#/meetings/1')
     const field = await notes(user)
-    paste(field, ['text/plain', 'Files'], [png()])
-    const input = field.closest('section')?.querySelector<HTMLInputElement>('input[type="file"]')
-    if (!input) throw new Error('no file input')
-    expect(db.meetings.find((m) => m.id === 1)?.pictures ?? []).toHaveLength(0)
+    paste(field, ['Files'], [png()])
+    await screen.findByRole('button', { name: 'Picture 1, open' }, WAIT)
+    const before = db.meetings.find((m) => m.id === 1)?.pictures?.length
 
-    fireEvent.change(input, { target: { files: [png()] } })
-    expect(await screen.findByRole('button', { name: 'Picture 1, open' }, WAIT)).toBeInTheDocument()
+    paste(field, ['text/plain', 'Files'], [png()])
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(db.meetings.find((m) => m.id === 1)?.pictures).toHaveLength(before ?? 0)
   })
 
   it('says why a file that is not a picture was refused', async () => {

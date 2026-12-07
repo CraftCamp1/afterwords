@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { errorText } from '../../api/errors'
 import { useLiveState, useRecordingControls } from '../../api/queries'
 import { useTheme } from '../../app/useTheme'
@@ -12,12 +11,6 @@ import styles from './RecordingWidget.module.css'
 /** The recorder as its own small window, on top of other apps while the main window is away. */
 export function RecordingWidget() {
   useTheme()
-  useEffect(() => {
-    document.documentElement.dataset.window = 'widget'
-    return () => {
-      delete document.documentElement.dataset.window
-    }
-  }, [])
   const recording = useLiveState().snapshot?.recording
   const { pause, resume, stop } = useRecordingControls()
   const active = recording?.active === true && recording.state !== 'stopped'
@@ -28,24 +21,35 @@ export function RecordingWidget() {
   return (
     // The window is dragged by anything that is not a button.
     <div className={styles.widget} role="region" aria-label="Recorder" data-tauri-drag-region>
+      <svg className={styles.logo} viewBox="0 0 32 32" aria-hidden="true" data-tauri-drag-region>
+        <g fill="currentColor">
+          <rect x="5" y="13" width="2" height="6" rx="1" />
+          <rect x="9" y="10" width="2" height="12" rx="1" />
+          <rect x="13" y="7" width="2" height="18" rx="1" />
+          <rect x="17" y="11" width="2" height="10" rx="1" />
+        </g>
+        <g fill="currentColor" opacity="0.6">
+          <rect x="21" y="11" width="7" height="2" rx="1" />
+          <rect x="21" y="15" width="7" height="2" rx="1" />
+          <rect x="21" y="19" width="5" height="2" rx="1" />
+        </g>
+      </svg>
       <span className={cx(pill.dot, paused ? pill.dotPaused : active && pill.dotLive)} aria-hidden="true" data-tauri-drag-region />
       {error ? (
         <span className={styles.text} role="alert" title={errorText(error)} data-tauri-drag-region>
           {errorText(error)}
         </span>
       ) : (
-        <span className={styles.text} data-tauri-drag-region>
-          {active && (
-            <span className={cx(pill.clock, 'num')} aria-label={`Elapsed ${clock}`} data-tauri-drag-region>
-              {clock}
-            </span>
-          )}
-          {paused && (
-            <span className={pill.pausedText} data-tauri-drag-region>
-              Paused
-            </span>
-          )}
-        </span>
+        active && (
+          <span
+            className={cx(pill.clock, styles.clock, 'num')}
+            aria-label={`${paused ? 'Paused at' : 'Elapsed'} ${clock}`}
+            title={paused ? 'Paused' : undefined}
+            data-tauri-drag-region
+          >
+            {clock}
+          </span>
+        )
       )}
       {paused ? (
         <button type="button" className={cx(pill.round, 'press')} aria-label="Resume recording" title="Resume" onClick={() => resume.mutate()} disabled={busy}>
@@ -60,7 +64,7 @@ export function RecordingWidget() {
         <Icon name="stop" size={12} />
         Stop
       </button>
-      <button type="button" className={cx(pill.round, 'press')} aria-label="Open AfterWords" title="Open AfterWords" onClick={() => void openMainWindow()}>
+      <button type="button" className={cx(styles.open, 'press')} aria-label="Open AfterWords" title="Open AfterWords" onClick={() => void openMainWindow()}>
         <Icon name="open" size={15} />
       </button>
     </div>

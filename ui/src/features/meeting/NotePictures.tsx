@@ -1,21 +1,18 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { errorText } from '../../api/errors'
 import { usePictureActions, usePictures, usePictureUrl } from '../../api/queries'
 import type { Picture } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
-import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
-import { PICTURE_TYPES, picturesIn } from '../../lib/pictures'
 import styles from './NotePictures.module.css'
 
 type Actions = ReturnType<typeof usePictureActions>
 
-/** The pictures of a meeting's notes under the text: added by paste or from a file, opened by a click. */
+/** The pictures of a meeting's notes under the text: added by paste, opened by a click. */
 export function NotePictures({ meetingId, actions }: { meetingId: number; actions: Actions }) {
   const pictures = usePictures(meetingId).data ?? []
   const [openId, setOpenId] = useState<number | null>(null)
-  const input = useRef<HTMLInputElement>(null)
   const { add, remove } = actions
   const open = pictures.find((p) => p.id === openId)
   const position = open ? pictures.indexOf(open) + 1 : 0
@@ -32,29 +29,6 @@ export function NotePictures({ meetingId, actions }: { meetingId: number; action
           ))}
         </ul>
       )}
-      <button
-        type="button"
-        className={cx(styles.add, 'press')}
-        aria-label="Add a picture"
-        title="Add a picture, or paste one into your notes"
-        disabled={add.isPending}
-        onClick={() => input.current?.click()}
-      >
-        <Icon name="image" size={16} />
-      </button>
-      <input
-        ref={input}
-        type="file"
-        accept={PICTURE_TYPES.join(',')}
-        multiple
-        className="visually-hidden"
-        tabIndex={-1}
-        aria-hidden="true"
-        onChange={(e) => {
-          for (const file of picturesIn(e.target.files ?? [])) add.mutate(file)
-          e.target.value = ''
-        }}
-      />
       {add.isPending && (
         <span className={styles.status} role="status">
           Adding the picture…

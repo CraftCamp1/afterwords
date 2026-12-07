@@ -303,7 +303,7 @@ fn sync_widget(app: &AppHandle) {
     let main_in_use = app.get_webview_window(MAIN).is_some_and(|w| {
         w.is_visible().unwrap_or(false)
             && !w.is_minimized().unwrap_or(false)
-            && w.is_focused().unwrap_or(false)
+            && (w.is_focused().unwrap_or(false) || bar_in_view(&w))
     });
     let wanted = widget::wanted(shell.recording.load(Ordering::SeqCst), main_in_use)
         && !shell.quitting.load(Ordering::SeqCst);
@@ -318,6 +318,9 @@ fn sync_widget(app: &AppHandle) {
                 .minimizable(false)
                 .always_on_top(true)
                 .skip_taskbar(true)
+                // The page draws the pill; the window around it shows nothing.
+                .transparent(true)
+                .shadow(false)
                 // The meeting app the user is in keeps the keyboard.
                 .focused(false)
                 .build();
@@ -333,6 +336,34 @@ fn sync_widget(app: &AppHandle) {
         }
         _ => {}
     }
+}
+
+/// Whether the main window is what the screen shows where its own recording bar sits, so that
+/// another window in front of it brings the widget back.
+#[cfg(windows)]
+fn bar_in_view(main: &tauri::WebviewWindow) -> bool {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, WindowFromPoint};
+    let (Ok(at), Ok(size), Ok(scale), Ok(hwnd)) = (
+        main.outer_position(),
+        main.outer_size(),
+        main.scale_factor(),
+        main.hwnd(),
+    ) else {
+        return false;
+    };
+    let point = POINT {
+        x: at.x + (size.width / 2) as i32,
+        y: at.y + size.height as i32 - (widget::BAR_FROM_BOTTOM * scale) as i32,
+    };
+    // SAFETY: both calls take plain values and return a window handle or null.
+    let top = unsafe { GetAncestor(WindowFromPoint(point), GA_ROOT) };
+    top == hwnd.0.cast()
+}
+
+#[cfg(not(windows))]
+fn bar_in_view(_main: &tauri::WebviewWindow) -> bool {
+    false
 }
 
 fn widget_corner(app: &AppHandle) -> Option<(f64, f64)> {

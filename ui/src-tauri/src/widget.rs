@@ -1,9 +1,12 @@
 //! The recording widget: a small window on top of other apps while a recording runs and the main
-//! window is away. The decisions are pure; lib.rs carries them out.
+//! window's own recording bar is not on screen. The decisions are pure; lib.rs carries them out.
 
 pub const LABEL: &str = "widget";
-pub const WIDTH: f64 = 300.0;
-pub const HEIGHT: f64 = 54.0;
+// Wide enough for a clock with hours; the pill in it is as wide as what it holds.
+pub const WIDTH: f64 = 320.0;
+pub const HEIGHT: f64 = 46.0;
+/// How far above the main window's bottom edge the middle of its own recording bar is.
+pub const BAR_FROM_BOTTOM: f64 = 49.0;
 const MARGIN: f64 = 24.0;
 
 /// Shown only while it is the one way to see and stop the recording.
@@ -35,8 +38,8 @@ mod tests {
 
     #[test]
     fn sits_in_the_bottom_right_corner_above_the_taskbar() {
-        assert_eq!(corner((0.0, 0.0, 1920.0, 1032.0), 1.0), (1596.0, 954.0));
+        assert_eq!(corner((0.0, 0.0, 1920.0, 1032.0), 1.0), (1576.0, 962.0));
         // A screen scaled to 150 %: the same corner in logical pixels.
-        assert_eq!(corner((0.0, 0.0, 2880.0, 1548.0), 1.5), (1596.0, 954.0));
+        assert_eq!(corner((0.0, 0.0, 2880.0, 1548.0), 1.5), (1576.0, 962.0));
     }
 }

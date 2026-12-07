@@ -1,7 +1,8 @@
-/* The window is the pill. */
+/* The window is see-through; the pill in it is as wide as what it holds. */
+:global(:root[data-window='widget']),
 :global(:root[data-window='widget']) body {
   overflow: hidden;
-  background: var(--accent);
+  background: transparent;
   user-select: none;
 }
 
@@ -9,20 +10,47 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  width: max-content;
+  max-width: 100%;
   height: 100%;
-  padding: 0 8px 0 16px;
+  margin-left: auto;
+  padding: 0 6px 0 14px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
   color: var(--on-accent);
   cursor: default;
 }
 
+.logo {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.clock {
+  margin-right: 4px;
+}
+
 .text {
-  display: flex;
-  flex: 1;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
+  max-width: 150px;
   overflow: hidden;
   font-size: var(--fs-label);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 38px;
+  border: 0;
+  background: transparent;
+  color: var(--on-accent);
+}
+
+.open:focus-visible {
+  outline-color: var(--on-accent);
 }

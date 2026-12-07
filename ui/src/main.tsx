@@ -22,10 +22,12 @@ async function main() {
   }
   const root = document.getElementById('root')
   if (!root) throw new Error('missing #root')
+  const widget = isTauri() && getCurrentWindow().label === WIDGET_WINDOW
+  if (widget) document.documentElement.dataset.window = 'widget'
   createRoot(root).render(
     <StrictMode>
       <Providers>
-        {isTauri() && getCurrentWindow().label === WIDGET_WINDOW ? (
+        {widget ? (
           <RecordingWidget />
         ) : isTauri() ? (
           <div className={frame.window}>

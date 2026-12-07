@@ -35,24 +35,6 @@
   object-fit: cover;
 }
 
-.add {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--muted);
-}
-
-.add:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
 .status {
   font-size: var(--fs-label);
   color: var(--muted);

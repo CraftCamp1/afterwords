@@ -22,7 +22,6 @@ export function NotesSection({ meetingId, saved, recording, ref }: Props) {
   const status = draft?.status ?? 'saved'
   const announcement = useSaveAnnouncement(status)
   const headingId = useId()
-  const hintId = useId()
   const pictures = usePictureActions(meetingId)
 
   // Leaving the meeting saves at once; the draft keeps saving in the background.
@@ -36,7 +35,6 @@ export function NotesSection({ meetingId, saved, recording, ref }: Props) {
       <textarea
         className={styles.editor}
         aria-labelledby={headingId}
-        aria-describedby={recording ? hintId : undefined}
         value={draft?.text ?? saved}
         spellCheck
         placeholder={recording ? 'Points to raise, decisions you want in the summary' : 'Nothing written for this meeting'}
@@ -53,12 +51,6 @@ export function NotesSection({ meetingId, saved, recording, ref }: Props) {
       {status === 'failed' && (
         <p className={styles.failure}>
           {errorText(draft?.error)} Your text is kept here and saving is tried again every few seconds.
-        </p>
-      )}
-      {recording && (
-        <p id={hintId} className={styles.hint}>
-          Write while the meeting runs. Your notes count as the most important points when the summary is written after
-          you stop.
         </p>
       )}
       <span className="visually-hidden" role="status">

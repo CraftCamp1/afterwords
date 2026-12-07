@@ -39,13 +39,6 @@
   font-size: var(--fs-live);
 }
 
-.hint {
-  max-width: 440px;
-  margin-top: 12px;
-  font-size: var(--fs-meta-lg);
-  color: var(--muted);
-}
-
 .failure {
   margin-top: 8px;
   font-size: var(--fs-label);

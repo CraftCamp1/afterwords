@@ -1,6 +1,14 @@
 import pytest
 
-from meetingnotes.core.speakers import MAX_GAP_MS, MIN_TURN_MS, assign_speakers, final_labels
+from meetingnotes.core.speakers import (
+    MAX_CLEAR_SPEAKERS,
+    MAX_GAP_MS,
+    MIN_SPEAKER_MS,
+    MIN_TURN_MS,
+    assign_speakers,
+    drop_minor_speakers,
+    final_labels,
+)
 from meetingnotes.models import Segment
 from meetingnotes.ports import SpeakerTurn
 
@@ -82,6 +90,22 @@ def test_turn_order_does_not_matter():
         segments, sorted(turns, key=lambda t: t.start_ms)
     )
     assert assign_speakers(segments, turns) == ["A", "B", "A"]
+
+
+# drop_minor_speakers
+
+
+def test_a_few_speakers_are_all_kept_however_brief():
+    found = ["A", "B", None, "A"]
+    assert drop_minor_speakers(found, [60_000, 500, 1000, 1000]) == found
+
+
+def test_among_many_speakers_the_brief_ones_are_not_told_apart():
+    many = [f"S{i}" for i in range(MAX_CLEAR_SPEAKERS)]
+    found = [*many, "BRIEF", "SPLIT", "SPLIT", None]
+    half = MIN_SPEAKER_MS // 2
+    weights = [MIN_SPEAKER_MS] * len(many) + [MIN_SPEAKER_MS - 1, half, half, 1000]
+    assert drop_minor_speakers(found, weights) == [*many, None, "SPLIT", "SPLIT", None]
 
 
 # final_labels
