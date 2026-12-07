@@ -10,27 +10,35 @@ invented sample meetings.
   and Settings at the bottom. The button beside New meeting hides the menu.
 - **Front page**: shown when no meeting is open. It has your latest meetings and your open action
   items.
-- **Meeting page**: one meeting, with tabs for its summary, your notes, the combined summary and its
-  decisions.
+- **Meeting page**: one meeting, with tabs for its summary, action items, your notes, the combined
+  summary and its decisions. Under the title are its tags, its series and who took part.
 
 ![The front page with the latest meetings and open action items](docs/images/front-page.png)
 
 ## Record a meeting
 
-1. Choose **New meeting** and start recording. Tell the others that you record.
-2. Type notes while the meeting runs if you want. They are saved as you type.
+1. Choose **New recording** at the bottom of the window. Tell the others that you record.
+2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
+   with Ctrl+V, or use the picture button under the notes, to keep a picture with them.
 3. Stop the recording. The app transcribes it on your PC and then asks your summary engine for a
    summary. The status line shows which step it is on.
 
 The first recording downloads the speech model once (about 830 MB). You can also import an audio file,
 or make a meeting with notes only and no recording.
 
+While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
+another program, a small recording window stays on top of the screen with the same buttons. Drag it
+where you want it.
+
+![A meeting being recorded, with the recording bar at the bottom](docs/images/recording.png)
+
 ## Read a meeting
 
 | Tab or button | What it holds |
 | --- | --- |
-| Summary | The summary, with the meeting's action items under it. Earlier versions are kept. |
-| Your notes | What you typed. |
+| Summary | The summary. Click the text to correct it. Earlier versions are kept. |
+| Action items | The meeting's action items, to tick, edit or add to. |
+| Your notes | What you typed, and the pictures you added. Click a picture to see it large. |
 | Combined summary | Your notes and notes from others, combined into one text. Edit switches to the text editor. |
 | Decisions | The decisions found in the summary, for the decision log. |
 | Differences | Where the notes disagree, once notes have been compared. |
@@ -40,7 +48,12 @@ or make a meeting with notes only and no recording.
 A new summary can be written with another template or engine from the meeting's top bar. Templates
 are edited in Settings.
 
+**Participants** under the title lists who took part. Add a name with the plus, and change names with
+**Rename participants**.
+
 ![A meeting with its summary and the transcript beside it](docs/images/meeting.png)
+
+![Notes with two pictures under them](docs/images/notes-pictures.png)
 
 ## Compare notes with others
 
@@ -57,9 +70,10 @@ pasted notes.
 
 ## Action items
 
-Action items from a summary are listed under it and on the **Action items** page in the side menu,
-grouped as overdue, this week, later and no date. Tick one when it is done. Owner, deadline and text
-can be edited, and you can add items by hand.
+Action items from a summary are listed on the meeting's own tab and on the **Action items** page in
+the side menu, grouped as overdue, this week, later and no date. Tick one when it is done. Owner,
+deadline and text can be edited, and you can add items by hand. Drag the edge of a column heading to
+make the column wider or narrower.
 
 ![The action items page](docs/images/action-items.png)
 
@@ -113,4 +127,5 @@ Settings > Export has the usual folder and can export many meetings at once.
 - A transcript has mistakes. Read a summary before you send it to others.
 - **Label speakers** tells the other participants apart. It is optional, takes extra time and can
   mix people up.
+- Pictures in notes stay in the app for now. They are not part of exported files.
 - The audio is deleted 24 hours after it is transcribed unless you change that in Settings.
