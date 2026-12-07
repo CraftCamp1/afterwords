@@ -60,6 +60,21 @@ class Found:
 
 
 @dataclass(frozen=True)
+class Pending:
+    """A meeting with found decisions nobody has said anything about yet."""
+
+    meeting_id: int
+    title: str
+    started_at: str
+    series_id: int | None
+    count: int
+
+
+# Only the newest meetings are asked about; older ones would nag for ever.
+PENDING_MEETINGS = 30
+
+
+@dataclass(frozen=True)
 class MeetingDecisions:
     series_id: int | None
     found: list[Found]
@@ -155,11 +170,14 @@ def _source_text(conn: sqlite3.Connection, meeting_id: int) -> str:
 def meeting_decisions(conn: sqlite3.Connection, meeting_id: int) -> MeetingDecisions:
     meeting = store.get_meeting(conn, meeting_id)
     recorded = _versions(conn, "v.meeting_id = ?", (meeting_id,), "v.id")
+    outcomes = _outcomes(conn, meeting_id)
     if meeting.series_id is None:
-        return MeetingDecisions(None, [], recorded)
-    outcomes = dict(
-        conn.execute("SELECT match_key, outcome FROM decision_candidates WHERE meeting_id = ?", (meeting_id,))
-    )
+        # Shown so they are not forgotten; they go in a log once the meeting has a series.
+        found = [
+            Found(c.key, c.text, None, outcomes.get(c.key))
+            for c in text.extract(_source_text(conn, meeting_id))
+        ]
+        return MeetingDecisions(None, found, recorded)
     # What stood when this meeting was held: later meetings and its own versions do not count.
     day = meeting_date(meeting.started_at).isoformat()
     standing = [
@@ -180,6 +198,28 @@ def meeting_decisions(conn: sqlite3.Connection, meeting_id: int) -> MeetingDecis
     return MeetingDecisions(meeting.series_id, found, recorded)
 
 
+def _outcomes(conn: sqlite3.Connection, meeting_id: int) -> dict[str, Outcome]:
+    return dict(
+        conn.execute("SELECT match_key, outcome FROM decision_candidates WHERE meeting_id = ?", (meeting_id,))
+    )
+
+
+def pending(conn: sqlite3.Connection) -> list[Pending]:
+    """The newest meetings that still have found decisions to say something about, newest first."""
+    rows = conn.execute(
+        "SELECT id, title, started_at, series_id FROM meetings WHERE archived_at IS NULL"
+        " ORDER BY started_at DESC, id DESC LIMIT ?",
+        (PENDING_MEETINGS,),
+    ).fetchall()
+    found: list[Pending] = []
+    for row in rows:
+        outcomes = _outcomes(conn, row["id"])
+        count = sum(1 for c in text.extract(_source_text(conn, row["id"])) if c.key not in outcomes)
+        if count:
+            found.append(Pending(*row, count))
+    return found
+
+
 def record(
     conn: sqlite3.Connection,
     meeting_id: int,
@@ -195,6 +235,46 @@ def record(
     meeting = store.get_meeting(conn, meeting_id)
     if meeting.series_id is None:
         raise DecisionError("choose a meeting series first")
+    return _add(
+        conn,
+        meeting.series_id,
+        meeting_date(meeting.started_at).isoformat(),
+        kind=kind,
+        body=body,
+        person=person,
+        decision_id=decision_id,
+        meeting_id=meeting_id,
+        candidate_key=candidate_key,
+    )
+
+
+def record_by_hand(
+    conn: sqlite3.Connection,
+    series_id: int,
+    decided_on: str,
+    *,
+    kind: Kind,
+    body: str,
+    person: str | None = None,
+    decision_id: int | None = None,
+) -> Version:
+    """Adds a version that no meeting stands behind, such as a requirement agreed in a chat."""
+    get_series(conn, series_id)
+    return _add(conn, series_id, decided_on, kind=kind, body=body, person=person, decision_id=decision_id)
+
+
+def _add(
+    conn: sqlite3.Connection,
+    series_id: int,
+    decided_on: str,
+    *,
+    kind: Kind,
+    body: str,
+    person: str | None,
+    decision_id: int | None,
+    meeting_id: int | None = None,
+    candidate_key: str | None = None,
+) -> Version:
     if decision_id is None and kind != "agreed":
         raise DecisionError("say which decision was changed or dropped")
     now = store.now_iso()
@@ -209,25 +289,25 @@ def record(
             raise DecisionError("this line is in the log already")
         if decision_id is None:
             number = conn.execute(
-                "SELECT COALESCE(MAX(number), 0) + 1 FROM decisions WHERE series_id = ?", (meeting.series_id,)
+                "SELECT COALESCE(MAX(number), 0) + 1 FROM decisions WHERE series_id = ?", (series_id,)
             ).fetchone()[0]
             decision_id = conn.execute(
                 "INSERT INTO decisions (series_id, number, title, status, created_at, updated_at)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
-                (meeting.series_id, number, text.title_of(body), kind, now, now),
+                (series_id, number, text.title_of(body), kind, now, now),
             ).lastrowid
         else:
             row = conn.execute("SELECT series_id FROM decisions WHERE id = ?", (decision_id,)).fetchone()
-            if row is None or row["series_id"] != meeting.series_id:
-                raise DecisionError("that decision is not in this meeting's series")
+            if row is None or row["series_id"] != series_id:
+                raise DecisionError("that decision is not in this series")
         version_id = conn.execute(
             "INSERT INTO decision_versions"
             " (decision_id, meeting_id, kind, text, person, decided_on, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (decision_id, meeting_id, kind, body, person, meeting_date(meeting.started_at).isoformat(), now),
+            (decision_id, meeting_id, kind, body, person, decided_on, now),
         ).lastrowid
         _refresh(conn, decision_id, now)
-        if candidate_key:
+        if candidate_key and meeting_id is not None:
             _mark(conn, meeting_id, candidate_key, "recorded", version_id)
         conn.execute("COMMIT")
     except BaseException:

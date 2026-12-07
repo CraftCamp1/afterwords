@@ -242,3 +242,7 @@
   font-size: var(--fs-meta);
   white-space: nowrap;
 }
+
+.addByHand {
+  margin-top: var(--space-3);
+}

@@ -1,4 +1,4 @@
-import { useActionItems, useMeetings } from '../../api/queries'
+import { useActionItems, useMeetings, usePendingDecisions } from '../../api/queries'
 import type { MeetingsQuery } from '../../api/types'
 import { formatDay, groupItems, ownerOf, setDate } from '../../lib/actionItems'
 import type { SpaceFilter } from '../../lib/filters'
@@ -25,6 +25,8 @@ export function HomePage({ query, space }: Props) {
   const open = groupItems(items, today)
     .filter((g) => g.key !== 'done')
     .flatMap((g) => g.items)
+  // Only for meetings in the list, so the section follows its space and filters.
+  const decisions = (usePendingDecisions().data ?? []).filter((d) => meetings.some((m) => m.id === d.meeting_id))
 
   return (
     <div className={styles.home}>
@@ -68,6 +70,25 @@ export function HomePage({ query, space }: Props) {
                 All {open.length} open action items
               </a>
             )}
+          </section>
+        )}
+        {decisions.length > 0 && (
+          <section aria-labelledby="home-decisions">
+            <h2 id="home-decisions" className={styles.heading}>
+              Decisions to go through
+            </h2>
+            <ul className={styles.list}>
+              {decisions.slice(0, MEETINGS).map((d) => (
+                <li key={d.meeting_id}>
+                  <a className={styles.row} href={`#/meetings/${String(d.meeting_id)}?tab=decisions`}>
+                    <span className={styles.main}>{d.title}</span>
+                    <span className={styles.meta}>
+                      {d.count} found{d.series_id == null ? ' · no series yet' : ''}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
           </section>
         )}
       </div>

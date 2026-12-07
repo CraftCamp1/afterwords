@@ -84,11 +84,12 @@ def test_a_decision_is_agreed_changed_and_dropped_across_meetings(deps, caplog):
     second = add_meeting(deps, SECOND, "2026-12-04T09:00:00+00:00")
     third = add_meeting(deps, "", "2026-12-11T09:00:00+00:00")
     with client_for(deps) as client:
-        assert client.get(f"/meetings/{first}/decisions").json() == {
-            "series_id": None,
-            "found": [],
-            "recorded": [],
-        }
+        without = client.get(f"/meetings/{first}/decisions").json()
+        assert (without["series_id"], without["recorded"]) == (None, [])
+        assert [(f["text"], f["suggestion"]) for f in without["found"]] == [
+            ("Delivery by 20 December.", None),
+            ("We keep the weekly meeting.", None),
+        ]
         refused = client.post(f"/meetings/{first}/decisions", json={"kind": "agreed", "text": "x"})
         assert refused.status_code == 409 and "series" in refused.json()["detail"]
         series = client.post("/series", json={"name": "Customer X"}).json()["id"]
@@ -291,3 +292,53 @@ def test_a_series_without_decisions_exports_a_document_that_says_so(deps, tmp_pa
         series = client.post("/series", json={"name": "Board"}).json()["id"]
         text_out = client.get(f"/series/{series}/export").json()["text"]
         assert text_out == "# Board: decisions\n\nNo decisions yet.\n"
+
+
+def test_meetings_with_decisions_nobody_answered_are_listed_until_they_are(deps):
+    first = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00", title="Older")
+    second = add_meeting(deps, SECOND, "2026-12-04T09:00:00+00:00", title="Newer")
+    add_meeting(deps, "## Decisions\n- None\n", "2026-12-05T09:00:00+00:00")
+    add_meeting(deps, "", "2026-12-06T09:00:00+00:00")
+    with client_for(deps) as client:
+        pending = client.get("/decisions/pending").json()
+        assert [(p["meeting_id"], p["title"], p["series_id"], p["count"]) for p in pending] == [
+            (second, "Newer", None, 2),
+            (first, "Older", None, 2),
+        ]
+        series = client.post("/series", json={"name": "Customer X"}).json()["id"]
+        client.put(f"/meetings/{first}/series", json={"series_id": series})
+        one, two = client.get(f"/meetings/{first}/decisions").json()["found"]
+        body = {"kind": "agreed", "text": one["text"], "candidate_key": one["key"]}
+        client.post(f"/meetings/{first}/decisions", json=body)
+        assert [(p["meeting_id"], p["count"]) for p in client.get("/decisions/pending").json()] == [
+            (second, 2),
+            (first, 1),
+        ]
+        client.put(f"/meetings/{first}/decisions/found", json={"key": two["key"], "outcome": "ignored"})
+        assert [p["meeting_id"] for p in client.get("/decisions/pending").json()] == [second]
+
+
+def test_a_decision_is_added_by_hand_without_a_meeting(deps):
+    with client_for(deps) as client:
+        series = client.post("/series", json={"name": "Customer X"}).json()["id"]
+        other = client.post("/series", json={"name": "Customer Y"}).json()["id"]
+        made = client.post(
+            f"/series/{series}/decisions",
+            json={"kind": "agreed", "text": "Exports never hold the transcript.", "decided_on": "2026-12-01"},
+        )
+        assert made.status_code == 201
+        (decision,) = made.json()
+        (version,) = decision["versions"]
+        assert (decision["number"], version["meeting_id"], version["decided_on"]) == (1, None, "2026-12-01")
+
+        changed = client.post(
+            f"/series/{series}/decisions",
+            json={"kind": "changed", "text": "Exports hold it on request.", "decision_id": decision["id"]},
+        ).json()
+        assert (changed[0]["status"], len(changed[0]["versions"])) == ("changed", 2)
+
+        body = {"kind": "changed", "text": "x", "decision_id": decision["id"]}
+        assert client.post(f"/series/{other}/decisions", json=body).status_code == 409
+        new = {"kind": "dropped", "text": "x"}
+        assert client.post(f"/series/{series}/decisions", json=new).status_code == 409
+        assert client.post("/series/999/decisions", json={"kind": "agreed", "text": "x"}).status_code == 404

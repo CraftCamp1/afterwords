@@ -39,10 +39,34 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
         )}
       </div>
       {meeting.series_id == null ? (
-        <p className={styles.muted}>
-          Put the meeting in a series, such as all meetings with one customer, to keep a log of what the series
-          decided, changed and dropped.
-        </p>
+        <>
+          <p className={styles.muted}>
+            Put the meeting in a series, such as all meetings with one customer, to keep a log of what the series
+            decided, changed and dropped.
+          </p>
+          {view.data && view.data.found.length > 0 && (
+            <>
+              <h3 className={styles.subTitle}>Found in the {meeting.recorded ? 'summary' : 'combined summary'}</h3>
+              <ul className={styles.list}>
+                {view.data.found.map((line) => (
+                  <li key={line.key} className={styles.item}>
+                    <FoundLine
+                      line={line}
+                      decisions={decisions}
+                      busy={busy}
+                      onSetAside={(outcome) => setAside.mutate({ key: line.key, outcome })}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {problem && (
+            <p className={styles.error} role="alert">
+              Not saved: {errorText(problem)}
+            </p>
+          )}
+        </>
       ) : (view.error ?? log.error) ? (
         <ErrorState
           title="The decisions could not be loaded"
@@ -154,7 +178,8 @@ interface FoundProps {
   line: FoundDecision
   decisions: readonly Decision[]
   busy: boolean
-  onRecord: (body: RecordDecision) => void
+  /** Without it the meeting has no series yet: the line can only be said not to be a decision. */
+  onRecord?: (body: RecordDecision) => void
   onSetAside: (outcome: 'same' | 'ignored' | null) => void
 }
 
@@ -190,13 +215,17 @@ function FoundLine({ line, decisions, busy, onRecord, onSetAside }: FoundProps) 
         </p>
       )}
       <div className={styles.actions}>
-        <About decisions={decisions} about={about} kind={kind} onChange={(a, k) => setChoice({ about: a, kind: k })} />
-        <Button size="sm" variant="primary" disabled={busy} onClick={() => onRecord({ kind, text: line.text, decision_id: about })}>
-          Add to the log
-        </Button>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => onSetAside('same')}>
-          Same as before
-        </Button>
+        {onRecord && (
+          <>
+            <About decisions={decisions} about={about} kind={kind} onChange={(a, k) => setChoice({ about: a, kind: k })} />
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => onRecord({ kind, text: line.text, decision_id: about })}>
+              Add to the log
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => onSetAside('same')}>
+              Same as before
+            </Button>
+          </>
+        )}
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => onSetAside('ignored')}>
           Not a decision
         </Button>
@@ -232,7 +261,7 @@ interface FormProps {
   onRecord: (body: RecordDecision) => void
 }
 
-function DecisionForm({ decisions, busy, onCancel, onRecord }: FormProps) {
+export function DecisionForm({ decisions, busy, onCancel, onRecord }: FormProps) {
   const id = useId()
   const [text, setText] = useState('')
   const [person, setPerson] = useState('')

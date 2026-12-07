@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError, errorText } from '../../api/errors'
-import { useActionItems, useCodeMatches, useEngines, useMeeting, useRedoSummary, useRetryMeeting, useSetup, useUpdateMeeting } from '../../api/queries'
+import { useActionItems, useCodeMatches, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSetup, useUpdateMeeting } from '../../api/queries'
 import type { EngineName, Job, MeetingDetail, MeetingsQuery, RecordingStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
@@ -40,7 +40,7 @@ type View = 'comparison' | 'ask'
 /** The parts of a meeting that each have a tab; the comparison's tab opens its view. */
 type Part = 'summary' | 'code' | 'actions' | 'notes' | 'others' | 'decisions'
 // Where a search hit lands. The combined summary sits under the notes from others.
-const HIT_PARTS: Partial<Record<HitTab, Part>> = { summary: 'summary', notes: 'notes', others: 'others', combined: 'others' }
+const HIT_PARTS: Partial<Record<HitTab, Part>> = { summary: 'summary', notes: 'notes', others: 'others', combined: 'others', decisions: 'decisions' }
 
 const LANGUAGES: Record<string, string> = { en: 'English', no: 'Norwegian', nb: 'Norwegian', nn: 'Norwegian' }
 
@@ -196,6 +196,7 @@ function MeetingView({
   const shown: Part | null = view ? null : state.kind === 'recording' ? 'notes' : part
   const wide = shown === 'actions' || shown === 'others' || shown === 'decisions'
   const openItems = openCount(useActionItems({ meeting_id: meeting.id }).data)
+  const toDecide = (useMeetingDecisions(meeting.id).data?.found ?? []).filter((line) => !line.outcome).length
   const toChoose = detail.comparison ? openChoices((version.shown ?? detail.comparison).disagreements).open : 0
   const summaryTab: TabItem<Part | 'comparison'>[] = meeting.recorded ? [{ key: 'summary', label: 'Summary', id: tabId('summary') }] : []
   const itemsTab: TabItem<Part | 'comparison'> = {
@@ -217,7 +218,7 @@ function MeetingView({
       : [
           ...summaryTab,
           ...(meeting.recorded ? [itemsTab, ...noteTabs] : [...noteTabs, itemsTab]),
-          { key: 'decisions' as const, label: 'Decisions', id: tabId('decisions') },
+          { key: 'decisions' as const, label: 'Decisions', count: toDecide, countLabel: `${String(toDecide)} to go through`, id: tabId('decisions') },
           ...(codeTab ? [{ key: 'code' as const, label: 'Code', id: tabId('code') }] : []),
           ...(detail.comparison ? [{ key: 'comparison' as const, label: 'Differences', count: toChoose, countLabel: `${String(toChoose)} left to choose`, id: tabId('comparison') }] : []),
         ]
@@ -236,7 +237,7 @@ function MeetingView({
   useEffect(() => {
     const note = focusTab === 'others' && focusLine != null ? document.getElementById(otherNoteId(focusLine)) : null
     const parts = { notes: notesRef, summary: summaryRef, others: othersRef, combined: combinedRef }
-    const target = note ?? (focusTab && focusTab !== 'transcript' && focusTab !== 'comparison' && focusTab !== 'ask' ? parts[focusTab].current : null)
+    const target = note ?? (focusTab && focusTab !== 'transcript' && focusTab !== 'comparison' && focusTab !== 'ask' && focusTab !== 'decisions' ? parts[focusTab].current : null)
     const page = pageRef.current
     // Only the page scrolls: scrollIntoView would also shift the hidden overflow of the frame around
     // it when the part sits near the end.

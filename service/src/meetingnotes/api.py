@@ -1859,6 +1859,37 @@ def create_app(
             raise export_problem(exc) from None
         return m.DecisionLogExported(path=str(path))
 
+    @app.post(
+        "/series/{series_id}/decisions",
+        operation_id="recordDecisionByHand",
+        tags=["decisions"],
+        status_code=201,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def record_decision_by_hand(series_id: m.DbId, body: m.RecordDecisionByHand) -> list[m.Decision]:
+        """Adds a version no meeting stands behind, such as a requirement agreed in a chat. 409 for a
+        decision of another series."""
+        series_or_404(series_id)
+        try:
+            version = decisions.record_by_hand(
+                conn(),
+                series_id,
+                (body.decided_on or date.today()).isoformat(),
+                kind=body.kind,
+                body=body.text,
+                person=body.person,
+                decision_id=body.decision_id,
+            )
+        except decisions.DecisionError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("series %d: decision version %d recorded by hand (%s)", series_id, version.id, version.kind)
+        return [m.Decision.model_validate(asdict(d)) for d in decisions.series_decisions(conn(), series_id)]
+
+    @app.get("/decisions/pending", operation_id="listPendingDecisions", tags=["decisions"])
+    async def list_pending_decisions() -> list[m.PendingDecisions]:
+        """The newest meetings with found decisions nobody has said anything about yet."""
+        return [m.PendingDecisions.model_validate(asdict(p)) for p in decisions.pending(conn())]
+
     @app.put(
         "/meetings/{meeting_id}/series",
         operation_id="setMeetingSeries",

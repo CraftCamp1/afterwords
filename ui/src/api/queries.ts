@@ -24,6 +24,7 @@ import type {
   ExportPart,
   FilePart,
   RecordDecision,
+  RecordDecisionByHand,
   SetAsideDecision,
   ImportAudio,
   MeetingDetail,
@@ -50,6 +51,8 @@ export const keys = {
   tags: ['tags'] as const,
   series: ['series'] as const,
   seriesDecisions: (id: number) => ['series', id, 'decisions'] as const,
+  // Under 'series', so every change to a log or a meeting asks again.
+  pendingDecisions: ['series', 'pending'] as const,
   meetingDecisions: (id: number) => ['meeting', id, 'decisions'] as const,
   spaces: ['spaces'] as const,
   settings: ['settings'] as const,
@@ -1263,6 +1266,24 @@ export function useSeriesDecisions(seriesId: number | null) {
     queryKey: keys.seriesDecisions(seriesId ?? -1),
     queryFn: () => api((c) => c.GET('/series/{series_id}/decisions', { params: { path: { series_id: seriesId ?? -1 } } })),
     enabled: seriesId != null,
+  })
+}
+
+/** The newest meetings with found decisions nobody has answered yet. */
+export function usePendingDecisions() {
+  return useQuery({ queryKey: keys.pendingDecisions, queryFn: () => api((c) => c.GET('/decisions/pending')) })
+}
+
+/** Adds a decision no meeting stands behind to the log of a series. */
+export function useRecordDecisionByHand(seriesId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: RecordDecisionByHand) =>
+      api((c) => c.POST('/series/{series_id}/decisions', { params: { path: { series_id: seriesId } }, body })),
+    onSuccess: (decisions) => {
+      queryClient.setQueryData(keys.seriesDecisions(seriesId), decisions)
+      void queryClient.invalidateQueries({ queryKey: keys.series })
+    },
   })
 }
 

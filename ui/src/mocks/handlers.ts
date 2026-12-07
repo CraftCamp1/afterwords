@@ -8,6 +8,7 @@ import type {
   CodeInsight,
   MeetingDecisions,
   RecordDecision,
+  RecordDecisionByHand,
   SetAsideDecision,
   CodeInsights,
   CodeMatches,
@@ -1132,7 +1133,6 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   /** The service's rule in short: lines under "## Decisions", and the standing decision sharing most words. */
   const meetingDecisions = (m: MockMeeting): MeetingDecisions => {
     const recorded = db.decisions.flatMap((d) => d.versions).filter((v) => v.meeting_id === m.id).sort((a, b) => a.id - b.id)
-    if (m.series_id == null) return { series_id: null, found: [], recorded }
     const summary = db.summaries.filter((s) => s.meeting_id === m.id).at(-1)?.body_markdown ?? ''
     const section = /^## Decisions\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(summary)?.[1] ?? ''
     const standing = db.decisions.filter((d) => d.series_id === m.series_id && d.status !== 'dropped')
@@ -1150,7 +1150,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       }
       return { key, text, suggestion, outcome }
     })
-    return { series_id: m.series_id, found, recorded }
+    return { series_id: m.series_id ?? null, found, recorded }
   }
 
   const otherNoteProblem = (body: { author: string; body_markdown: string }) => {
@@ -2126,6 +2126,50 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       m.series_id = series_id
       bump()
       return json(meetingOut(m))
+    }),
+
+    http.get(url('/decisions/pending'), () =>
+      json(
+        db.meetings
+          .filter((m) => !m.archived_at)
+          .sort((a, b) => b.started_at.localeCompare(a.started_at))
+          .map((m) => ({
+            meeting_id: m.id,
+            title: m.title,
+            started_at: m.started_at,
+            series_id: m.series_id ?? null,
+            count: meetingDecisions(m).found.filter((line) => !line.outcome).length,
+          }))
+          .filter((p) => p.count > 0),
+      ),
+    ),
+
+    http.post(url('/series/:id/decisions'), async ({ params, request }) => {
+      const seriesId = Number(params.id)
+      if (!db.series.some((s) => s.id === seriesId)) return problem(404, `series ${String(seriesId)} not found`)
+      const body = (await request.json()) as RecordDecisionByHand
+      if (body.decision_id == null && body.kind !== 'agreed') return problem(409, 'say which decision was changed or dropped')
+      let decision = db.decisions.find((d) => d.id === body.decision_id && d.series_id === seriesId)
+      if (body.decision_id != null && !decision) return problem(409, 'that decision is not in this series')
+      if (!decision) {
+        const number = Math.max(0, ...db.decisions.filter((d) => d.series_id === seriesId).map((d) => d.number)) + 1
+        decision = { id: db.nextId++, series_id: seriesId, number, title: body.text.slice(0, 80), status: 'agreed', versions: [] }
+        db.decisions.push(decision)
+      }
+      decision.versions.unshift({
+        id: db.nextId++,
+        decision_id: decision.id,
+        meeting_id: null,
+        kind: body.kind,
+        text: body.text,
+        person: body.person ?? null,
+        decided_on: body.decided_on ?? new Date().toISOString().slice(0, 10),
+        number: decision.number,
+        series_id: seriesId,
+      })
+      decision.status = body.kind
+      bump()
+      return json(db.decisions.filter((d) => d.series_id === seriesId), 201)
     }),
 
     http.get(url('/meetings/:id/decisions'), ({ params }) => {

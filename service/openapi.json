@@ -4442,6 +4442,93 @@
             "description": "Not Found"
           }
         }
+      },
+      "post": {
+        "tags": [
+          "decisions"
+        ],
+        "summary": "Record Decision By Hand",
+        "description": "Adds a version no meeting stands behind, such as a requirement agreed in a chat. 409 for a\ndecision of another series.",
+        "operationId": "recordDecisionByHand",
+        "parameters": [
+          {
+            "name": "series_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Series Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordDecisionByHand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Decision"
+                  },
+                  "title": "Response Recorddecisionbyhand"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
       }
     },
     "/series/{series_id}/export": {
@@ -4608,6 +4695,52 @@
               }
             },
             "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/decisions/pending": {
+      "get": {
+        "tags": [
+          "decisions"
+        ],
+        "summary": "List Pending Decisions",
+        "description": "The newest meetings with found decisions nobody has said anything about yet.",
+        "operationId": "listPendingDecisions",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PendingDecisions"
+                  },
+                  "type": "array",
+                  "title": "Response Listpendingdecisions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -12934,6 +13067,52 @@
         "type": "object",
         "title": "OtherNotePatch"
       },
+      "PendingDecisions": {
+        "properties": {
+          "meeting_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": -9.223372036854776e+18,
+            "title": "Meeting Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "series_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Id"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "Found decisions nobody has said anything about yet"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meeting_id",
+          "title",
+          "started_at",
+          "series_id",
+          "count"
+        ],
+        "title": "PendingDecisions"
+      },
       "Picture": {
         "properties": {
           "id": {
@@ -13428,6 +13607,72 @@
           "text"
         ],
         "title": "RecordDecision"
+      },
+      "RecordDecisionByHand": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "agreed",
+              "changed",
+              "dropped"
+            ],
+            "title": "Kind"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person"
+          },
+          "decision_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Id",
+            "description": "null makes a new decision (kind agreed)"
+          },
+          "decided_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided On",
+            "description": "null is today"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "RecordDecisionByHand"
       },
       "RecordingLevels": {
         "properties": {

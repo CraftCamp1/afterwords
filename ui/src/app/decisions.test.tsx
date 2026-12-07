@@ -41,6 +41,27 @@ const EXPORT_LINE = 'The export dialog moves to the next release.'
 const MIGRATION_LINE = 'The note migration runs in week 1, before any new features.'
 
 describe('the decision log on a meeting', () => {
+  it('lists a meeting with unanswered decisions on the front page until they are answered', async () => {
+    const { user } = renderApp('#/')
+    const section = await screen.findByRole('region', { name: 'Decisions to go through' })
+    const mine = () => within(section).queryAllByRole('link').find((a) => a.getAttribute('href') === '#/meetings/1?tab=decisions')
+    const link = mine()
+    expect(link).toHaveTextContent('2 found · no series yet')
+    if (!link) return
+    await user.click(link)
+    await screen.findByRole('region', { name: 'Decisions' })
+    const first = await within(block()).findByRole('group', { name: EXPORT_LINE })
+    expect(within(first).queryByRole('button', { name: 'Add to the log' })).not.toBeInTheDocument()
+    await user.click(within(first).getByRole('button', { name: 'Not a decision' }))
+    const second = within(block()).getByRole('group', { name: MIGRATION_LINE })
+    await user.click(within(second).getByRole('button', { name: 'Not a decision' }))
+    window.location.hash = '#/'
+    await screen.findByRole('heading', { name: 'Latest meetings' })
+    const links = () => screen.queryAllByRole('link').map((a) => a.getAttribute('href'))
+    await waitFor(() => expect(links()).toContain('#/meetings/1'))
+    expect(links()).not.toContain('#/meetings/1?tab=decisions')
+  })
+
   it('asks for a series first, then logs the lines the person confirms', async () => {
     const { user, db } = renderApp('#/meetings/1')
     await openTab(user, 'Decisions')
@@ -117,6 +138,17 @@ describe('the decision log page', () => {
       { id: 904, series_id: 900, number: 2, title: 'We keep the weekly meeting.', status: 'agreed', versions: [other] },
     )
   }
+
+  it('adds a decision by hand, with no meeting behind it', async () => {
+    const { user, db } = renderApp('#/decisions/900', withLog)
+    await user.click(await screen.findByRole('button', { name: 'Add a decision' }))
+    await user.type(screen.getByRole('textbox', { name: 'What was decided' }), 'Reports are sent as PDF only.')
+    await user.click(screen.getByRole('button', { name: 'Add to the log' }))
+    await waitFor(() => expect(db.decisions.some((d) => d.title === 'Reports are sent as PDF only.')).toBe(true))
+    expect(db.decisions.find((d) => d.title === 'Reports are sent as PDF only.')?.versions[0]?.meeting_id).toBeNull()
+    expect(await screen.findByText('Reports are sent as PDF only.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add a decision' })).toBeInTheDocument()
+  })
 
   it('shows the decisions as a timeline, newest meeting first', async () => {
     const { user } = renderApp('#/decisions/900', withLog)

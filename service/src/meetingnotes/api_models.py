@@ -1718,6 +1718,22 @@ class RecordDecision(Request):
     candidate_key: CandidateKey | None = Field(default=None, description="The found line this came from")
 
 
+class RecordDecisionByHand(Request):
+    kind: DecisionKind
+    text: DecisionText
+    person: DecisionPerson | None = None
+    decision_id: DbId | None = Field(default=None, description="null makes a new decision (kind agreed)")
+    decided_on: date | None = Field(default=None, description="null is today")
+
+
+class PendingDecisions(BaseModel):
+    meeting_id: DbId
+    title: str
+    started_at: datetime
+    series_id: DbId | None
+    count: int = Field(description="Found decisions nobody has said anything about yet")
+
+
 class SetAsideDecision(Request):
     key: CandidateKey
     outcome: Literal["same", "ignored"] | None = Field(description="null asks about the line again")

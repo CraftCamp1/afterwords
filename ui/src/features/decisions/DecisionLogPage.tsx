@@ -1,7 +1,15 @@
 import { useCallback, useId, useState } from 'react'
 import { errorText } from '../../api/errors'
-import { useDecisionLogText, useExportDecisionLog, useExportFolders, useSeries, useSeriesDecisions } from '../../api/queries'
+import {
+  useDecisionLogText,
+  useExportDecisionLog,
+  useExportFolders,
+  useRecordDecisionByHand,
+  useSeries,
+  useSeriesDecisions,
+} from '../../api/queries'
 import type { DecisionKind, DecisionVersion } from '../../api/types'
+import { Button } from '../../components/Button'
 import { Icon } from '../../components/Icon'
 import { Menu, type MenuItem } from '../../components/Menu'
 import { ErrorState, Loading } from '../../components/States'
@@ -12,6 +20,7 @@ import bar from '../meeting/MeetingTopBar.module.css'
 import { PrintSheet } from '../meeting/PrintSheet'
 import { SidebarButton } from '../sidebar/Sidebar'
 import styles from './Decisions.module.css'
+import { DecisionForm } from './DecisionsBlock'
 
 const KIND_WORDS: Record<DecisionKind, string> = { agreed: 'Agreed', changed: 'Changed', dropped: 'Dropped' }
 
@@ -64,11 +73,41 @@ export function DecisionLogPage({ seriesId, onSeries }: Props) {
                 </select>
                 <ExportMenu key={shown.id} seriesId={shown.id} />
               </div>
+              <AddByHand key={`add-${String(shown.id)}`} seriesId={shown.id} />
               <SeriesLog key={shown.id} seriesId={shown.id} />
             </>
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+/** A decision no meeting stands behind, such as a requirement agreed in a chat. */
+function AddByHand({ seriesId }: { seriesId: number }) {
+  const decisions = useSeriesDecisions(seriesId).data ?? []
+  const record = useRecordDecisionByHand(seriesId)
+  const [adding, setAdding] = useState(false)
+  if (!adding) {
+    return (
+      <div className={styles.addByHand}>
+        <Button onClick={() => setAdding(true)}>Add a decision</Button>
+      </div>
+    )
+  }
+  return (
+    <div className={styles.addByHand}>
+      <DecisionForm
+        decisions={decisions}
+        busy={record.isPending}
+        onCancel={() => setAdding(false)}
+        onRecord={(body) => record.mutate(body, { onSuccess: () => setAdding(false) })}
+      />
+      {record.error && (
+        <p className={styles.error} role="alert">
+          Not saved: {errorText(record.error)}
+        </p>
+      )}
     </div>
   )
 }
@@ -79,7 +118,7 @@ function SeriesLog({ seriesId }: { seriesId: number }) {
   if (log.isError) return <ErrorState title="The decisions could not be loaded" error={log.error} onRetry={() => void log.refetch()} />
   const decisions = log.data
   if (decisions.length === 0) {
-    return <p className={styles.muted}>Nothing in the log yet. Decisions are added on a meeting&apos;s Decisions tab.</p>
+    return <p className={styles.muted}>Nothing in the log yet. Add a decision here, or on a meeting&apos;s Decisions tab.</p>
   }
   const newest = new Set(decisions.map((d) => d.versions[0]?.id))
   const versions = decisions.flatMap((d) => d.versions).sort((a, b) => a.number - b.number || a.id - b.id)
@@ -102,7 +141,7 @@ function Day({ day, versions, newest }: { day: string; versions: DecisionVersion
     <li className={styles.day} aria-labelledby={headingId}>
       <h2 id={headingId} className={styles.dayTitle}>
         {dayText(day)}
-        {meetings.length === 1 && (
+        {meetings.length === 1 && versions.every((v) => v.meeting_id != null) && (
           <a className={styles.logLink} href={`#/meetings/${String(meetings[0])}`}>
             Open meeting
           </a>

@@ -830,7 +830,12 @@ export interface paths {
          */
         get: operations["listSeriesDecisions"];
         put?: never;
-        post?: never;
+        /**
+         * Record Decision By Hand
+         * @description Adds a version no meeting stands behind, such as a requirement agreed in a chat. 409 for a
+         *     decision of another series.
+         */
+        post: operations["recordDecisionByHand"];
         delete?: never;
         options?: never;
         head?: never;
@@ -856,6 +861,26 @@ export interface paths {
          *     409 when a file the app did not write, or one changed since, has the name.
          */
         post: operations["exportDecisionLog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/decisions/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Pending Decisions
+         * @description The newest meetings with found decisions nobody has said anything about yet.
+         */
+        get: operations["listPendingDecisions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3713,6 +3738,25 @@ export interface components {
             /** Body Markdown */
             body_markdown?: string;
         };
+        /** PendingDecisions */
+        PendingDecisions: {
+            /** Meeting Id */
+            meeting_id: number;
+            /** Title */
+            title: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Series Id */
+            series_id: number | null;
+            /**
+             * Count
+             * @description Found decisions nobody has said anything about yet
+             */
+            count: number;
+        };
         /** Picture */
         Picture: {
             /** Id */
@@ -3916,6 +3960,28 @@ export interface components {
              * @description The found line this came from
              */
             candidate_key?: string | null;
+        };
+        /** RecordDecisionByHand */
+        RecordDecisionByHand: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "agreed" | "changed" | "dropped";
+            /** Text */
+            text: string;
+            /** Person */
+            person?: string | null;
+            /**
+             * Decision Id
+             * @description null makes a new decision (kind agreed)
+             */
+            decision_id?: number | null;
+            /**
+             * Decided On
+             * @description null is today
+             */
+            decided_on?: string | null;
         };
         /**
          * RecordingLevels
@@ -7937,6 +8003,68 @@ export interface operations {
             };
         };
     };
+    recordDecisionByHand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordDecisionByHand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decision"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
     decisionLogText: {
         parameters: {
             query?: {
@@ -8055,6 +8183,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPendingDecisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingDecisions"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
                 };
             };
         };
