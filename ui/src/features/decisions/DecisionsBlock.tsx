@@ -4,6 +4,7 @@ import { useDecisionActions, useMeetingDecisions, useSeriesDecisions } from '../
 import type { Decision, DecisionKind, DecisionVersion, FoundDecision, Meeting, RecordDecision } from '../../api/types'
 import { Button } from '../../components/Button'
 import { ErrorState } from '../../components/States'
+import { dayKey } from '../../lib/dates'
 import controls from '../../styles/controls.module.css'
 import styles from './Decisions.module.css'
 import { SeriesPicker } from './SeriesPicker'
@@ -259,18 +260,22 @@ interface FormProps {
   decisions: readonly Decision[]
   busy: boolean
   onCancel: () => void
-  onRecord: (body: RecordDecision) => void
+  onRecord: (body: RecordDecision & { decided_on?: string }) => void
+  /** For a decision no meeting stands behind: the day it was made, today unless changed. */
+  withDay?: boolean
 }
 
-export function DecisionForm({ decisions, busy, onCancel, onRecord }: FormProps) {
+export function DecisionForm({ decisions, busy, onCancel, onRecord, withDay }: FormProps) {
   const id = useId()
   const [text, setText] = useState('')
   const [person, setPerson] = useState('')
+  const [day, setDay] = useState(() => dayKey(new Date()))
   const [choice, setChoice] = useState<{ about: number | null; kind: DecisionKind }>({ about: null, kind: 'agreed' })
   const submit = (event: SubmitEvent) => {
     event.preventDefault()
-    if (!text.trim()) return
-    onRecord({ kind: choice.kind, text: text.trim(), person: person.trim() || null, decision_id: choice.about })
+    if (!text.trim() || (withDay && !day)) return
+    const body = { kind: choice.kind, text: text.trim(), person: person.trim() || null, decision_id: choice.about }
+    onRecord(withDay ? { ...body, decided_on: day } : body)
   }
   return (
     <form className={styles.form} aria-label="Add a decision" onSubmit={submit}>
@@ -282,9 +287,17 @@ export function DecisionForm({ decisions, busy, onCancel, onRecord }: FormProps)
         Who decided (optional)
       </label>
       <input id={`${id}-person`} className={controls.input} maxLength={100} value={person} onChange={(e) => setPerson(e.target.value)} />
+      {withDay && (
+        <>
+          <label htmlFor={`${id}-day`} className={styles.fieldLabel}>
+            Decided on
+          </label>
+          <input id={`${id}-day`} type="date" className={`${controls.input} ${styles.dayInput}`} value={day} max={dayKey(new Date())} onChange={(e) => setDay(e.target.value)} />
+        </>
+      )}
       <div className={styles.actions}>
         <About decisions={decisions} about={choice.about} kind={choice.kind} onChange={(about, kind) => setChoice({ about, kind })} />
-        <Button size="sm" type="submit" variant="primary" disabled={busy || !text.trim()}>
+        <Button size="sm" type="submit" variant="primary" disabled={busy || !text.trim() || (withDay && !day)}>
           Add to the log
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>

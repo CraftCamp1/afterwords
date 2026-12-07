@@ -224,7 +224,7 @@
 
 .entry {
   display: grid;
-  grid-template-columns: 44px 72px minmax(0, 1fr);
+  grid-template-columns: 44px 104px minmax(0, 1fr);
   gap: 12px;
   align-items: baseline;
 }
@@ -245,4 +245,188 @@
 
 .addByHand {
   margin-top: var(--space-3);
+}
+
+.dayInput {
+  width: auto;
+  justify-self: start;
+}
+
+.views {
+  display: flex;
+  gap: 4px;
+}
+
+.viewButton {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+
+.viewButton:hover {
+  background: var(--hover);
+}
+
+.viewOn,
+.viewOn:hover {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.cards {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-box);
+}
+
+.cardHead {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--radius-box);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.cardHead:hover {
+  background: var(--hover);
+}
+
+.cardBody {
+  display: grid;
+  gap: 6px;
+}
+
+.cardText {
+  font-size: var(--fs-section);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.card[data-dropped] .cardText {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.cardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cardChevron {
+  display: flex;
+  color: var(--muted);
+  transition: transform var(--hover-time) var(--ease-out);
+}
+
+.cardChevron[data-open] {
+  transform: rotate(180deg);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pill[data-kind='changed'] {
+  background: var(--warm-tint);
+  color: var(--warm-text);
+}
+
+.pill[data-kind='dropped'] {
+  background: var(--field);
+  color: var(--muted);
+}
+
+.pillButton {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+}
+
+.history {
+  display: grid;
+  margin: 0 16px 6px 72px;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--divider);
+  list-style: none;
+}
+
+.step {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 0 0 14px 22px;
+  border-left: 1px solid var(--divider);
+}
+
+.step:last-child {
+  border-left-color: transparent;
+}
+
+.step::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: -5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--hair);
+}
+
+.step[data-latest]::before {
+  background: var(--accent);
+}
+
+.step:not([data-latest]) .entryText {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.stepHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.stepDay {
+  font-size: var(--fs-label);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cardChevron {
+    transition: none;
+  }
 }

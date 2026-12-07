@@ -5193,6 +5193,82 @@
             "description": "Not Found"
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "decisions"
+        ],
+        "summary": "Set Decision Version Kind",
+        "description": "Corrects whether a version agreed, changed or dropped its decision. 409 for making the first\nversion of a decision anything but agreed.",
+        "operationId": "setDecisionVersionKind",
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Version Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionVersionKind"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
       }
     },
     "/tags": {
@@ -11374,6 +11450,25 @@
           "series_id"
         ],
         "title": "DecisionVersion"
+      },
+      "DecisionVersionKind": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "agreed",
+              "changed",
+              "dropped"
+            ],
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "DecisionVersionKind"
       },
       "Disagreement": {
         "properties": {

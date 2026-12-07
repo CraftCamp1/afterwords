@@ -84,14 +84,17 @@ A decision log follows a meeting series, such as a weekly meeting with the same 
 1. On a meeting's **Decisions** tab, put the meeting in a series.
 2. For each decision line, choose whether it is new, changes an earlier decision, or drops one.
    Nothing goes into the log until you confirm it.
-3. **Decision log** in the side menu shows the series as a timeline, newest meeting first. A decision
-   that a later meeting changed is dimmed and marked "Replaced later".
+3. **Decision log** in the side menu shows each decision of the series as it stands now. Open one to
+   see its history: when it was agreed, changed or dropped, and in which meeting. **By meeting** shows
+   the same log meeting by meeting, newest first.
+4. If a line got the wrong label, click its label (Agreed, Changed, Dropped) to correct it or to take
+   the line out of the log. **Add a decision** adds one that no meeting stands behind, with its date.
 
 **Export** on that page writes the log as a Word or Markdown file, or prints it (choose "Save as PDF"
 in the print dialog for a PDF). The file holds only the decisions, their dates and the series name,
 plus who decided if you tick that. It never holds anything from a transcript.
 
-![The decision log of a meeting series as a timeline](docs/images/decision-log.png)
+![The decision log of a meeting series, one decision open with its history](docs/images/decision-log.png)
 
 ## Search
 

@@ -14,6 +14,7 @@ import type {
   BackupStatus,
   BatchExportRequest,
   CodeInsights,
+  DecisionKind,
   CodeRepo,
   CodeRepoCreate,
   Comparison,
@@ -1298,6 +1299,26 @@ export function useRecordDecisionByHand(seriesId: number) {
       void queryClient.invalidateQueries({ queryKey: keys.series })
     },
   })
+}
+
+/** Corrects or removes one line of a log, from the log's own page. */
+export function useLogVersionActions() {
+  const queryClient = useQueryClient()
+  const settle = (_: unknown, to: { meetingId: number | null }) => {
+    if (to.meetingId != null) void queryClient.invalidateQueries({ queryKey: keys.meetingDecisions(to.meetingId) })
+    return queryClient.invalidateQueries({ queryKey: keys.series })
+  }
+  const setKind = useMutation({
+    mutationFn: (to: { id: number; meetingId: number | null; kind: DecisionKind }) =>
+      api((c) => c.PATCH('/decisions/versions/{version_id}', { params: { path: { version_id: to.id } }, body: { kind: to.kind } })),
+    onSuccess: settle,
+  })
+  const remove = useMutation({
+    mutationFn: (to: { id: number; meetingId: number | null }) =>
+      api((c) => c.DELETE('/decisions/versions/{version_id}', { params: { path: { version_id: to.id } } })),
+    onSuccess: settle,
+  })
+  return { setKind, remove }
 }
 
 export function useMeetingDecisions(meetingId: number) {

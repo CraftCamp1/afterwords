@@ -1994,6 +1994,23 @@ def create_app(
         except KeyError:
             raise HTTPException(404, f"decision version {version_id} not found") from None
 
+    @app.patch(
+        "/decisions/versions/{version_id}",
+        operation_id="setDecisionVersionKind",
+        tags=["decisions"],
+        status_code=204,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def set_decision_version_kind(version_id: m.DbId, body: m.DecisionVersionKind) -> None:
+        """Corrects whether a version agreed, changed or dropped its decision. 409 for making the first
+        version of a decision anything but agreed."""
+        try:
+            decisions.set_version_kind(conn(), version_id, body.kind)
+        except KeyError:
+            raise HTTPException(404, f"decision version {version_id} not found") from None
+        except decisions.DecisionError as exc:
+            raise HTTPException(409, str(exc)) from None
+
     # Tags
 
     @app.get("/tags", operation_id="listTags", tags=["tags"])

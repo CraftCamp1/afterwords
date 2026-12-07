@@ -4,15 +4,17 @@ import {
   useDecisionLogText,
   useExportDecisionLog,
   useExportFolders,
+  useLogVersionActions,
   useRecordDecisionByHand,
   useSeries,
   useSeriesDecisions,
 } from '../../api/queries'
-import type { DecisionKind, DecisionVersion } from '../../api/types'
+import type { Decision, DecisionKind, DecisionVersion } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Icon } from '../../components/Icon'
 import { Menu, type MenuItem } from '../../components/Menu'
 import { ErrorState, Loading } from '../../components/States'
+import { cx } from '../../lib/cx'
 import { parseDayKey } from '../../lib/dates'
 import { chooseSaveFolder } from '../../lib/saveFolder'
 import controls from '../../styles/controls.module.css'
@@ -24,8 +26,17 @@ import { DecisionForm } from './DecisionsBlock'
 
 const KIND_WORDS: Record<DecisionKind, string> = { agreed: 'Agreed', changed: 'Changed', dropped: 'Dropped' }
 
+const KINDS = ['agreed', 'changed', 'dropped'] as const
+const VIEWS = [
+  { value: 'decision', label: 'By decision' },
+  { value: 'meeting', label: 'By meeting' },
+] as const
+type View = (typeof VIEWS)[number]['value']
+type VersionActions = ReturnType<typeof useLogVersionActions>
+
 const dayText = (day: string) =>
   parseDayKey(day)?.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) ?? day
+const count = (n: number, one: string, many = `${one}s`) => `${String(n)} ${n === 1 ? one : many}`
 
 interface Props {
   /** From the address; without one, or with one that is gone, the first series shows. */
@@ -33,10 +44,11 @@ interface Props {
   onSeries: (id: number) => void
 }
 
-/** The log of one meeting series as a timeline, newest meeting first. */
+/** The log of one meeting series: each decision with its history, or meeting by meeting. */
 export function DecisionLogPage({ seriesId, onSeries }: Props) {
   const series = useSeries()
   const selectId = useId()
+  const [view, setView] = useState<View>('decision')
   const all = series.data ?? []
   const shown = all.find((s) => s.id === seriesId) ?? all[0]
 
@@ -71,10 +83,23 @@ export function DecisionLogPage({ seriesId, onSeries }: Props) {
                     </option>
                   ))}
                 </select>
+                <div role="group" aria-label="Show" className={styles.views}>
+                  {VIEWS.map((v) => (
+                    <button
+                      key={v.value}
+                      type="button"
+                      className={cx(styles.viewButton, view === v.value && styles.viewOn, 'press')}
+                      aria-pressed={view === v.value}
+                      onClick={() => setView(v.value)}
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
                 <ExportMenu key={shown.id} seriesId={shown.id} />
               </div>
               <AddByHand key={`add-${String(shown.id)}`} seriesId={shown.id} />
-              <SeriesLog key={shown.id} seriesId={shown.id} />
+              <SeriesLog key={shown.id} seriesId={shown.id} view={view} />
             </>
           )}
         </div>
@@ -98,6 +123,7 @@ function AddByHand({ seriesId }: { seriesId: number }) {
   return (
     <div className={styles.addByHand}>
       <DecisionForm
+        withDay
         decisions={decisions}
         busy={record.isPending}
         onCancel={() => setAdding(false)}
@@ -112,29 +138,204 @@ function AddByHand({ seriesId }: { seriesId: number }) {
   )
 }
 
-function SeriesLog({ seriesId }: { seriesId: number }) {
+function SeriesLog({ seriesId, view }: { seriesId: number; view: View }) {
   const log = useSeriesDecisions(seriesId)
+  const actions = useLogVersionActions()
   if (log.isPending) return <Loading label="Loading the decisions" />
   if (log.isError) return <ErrorState title="The decisions could not be loaded" error={log.error} onRetry={() => void log.refetch()} />
   const decisions = log.data
   if (decisions.length === 0) {
     return <p className={styles.muted}>Nothing in the log yet. Add a decision here, or on a meeting&apos;s Decisions tab.</p>
   }
-  const newest = new Set(decisions.map((d) => d.versions[0]?.id))
   const versions = decisions.flatMap((d) => d.versions).sort((a, b) => a.number - b.number || a.id - b.id)
-  const days = [...new Set(versions.map((v) => v.decided_on))].sort().reverse()
+  const meetings = new Set(versions.map((v) => v.meeting_id).filter((id) => id != null))
+  const error = actions.setKind.error ?? actions.remove.error
 
+  return (
+    <>
+      <p className={styles.muted}>
+        {[
+          count(decisions.length, 'decision'),
+          `${String(decisions.filter((d) => d.status !== 'dropped' && d.versions.some((v) => v.kind === 'changed')).length)} changed`,
+          `${String(decisions.filter((d) => d.status === 'dropped').length)} dropped`,
+          count(meetings.size, 'meeting'),
+        ].join(' · ')}
+      </p>
+      {error && (
+        <p className={styles.error} role="alert">
+          Not changed: {errorText(error)}
+        </p>
+      )}
+      {view === 'decision' ? (
+        <ul className={styles.cards}>
+          {[...decisions]
+            .sort((a, b) => a.number - b.number)
+            .map((d) => (
+              <DecisionCard key={d.id} decision={d} actions={actions} />
+            ))}
+        </ul>
+      ) : (
+        <Timeline decisions={decisions} versions={versions} actions={actions} />
+      )}
+    </>
+  )
+}
+
+/** The oldest version of a decision is where it was agreed, so only the later ones can be corrected. */
+const firstIds = (decisions: readonly Decision[]) => new Set(decisions.map((d) => d.versions.at(-1)?.id))
+
+/** One decision as it stands now, with the meetings that agreed, changed or dropped it underneath. */
+function DecisionCard({ decision, actions }: { decision: Decision; actions: VersionActions }) {
+  const [open, setOpen] = useState(false)
+  const historyId = useId()
+  const latest = decision.versions[0]
+  const first = decision.versions.at(-1)
+  if (!latest || !first) return null
+  const changes = decision.versions.filter((v) => v.kind === 'changed').length
+  const dropped = decision.status === 'dropped'
+  const state = dropped ? 'Dropped' : changes > 0 ? `Changed ${count(changes, 'time')}` : 'Stands'
+  const meta = [
+    latest === first ? `Agreed ${dayText(first.decided_on)}` : `Latest ${dayText(latest.decided_on)} · first agreed ${dayText(first.decided_on)}`,
+    ...(decision.versions.every((v) => v.meeting_id == null) ? ['added by hand'] : []),
+  ].join(' · ')
+
+  return (
+    <li className={styles.card} data-dropped={dropped ? '' : undefined}>
+      <button
+        type="button"
+        className={cx(styles.cardHead, 'press')}
+        aria-expanded={open}
+        aria-controls={open ? historyId : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <span className={styles.number}>D-{decision.number}</span>
+        <span className={styles.cardBody}>
+          <span className={styles.cardText}>{latest.text}</span>
+          <span className={styles.cardMeta}>
+            <span className={styles.pill} data-kind={dropped ? 'dropped' : changes > 0 ? 'changed' : 'agreed'}>
+              {state}
+            </span>
+            <span className={styles.muted}>{meta}</span>
+          </span>
+        </span>
+        <span className={styles.cardChevron} data-open={open ? '' : undefined}>
+          <Icon name="chevron" size={16} />
+        </span>
+      </button>
+      {open && (
+        <ol id={historyId} className={styles.history} aria-label={`History of D-${String(decision.number)}`}>
+          {decision.versions.map((v) => (
+            <li key={v.id} className={styles.step} data-latest={v === latest ? '' : undefined}>
+              <div className={styles.stepHead}>
+                <span className={styles.stepDay}>{dayText(v.decided_on)}</span>
+                <KindMenu version={v} first={v === first} alone={decision.versions.length === 1} actions={actions} />
+                <VersionSource version={v} />
+              </div>
+              <p className={styles.entryText}>
+                {v.text}
+                {v.person && <span className={styles.muted}> ({v.person})</span>}
+              </p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </li>
+  )
+}
+
+function VersionSource({ version }: { version: DecisionVersion }) {
+  if (version.meeting_id == null) return <span className={styles.logLink}>Added by hand</span>
+  return (
+    <a className={styles.logLink} href={`#/meetings/${String(version.meeting_id)}?tab=decisions`}>
+      Open meeting
+    </a>
+  )
+}
+
+interface KindMenuProps {
+  version: DecisionVersion
+  /** Where the decision was agreed: it stays agreed, and stays while later lines build on it. */
+  first: boolean
+  alone: boolean
+  actions: VersionActions
+}
+
+/** The kind of one line as a menu, to correct it or take the line out of the log. */
+function KindMenu({ version, first, alone, actions }: KindMenuProps) {
+  const to = { id: version.id, meetingId: version.meeting_id ?? null }
+  const busy = actions.setKind.isPending || actions.remove.isPending
+  const items: MenuItem[] = [
+    ...KINDS.map((kind) => ({
+      key: kind,
+      group: 'This line',
+      label: KIND_WORDS[kind],
+      checked: version.kind === kind,
+      disabled: busy || (first && kind !== 'agreed'),
+      onSelect: () => {
+        actions.remove.reset()
+        if (kind !== version.kind) actions.setKind.mutate({ ...to, kind })
+      },
+    })),
+    {
+      key: 'remove',
+      label: 'Remove from the log',
+      danger: true,
+      disabled: busy || (first && !alone),
+      onSelect: () => {
+        actions.setKind.reset()
+        actions.remove.mutate(to)
+      },
+    },
+  ]
+  return (
+    <Menu
+      label={`D-${String(version.number)}, ${dayText(version.decided_on)}`}
+      buttonLabel={`${KIND_WORDS[version.kind]}: change D-${String(version.number)}, ${dayText(version.decided_on)}`}
+      buttonClassName={styles.pillButton}
+      button={
+        <span className={styles.pill} data-kind={version.kind}>
+          {KIND_WORDS[version.kind]}
+          <Icon name="chevron" size={12} />
+        </span>
+      }
+      items={items}
+    />
+  )
+}
+
+interface TimelineProps {
+  decisions: readonly Decision[]
+  versions: DecisionVersion[]
+  actions: VersionActions
+}
+
+/** The same log meeting by meeting, newest first. */
+function Timeline({ decisions, versions, actions }: TimelineProps) {
+  const newest = new Set(decisions.map((d) => d.versions[0]?.id))
+  const first = firstIds(decisions)
+  const later = new Set(decisions.filter((d) => d.versions.length > 1).map((d) => d.id))
+  const days = [...new Set(versions.map((v) => v.decided_on))].sort().reverse()
   return (
     <ol className={styles.timeline}>
       {days.map((day) => (
-        <Day key={day} day={day} versions={versions.filter((v) => v.decided_on === day)} newest={newest} />
+        <Day key={day} day={day} versions={versions.filter((v) => v.decided_on === day)} newest={newest} first={first} later={later} actions={actions} />
       ))}
     </ol>
   )
 }
 
+interface DayProps {
+  day: string
+  versions: DecisionVersion[]
+  newest: Set<number | undefined>
+  first: Set<number | undefined>
+  /** Decisions with more than one line. */
+  later: Set<number>
+  actions: VersionActions
+}
+
 /** One meeting day on the timeline. A line a later meeting changed or dropped is dimmed. */
-function Day({ day, versions, newest }: { day: string; versions: DecisionVersion[]; newest: Set<number | undefined> }) {
+function Day({ day, versions, newest, first, later, actions }: DayProps) {
   const headingId = useId()
   const meetings = [...new Set(versions.map((v) => v.meeting_id).filter((id) => id != null))]
   return (
@@ -151,9 +352,7 @@ function Day({ day, versions, newest }: { day: string; versions: DecisionVersion
         {versions.map((v) => (
           <li key={v.id} className={styles.entry} data-replaced={newest.has(v.id) ? undefined : ''}>
             <span className={styles.number}>D-{v.number}</span>
-            <span className={styles.kind} data-kind={v.kind}>
-              {KIND_WORDS[v.kind]}
-            </span>
+            <KindMenu version={v} first={first.has(v.id)} alone={!later.has(v.decision_id)} actions={actions} />
             <p className={styles.entryText}>
               {v.text}
               {v.person && <span className={styles.muted}> ({v.person})</span>}

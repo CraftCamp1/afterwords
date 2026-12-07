@@ -1753,6 +1753,10 @@ class SetAsideDecision(Request):
     outcome: Literal["same", "ignored"] | None = Field(description="null asks about the line again")
 
 
+class DecisionVersionKind(Request):
+    kind: DecisionKind
+
+
 class DecisionLogExport(Request):
     format: Literal["markdown", "word"] = "markdown"
     show_people: bool = Field(default=False, description="Name who decided, where that was written down")

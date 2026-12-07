@@ -143,15 +143,54 @@ describe('the decision log page', () => {
     const { user, db } = renderApp('#/decisions/900', withLog)
     await user.click(await screen.findByRole('button', { name: 'Add a decision' }))
     await user.type(screen.getByRole('textbox', { name: 'What was decided' }), 'Reports are sent as PDF only.')
+    const day = screen.getByLabelText('Decided on')
+    await user.clear(day)
+    await user.type(day, '2026-11-28')
     await user.click(screen.getByRole('button', { name: 'Add to the log' }))
     await waitFor(() => expect(db.decisions.some((d) => d.title === 'Reports are sent as PDF only.')).toBe(true))
-    expect(db.decisions.find((d) => d.title === 'Reports are sent as PDF only.')?.versions[0]?.meeting_id).toBeNull()
+    const added = db.decisions.find((d) => d.title === 'Reports are sent as PDF only.')?.versions[0]
+    expect([added?.meeting_id, added?.decided_on]).toEqual([null, '2026-11-28'])
     expect(await screen.findByText('Reports are sent as PDF only.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add a decision' })).toBeInTheDocument()
   })
 
+  it('shows each decision as it stands, with its history and a kind that can be corrected', async () => {
+    const { user, db } = renderApp('#/decisions/900', withLog)
+    expect(await screen.findByText('2 decisions · 1 changed · 0 dropped · 2 meetings')).toBeInTheDocument()
+    const cards = screen.getAllByRole('button', { expanded: false }).filter((b) => b.textContent.startsWith('D-'))
+    expect(cards.map((b) => b.textContent)).toEqual([
+      expect.stringMatching(/^D-1Delivery by 15 January\.Changed 1 timeLatest .*2026 · first agreed .*2026$/),
+      expect.stringMatching(/^D-2We keep the weekly meeting\.StandsAgreed .*2026$/),
+    ])
+    expect(screen.queryByText('Delivery by 20 December.')).not.toBeInTheDocument()
+
+    const [top] = cards
+    if (!top) return
+    await user.click(top)
+    const history = screen.getByRole('list', { name: 'History of D-1' })
+    expect(within(history).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      expect.stringMatching(/2026ChangedOpen meetingDelivery by 15 January\.$/),
+      expect.stringMatching(/2026AgreedOpen meetingDelivery by 20 December\. \(Kari\)$/),
+    ])
+
+    await user.click(within(history).getByRole('button', { name: /^Agreed: change D-1/ }))
+    expect(screen.getByRole('menuitemradio', { name: 'Dropped' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('menuitem', { name: 'Remove from the log' })).toHaveAttribute('aria-disabled', 'true')
+    await user.keyboard('{Escape}')
+    await user.click(within(history).getByRole('button', { name: /^Changed: change D-1/ }))
+    await user.click(screen.getByRole('menuitemradio', { name: 'Dropped' }))
+    await waitFor(() => expect(db.decisions.find((d) => d.id === 901)?.status).toBe('dropped'))
+    expect(await screen.findByText('2 decisions · 0 changed · 1 dropped · 2 meetings')).toBeInTheDocument()
+
+    await user.click(within(history).getByRole('button', { name: /^Dropped: change D-1/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Remove from the log' }))
+    await waitFor(() => expect(db.decisions.find((d) => d.id === 901)?.versions).toHaveLength(1))
+    expect(await screen.findByText('2 decisions · 0 changed · 0 dropped · 1 meeting')).toBeInTheDocument()
+  })
+
   it('shows the decisions as a timeline, newest meeting first', async () => {
     const { user } = renderApp('#/decisions/900', withLog)
+    await user.click(await screen.findByRole('button', { name: 'By meeting' }))
     const first = await screen.findByText('Delivery by 15 January.')
     const days = within(first.closest('ol') as HTMLElement).getAllByRole('heading', { level: 2 })
     expect(days).toHaveLength(2)

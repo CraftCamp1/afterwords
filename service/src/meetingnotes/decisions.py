@@ -452,3 +452,24 @@ def remove_version(conn: sqlite3.Connection, version_id: int) -> None:
     except BaseException:
         conn.execute("ROLLBACK")
         raise
+
+
+def set_version_kind(conn: sqlite3.Connection, version_id: int, kind: Kind) -> None:
+    """Corrects what a version says happened to its decision. A decision starts as agreed."""
+    row = conn.execute("SELECT decision_id FROM decision_versions WHERE id = ?", (version_id,)).fetchone()
+    if row is None:
+        raise KeyError(f"decision version {version_id}")
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        first = conn.execute(
+            "SELECT id FROM decision_versions WHERE decision_id = ? ORDER BY decided_on, id LIMIT 1",
+            (row["decision_id"],),
+        ).fetchone()
+        if first["id"] == version_id and kind != "agreed":
+            raise DecisionError("the first version of a decision is where it was agreed")
+        conn.execute("UPDATE decision_versions SET kind = ? WHERE id = ?", (kind, version_id))
+        _refresh(conn, row["decision_id"], store.now_iso())
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise

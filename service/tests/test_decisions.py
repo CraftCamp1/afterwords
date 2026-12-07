@@ -345,6 +345,28 @@ def test_a_decision_is_added_by_hand_without_a_meeting(deps):
         assert client.post("/series/999/decisions", json={"kind": "agreed", "text": "x"}).status_code == 404
 
 
+def test_the_kind_of_a_version_is_corrected_but_the_first_stays_agreed(deps):
+    with client_for(deps) as client:
+        series = client.post("/series", json={"name": "Customer X"}).json()["id"]
+        url = f"/series/{series}/decisions"
+        first = client.post(url, json={"kind": "agreed", "text": "Ship in May.", "decided_on": "2026-12-01"})
+        decision = first.json()[0]
+        body = {"kind": "changed", "text": "Ship in June.", "decision_id": decision["id"]}
+        later = client.post(url, json=body).json()[0]["versions"][0]["id"]
+        conn = deps.connect()
+        before = store.revision(conn)
+
+        assert client.patch(f"/decisions/versions/{later}", json={"kind": "dropped"}).status_code == 204
+        assert client.get(url).json()[0]["status"] == "dropped"
+        assert store.revision(conn) > before
+
+        oldest = decision["versions"][0]["id"]
+        assert client.patch(f"/decisions/versions/{oldest}", json={"kind": "changed"}).status_code == 409
+        assert client.patch(f"/decisions/versions/{oldest}", json={"kind": "agreed"}).status_code == 204
+        assert client.patch("/decisions/versions/999", json={"kind": "agreed"}).status_code == 404
+        assert client.patch(f"/decisions/versions/{later}", json={"kind": "gone"}).status_code == 422
+
+
 REWORDED = (
     "## Decisions\n- Leveransen flyttes til midten av januar.\n"
     "- Ukemøtet beholdes.\n- Ny leverandør velges i mars.\n"

@@ -992,7 +992,12 @@ export interface paths {
         delete: operations["removeDecisionVersion"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Set Decision Version Kind
+         * @description Corrects whether a version agreed, changed or dropped its decision. 409 for making the first
+         *     version of a decision anything but agreed.
+         */
+        patch: operations["setDecisionVersionKind"];
         trace?: never;
     };
     "/tags": {
@@ -2994,6 +2999,14 @@ export interface components {
              * @description Of its decision; another than the meeting's after a move
              */
             series_id: number;
+        };
+        /** DecisionVersionKind */
+        DecisionVersionKind: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "agreed" | "changed" | "dropped";
         };
         /** Disagreement */
         Disagreement: {
@@ -8579,6 +8592,66 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    setDecisionVersionKind: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionVersionKind"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

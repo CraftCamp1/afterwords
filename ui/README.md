@@ -176,9 +176,11 @@ suggests one), or set aside as the same as before or not a decision. What the me
 is listed with Remove, and a decision can be typed by hand. See Decision log in `../service/README.md`.
 
 The Decision log page (`#/decisions`, `#/decisions/<series id>`; in the side menu once a series exists,
-and behind Open the log on the tab) shows one series as a timeline: one heading per meeting day,
-newest first, with each line's number, what happened to it and its text. A line a later meeting
-changed or dropped is dimmed and marked Replaced later. Export writes the log as a Word or Markdown
+and behind Open the log on the tab) shows one series in two views. By decision (the default) has one card per decision
+with its text as it stands, whether it stands, was changed or was dropped, and its history behind the
+card. By meeting is a timeline: one heading per meeting day, newest first, where a line a later
+meeting changed or dropped is dimmed and marked Replaced later. In both, a line's kind is a menu that
+corrects it or removes the line from the log, and Add a decision takes the day it was made. Export writes the log as a Word or Markdown
 file and shows where, or opens it in the print dialog; Show who decided adds the person.
 
 ## Ask about a meeting

@@ -6,6 +6,7 @@ import type {
   BackupStatus,
   BatchExportRequest,
   CodeInsight,
+  DecisionKind,
   MeetingDecisions,
   RecordDecision,
   RecordDecisionByHand,
@@ -2233,6 +2234,20 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       else db.decisionOutcomes.delete(at)
       bump()
       return json(meetingDecisions(m))
+    }),
+
+    http.patch(url('/decisions/versions/:id'), async ({ params, request }) => {
+      const id = Number(params.id)
+      const decision = db.decisions.find((d) => d.versions.some((v) => v.id === id))
+      if (!decision) return problem(404, `decision version ${String(params.id)} not found`)
+      const { kind } = (await request.json()) as { kind: DecisionKind }
+      if (decision.versions.at(-1)?.id === id && kind !== 'agreed') {
+        return problem(409, 'the first version of a decision is where it was agreed')
+      }
+      decision.versions = decision.versions.map((v) => (v.id === id ? { ...v, kind } : v))
+      decision.status = decision.versions[0]?.kind ?? decision.status
+      bump()
+      return new HttpResponse(null, { status: 204 })
     }),
 
     http.delete(url('/decisions/versions/:id'), ({ params }) => {
