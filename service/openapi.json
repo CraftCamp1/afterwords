@@ -11180,7 +11180,8 @@
             "type": "string",
             "enum": [
               "same",
-              "changed"
+              "changed",
+              "dropped"
             ],
             "title": "Kind"
           }

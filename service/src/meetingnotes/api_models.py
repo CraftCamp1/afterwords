@@ -1692,7 +1692,7 @@ class Decision(BaseModel):
 
 class DecisionSuggestion(BaseModel):
     decision_id: DbId
-    kind: Literal["same", "changed"]
+    kind: Literal["same", "changed", "dropped"]
 
 
 class FoundDecision(BaseModel):

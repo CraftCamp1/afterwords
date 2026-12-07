@@ -8,6 +8,8 @@ from meetingnotes import store
 from meetingnotes.core import decisions as text
 from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.decisions import Kind
+from meetingnotes.models import Meeting
+from meetingnotes.ports import SummaryEngine
 
 Outcome = Literal["recorded", "same", "ignored"]
 
@@ -178,24 +180,101 @@ def meeting_decisions(conn: sqlite3.Connection, meeting_id: int) -> MeetingDecis
             for c in text.extract(_source_text(conn, meeting_id))
         ]
         return MeetingDecisions(None, found, recorded)
-    # What stood when this meeting was held: later meetings and its own versions do not count.
-    day = meeting_date(meeting.started_at).isoformat()
-    standing = [
-        (d.id, earlier[0].text)
-        for d in series_decisions(conn, meeting.series_id)
-        if (earlier := [v for v in d.versions if v.meeting_id != meeting_id and v.decided_on <= day])
-        and earlier[0].kind != "dropped"
-    ]
+    standing = _standing(conn, meeting)
+    judged = _judgements(conn, meeting_id)
+    still = {decision_id for decision_id, _, _ in standing}
+    pairs = [(decision_id, body) for decision_id, body, _ in standing]
+
+    def suggestion(c: text.Candidate) -> text.Suggestion | None:
+        if c.key in outcomes:
+            return None
+        kind, about = judged.get(c.key, (None, None))
+        if kind == "new":
+            return None
+        if kind is not None and about in still:
+            return text.Suggestion(about, kind)
+        return text.suggest(c.text, pairs)
+
     found = [
-        Found(
-            c.key,
-            c.text,
-            None if c.key in outcomes else text.suggest(c.text, standing),
-            outcomes.get(c.key),
-        )
+        Found(c.key, c.text, suggestion(c), outcomes.get(c.key))
         for c in text.extract(_source_text(conn, meeting_id))
     ]
     return MeetingDecisions(meeting.series_id, found, recorded)
+
+
+def _standing(conn: sqlite3.Connection, meeting: Meeting) -> list[tuple[int, str, list[Version]]]:
+    """What stood when the meeting was held (id, newest text, its versions until then): later meetings
+    and its own versions do not count."""
+    if meeting.series_id is None:
+        return []
+    day = meeting_date(meeting.started_at).isoformat()
+    return [
+        (d.id, earlier[0].text, earlier)
+        for d in series_decisions(conn, meeting.series_id)
+        if (earlier := [v for v in d.versions if v.meeting_id != meeting.id and v.decided_on <= day])
+        and earlier[0].kind != "dropped"
+    ]
+
+
+def _judgements(conn: sqlite3.Connection, meeting_id: int) -> dict[str, tuple[text.Judged, int | None]]:
+    rows = conn.execute(
+        "SELECT match_key, kind, decision_id FROM decision_judgements WHERE meeting_id = ?", (meeting_id,)
+    )
+    return {r["match_key"]: (r["kind"], r["decision_id"]) for r in rows}
+
+
+def _left_this_pc(conn: sqlite3.Connection, meeting_id: int) -> bool:
+    """Whether a summary of the meeting was written by an engine outside this PC."""
+    rows = conn.execute(
+        "SELECT engine, destination FROM summaries WHERE meeting_id = ?"
+        " UNION ALL SELECT engine, destination FROM comparisons WHERE meeting_id = ?",
+        (meeting_id, meeting_id),
+    )
+    return any(
+        r["engine"] == "claude_api"
+        or (r["engine"] == "openai" and not (r["destination"] or "").startswith("this PC"))
+        for r in rows
+    )
+
+
+def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> int:
+    """Asks the engine what each found line is against the standing decisions, and keeps the answers
+    as suggestions. An engine outside this PC only sees decisions whose meetings already left this PC.
+    Returns how many lines got an answer."""
+    meeting = store.get_meeting(conn, meeting_id)
+    lines = text.extract(_source_text(conn, meeting_id))[: text.MAX_JUDGED]
+    standing = _standing(conn, meeting)
+
+    def allowed(versions: list[Version]) -> bool:
+        return all(v.meeting_id is not None and _left_this_pc(conn, v.meeting_id) for v in versions)
+
+    shown = [s for s in standing if engine.is_local or allowed(s[2])][: text.MAX_JUDGED]
+    answers: dict[int, tuple[text.Judged, int | None]] = {}
+    if lines and shown:
+        reply = engine.complete(
+            system=text.JUDGE_SYSTEM,
+            user=text.judge_message([c.text for c in lines], [body for _, body, _ in shown]),
+            max_output_tokens=text.MAX_JUDGED * 12,
+        )
+        answers = text.parse_judgement(reply, len(lines), len(shown))
+    # "new" is only known when the engine saw every standing decision.
+    complete = len(shown) == len(standing)
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        conn.execute("DELETE FROM decision_judgements WHERE meeting_id = ?", (meeting_id,))
+        for index, (kind, about) in answers.items():
+            if kind == "new" and not complete:
+                continue
+            conn.execute(
+                "INSERT INTO decision_judgements (meeting_id, match_key, kind, decision_id)"
+                " VALUES (?, ?, ?, ?)",
+                (meeting_id, lines[index].key, kind, None if about is None else shown[about][0]),
+            )
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    return len(answers)
 
 
 def _outcomes(conn: sqlite3.Connection, meeting_id: int) -> dict[str, Outcome]:

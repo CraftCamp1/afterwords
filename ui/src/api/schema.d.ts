@@ -2930,7 +2930,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "same" | "changed";
+            kind: "same" | "changed" | "dropped";
         };
         /** DecisionVersion */
         DecisionVersion: {

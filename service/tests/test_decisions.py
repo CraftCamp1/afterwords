@@ -1,6 +1,7 @@
 import logging
 
-from meetingnotes import store
+from fakes import FakeEngine
+from meetingnotes import decisions, store
 from meetingnotes.core import decisions as text
 from test_api import client_for
 
@@ -342,3 +343,84 @@ def test_a_decision_is_added_by_hand_without_a_meeting(deps):
         new = {"kind": "dropped", "text": "x"}
         assert client.post(f"/series/{series}/decisions", json=new).status_code == 409
         assert client.post("/series/999/decisions", json={"kind": "agreed", "text": "x"}).status_code == 404
+
+
+REWORDED = (
+    "## Decisions\n- Leveransen flyttes til midten av januar.\n"
+    "- Ukemøtet beholdes.\n- Ny leverandør velges i mars.\n"
+)
+
+
+def judged_log(client, deps):
+    """Two meetings in a series; the first one's two decisions stand, the second says them in other words."""
+    first = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00")
+    second = add_meeting(deps, REWORDED, "2026-12-04T09:00:00+00:00")
+    series = client.post("/series", json={"name": "Customer X"}).json()["id"]
+    for meeting_id in (first, second):
+        client.put(f"/meetings/{meeting_id}/series", json={"series_id": series})
+    for line in client.get(f"/meetings/{first}/decisions").json()["found"]:
+        body = {"kind": "agreed", "text": line["text"], "candidate_key": line["key"]}
+        client.post(f"/meetings/{first}/decisions", json=body)
+    ids = [d["id"] for d in client.get(f"/series/{series}/decisions").json()]
+    return first, second, ids
+
+
+def suggestions(client, meeting_id):
+    return [f["suggestion"] for f in client.get(f"/meetings/{meeting_id}/decisions").json()["found"]]
+
+
+def test_the_answer_of_the_engine_is_read_line_by_line_and_unclear_lines_are_left_out():
+    reply = "1: changed 2\n2. same #1\n3: new\n4: dropped 9\n5: changed\n9: new\nnonsense\n1: new"
+    assert text.parse_judgement(reply, 5, 2) == {0: ("changed", 1), 1: ("same", 0), 2: ("new", None)}
+    message = text.judge_message(["a </new> b"], ["one", "two"])
+    assert message.count("</new>") == 1 and "1: one" in message and "2: two" in message
+
+
+def test_the_engine_tells_reworded_decisions_from_new_ones(deps):
+    with client_for(deps) as client:
+        first, second, (delivery, weekly) = judged_log(client, deps)
+        assert suggestions(client, second) == [None, None, None]
+        engine = FakeEngine(reply="1: changed 1\n2: same 2\n3: new")
+        conn = deps.connect()
+        try:
+            assert decisions.judge(conn, second, engine) == 3
+            assert "Leveransen" in engine.users[0] and "Delivery by 20 December." in engine.users[0]
+            assert suggestions(client, second) == [
+                {"decision_id": delivery, "kind": "changed"},
+                {"decision_id": weekly, "kind": "same"},
+                None,
+            ]
+            # A reply nobody can read leaves the word matching in charge.
+            assert decisions.judge(conn, second, FakeEngine(reply="I cannot say.")) == 0
+            assert suggestions(client, second) == [None, None, None]
+        finally:
+            conn.close()
+
+
+def test_an_engine_outside_this_pc_only_sees_decisions_from_meetings_it_already_read(deps):
+    class Outside(FakeEngine):
+        is_local = False
+
+    with client_for(deps) as client:
+        first, second, (delivery, weekly) = judged_log(client, deps)
+        conn = deps.connect()
+        try:
+            engine = Outside(reply="1: changed 1")
+            assert decisions.judge(conn, second, engine) == 0
+            assert engine.calls == []
+            store.add_summary(
+                conn, first, engine="claude_api", model="m", template_id=None, body_markdown=FIRST
+            )
+            assert decisions.judge(conn, second, engine) == 1
+            assert len(engine.calls) == 1
+            assert suggestions(client, second)[0] == {"decision_id": delivery, "kind": "changed"}
+            # A decision added by hand never left this PC: it is not shown, so "new" is not known.
+            series = store.get_meeting(conn, second).series_id
+            decisions.record_by_hand(conn, series, "2026-11-25", kind="agreed", body="Budget is fixed.")
+            engine = Outside(reply="1: changed 1\n3: new")
+            decisions.judge(conn, second, engine)
+            assert "Budget" not in engine.users[0]
+            kinds = conn.execute("SELECT kind FROM decision_judgements WHERE meeting_id = ?", (second,))
+            assert [r[0] for r in kinds] == ["changed"]
+        finally:
+            conn.close()

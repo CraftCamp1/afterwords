@@ -314,3 +314,34 @@ def test_cleanup_skips_audio_it_cannot_delete_and_retries_later(conn, tmp_path, 
     monkeypatch.setattr(pipeline, "delete_audio", real_delete)
     pipeline.cleanup(ctx, other.id, lambda p: None)
     assert not (tmp_path / "locked").exists()
+
+
+def test_summarize_asks_the_engine_about_the_decisions_and_survives_its_failure(conn, tmp_path):
+    from meetingnotes import decisions
+
+    series = decisions.create_series(conn, "Customer X")
+    earlier = store.create_meeting(
+        conn, title="Earlier", space="work", engine="ollama", started_at="2020-01-01T09:00:00+00:00"
+    )
+    decisions.set_meeting_series(conn, earlier.id, series.id)
+    standing = decisions.record(conn, earlier.id, kind="agreed", body="Delivery by 20 December.")
+
+    def reply(system, user):
+        if "<standing>" not in user:
+            return "## Decisions\n- Leveransen flyttes til januar.\n"
+        if fail:
+            raise RuntimeError("engine went away")
+        return "1: changed 1"
+
+    for fail in (False, True):
+        meeting = make_meeting(conn, tmp_path / str(fail))
+        decisions.set_meeting_series(conn, meeting.id, series.id)
+        store.enqueue_job(conn, meeting.id)
+        ctx = make_ctx(conn, engine=FakeEngine(reply=reply))
+        run_until_summary(conn, meeting.id, ctx)
+        pipeline.summarize(ctx, meeting.id, lambda p: None)
+        assert store.latest_summary(conn, meeting.id) is not None and not conn.in_transaction
+        found = decisions.meeting_decisions(conn, meeting.id).found
+        assert [f.suggestion for f in found] == (
+            [None] if fail else [decisions.text.Suggestion(standing.decision_id, "changed")]
+        )

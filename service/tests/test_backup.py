@@ -15,7 +15,7 @@ from meetingnotes.config import Settings
 from meetingnotes.db import safety
 from meetingnotes.db.connection import connect, migrate
 
-LATEST = 20
+LATEST = 21
 
 
 def old_database(path, monkeypatch, version=3):

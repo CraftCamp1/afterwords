@@ -9,6 +9,7 @@ import styles from './Decisions.module.css'
 import { SeriesPicker } from './SeriesPicker'
 
 const KIND_WORDS: Record<DecisionKind, string> = { agreed: 'Agreed', changed: 'Changed', dropped: 'Dropped' }
+const LOOKS = { same: 'the same as', changed: 'like a change to', dropped: 'like it drops' } as const
 const OUTCOME_WORDS = { recorded: 'In the log', same: 'Same as before', ignored: 'Not a decision' } as const
 
 const decisionName = (d: Pick<Decision, 'number' | 'title'>) => `D-${String(d.number)} ${d.title}`
@@ -189,7 +190,7 @@ function FoundLine({ line, decisions, busy, onRecord, onSetAside }: FoundProps) 
   // A pick of a decision that has since left the log falls back to the suggestion.
   const choice = picked && (picked.about == null || decisions.some((d) => d.id === picked.about)) ? picked : null
   const about = choice ? choice.about : (suggested?.id ?? null)
-  const kind = choice ? choice.kind : suggested ? 'changed' : 'agreed'
+  const kind = choice ? choice.kind : suggested ? (line.suggestion?.kind === 'dropped' ? 'dropped' : 'changed') : 'agreed'
 
   if (line.outcome) {
     return (
@@ -211,7 +212,7 @@ function FoundLine({ line, decisions, busy, onRecord, onSetAside }: FoundProps) 
       <p className={styles.text}>{line.text}</p>
       {suggested && (
         <p className={styles.muted}>
-          Looks {line.suggestion?.kind === 'same' ? 'the same as' : 'like a change to'} {decisionName(suggested)}
+          Looks {LOOKS[line.suggestion?.kind ?? 'changed']} {decisionName(suggested)}
         </p>
       )}
       <div className={styles.actions}>

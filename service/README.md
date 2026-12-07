@@ -577,9 +577,17 @@ with the text, the day of the meeting it came from and optionally the person
 
 Nothing enters the log on its own. `GET /meetings/{id}/decisions` lists the lines under a Decisions
 heading in the meeting's latest summary (the combined notes for a meeting without one), each with what
-the person said about it so far and, by shared words alone, the standing decision it most likely
-repeats or changes. The suggestion only pre-selects a choice. `POST /meetings/{id}/decisions` adds a
-version (a new decision, or the next version of one in the same series),
+the person said about it so far and the standing decision it most likely repeats, changes or drops.
+The suggestion only pre-selects a choice. It comes from the summary's engine: right after a summary is
+written, the same engine is asked once what each found line is against the decisions that stood, so a
+rewording or another language is still recognised (migration 021 keeps the answers). An engine outside
+this PC only sees decisions whose every version came from a meeting that an engine outside this PC
+already summarised or compared; for the rest, and whenever the engine gave no usable answer, shared
+words decide as before. A meeting put in a series after its summary gets the word matching until its
+summary is redone. Lines of a meeting without a series are listed too, and `GET /decisions/pending`
+lists the newest meetings with lines nobody answered. `POST /series/{id}/decisions` adds a decision by
+hand, with no meeting behind it. `POST /meetings/{id}/decisions` adds a version (a new decision, or
+the next version of one in the same series),
 `PUT /meetings/{id}/decisions/found` sets a line aside as the same as before or not a decision, and
 `DELETE /decisions/versions/{id}` takes a version out again; a decision left without versions goes
 too. Deleting a meeting keeps its versions, with the day and without the link to the meeting.

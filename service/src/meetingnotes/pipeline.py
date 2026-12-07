@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from meetingnotes import coderepos, runtime, store
+from meetingnotes import coderepos, decisions, runtime, store
 from meetingnotes.config import Settings
 from meetingnotes.core import ask as ask_notes
 from meetingnotes.core import code_insights as insights
@@ -259,6 +259,14 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         **writer(ctx.settings, engine.name),
     )
     log.info("meeting %d summarized with %s (%d chars)", meeting_id, engine.name, len(body))
+    try:
+        judged = decisions.judge(ctx.conn, meeting_id, engine)
+        log.info("meeting %d: %d decision lines judged against the log", meeting_id, judged)
+    except Exception as exc:
+        # Only suggestions: without them the lines are matched by their words, as before.
+        if ctx.conn.in_transaction:
+            ctx.conn.execute("ROLLBACK")
+        log.warning("meeting %d: decisions not judged: %s", meeting_id, type(exc).__name__)
     on_progress(1.0)
 
 
