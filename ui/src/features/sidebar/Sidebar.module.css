@@ -311,7 +311,7 @@
   gap: 10px;
 }
 
-/* The list's name, with the space it shows at the end. */
+/* The list's name, with recent or archived at the end. */
 .listHead {
   display: flex;
   align-items: center;

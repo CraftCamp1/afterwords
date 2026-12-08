@@ -509,12 +509,12 @@ def _write(
 
 def index_space(
     conn: sqlite3.Connection,
-    space: str,
+    space: str | None,
     on_progress: Progress | None = None,
     stop: threading.Event | None = None,
     keep_out: Iterable[Path] = (),
 ) -> list[IndexResult]:
-    """Index every repo of a space; a repo another run holds is left to it."""
+    """Index every repo of a space, or every repo for None; a repo another run holds is left to it."""
     repos = store.list_repos(conn, space=space)
     results: list[IndexResult] = []
     progress = on_progress or (lambda p: None)
@@ -548,11 +548,11 @@ class MatchResult:
 
 
 def find_matches(conn: sqlite3.Connection, meeting_id: int) -> MatchResult:
-    """Topics from the meeting's latest summary and their best matches in the repos of the meeting's
-    space only. Topics without a strong enough match get no rows."""
+    """Topics from the meeting's latest summary and their best matches in every linked repo. Spaces
+    are hidden, so they no longer narrow it. Topics without a strong enough match get no rows."""
     meeting = store.get_meeting(conn, meeting_id)
     summary = store.latest_summary(conn, meeting_id)
-    repo_ids = [r.id for r in store.list_repos(conn, space=meeting.space)]
+    repo_ids = [r.id for r in store.list_repos(conn)]
     topics = code_match.extract_topics(summary.body_markdown) if summary else []
     found: list[StoredCodeMatch] = []
     total = store.code_chunk_count(conn, repo_ids) if repo_ids else 0
@@ -605,10 +605,9 @@ def refresh_matches(conn: sqlite3.Connection, meeting_id: int) -> MatchResult:
 def update_for_meeting(
     conn: sqlite3.Connection, meeting_id: int, on_progress: Progress, keep_out: Iterable[Path] = ()
 ) -> None:
-    """The job's code step: index the repos of the meeting's space for at most JOB_INDEX_LIMIT_S, then
-    store its matches. With no repo in the space nothing is stored."""
-    space = store.get_meeting(conn, meeting_id).space
-    if not store.count_repos(conn, space):
+    """The job's code step: index every linked repo for at most JOB_INDEX_LIMIT_S, then store the
+    meeting's matches. With no repo linked nothing is stored."""
+    if not store.count_repos(conn):
         on_progress(1.0)
         return
     stop = threading.Event()
@@ -616,7 +615,7 @@ def update_for_meeting(
     timer.daemon = True
     timer.start()
     try:
-        index_space(conn, space, lambda p: on_progress(p * 0.9), stop, keep_out)
+        index_space(conn, None, lambda p: on_progress(p * 0.9), stop, keep_out)
     finally:
         timer.cancel()
     refresh_matches(conn, meeting_id)

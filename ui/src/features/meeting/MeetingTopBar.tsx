@@ -30,7 +30,6 @@ import {
   whereText,
   whereUnchecked,
 } from '../../lib/engines'
-import { useSpaceChoices } from '../../lib/spaces'
 import type { MeetingState } from '../../lib/status'
 import { chooseSaveFolder } from '../../lib/saveFolder'
 import { EXPORT_CONTENTS, exportParts, readExportContents, saveExportContents } from '../../lib/exportContents'
@@ -42,7 +41,6 @@ import { combinedKey, saveTypedText, useCombinedDraft, useCombinedDrafts } from 
 import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
 import { PrintSheet } from './PrintSheet'
 import styles from './MeetingTopBar.module.css'
-import { TriggerText } from './TriggerText'
 import { ASK_TOGGLE_ID, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
 
 interface Props {
@@ -56,7 +54,6 @@ interface Props {
 export function MeetingTopBar({ detail, onError, flash, onFlash }: Props) {
   const { meeting } = detail
   const update = useUpdateMeeting(meeting.id)
-  const spaces = useSpaceChoices()
   const engines = useEngines()
   const engine = findEngine(engines.data, meeting.engine)
   const unchecked = !engine && whereUnchecked(engines)
@@ -86,18 +83,6 @@ export function MeetingTopBar({ detail, onError, flash, onFlash }: Props) {
     <header className={styles.bar}>
       <div className={styles.left}>
         <SidebarButton />
-        <Menu
-          label="Space"
-          button={<TriggerText text={spaces.nameOf(meeting.space)} />}
-          buttonLabel={`Space: ${spaces.nameOf(meeting.space)}`}
-          buttonClassName={styles.ghost}
-          items={spaces.options.map((s) => ({
-            key: s.value,
-            label: s.label,
-            checked: meeting.space === s.value,
-            onSelect: () => change({ space: s.value }),
-          }))}
-        />
         <EngineMenu
           value={meeting.engine}
           onChange={(engine) => change({ engine })}

@@ -453,25 +453,19 @@ def test_a_norwegian_summary_finds_names_files_and_quoted_terms(conn, shop):
     assert not any(topic.startswith("Følge") for topic in found)
 
 
-def test_work_and_personal_never_meet(conn, shop, tmp_path):
+def test_a_meeting_is_matched_against_the_repos_of_every_space(conn, shop, tmp_path):
     home = write_tree(
         tmp_path / "home", {"garden/invoice_notes.py": "def send_invoice_email(total):\n    pass\n"}
     )
     work_repo = indexed(conn, shop, "work")
     home_repo = indexed(conn, home, "personal")
     work = summarized_meeting(conn, space="work")
-    personal = summarized_meeting(conn, space="personal")
     coderepos.refresh_matches(conn, work.id)
-    coderepos.refresh_matches(conn, personal.id)
-    assert {m.repo_id for m in store.get_code_matches(conn, work.id)} == {work_repo.id}
-    assert {m.repo_id for m in store.get_code_matches(conn, personal.id)} == {home_repo.id}
+    assert {m.repo_id for m in store.get_code_matches(conn, work.id)} == {work_repo.id, home_repo.id}
 
-    # Moved to the other space: the stored work matches are hidden at once and marked stale.
     store.update_meeting(conn, work.id, space="personal")
-    assert store.get_code_matches(conn, work.id) == []
-    assert store.code_matches_stale(conn, work.id, store.get_code_match_run(conn, work.id))
-    coderepos.refresh_matches(conn, work.id)
-    assert {m.repo_id for m in store.get_code_matches(conn, work.id)} == {home_repo.id}
+    assert {m.repo_id for m in store.get_code_matches(conn, work.id)} == {work_repo.id, home_repo.id}
+    assert not store.code_matches_stale(conn, work.id, store.get_code_match_run(conn, work.id))
 
 
 def test_matches_go_stale_when_the_summary_or_the_index_changes(conn, shop):
@@ -567,14 +561,14 @@ def test_an_error_in_the_code_step_never_fails_the_job(tmp_path, monkeypatch, sh
     conn.close()
 
 
-def test_a_job_in_the_other_space_leaves_the_repo_alone(tmp_path, monkeypatch, shop):
+def test_a_job_in_another_space_still_uses_the_repo(tmp_path, monkeypatch, shop):
     deps = make_deps(tmp_path / "data", monkeypatch, engine=FakeEngine(reply=SUMMARY))
     conn = deps.connect()
     repo = coderepos.add_repo(conn, str(shop), "work")
     meeting, _ = queue_wav_meeting(deps, conn, space="personal")
     deps.job_runner(conn).run_next()
-    assert store.get_repo(conn, repo.id).index_state == "new"
-    assert store.get_code_match_run(conn, meeting.id) is None
+    assert store.get_repo(conn, repo.id).index_state == "ready"
+    assert store.get_code_match_run(conn, meeting.id) is not None
     conn.close()
 
 
@@ -615,7 +609,7 @@ def test_migration_7_keeps_a_version_6_database(tmp_path, monkeypatch):
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 24
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 25
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert store.get_meeting(conn, 1).title == "Kept"

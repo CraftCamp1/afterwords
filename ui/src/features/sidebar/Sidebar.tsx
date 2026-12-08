@@ -8,8 +8,7 @@ import { Menu, type MenuItem } from '../../components/Menu'
 import { openCount } from '../../lib/actionItems'
 import { APP_NAME } from '../../lib/appName'
 import { cx } from '../../lib/cx'
-import { filtersToQuery, type Filters, type SpaceFilter } from '../../lib/filters'
-import { useSpaceChoices } from '../../lib/spaces'
+import { filtersToQuery, type Filters } from '../../lib/filters'
 import { hasRetention } from '../../lib/retention'
 import type { HitFocus } from '../../lib/search'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
@@ -63,7 +62,6 @@ export function Sidebar(props: Props) {
   const { open, onClose, filters, onFiltersChange, onOpenSettings, query } = props
   const settingsOpen = props.settingsSection != null
   const tags = useTags()
-  const spaces = useSpaceChoices()
   const searching = query.trim() !== ''
   const archiving = hasRetention(useSettings().data)
   // The list without its tag filter; with no tag chosen this is the list's own request.
@@ -86,20 +84,19 @@ export function Sidebar(props: Props) {
       : filters.tagId != null && count != null
         ? `${count} ${count === 1 ? 'meeting' : 'meetings'}`
         : 'Recent meetings'
-  const spaceItems: { value: SpaceFilter; label: string }[] = [{ value: 'all', label: 'All spaces' }, ...spaces.options]
-  const spaceLabel = spaceItems.find((item) => item.value === filters.space)?.label ?? ''
 
   const showArchived = (archived: boolean) => {
     if (filters.archived !== archived) onFiltersChange({ ...filters, archived })
     props.onOpenMeetings()
   }
-  // Archived meetings are a list of their own, chosen where the space is.
+  // Archived meetings are a list of their own, chosen above the list.
   const shownItems: MenuItem[] = archiving || filters.archived
     ? [
-        { key: 'recent', group: 'Show', label: 'Recent', checked: !filters.archived, onSelect: () => onFiltersChange({ ...filters, archived: false }) },
-        { key: 'archived', group: 'Show', label: 'Archived', checked: filters.archived, onSelect: () => onFiltersChange({ ...filters, archived: true }) },
+        { key: 'recent', label: 'Recent', checked: !filters.archived, onSelect: () => onFiltersChange({ ...filters, archived: false }) },
+        { key: 'archived', label: 'Archived', checked: filters.archived, onSelect: () => onFiltersChange({ ...filters, archived: true }) },
       ]
     : []
+  const shownLabel = filters.archived ? 'Archived' : 'Recent'
 
   const frame = {
     id: SIDEBAR_ID,
@@ -168,7 +165,7 @@ export function Sidebar(props: Props) {
         >
           <span>Meetings</span>
         </button>
-        <ActionItemsEntry space={filters.space} open={props.actionItemsOpen} onOpen={props.onOpenActionItems} />
+        <ActionItemsEntry open={props.actionItemsOpen} onOpen={props.onOpenActionItems} />
         <DecisionLogEntry open={props.decisionsOpen} onOpen={props.onOpenDecisions} />
       </div>
 
@@ -176,35 +173,28 @@ export function Sidebar(props: Props) {
 
       <div className={styles.listHead}>
         <span className={styles.listTitle}>{listTitle}</span>
-        <Menu
-          align="end"
-          label="Meetings shown"
-          buttonLabel={`Meetings shown: ${spaceLabel}`}
-          buttonClassName={styles.spaceButton}
-          button={
-            <>
-              <span>{spaceLabel}</span>
-              <Icon name="chevron" size={12} />
-            </>
-          }
-          items={[
-            ...shownItems,
-            ...spaceItems.map((item) => ({
-              key: item.value,
-              group: archiving || filters.archived ? 'Space' : undefined,
-              label: item.label,
-              checked: filters.space === item.value,
-              onSelect: () => onFiltersChange({ ...filters, space: item.value }),
-            })),
-          ]}
-        />
+        {shownItems.length > 0 && (
+          <Menu
+            align="end"
+            label="Meetings shown"
+            buttonLabel={`Meetings shown: ${shownLabel}`}
+            buttonClassName={styles.spaceButton}
+            button={
+              <>
+                <span>{shownLabel}</span>
+                <Icon name="chevron" size={12} />
+              </>
+            }
+            items={shownItems}
+          />
+        )}
       </div>
 
       {searching ? (
         <SearchResults
           q={query}
           query={filtersToQuery(filters)}
-          filtered={filters.space !== 'all' || filters.tagId != null || filters.archived}
+          filtered={filters.tagId != null || filters.archived}
           archiving={archiving && !filters.archived}
           selectedId={props.selectedId}
           selectedFocus={props.selectedFocus}
@@ -248,9 +238,9 @@ export function Sidebar(props: Props) {
   )
 }
 
-/** Opens the action items page; the number is the open items in the chosen space. */
-function ActionItemsEntry({ space, open, onOpen }: { space: SpaceFilter; open: boolean; onOpen: () => void }) {
-  const items = useActionItems(space === 'all' ? {} : { space })
+/** Opens the action items page; the number is the open items. */
+function ActionItemsEntry({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+  const items = useActionItems({})
   const count = openCount(items.data)
   return (
     <button

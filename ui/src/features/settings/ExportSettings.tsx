@@ -5,7 +5,6 @@ import type { Settings } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Field } from '../../components/Field'
 import { batchRequest, batchResultText, type BatchChoice } from '../../lib/batchExport'
-import { useSpaceChoices } from '../../lib/spaces'
 import controls from '../../styles/controls.module.css'
 import { ChooseFolder } from './ChooseFolder'
 import { SelectField, TextField } from './fields'
@@ -112,15 +111,12 @@ export function ExportSettings({ settings }: { settings: Settings }) {
 }
 
 function BatchExport({ logseqProblem }: { logseqProblem: string | null }) {
-  const spaces = useSpaceChoices()
   const tags = useTags()
   const batch = useBatchExport()
-  const [chosen, setChoice] = useState<BatchChoice>({ space: '', tagId: null, from: '', to: '', target: 'file' })
-  // The default space until another is chosen.
-  const choice = { ...chosen, space: chosen.space || (spaces.defaultKey ?? 'all') }
+  const [choice, setChoice] = useState<BatchChoice>({ tagId: null, from: '', to: '', target: 'file' })
   const change = (next: Partial<BatchChoice>) => {
     batch.reset()
-    setChoice({ ...chosen, ...next })
+    setChoice({ ...choice, ...next })
   }
   const built = batchRequest(choice)
   const blocked = 'problem' in built ? built.problem : choice.target === 'logseq' ? logseqProblem : null
@@ -130,12 +126,6 @@ function BatchExport({ logseqProblem }: { logseqProblem: string | null }) {
     <div className={styles.batch}>
       <h3 className={styles.subTitle}>Export several meetings</h3>
       <div className={styles.batchFields}>
-        <SelectField
-          label="Space"
-          value={choice.space}
-          onChange={(v) => change({ space: v })}
-          options={[...spaces.options, { value: 'all', label: 'All' }]}
-        />
         <SelectField
           label="Tag"
           value={choice.tagId == null ? '' : String(choice.tagId)}
@@ -168,7 +158,7 @@ function BatchExport({ logseqProblem }: { logseqProblem: string | null }) {
           {batch.isError
             ? `Not exported: ${errorText(batch.error)}`
             : batch.data
-              ? batchResultText(batch.data, choice.space)
+              ? batchResultText(batch.data)
               : touched && blocked
                 ? blocked.replace(/\.$/, '')
                 : ''}

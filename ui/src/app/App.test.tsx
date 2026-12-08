@@ -6,7 +6,7 @@ import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
-import { openTab, pickSpace } from './openTab'
+import { openTab } from './openTab'
 
 let stop: (() => void) | null = null
 
@@ -219,33 +219,6 @@ describe('the app against the mock service', () => {
     expect(day).not.toContainElement(document.activeElement as HTMLElement)
     await user.click(heading)
     expect(title).toBeVisible()
-  })
-
-  it('filters by space', async () => {
-    const { user } = renderApp()
-    await screen.findAllByText('Weekly sync: release planning')
-    await pickSpace(user, 'Personal')
-    expect(screen.getByRole('button', { name: 'Meetings shown: Personal' })).toBeInTheDocument()
-    const list = await screen.findByRole('region', { name: 'Personal' })
-    await waitFor(() => expect(within(list).queryByText('Weekly sync: release planning')).not.toBeInTheDocument())
-    expect(within(list).getByText('Kaffeprat om flytting')).toBeInTheDocument()
-  })
-
-  it('offers a space that was added, names it on its meetings and forgets it when it is removed', async () => {
-    const { user, db } = renderApp()
-    db.spaces.push({ key: 'side', name: 'Side project', export_dir: '' })
-    const moved = db.meetings.find((m) => m.title === 'Kaffeprat om flytting')
-    if (moved) moved.space = 'side'
-    expect(await screen.findByRole('button', { name: /Kaffeprat om flytting/ })).toHaveTextContent('Side project')
-    await pickSpace(user, 'Side project')
-    const list = await screen.findByRole('region', { name: 'Side project' })
-    await waitFor(() => expect(within(list).queryByText('Weekly sync: release planning')).not.toBeInTheDocument())
-
-    if (moved) moved.space = 'work'
-    db.spaces = db.spaces.filter((s) => s.key !== 'side')
-    db.revision += 1
-    expect(await screen.findByRole('button', { name: 'Meetings shown: All spaces' }, WAIT)).toBeInTheDocument()
-    expect(await screen.findAllByText('Weekly sync: release planning')).not.toHaveLength(0)
   })
 
   it('shows the empty state on a new install', async () => {

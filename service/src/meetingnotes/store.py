@@ -1679,7 +1679,9 @@ def list_repos(conn: sqlite3.Connection, *, space: str | None = None) -> list[Re
     return [_repo(r) for r in rows]
 
 
-def count_repos(conn: sqlite3.Connection, space: str) -> int:
+def count_repos(conn: sqlite3.Connection, space: str | None = None) -> int:
+    if space is None:
+        return conn.execute("SELECT COUNT(*) FROM repos WHERE deleting = 0").fetchone()[0]
     return conn.execute(
         "SELECT COUNT(*) FROM repos WHERE space = ? AND deleting = 0", (space,)
     ).fetchone()[0]
@@ -1928,14 +1930,13 @@ def get_code_match_run(conn: sqlite3.Connection, meeting_id: int) -> CodeMatchRu
 
 
 def get_code_matches(conn: sqlite3.Connection, meeting_id: int) -> list[StoredCodeMatch]:
-    """The stored matches, only from repos in the meeting's space now: a meeting moved to the other
-    space since never shows that space's code."""
+    """The stored matches, from repos still linked."""
     rows = conn.execute(
         "SELECT m.topic_index, m.topic, m.topic_kind, m.repo_id, r.name AS repo_name, m.path, m.symbol,"
         " m.symbol_kind, m.line, m.score"
         " FROM code_matches m JOIN code_match_runs u ON u.meeting_id = m.meeting_id"
-        " JOIN meetings g ON g.id = m.meeting_id JOIN repos r ON r.id = m.repo_id"
-        " WHERE m.meeting_id = ? AND r.space = g.space AND u.space = g.space AND r.deleting = 0"
+        " JOIN repos r ON r.id = m.repo_id"
+        " WHERE m.meeting_id = ? AND r.deleting = 0"
         " ORDER BY m.topic_index, m.score DESC, m.id",
         (meeting_id,),
     )
@@ -1943,15 +1944,13 @@ def get_code_matches(conn: sqlite3.Connection, meeting_id: int) -> list[StoredCo
 
 
 def code_matches_stale(conn: sqlite3.Connection, meeting_id: int, run: CodeMatchRun) -> bool:
-    """The summary, the meeting's space or a repo of that space changed since the matches were made."""
-    meeting = get_meeting(conn, meeting_id)
+    """The summary or a repo changed since the matches were made."""
     latest = latest_summary(conn, meeting_id)
-    if run.space != meeting.space or run.summary_id != (latest.id if latest else None):
+    if run.summary_id != (latest.id if latest else None):
         return True
     row = conn.execute(
-        "SELECT 1 FROM repos WHERE space = ? AND deleting = 0 AND (created_at > ? OR changed_at > ?)"
-        " LIMIT 1",
-        (meeting.space, run.computed_at, run.computed_at),
+        "SELECT 1 FROM repos WHERE deleting = 0 AND (created_at > ? OR changed_at > ?) LIMIT 1",
+        (run.computed_at, run.computed_at),
     ).fetchone()
     return row is not None
 

@@ -7285,7 +7285,7 @@
           "export"
         ],
         "summary": "Export Meeting File",
-        "description": "Writes the meeting as a Markdown file in its space's folder (see listSpaces), without the\ntranscript unless parts names it. A re-export\nreplaces its own earlier file while that is unchanged; any other file with the name gets a\nnumbered name. 409 while the meeting is recording or being processed.",
+        "description": "Writes the meeting as a Markdown file in the export folder, without the\ntranscript unless parts names it. A re-export\nreplaces its own earlier file while that is unchanged; any other file with the name gets a\nnumbered name. 409 while the meeting is recording or being processed.",
         "operationId": "exportMeetingFile",
         "parameters": [
           {
@@ -7387,7 +7387,7 @@
           "export"
         ],
         "summary": "Export Meeting Word",
-        "description": "Writes the meeting as a Word file (.docx) in its space's folder, beside the Markdown files,\nwith the same rules for names and re-exports. 409 while the meeting is recording or being\nprocessed.",
+        "description": "Writes the meeting as a Word file (.docx) in the export folder, beside the Markdown files,\nwith the same rules for names and re-exports. 409 while the meeting is recording or being\nprocessed.",
         "operationId": "exportMeetingWord",
         "parameters": [
           {
@@ -7489,7 +7489,7 @@
           "export"
         ],
         "summary": "Export Meeting Obsidian",
-        "description": "Writes the meeting as a note in the Meetings folder of the Obsidian vault, with the date,\nspace and tags as properties. 409 when the vault folder is not set or does not exist, or while\nthe meeting is recording or being processed.",
+        "description": "Writes the meeting as a note in the Meetings folder of the Obsidian vault, with the date\nand tags as properties. 409 when the vault folder is not set or does not exist, or while\nthe meeting is recording or being processed.",
         "operationId": "exportMeetingObsidian",
         "parameters": [
           {
@@ -8197,7 +8197,7 @@
           "code"
         ],
         "summary": "Add Code Repo",
-        "description": "Link a repo folder to one space and, unless index is false, start indexing it in the\nbackground. 409 when the folder does not exist, is a drive root, sits on a network share, is\nlinked already, or is, holds or sits in the app's data, export or Logseq folder.",
+        "description": "Link a repo folder and, unless index is false, start indexing it in the\nbackground. 409 when the folder does not exist, is a drive root, sits on a network share, is\nlinked already, or is, holds or sits in the app's data, export or Logseq folder.",
         "operationId": "addCodeRepo",
         "requestBody": {
           "required": true,
@@ -8444,7 +8444,7 @@
           "code"
         ],
         "summary": "Get Code Matches",
-        "description": "Where in the code, as stored by the meeting's last job or by findCodeMatches: files and\nsymbols for each topic of the summary, only from repos of the meeting's space.",
+        "description": "Where in the code, as stored by the meeting's last job or by findCodeMatches: files and\nsymbols for each topic of the summary, from every linked repo.",
         "operationId": "getCodeMatches",
         "parameters": [
           {
@@ -10734,9 +10734,17 @@
             "title": "Path"
           },
           "space": {
-            "type": "string",
-            "pattern": "^[a-z0-9-]{1,40}$",
-            "title": "Space"
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{1,40}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space",
+            "description": "The default space when missing"
           },
           "name": {
             "anyOf": [
@@ -10762,8 +10770,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "path",
-          "space"
+          "path"
         ],
         "title": "CodeRepoCreate"
       },

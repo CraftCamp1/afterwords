@@ -222,7 +222,7 @@
   }
 }
 
-/* A short bar caps the space and engine menus at a fixed width. */
+/* A short bar caps the engine menu at a fixed width. */
 @container topbar (max-width: 600px) {
   .left > div > .ghost {
     max-width: 120px;

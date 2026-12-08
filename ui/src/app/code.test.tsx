@@ -71,13 +71,11 @@ describe('code folders in settings', () => {
     const folder = within(section).getByRole('textbox', { name: 'Folder' })
     await user.click(folder)
     await user.paste('"C:\\code\\parser-lab"')
-    await user.selectOptions(within(section).getByRole('combobox', { name: 'Space' }), 'Personal')
     await user.click(within(section).getByRole('button', { name: 'Link folder' }))
 
     const added = await within(section).findByText('parser-lab')
-    expect(within(added.closest('li') ?? section).getByText('Personal')).toBeInTheDocument()
     expect(within(added.closest('li') ?? section).getByText(/^Indexing the folder/)).toBeInTheDocument()
-    expect(db.repos.at(-1)).toMatchObject({ path: 'C:\\code\\parser-lab', space: 'personal', name: 'parser-lab' })
+    expect(db.repos.at(-1)).toMatchObject({ path: 'C:\\code\\parser-lab', name: 'parser-lab' })
     expect(folder).toHaveValue('')
     expect(within(section).getByRole('status')).toHaveTextContent('Indexing parser-lab.')
   })
@@ -163,9 +161,9 @@ describe('where in the code on a meeting', () => {
     expect(screen.queryByText('Where in the code')).not.toBeInTheDocument()
   })
 
-  it('hides the matches when the space has no folder left', async () => {
+  it('hides the matches when no folder is linked', async () => {
     renderApp('#/meetings/1', (db) => {
-      db.repos = db.repos.filter((r) => r.space !== 'work')
+      db.repos = []
     })
     await screen.findByRole('heading', { name: 'Decisions' })
     await new Promise((resolve) => setTimeout(resolve, 200))

@@ -1,7 +1,7 @@
 import { useRef, useState, type SubmitEvent } from 'react'
 import { ApiError, errorText } from '../../api/errors'
 import { useAddCodeRepo, useCodeRepos, useIndexCodeRepo, useRemoveCodeRepo } from '../../api/queries'
-import type { CodeRepo, Space } from '../../api/types'
+import type { CodeRepo } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Field } from '../../components/Field'
 import floating from '../../components/Floating.module.css'
@@ -11,11 +11,9 @@ import { ErrorState, Loading } from '../../components/States'
 import { cleanFolder, repoChangeText, repoCounts, repoStateText } from '../../lib/code'
 import { cx } from '../../lib/cx'
 import { formatDateTime } from '../../lib/format'
-import { useSpaceChoices } from '../../lib/spaces'
 import controls from '../../styles/controls.module.css'
 import bar from '../meeting/MeetingTopBar.module.css'
 import { ChooseFolder } from './ChooseFolder'
-import { SelectField } from './fields'
 import styles from './SettingsPage.module.css'
 
 export function CodeSettings() {
@@ -42,7 +40,7 @@ export function CodeSettings() {
         Code
       </h2>
       <p className={styles.sectionText}>
-        Repo folders, matched against meetings of the same space. The index stays on this PC.
+        Repo folders, matched against your meetings. The index stays on this PC.
       </p>
       {repos.isPending && <Loading label="Loading the linked folders" />}
       {repos.isError && <ErrorState error={repos.error} onRetry={() => void repos.refetch()} />}
@@ -72,7 +70,6 @@ export function CodeSettings() {
 
 function RepoRow({ repo, onRemoved }: { repo: CodeRepo; onRemoved: () => void }) {
   const index = useIndexCodeRepo()
-  const spaces = useSpaceChoices()
   const remove = useRemoveCodeRepo()
   const [confirming, setConfirming] = useState(false)
   const anchor = useRef<HTMLDivElement>(null)
@@ -90,7 +87,6 @@ function RepoRow({ repo, onRemoved }: { repo: CodeRepo; onRemoved: () => void })
       <div className={styles.repoText}>
         <p className={styles.repoName}>
           {repo.name}
-          <span className={styles.repoSpace}>{spaces.nameOf(repo.space)}</span>
         </p>
         <p className={styles.repoPath}>{repo.path}</p>
         <p className={cx(styles.repoState, trouble && styles.repoTrouble)}>{repoStateText(repo)}</p>
@@ -183,10 +179,7 @@ function problems(error: unknown): Problems {
 
 function AddRepo() {
   const add = useAddCodeRepo()
-  const spaces = useSpaceChoices()
   const [path, setPath] = useState('')
-  const [chosen, setSpace] = useState<Space | null>(null)
-  const space = chosen ?? spaces.defaultKey ?? ''
   const [name, setName] = useState('')
   const [empty, setEmpty] = useState(false)
   const found = problems(add.error)
@@ -200,7 +193,7 @@ function AddRepo() {
       return
     }
     add.mutate(
-      { path: folder, space, name: name.trim() || null, index: true },
+      { path: folder, name: name.trim() || null, index: true },
       {
         onSuccess: () => {
           setPath('')
@@ -250,15 +243,6 @@ function AddRepo() {
         )}
       </Field>
       <div className={styles.repoFormRow}>
-        <SelectField
-          label="Space"
-          value={space}
-          onChange={(v) => {
-            add.reset()
-            setSpace(v)
-          }}
-          options={spaces.options}
-        />
         <Field
           label="Name (optional)"
           hint={

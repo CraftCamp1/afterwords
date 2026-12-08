@@ -550,7 +550,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     }
     if (m.recorded && m.status !== 'done') return `meeting ${m.id} can get code insights once processing is done`
     if (!db.summaries.some((s) => s.meeting_id === m.id)) return `meeting ${m.id} has no summary to write code insights from`
-    if (!db.repos.some((r) => r.space === m.space)) return `meeting ${m.id}: no repo folder is linked to its space`
+    if (db.repos.length === 0) return `meeting ${m.id}: no repo folder is linked`
     if (!db.codeMatches.has(m.id)) return `meeting ${m.id} was not looked up in the code yet; look in the code first`
     if (strongMatches(m).length === 0) return `meeting ${m.id}: no match in the code is strong enough to write code insights`
     return null
@@ -982,7 +982,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   /** A short stand-in for the service's rendering: the same order of parts and the same header idea. */
   const renderExport = (m: MockMeeting, parts: readonly ExportPart[], format: ExportFormat) => {
     const summary = db.summaries.filter((s) => s.meeting_id === m.id).at(-1)?.body_markdown ?? ''
-    const blocks = [`# ${m.title}`, `- Date: ${m.started_at.slice(0, 16).replace('T', ' ')}\n- Space: ${spaceTitle(m)}`]
+    const blocks = [`# ${m.title}`, `- Date: ${m.started_at.slice(0, 16).replace('T', ' ')}`]
     const alone = parts.length === 1
     for (const part of parts) {
       if (part === 'summary') blocks.push(...(alone ? [] : ['## Summary']), summary.trim())
@@ -1074,9 +1074,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       retention_keep: 3,
     }
   }
-  const spaceTitle = (m: MockMeeting) => db.spaces.find((s) => s.key === m.space)?.name ?? ''
   const defaultSpace = () => (db.spaces.some((s) => s.key === db.settings.default_space) ? db.settings.default_space : (db.spaces[0]?.key ?? ''))
-  const spaceFolder = (s: MockSpace) => s.export_dir || `${exportFolder()}\\${s.name}`
+  const spaceFolder = (s: MockSpace) => s.export_dir || exportFolder()
   const spaceOut = (s: MockSpace): SpaceInfo => ({
     ...s,
     folder: spaceFolder(s),
@@ -1259,7 +1258,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     return {
       meeting_id: m.id,
       space: m.space,
-      repo_count: db.repos.filter((r) => r.space === m.space).length,
+      repo_count: db.repos.length,
       computed: stored != null,
       computed_at: stored?.computed_at ?? null,
       summary_id: stored?.summary_id ?? null,
@@ -2687,7 +2686,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         id: Math.max(0, ...db.repos.map((r) => r.id)) + 1,
         name: body.name?.trim() ?? (folder.split(/[\\/]/).at(-1) ?? folder),
         path: folder,
-        space: body.space,
+        space: body.space ?? defaultSpace(),
         created_at: iso(new Date()),
         index_state: 'new',
         index_error: null,

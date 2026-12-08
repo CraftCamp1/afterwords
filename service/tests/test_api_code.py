@@ -143,11 +143,6 @@ def test_meeting_code_matches_are_stored_and_found_again(deps, shop):
         assert body["topic_count"] > len(body["topics"])
         assert client.get(f"/meetings/{meeting_id}/code-matches").json() == body
 
-        # Moving the meeting to the other space hides the work matches at once.
-        client.patch(f"/meetings/{meeting_id}", json={"space": "personal"})
-        moved = client.get(f"/meetings/{meeting_id}/code-matches").json()
-        assert (moved["topics"], moved["stale"], moved["repo_count"]) == ([], True, 0)
-
         assert client.get("/meetings/999/code-matches").status_code == 404
         assert client.post("/meetings/999/code-matches").status_code == 404
 

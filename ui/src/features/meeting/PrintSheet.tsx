@@ -4,7 +4,7 @@ import { LogoMark } from '../../components/LogoMark'
 import { MarkdownView } from '../../components/Markdown'
 import { APP_NAME } from '../../lib/appName'
 
-/** The export's first lines: "# title", then the date, length, space and tags as a list. */
+/** The export's first lines: "# title", then the date, length and tags as a list. */
 function splitHead(text: string): { title: string; meta: string[]; body: string } {
   const lines = text.split('\n')
   const title = lines[0]?.startsWith('# ') ? lines[0].slice(2) : ''

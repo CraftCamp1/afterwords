@@ -16,7 +16,6 @@ def meeting(**changes):
         title="Planning",
         started_at=datetime(2026, 3, 2, 9, 0, tzinfo=UTC),
         duration_ms=30 * 60_000,
-        space="Work",
         tags=("Team",),
         summary="# Decisions\n- [ ] Book the room\n- Ship it\n  - next week",
         notes="```python\nkey:: value\n```\nplain line",
@@ -44,7 +43,7 @@ def test_page_blocks_reuse_the_folder_outline_without_tags():
     page = export.render_logseq_page(m, "x")
     assert "Tags: [[Team]]" in page
     flat = [b.content for b in blocks]
-    assert flat[:2] == ["2026-03-02 09:00", "Space: Work"]
+    assert flat[0] == "2026-03-02 09:00"
     assert not any(c.startswith("Tags:") for c in flat)
     summary = next(b for b in blocks if b.content == "## Summary")
     decisions = summary.children[0]

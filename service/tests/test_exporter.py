@@ -71,7 +71,7 @@ def test_export_folder_defaults_to_the_apps_name_in_documents(documents):
 def test_file_export_writes_utf8_markdown_named_by_date_and_title(conn, tmp_path):
     meeting_id = add_meeting(conn, title="Møte: plan/budsjett")
     result = exporter.export_file(conn, meeting_id, tmp_path / "out")
-    assert result.path.parent == (tmp_path / "out" / "Work").resolve()
+    assert result.path.parent == (tmp_path / "out").resolve()
     assert result.path.name.endswith(" Møte - plan-budsjett.md") and not result.replaced
     text = result.path.read_bytes().decode("utf-8")
     assert text.startswith("# Møte: plan/budsjett\n") and SECRET_SUMMARY in text
@@ -104,8 +104,7 @@ def test_re_export_keeps_its_file_name_after_a_rename(conn, tmp_path):
 
 def test_a_foreign_file_with_the_name_is_never_overwritten(conn, tmp_path):
     meeting_id = add_meeting(conn)
-    foreign = tmp_path / "Work" / f"{exporter.load(conn, meeting_id).started_at:%Y-%m-%d} Weekly sync.md"
-    foreign.parent.mkdir()
+    foreign = tmp_path / f"{exporter.load(conn, meeting_id).started_at:%Y-%m-%d} Weekly sync.md"
     foreign.write_bytes(b"mine, not the app's")
     result = exporter.export_file(conn, meeting_id, tmp_path)
     assert foreign.read_bytes() == b"mine, not the app's"
@@ -148,27 +147,16 @@ def test_titles_cannot_write_outside_the_folder(conn, tmp_path, title):
     folder = tmp_path / "out"
     meeting_id = add_meeting(conn, title=title)
     result = exporter.export_file(conn, meeting_id, folder)
-    assert result.path.parent == (folder / "Work").resolve()
+    assert result.path.parent == folder.resolve()
     assert sorted(p.name for p in tmp_path.iterdir() if not p.name.startswith("test.db")) == ["out"]
 
 
-def test_files_go_into_a_folder_per_space(conn, tmp_path):
+def test_every_space_exports_straight_into_the_folder(conn, tmp_path):
     work = add_meeting(conn)
     personal = add_meeting(conn, title="Dentist")
     store.update_meeting(conn, personal, space="personal")
-    assert exporter.export_file(conn, work, tmp_path).path.parent.name == "Work"
-    assert exporter.export_file(conn, personal, tmp_path).path.parent.name == "Personal"
-
-
-def test_a_meeting_moved_to_the_other_space_is_written_there_and_the_old_file_stays(conn, tmp_path):
-    meeting_id = add_meeting(conn)
-    first = exporter.export_file(conn, meeting_id, tmp_path)
-    store.update_meeting(conn, meeting_id, space="personal")
-    moved = exporter.export_file(conn, meeting_id, tmp_path)
-    assert moved.path.parent == (tmp_path / "Personal").resolve() and not moved.replaced
-    assert first.path.exists()
-    again = exporter.export_file(conn, meeting_id, tmp_path)
-    assert again.path == moved.path and again.replaced
+    assert exporter.export_file(conn, work, tmp_path).path.parent == tmp_path.resolve()
+    assert exporter.export_file(conn, personal, tmp_path).path.parent == tmp_path.resolve()
 
 
 def test_a_busy_meeting_is_not_exported(conn, graph, tmp_path):
@@ -369,7 +357,7 @@ def test_batch_exports_finished_meetings_and_skips_busy_ones(conn, tmp_path):
     assert (result.matched, result.created, result.replaced, result.skipped, result.failed) == (4, 2, 1, 1, 0)
     assert result.spaces == {"work": 3}
     assert result.folder == tmp_path.resolve()
-    assert len(list((tmp_path / "Work").glob("*.md"))) == 3
+    assert len(list(tmp_path.glob("*.md"))) == 3
 
 
 def test_batch_counts_each_space_and_leaves_out_a_meeting_deleted_while_it_runs(conn, tmp_path):

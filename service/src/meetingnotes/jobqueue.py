@@ -586,8 +586,8 @@ def check_can_write_code_insights(conn: sqlite3.Connection, meeting_id: int) -> 
         _check_processed(conn, meeting_id, "can get code insights")
     if store.latest_summary(conn, meeting_id) is None:
         raise ValueError(f"meeting {meeting_id} has no summary to write code insights from")
-    if not store.count_repos(conn, meeting.space):
-        raise ValueError(f"meeting {meeting_id}: no repo folder is linked to its space")
+    if not store.count_repos(conn):
+        raise ValueError(f"meeting {meeting_id}: no repo folder is linked")
     if store.get_code_match_run(conn, meeting_id) is None:
         raise ValueError(f"meeting {meeting_id} was not looked up in the code yet; look in the code first")
     if not strong_matches(store.get_code_matches(conn, meeting_id)):

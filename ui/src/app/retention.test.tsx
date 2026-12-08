@@ -238,9 +238,7 @@ describe('against an older service', () => {
       db.noRetention = true
     })
     await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 }, WAIT)
-    await user.click(screen.getByRole('button', { name: /^Meetings shown: / }))
-    expect(screen.queryByRole('menuitem', { name: 'Show archived meetings' })).not.toBeInTheDocument()
-    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('button', { name: /^Meetings shown: / })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'More actions' }))
     expect(screen.queryByRole('menuitem', { name: /^Archive/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: /^Keep forever/ })).not.toBeInTheDocument()

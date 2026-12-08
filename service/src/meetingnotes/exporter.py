@@ -62,16 +62,16 @@ def export_dir(settings: Settings) -> Path:
 
 
 def space_folder(root: Path, space: Space) -> Path:
-    """Where a space's files go: its own folder when it has one, else a folder named after it in the
-    export folder."""
+    """Where the files go: the export folder itself, as there is only one hidden space; a folder set
+    on the space before spaces were hidden is still used."""
     if space.export_dir:
         return Path(space.export_dir)
-    return root / export.safe_stem(space.name)
+    return root
 
 
 def space_folders(conn: sqlite3.Connection, settings: Settings) -> list[Path]:
     root = export_dir(settings)
-    return [space_folder(root, s) for s in store.list_spaces(conn)]
+    return list(dict.fromkeys(space_folder(root, s) for s in store.list_spaces(conn)))
 
 
 def logseq_graph(folder: str) -> Path:
@@ -146,7 +146,6 @@ def _load(conn: sqlite3.Connection, meeting: Meeting) -> export.MeetingExport:
         title=meeting.title,
         started_at=datetime.fromisoformat(meeting.started_at).astimezone(),
         duration_ms=meeting.duration_ms,
-        space=store.get_space(conn, meeting.space).name,
         tags=tuple(t.name for t in store.tags_by_meeting(conn, [meeting_id])[meeting_id]),
         summary=summary.body_markdown if summary else None,
         notes=store.get_note(conn, meeting_id),
@@ -181,9 +180,8 @@ def export_file(
     *,
     chosen: Path | None = None,
 ) -> FileResult:
-    """Writes <folder>/<Space>/<date title>.md, or <date title>.md in the space's own folder when it
-    has one. A meeting moved to another space is written there; the file in the old space's folder is
-    left as it is. With a chosen folder the file goes straight into that one."""
+    """Writes <folder>/<date title>.md, or into the space's own folder when it kept one. With a chosen
+    folder the file goes straight into that one."""
     meeting, parts = export.for_file(load_finished(conn, meeting_id), parts)
     text = export.render_markdown(meeting, parts)
     return _export_to_space(conn, meeting_id, meeting, folder, "file", ".md", text, chosen)
@@ -233,7 +231,7 @@ def _export_to_space(
 def export_obsidian(
     conn: sqlite3.Connection, meeting_id: int, vault: Path, parts: Iterable[str] | None = None
 ) -> FileResult:
-    """Writes <vault>/Meetings/<date title>.md with the date, space and tags as properties."""
+    """Writes <vault>/Meetings/<date title>.md with the date and tags as properties."""
     meeting, parts = export.for_file(load_finished(conn, meeting_id), parts)
     text = export.render_obsidian(meeting, parts)
     with _writing():

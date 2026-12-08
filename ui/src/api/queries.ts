@@ -56,7 +56,6 @@ export const keys = {
   // Under 'series', so every change to a log or a meeting asks again.
   pendingDecisions: ['series', 'pending'] as const,
   meetingDecisions: (id: number) => ['meeting', id, 'decisions'] as const,
-  spaces: ['spaces'] as const,
   settings: ['settings'] as const,
   engines: ['engines'] as const,
   setup: ['setup'] as const,
@@ -91,7 +90,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'spaces', 'export', 'pictures', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'retention', 'retentionPreview']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'export', 'pictures', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'retention', 'retentionPreview']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -222,10 +221,6 @@ export function useTranscript(id: number, enabled: boolean) {
 
 export function useTags() {
   return useQuery({ queryKey: keys.tags, queryFn: () => api((c) => c.GET('/tags')) })
-}
-
-export function useSpaces() {
-  return useQuery({ queryKey: keys.spaces, queryFn: () => api((c) => c.GET('/spaces')) })
 }
 
 export function useSettings() {
@@ -870,36 +865,6 @@ export function useDeleteTag() {
   })
 }
 
-export function useCreateSpace() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (name: string) => api((c) => c.POST('/spaces', { body: { name } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.spaces }),
-  })
-}
-
-export function useUpdateSpace() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ key, name, export_dir }: { key: string; name?: string; export_dir?: string }) =>
-      api((c) => c.PATCH('/spaces/{key}', { params: { path: { key } }, body: { name, export_dir } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.spaces }),
-  })
-}
-
-export function useDeleteSpace() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ key, moveTo }: { key: string; moveTo: string }) =>
-      api((c) => c.DELETE('/spaces/{key}', { params: { path: { key }, query: { move_to: moveTo } } })),
-    onSuccess: () => {
-      // Its meetings and repos moved, and the default may have.
-      invalidateContent(queryClient)
-      void queryClient.invalidateQueries({ queryKey: keys.settings })
-    },
-  })
-}
-
 function invalidateTagged(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: keys.tags })
   void queryClient.invalidateQueries({ queryKey: keys.meetings() })
@@ -974,8 +939,6 @@ export function useUpdateSettings() {
       if (ENGINE_SETTINGS.some((key) => key in patch)) invalidateEngines(queryClient)
       if (EXPORT_SETTINGS.some((key) => key in patch)) void queryClient.invalidateQueries({ queryKey: keys.exportFolders })
       if ('speaker_backend' in patch) void queryClient.invalidateQueries({ queryKey: keys.speakers })
-      // Which space is the default, and where each exports to.
-      if ('default_space' in patch || 'export_dir' in patch) void queryClient.invalidateQueries({ queryKey: keys.spaces })
       if ('archive_after_days' in patch || 'delete_after_days' in patch) {
         void queryClient.invalidateQueries({ queryKey: keys.retention })
       }
@@ -1183,7 +1146,7 @@ export function useRecordingControls() {
     void queryClient.invalidateQueries({ queryKey: keys.meetings() })
   }
   const start = useMutation({
-    // No body: the service takes space, engine and speaker labels from the settings.
+    // No body: the service takes engine and speaker labels from the settings.
     mutationFn: () => api((c) => c.POST('/recording/start')),
     onSuccess: settle,
   })
@@ -1195,7 +1158,7 @@ export function useRecordingControls() {
 
 interface FileExport {
   parts: readonly FilePart[] | null
-  /** Chosen for this file; without it the file goes to the space's folder. */
+  /** Chosen for this file; without it the file goes to the export folder. */
   folder?: string
 }
 

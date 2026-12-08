@@ -82,12 +82,6 @@
   font-size: var(--fs-label);
 }
 
-.spaceNote {
-  margin: 0;
-  font-size: var(--fs-label);
-  color: var(--muted);
-}
-
 /* Picking several to delete. */
 .selectBar {
   display: flex;

@@ -503,7 +503,7 @@ def code_insights(ctx: PipelineContext, meeting_id: int, on_progress: Progress) 
     picked = insights.strong_matches(store.get_code_matches(ctx.conn, meeting_id))
     if not picked:
         raise insights.CodeInsightError(NO_STRONG_MATCH)
-    repos = {r.id: r for r in store.list_repos(ctx.conn, space=meeting.space)}
+    repos = {r.id: r for r in store.list_repos(ctx.conn)}
     keep_out = coderepos.app_folders(ctx.conn, ctx.data_dir, ctx.settings)
     # Ignored files are checked now, one git call per folder; a folder that cannot be checked sends nothing.
     wanted: dict[int, set[str]] = {}

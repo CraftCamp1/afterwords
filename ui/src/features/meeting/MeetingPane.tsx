@@ -9,7 +9,6 @@ import { ProgressBar } from '../../components/ProgressBar'
 import { openCount } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import { findEngine, movedDestination, retryLabel } from '../../lib/engines'
-import type { SpaceFilter } from '../../lib/filters'
 import { openChoices, otherNoteId } from '../../lib/compare'
 import { formatLength } from '../../lib/format'
 import type { HitFocus, HitTab, Phrase } from '../../lib/search'
@@ -56,7 +55,6 @@ interface Props {
   recording: RecordingStatus | undefined
   /** What the meeting list shows, for the front page. */
   listQuery: MeetingsQuery
-  space: SpaceFilter
   /** No meetings at all yet. */
   firstRun: boolean
   /** The list shows search results, which say for themselves what was found. */
@@ -99,7 +97,7 @@ export function MeetingPane(props: Props) {
             ) : searching ? null : firstRun ? (
               <p className={styles.emptyLine}>Your meetings will appear here. Start one with New recording.</p>
             ) : (
-              <HomePage query={props.listQuery} space={props.space} />
+              <HomePage query={props.listQuery} />
             )}
           </div>
         </div>

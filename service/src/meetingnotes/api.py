@@ -301,7 +301,7 @@ def _code_matches(conn: sqlite3.Connection, meeting_id: int) -> m.CodeMatches:
         {
             "meeting_id": meeting_id,
             "space": meeting.space,
-            "repo_count": store.count_repos(conn, meeting.space),
+            "repo_count": store.count_repos(conn),
             "computed": run is not None,
             "computed_at": run.computed_at if run else None,
             "summary_id": run.summary_id if run else None,
@@ -2512,7 +2512,7 @@ def create_app(
     async def export_meeting_file(
         meeting_id: m.DbId, body: m.FileExportRequest | None = None
     ) -> m.ExportedFile:
-        """Writes the meeting as a Markdown file in its space's folder (see listSpaces), without the
+        """Writes the meeting as a Markdown file in the export folder, without the
         transcript unless parts names it. A re-export
         replaces its own earlier file while that is unchanged; any other file with the name gets a
         numbered name. 409 while the meeting is recording or being processed."""
@@ -2538,7 +2538,7 @@ def create_app(
     async def export_meeting_word(
         meeting_id: m.DbId, body: m.FileExportRequest | None = None
     ) -> m.ExportedFile:
-        """Writes the meeting as a Word file (.docx) in its space's folder, beside the Markdown files,
+        """Writes the meeting as a Word file (.docx) in the export folder, beside the Markdown files,
         with the same rules for names and re-exports. 409 while the meeting is recording or being
         processed."""
         meeting_or_404(meeting_id)
@@ -2563,8 +2563,8 @@ def create_app(
     async def export_meeting_obsidian(
         meeting_id: m.DbId, body: m.FileExportRequest | None = None
     ) -> m.ExportedFile:
-        """Writes the meeting as a note in the Meetings folder of the Obsidian vault, with the date,
-        space and tags as properties. 409 when the vault folder is not set or does not exist, or while
+        """Writes the meeting as a note in the Meetings folder of the Obsidian vault, with the date
+        and tags as properties. 409 when the vault folder is not set or does not exist, or while
         the meeting is recording or being processed."""
         meeting_or_404(meeting_id)
         try:
@@ -2789,12 +2789,13 @@ def create_app(
 
     @app.post("/code/repos", operation_id="addCodeRepo", tags=["code"], status_code=201, responses=CONFLICT)
     async def add_code_repo(body: m.CodeRepoCreate) -> m.CodeRepo:
-        """Link a repo folder to one space and, unless index is false, start indexing it in the
+        """Link a repo folder and, unless index is false, start indexing it in the
         background. 409 when the folder does not exist, is a drive root, sits on a network share, is
         linked already, or is, holds or sits in the app's data, export or Logseq folder."""
         try:
+            space = body.space or store.space_or_first(conn(), deps.settings.default_space)
             repo = coderepos.add_repo(
-                conn(), body.path, body.space, body.name,
+                conn(), body.path, space, body.name,
                 keep_out=coderepos.app_folders(conn(), deps.data_dir, deps.settings),
             )
         except coderepos.RepoError as exc:
@@ -2849,7 +2850,7 @@ def create_app(
     )
     async def get_code_matches(meeting_id: m.DbId) -> m.CodeMatches:
         """Where in the code, as stored by the meeting's last job or by findCodeMatches: files and
-        symbols for each topic of the summary, only from repos of the meeting's space."""
+        symbols for each topic of the summary, from every linked repo."""
         meeting_or_404(meeting_id)
         return _code_matches(conn(), meeting_id)
 

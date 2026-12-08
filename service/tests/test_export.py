@@ -13,7 +13,6 @@ MEETING = MeetingExport(
     title="Weekly sync",
     started_at=datetime(2026, 3, 2, 9, 30, tzinfo=OSLO_WINTER),
     duration_ms=45 * 60_000,
-    space="Work",
     tags=("Team", "Budget"),
     summary="## Summary\nWe agreed to ship.\n\n## Action items\n- [ ] Write the checklist - me - Thursday",
     notes="Ask about the budget\n",
@@ -51,11 +50,11 @@ def test_only_parts_with_content_are_included():
 # Markdown
 
 
-def test_markdown_has_title_date_length_space_tags_then_the_parts():
+def test_markdown_has_title_date_length_tags_then_the_parts():
     text = export.render_markdown(MEETING)
     parts = blocks(text)
     assert parts[0] == "# Weekly sync"
-    assert parts[1] == "- Date: 2026-03-02 09:30\n- Space: Work\n- Tags: Team, Budget"
+    assert parts[1] == "- Date: 2026-03-02 09:30\n- Tags: Team, Budget"
     headings = [p for p in parts if p.startswith("## ")]
     assert headings == ["## Summary", "## My notes", "## Transcript"]
     assert text.endswith("\n") and not text.endswith("\n\n")
@@ -95,9 +94,7 @@ def test_markdown_transcript_has_timestamps_and_speaker_names_joined_like_the_ap
 def test_markdown_without_summary_notes_length_or_tags():
     meeting = replace(MEETING, summary=None, notes="", duration_ms=None, tags=())
     text = export.render_markdown(meeting, ["summary", "notes"])
-    assert blocks(text) == ["# Weekly sync", "- Date: 2026-03-02 09:30\n- Space: Work"]
-    personal = export.render_markdown(replace(meeting, space="Personal"), [])
-    assert "- Space: Personal" in personal
+    assert blocks(text) == ["# Weekly sync", "- Date: 2026-03-02 09:30"]
 
 
 def test_markdown_keeps_norwegian_letters_and_puts_a_title_on_one_line():
@@ -121,8 +118,7 @@ def test_llm_block_is_a_short_header_then_the_markdown():
     assert rest == export.render_markdown(MEETING)
     assert header.startswith(
         "Below is one meeting exported from AfterWords, my meeting notes app, as Markdown, from 2026-03-02"
-        " 09:30 in my"
-        " Work space."
+        " 09:30."
     )
     assert "the summary" in header and "my own notes" in header and "the transcript" in header
     assert '"Me" is me' in header
@@ -159,8 +155,7 @@ def test_logseq_page_is_outline_bullets_with_only_a_title_property():
     assert all(line.lstrip("\t").startswith("- ") for line in lines[2:])
     assert sum("::" in line for line in lines) == 1
     assert lines[2] == "- 2026-03-02 09:30"
-    assert lines[3] == "- Space: Work"
-    assert lines[4] == "- Tags: [[Team]] [[Budget]]"
+    assert lines[3] == "- Tags: [[Team]] [[Budget]]"
 
 
 def test_logseq_page_nests_the_parts_and_turns_checkboxes_into_tasks():
@@ -254,7 +249,7 @@ def test_logseq_tags_with_slashes_stay_namespaces_and_brackets_are_dropped():
 
 def test_logseq_page_without_tags_or_parts():
     meeting = replace(MEETING, tags=(), duration_ms=None)
-    assert page(meeting, []) == "title:: 2026-03-02 Weekly sync\n\n- 2026-03-02 09:30\n- Space: Work\n"
+    assert page(meeting, []) == "title:: 2026-03-02 Weekly sync\n\n- 2026-03-02 09:30\n"
 
 
 def test_journal_name_line_and_link_check():

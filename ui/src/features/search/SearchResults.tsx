@@ -17,7 +17,7 @@ import styles from './SearchResults.module.css'
 interface Props {
   q: string
   query: MeetingsQuery
-  /** A space or tag filter narrows the search. */
+  /** A tag or the archive filter narrows the search. */
   filtered: boolean
   /** Archived meetings are left out, and can be added. */
   archiving?: boolean
@@ -75,7 +75,7 @@ export function SearchResults({ q, query, filtered, archiving = false, selectedI
         {total === 0 && (
           <div className={styles.none}>
             <p>No meetings match “{q.trim()}”.</p>
-            {filtered && <p className={styles.note}>Only this space or tag was searched.</p>}
+            {filtered && <p className={styles.note}>Only this filter was searched.</p>}
             <Button size="sm" variant="ghost" onClick={onClear} className={styles.clear}>
               Clear search
             </Button>

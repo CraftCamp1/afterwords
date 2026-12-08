@@ -8,7 +8,7 @@ import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
-import { openTab, pickSpace } from './openTab'
+import { openTab } from './openTab'
 
 let stop: (() => void) | null = null
 
@@ -137,7 +137,7 @@ describe('action items page', () => {
     await waitFor(() => expect(box(OVERDUE)).not.toBeChecked())
   })
 
-  it('filters by owner and follows the space chosen in the sidebar', async () => {
+  it('filters by owner', async () => {
     const { user } = renderApp('#/action-items')
     await pageTitle()
     await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
@@ -152,11 +152,7 @@ describe('action items page', () => {
     expect(screen.queryByRole('checkbox', { name: NO_DATE })).not.toBeInTheDocument()
 
     await user.selectOptions(owner, 'Everyone')
-    await pickSpace(user, 'Personal')
-    expect(await screen.findByText('Personal meetings only', {}, WAIT)).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByRole('checkbox', { name: OVERDUE })).not.toBeInTheDocument())
-    expect(box('Send the receipts to the travel office')).toBeInTheDocument()
-    expect(window.location.hash).toBe('#/action-items')
+    expect(box(OVERDUE)).toBeInTheDocument()
   })
 
   it('edits an item on its row', async () => {

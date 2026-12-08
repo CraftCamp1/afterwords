@@ -4,7 +4,7 @@ import { resetClient } from '../api/client'
 import { SEARCH_DEBOUNCE_MS } from '../lib/search'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
-import { pickSpace } from './openTab'
+import { pickShown } from './openTab'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
 
@@ -103,12 +103,12 @@ describe('search', () => {
     expect(await within(await findResults()).findByText('No meetings match “pakrev”.', undefined, WAIT)).toBeInTheDocument()
   })
 
-  it('respects the space filter', async () => {
+  it('searches only the archived meetings when they are shown', async () => {
     const { user } = renderApp('#/?q=migration')
     await screen.findByRole('region', { name: 'Weekly sync: release planning' }, WAIT)
-    await pickSpace(user, 'Personal')
+    await pickShown(user, 'Archived')
     expect(await within(await findResults()).findByText('No meetings match “migration”.', undefined, WAIT)).toBeInTheDocument()
-    expect(within(await findResults()).getByText('Only this space or tag was searched.')).toBeInTheDocument()
+    expect(within(await findResults()).getByText('Only this filter was searched.')).toBeInTheDocument()
   })
 
   it('asks for more letters, and treats search syntax as plain words', async () => {

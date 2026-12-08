@@ -1423,7 +1423,7 @@ class CodeRepo(BaseModel):
 
 class CodeRepoCreate(Request):
     path: RepoFolder
-    space: SpaceName
+    space: SpaceName | None = Field(default=None, description="The default space when missing")
     name: RepoName | None = Field(default=None, description="Shown name; the folder name when missing")
     index: bool = Field(default=True, description="Start indexing at once, in the background")
 

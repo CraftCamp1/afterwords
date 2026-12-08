@@ -415,20 +415,14 @@ describe('export settings', () => {
     )
   })
 
-  it('exports from the default space unless All is chosen, and then counts each', async () => {
+  it('exports every finished meeting in the dates', async () => {
     const { user, db } = renderApp('default', '#/settings/export')
     const section = await screen.findByRole('region', { name: 'Export' })
-    const space = within(section).getByRole('combobox', { name: 'Space' })
-    expect(space).toHaveValue('work')
+    expect(within(section).queryByRole('combobox', { name: 'Space' })).not.toBeInTheDocument()
     await user.type(within(section).getByLabelText('From'), '2000-01-01')
     await user.click(within(section).getByRole('button', { name: 'Export' }))
-    const finished = db.meetings.filter((m) => m.status === 'done' || m.status === 'failed')
-    const work = finished.filter((m) => m.space === 'work').length
-    const personal = finished.length - work
-    await within(section).findByText(new RegExp(`^Exported ${work} meetings? to `))
-    await user.selectOptions(space, 'all')
-    await user.click(within(section).getByRole('button', { name: 'Export' }))
-    await within(section).findByText(new RegExp(`: ${work} Work, ${personal} Personal[;.]`))
+    const finished = db.meetings.filter((m) => m.status === 'done' || m.status === 'failed').length
+    await within(section).findByText(new RegExp(`^Exported ${finished} meetings to .+AfterWords[:.]`))
   })
 
   it('checks the dates and the Logseq folder before exporting several meetings', async () => {

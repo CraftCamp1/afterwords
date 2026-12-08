@@ -10,15 +10,13 @@ interface Props {
   liveJob: Job | undefined
   paused: boolean
   selected: boolean
-  /** Shown beside the time; null to leave the space out. */
-  spaceName: string | null
   /** The list is one Tab stop; only this row is reachable with Tab. */
   tabStop: boolean
   onSelect: () => void
   onFocus: () => void
 }
 
-export function MeetingItem({ meeting, liveJob, paused, selected, spaceName, tabStop, onSelect, onFocus }: Props) {
+export function MeetingItem({ meeting, liveJob, paused, selected, tabStop, onSelect, onFocus }: Props) {
   const state = meetingState(meeting, liveJob)
   const tags = tagText(meeting.tags)
   return (
@@ -35,7 +33,6 @@ export function MeetingItem({ meeting, liveJob, paused, selected, spaceName, tab
       <span className={cx(styles.meta, 'num')}>
         <span>{formatTime(new Date(meeting.started_at))}</span>
         {!meeting.recorded && <span>No recording</span>}
-        {spaceName && <span>{spaceName}</span>}
         {tags && <span className={styles.tags}>{tags}</span>}
       </span>
       <Status state={state} paused={paused} />

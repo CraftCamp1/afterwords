@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useDevices, useLiveState, useMeeting, useMeetings, useRecordingControls, useSettings, useSetup, useSpaces, useTags } from '../api/queries'
+import { useDevices, useLiveState, useMeeting, useMeetings, useRecordingControls, useSettings, useSetup, useTags } from '../api/queries'
 import { ResizeHandle } from '../components/ResizeHandle'
 import { ActionItemsPage } from '../features/actionItems/ActionItemsPage'
 import { DecisionLogPage } from '../features/decisions/DecisionLogPage'
@@ -23,7 +23,7 @@ import {
   SIDEBAR_SHOW_ID,
   SidebarToggleContext,
 } from '../features/sidebar/sidebarToggle'
-import { filtersToQuery, NO_FILTERS, withoutMissingSpace, withoutMissingTag, type Filters } from '../lib/filters'
+import { filtersToQuery, NO_FILTERS, withoutMissingTag, type Filters } from '../lib/filters'
 import { PANE_LIMITS, usePaneWidths } from '../lib/paneWidths'
 import { hasRetention } from '../lib/retention'
 import { parsePhrases, type HitFocus } from '../lib/search'
@@ -88,15 +88,10 @@ export function App() {
   const theme = useTheme()
   const live = useLiveState()
   const tags = useTags()
-  const spaces = useSpaces()
   const deletes = usePendingDeletes()
   const { pending } = usePendingDeletesState()
   const tagIds = useMemo(() => tags.data?.map((t) => t.id), [tags.data])
-  const spaceKeys = useMemo(() => spaces.data?.map((s) => s.key), [spaces.data])
-  const filters = useMemo(
-    () => withoutMissingSpace(withoutMissingTag(chosenFilters, tagIds), spaceKeys),
-    [chosenFilters, tagIds, spaceKeys],
-  )
+  const filters = useMemo(() => withoutMissingTag(chosenFilters, tagIds), [chosenFilters, tagIds])
   const query = useMemo(() => filtersToQuery(filters), [filters])
   const meetings = useMeetings(query)
   const liveJobs = useMemo(() => liveJobsByMeeting(live.snapshot?.jobs), [live.snapshot?.jobs])
@@ -235,7 +230,7 @@ export function App() {
   const startRecording = () => {
     if (sidebarOpen) sidebarTrigger.current?.focus()
     setSidebarOpen(false)
-    // No questions first: title, space, engine and speaker labels can all be changed on the meeting.
+    // No questions first: title, engine and speaker labels can all be changed on the meeting.
     startRecorder.mutate(undefined, { onSuccess: (status) => status.meeting_id != null && openMeeting(status.meeting_id) })
   }
   const startImport = () => {
@@ -268,7 +263,7 @@ export function App() {
 
   const changeFilters = (next: Filters) => {
     setFilters(next)
-    // The action items page follows the space; settings give way to the list.
+    // Settings give way to the list.
     if (route.view === 'settings') openMeeting(selectedId)
   }
   const searchProps = {
@@ -343,7 +338,7 @@ export function App() {
               {route.view === 'settings' ? (
                 <SettingsPage theme={theme} section={route.section} />
               ) : route.view === 'action-items' ? (
-                <ActionItemsPage space={filters.space} />
+                <ActionItemsPage />
               ) : route.view === 'decisions' ? (
                 <DecisionLogPage
                   seriesId={route.seriesId}
@@ -370,7 +365,6 @@ export function App() {
                   queue={live.snapshot?.jobs}
                   recording={recording}
                   listQuery={query}
-                  space={filters.space}
                   firstRun={firstRun}
                   searching={searching}
                   notice={notice}

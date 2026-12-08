@@ -42,15 +42,25 @@ def test_migration_15_keeps_every_row_and_adds_the_two_spaces(tmp_path, monkeypa
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 24
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 25
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     for table, rows in before.items():
         now = [tuple(r) for r in conn.execute(f"SELECT * FROM {table} ORDER BY 1")]
-        # Later migrations add columns after these.
+        if table == "meeting_tags":
+            # Migration 25 adds a tag per space.
+            assert set(rows) <= set(now)
+            continue
+        # Later migrations add columns after these, and migration 25 moves everything to Personal.
+        rows = [tuple("personal" if v == "work" else v for v in r) for r in rows]
+        if table == "repos":
+            # The moved repo is marked changed, so the matches made without it go stale.
+            changed = [r["changed_at"] for r in conn.execute("SELECT changed_at FROM repos ORDER BY 1")]
+            assert all(changed)
+            now = [tuple(None if v in changed else v for v in n) for n in now]
         assert [n[: len(o)] for n, o in zip(now, rows, strict=True)] == rows
     assert [(s.key, s.name, s.meeting_count, s.repo_count) for s in store.list_spaces(conn)] == [
-        ("work", "Work", 1, 1),
-        ("personal", "Personal", 1, 0),
+        ("work", "Work", 0, 0),
+        ("personal", "Personal", 2, 1),
     ]
     # The rebuilt tables still count changes and still refuse an unknown engine.
     revision = store.revision(conn)
@@ -64,6 +74,41 @@ def test_migration_15_keeps_every_row_and_adds_the_two_spaces(tmp_path, monkeypa
     store.delete_meeting(conn, 1)
     assert conn.execute("SELECT COUNT(*) FROM notes").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM code_match_runs").fetchone()[0] == 0
+    conn.close()
+
+
+def test_migration_25_turns_spaces_into_tags_and_moves_everything_to_personal(tmp_path, monkeypatch):
+    path = tmp_path / "old.db"
+    old = database_at(path, monkeypatch, 24)
+    old.executescript(
+        """
+        INSERT INTO spaces (key, name, export_dir, created_at) VALUES ('side', 'Side', 'D:/side', 's');
+        UPDATE spaces SET export_dir = 'D:/work' WHERE key = 'work';
+        INSERT INTO meetings (id, title, started_at, space, status, engine, created_at)
+          VALUES (1, 'A', '2026-12-01T10:00:00+00:00', 'work', 'done', 'ollama', 'c1'),
+                 (2, 'B', '2026-12-02T10:00:00+00:00', 'side', 'done', 'ollama', 'c2'),
+                 (3, 'C', '2026-12-03T10:00:00+00:00', 'personal', 'done', 'ollama', 'c3');
+        INSERT INTO tags (id, name) VALUES (1, 'work');
+        INSERT INTO meeting_tags (meeting_id, tag_id) VALUES (1, 1);
+        INSERT INTO repos (id, path, name, space, created_at, index_state, skipped_count)
+          VALUES (1, 'C:/code/app', 'app', 'side', 'r1', 'ready', 0),
+                 (2, 'C:/code/home', 'home', 'personal', 'r2', 'ready', 0);
+        """
+    )
+    old.close()
+
+    conn = connect(path)
+    tags = {r[0]: r[1] for r in conn.execute("SELECT id, name FROM tags")}
+    assert sorted(tags.values()) == ["Personal", "Side", "work"]
+    tagged = {
+        (m, tags[t]) for m, t in conn.execute("SELECT meeting_id, tag_id FROM meeting_tags")
+    }
+    assert tagged == {(1, "work"), (2, "Side"), (3, "Personal")}
+    assert {r[0] for r in conn.execute("SELECT space FROM meetings")} == {"personal"}
+    repos = conn.execute("SELECT id, space, changed_at FROM repos ORDER BY id").fetchall()
+    moved = [(r["space"], r["changed_at"] is not None) for r in repos]
+    assert moved == [("personal", True), ("personal", False)]
+    assert conn.execute("SELECT COUNT(*) FROM spaces WHERE export_dir IS NOT NULL").fetchone()[0] == 0
     conn.close()
 
 
@@ -143,27 +188,24 @@ def test_a_space_is_not_removed_without_another_one_to_move_to(conn):
 # Export folders
 
 
-def test_a_space_exports_to_a_folder_with_its_name_or_to_its_own(conn, tmp_path):
+def test_every_space_exports_into_the_export_folder_unless_it_kept_its_own(conn, tmp_path):
     root = tmp_path / "exports"
     own = tmp_path / "elsewhere"
     side = store.create_space(conn, "Side: one").key
     first = meeting(conn, space=side, title="First")
     result = exporter.export_file(conn, first.id, root)
-    assert result.path.parent == (root / "Side - one").resolve()
-    assert "- Space: Side: one" in result.path.read_text(encoding="utf-8")
+    assert result.path.parent == root.resolve()
 
     store.update_space(conn, side, export_dir=str(own))
     again = exporter.export_file(conn, first.id, root)
     assert again.path.parent == own.resolve() and again.folder == own.resolve()
-    assert again.replaced is False and result.path.exists()
-    assert exporter.export_file(conn, first.id, root).replaced is True
 
     settings = Settings(export_dir=str(root))
-    assert exporter.space_folders(conn, settings) == [root / "Work", root / "Personal", own]
+    assert exporter.space_folders(conn, settings) == [root, own]
     assert own in coderepos.app_folders(conn, None, settings)
 
 
-def test_a_backup_folder_stays_out_of_every_space_folder(conn, tmp_path):
+def test_a_backup_folder_stays_out_of_every_export_folder(conn, tmp_path):
     own = tmp_path / "elsewhere"
     side = store.create_space(conn, "Side").key
     store.update_space(conn, side, export_dir=str(own))
@@ -171,24 +213,19 @@ def test_a_backup_folder_stays_out_of_every_space_folder(conn, tmp_path):
     folders = exporter.space_folders(conn, settings)
     data = tmp_path / "data"
     assert backup.rule_problem(str(own / "copies"), data, settings, folders) is not None
-    assert backup.rule_problem(str(tmp_path / "exports" / "Side"), data, settings, folders) is None
     assert backup.rule_problem(str(tmp_path / "exports" / "Work"), data, settings, folders) is not None
     assert backup.rule_problem(str(tmp_path / "backups"), data, settings, folders) is None
 
 
-def test_space_folders_are_read_from_a_database_without_upgrading_it(tmp_path, monkeypatch, deps):
+def test_export_folders_are_read_from_a_database_without_upgrading_it(tmp_path, monkeypatch, deps):
     root = exporter.export_dir(deps.settings)
-    assert backup.stored_space_folders(deps.data_dir, deps.settings) == [root / "Work", root / "Personal"]
+    assert backup.stored_space_folders(deps.data_dir, deps.settings) == [root]
     old = database_at(deps.db_path, monkeypatch, 14)
     old.close()
-    assert backup.stored_space_folders(deps.data_dir, deps.settings) == [root / "Work", root / "Personal"]
+    assert backup.stored_space_folders(deps.data_dir, deps.settings) == [root]
     raw = sqlite3.connect(deps.db_path)
     assert raw.execute("PRAGMA user_version").fetchone()[0] == 14
     raw.close()
-    conn = deps.connect()
-    store.create_space(conn, "Side")
-    conn.close()
-    assert backup.stored_space_folders(deps.data_dir, deps.settings)[-1] == root / "Side"
 
 
 # API
@@ -201,7 +238,8 @@ def test_spaces_are_listed_added_and_renamed(deps):
             ("work", "Work", False),
             ("personal", "Personal", True),
         ]
-        assert listed[0]["folder"].endswith("Work") and listed[0]["export_dir"] == ""
+        root = str(exporter.export_dir(deps.settings))
+        assert listed[0]["folder"] == root and listed[0]["export_dir"] == ""
 
         added = client.post("/spaces", json={"name": "  Side  "})
         assert added.status_code == 201
@@ -211,7 +249,7 @@ def test_spaces_are_listed_added_and_renamed(deps):
         assert client.post("/spaces", json={"name": ""}).status_code == 422
 
         renamed = client.patch("/spaces/side", json={"name": "Hobby"})
-        assert renamed.status_code == 200 and renamed.json()["folder"].endswith("Hobby")
+        assert renamed.status_code == 200 and renamed.json()["name"] == "Hobby"
         assert client.patch("/spaces/side", json={"name": "Work"}).status_code == 409
         assert client.patch("/spaces/gone", json={"name": "X"}).status_code == 404
 
@@ -255,7 +293,7 @@ def test_a_space_gets_its_own_export_folder_but_not_inside_a_linked_repo(tmp_pat
         clash = client.post("/code/repos", json={"path": str(inside), "space": "work", "index": False})
         assert clash.status_code == 409
         cleared = client.patch("/spaces/work", json={"export_dir": ""}).json()
-        assert cleared["export_dir"] == "" and cleared["folder"].endswith("Work")
+        assert cleared["export_dir"] == "" and cleared["folder"] == str(exporter.export_dir(deps.settings))
 
 
 def test_removing_a_space_over_the_api_moves_the_default(deps):

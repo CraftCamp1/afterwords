@@ -15,7 +15,6 @@ import { NumberField, SelectField, TextField, type Option } from './fields'
 import { RetentionSettings } from './RetentionSettings'
 import styles from './SettingsPage.module.css'
 import { SettingsSection } from './SettingsSection'
-import { SpacesSettings } from './SpacesSettings'
 import { SpeakersSettings } from './SpeakersSettings'
 import { TagsSettings } from './TagsSettings'
 import { TemplatesSettings } from './TemplatesSettings'
@@ -90,7 +89,6 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
   if (id === 'templates') return <TemplatesSettings />
   if (id === 'speakers') return <SpeakersSettings settings={settings} />
   if (id === 'words') return <WordsSettings />
-  if (id === 'spaces') return <SpacesSettings />
   if (id === 'tags') return <TagsSettings />
   if (id === 'code') return <CodeSettings />
   // Without rules for old meetings that section does not exist; its address shows the one beside it.

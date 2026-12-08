@@ -1491,7 +1491,7 @@ def cmd_code_matches(args: argparse.Namespace, io: Io) -> int:
     conn = io.deps.connect()
     try:
         try:
-            meeting = store.get_meeting(conn, args.id)
+            store.get_meeting(conn, args.id)
         except KeyError:
             io.fail(f"no meeting {args.id}")
             return 1
@@ -1500,11 +1500,11 @@ def cmd_code_matches(args: argparse.Namespace, io: Io) -> int:
         run = store.get_code_match_run(conn, args.id)
         matches = store.get_code_matches(conn, args.id) if run else []
         stale = run is not None and store.code_matches_stale(conn, args.id, run)
-        repo_count = store.count_repos(conn, meeting.space)
+        repo_count = store.count_repos(conn)
     finally:
         conn.close()
     if not repo_count:
-        io.say(f"No repo folder is linked to the {meeting.space} space.")
+        io.say("No repo folder is linked.")
         return 0
     if run is None:
         io.say(f"No matches made yet. Run `meetingnotes code matches {args.id} --refresh`.")

@@ -241,7 +241,7 @@ def test_send_to_obsidian_writes_a_note_with_properties(deps, tmp_path):
     assert [n.parent.name for n in notes] == ["Meetings"] and str(notes[0]) == second["path"]
     text = notes[0].read_text(encoding="utf-8")
     assert text.startswith(
-        '---\ndate: 2026-03-02\nspace: "Work"\ntags:\n  - "meeting"\n  - "Budget-2026"\n---\n\n'
+        '---\ndate: 2026-03-02\ntags:\n  - "meeting"\n  - "Budget-2026"\n---\n\n'
     )
     assert NOTE in text and "SUMMARY-TEXT" in text
 
@@ -505,7 +505,7 @@ def test_batch_export_by_tag_and_date_range(deps, tmp_path):
             },
         ).json()
     assert (ranged["matched"], ranged["created"], ranged["replaced"], ranged["skipped"]) == (3, 1, 1, 1)
-    assert len(list((tmp_path / "out" / "Work").glob("*.md"))) == 3
+    assert len(list((tmp_path / "out").glob("*.md"))) == 3
 
 
 def test_batch_export_to_logseq(deps, graph):
@@ -533,7 +533,7 @@ def test_batch_export_keeps_to_the_chosen_space_and_counts_each(deps, tmp_path):
         ("Personal", 1),
         ("Work", 1),
     ]
-    assert [p.parent.name for p in tmp_path.rglob("*.md")].count("Personal") == 1
+    assert len(list(tmp_path.glob("*.md"))) == 2
 
 
 def test_batch_export_serves_other_requests_between_meetings(deps, tmp_path, monkeypatch):

@@ -17,8 +17,6 @@ import {
   type StateFilter,
 } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
-import type { SpaceFilter } from '../../lib/filters'
-import { useSpaceChoices } from '../../lib/spaces'
 import { useToday } from '../../lib/useToday'
 import controls from '../../styles/controls.module.css'
 import { SidebarButton } from '../sidebar/Sidebar'
@@ -36,12 +34,12 @@ const STATES: { value: StateFilter; label: string }[] = [
 const TITLE_ID = 'action-items-title'
 const focusTitle = () => document.getElementById(TITLE_ID)?.focus()
 
-/** Action items across meetings, in the space chosen in the sidebar. */
-export function ActionItemsPage({ space }: { space: SpaceFilter }) {
-  const items = useActionItems(space === 'all' ? {} : { space })
+/** Action items across meetings. */
+export function ActionItemsPage() {
+  const items = useActionItems({})
   const [state, setState] = useState<StateFilter>('open')
   const [owner, setOwner] = useState<string | null>(null)
-  const filterKey = `${space}|${state}|${owner ?? ''}`
+  const filterKey = `${state}|${owner ?? ''}`
   const ticks = useTicks(filterKey)
   const [announcement, setAnnouncement] = useState('')
   const today = useToday()
@@ -50,12 +48,10 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
   const all = useMemo(() => items.data ?? [], [items.data])
   const owners = useMemo(() => ownersOf(all), [all])
   const anyWithoutOwner = all.some((i) => !ownerOf(i))
-  // A chosen owner whose items are all gone (or in the other space) stops filtering.
+  // A chosen owner whose items are all gone stops filtering.
   const shownOwner = owner === null || owner === NO_OWNER || owners.some((o) => o.toLocaleLowerCase() === owner.toLocaleLowerCase()) ? owner : null
   const shown = filterItems(all, state, shownOwner, ticks.doneAs)
   const groups = groupItems(shown, today, ticks.doneAs)
-  const spaces = useSpaceChoices()
-  const spaceName = space === 'all' ? null : spaces.nameOf(space) || null
   // Picking several to delete: null while the list is the usual one.
   const [picked, setPicked] = useState<ReadonlySet<number> | null>(null)
   const sized = useRef<HTMLDivElement>(null)
@@ -117,7 +113,6 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
                   </select>
                 </div>
               )}
-              {spaceName && <p className={styles.spaceNote}>{spaceName} meetings only</p>}
               {shown.length > 0 && (
                 <Button size="sm" onClick={() => setPicked(new Set())}>
                   Select several
@@ -151,7 +146,7 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
               <span className={styles.columnDay}>Date</span>
             </div>
           )}
-          {items.data && groups.length === 0 && <p className={styles.empty}>{emptyText(all, state, shownOwner, spaceName)}</p>}
+          {items.data && groups.length === 0 && <p className={styles.empty}>{emptyText(all, state, shownOwner)}</p>}
           {picked && (
             <ul className={styles.list} aria-label="Action items to select">
               {shown.map((item) => (
@@ -265,10 +260,9 @@ function SelectBar({ shown, picked, onPick, onDone }: SelectBarProps) {
   )
 }
 
-function emptyText(all: readonly ActionItem[], state: StateFilter, owner: string | null, spaceName: string | null): string {
+function emptyText(all: readonly ActionItem[], state: StateFilter, owner: string | null): string {
   if (all.length === 0) {
-    const where = spaceName ? ` in ${spaceName} meetings` : ''
-    return `No action items${where} yet. They are taken from each meeting's summary, and you can add your own on a meeting's page.`
+    return `No action items yet. They are taken from each meeting's summary, and you can add your own on a meeting's page.`
   }
   const who = owner === null ? '' : owner === NO_OWNER ? ' without an owner' : ` for ${owner}`
   if (state === 'open') return `Nothing open${who}. Everything is done.`

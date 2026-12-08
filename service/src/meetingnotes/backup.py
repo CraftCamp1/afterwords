@@ -178,8 +178,7 @@ def rule_problem(
 
 
 def stored_space_folders(data_dir: Path, settings: Settings) -> list[Path]:
-    """The folders the spaces' exports go to, read without upgrading or creating the database. One from
-    before spaces were stored has the two it started with."""
+    """The folders exports go to, read without upgrading or creating the database."""
     root = exporter.export_dir(settings)
     database = data_dir / DB_NAME
     if _regular_file(database):
@@ -192,7 +191,7 @@ def stored_space_folders(data_dir: Path, settings: Settings) -> list[Path]:
                 conn.close()
         except sqlite3.Error:
             pass
-    return [root / "Work", root / "Personal"]
+    return [root]
 
 
 def folder_problem(

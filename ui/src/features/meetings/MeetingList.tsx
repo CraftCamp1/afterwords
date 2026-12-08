@@ -7,7 +7,6 @@ import { ErrorState, Loading } from '../../components/States'
 import { cx } from '../../lib/cx'
 import { dayLabel, groupByDay } from '../../lib/dates'
 import type { Filters } from '../../lib/filters'
-import { useSpaceChoices } from '../../lib/spaces'
 import { useToday } from '../../lib/useToday'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
 import { MeetingItem } from './MeetingItem'
@@ -26,9 +25,7 @@ interface Props {
 
 export function MeetingList({ meetings, archivedCount, onShowArchived, filters, liveJobs, recording, selectedId, onSelect }: Props) {
   const listRef = useRef<HTMLDivElement>(null)
-  const spaces = useSpaceChoices()
-  const spaceName = filters.space === 'all' ? null : spaces.nameOf(filters.space)
-  const title = spaceName == null ? (filters.archived ? 'Archived meetings' : 'All meetings') : filters.archived ? `Archived ${spaceName} meetings` : spaceName
+  const title = filters.archived ? 'Archived meetings' : 'All meetings'
   const { pending } = usePendingDeletesState()
   const shown = useMemo(
     () => (meetings.data ?? []).filter((m) => !pending.some((p) => p.id === m.id)),
@@ -37,7 +34,7 @@ export function MeetingList({ meetings, archivedCount, onShowArchived, filters, 
   const groups = useMemo(() => groupByDay(shown, (m) => new Date(m.started_at)), [shown])
   const now = useToday()
   const updating = meetings.isPlaceholderData
-  const filtered = filters.space !== 'all' || filters.tagId != null || filters.archived
+  const filtered = filters.tagId != null || filters.archived
   const [focusedId, setFocusedId] = useState<number | null>(null)
   // Days folded away, until the app starts again.
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
@@ -80,7 +77,7 @@ export function MeetingList({ meetings, archivedCount, onShowArchived, filters, 
         )}
         {meetings.data && shown.length === 0 && filtered && (
           <p className={styles.empty}>
-            {filters.archived && filters.space === 'all' && filters.tagId == null ? 'No archived meetings.' : 'No meetings match this filter.'}
+            {filters.archived && filters.tagId == null ? 'No archived meetings.' : 'No meetings match this filter.'}
           </p>
         )}
         {meetings.data && shown.length === 0 && !filtered && archivedCount > 0 && (
@@ -120,7 +117,6 @@ export function MeetingList({ meetings, archivedCount, onShowArchived, filters, 
                     liveJob={liveJobs.get(meeting.id)}
                     paused={recording?.meeting_id === meeting.id && recording.state === 'paused'}
                     selected={meeting.id === selectedId}
-                    spaceName={filters.space === 'all' && meeting.space !== spaces.defaultKey ? spaces.nameOf(meeting.space) : null}
                     tabStop={meeting.id === tabStop}
                     onSelect={() => onSelect(meeting.id)}
                     onFocus={() => setFocusedId(meeting.id)}

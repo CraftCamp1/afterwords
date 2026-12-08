@@ -209,7 +209,7 @@ interface ChipItem<T extends string> {
   disabled?: boolean
 }
 
-/** Single choice, as the space filter in the sidebar. */
+/** Single choice, as the filters on the action items page. */
 function Chips<T extends string>({ label, items, value, onChange }: { label: string; items: ChipItem<T>[]; value: T; onChange: (value: T) => void }) {
   return (
     <div role="group" aria-label={label} className={styles.chips}>

@@ -1515,7 +1515,7 @@ export interface paths {
         put?: never;
         /**
          * Export Meeting File
-         * @description Writes the meeting as a Markdown file in its space's folder (see listSpaces), without the
+         * @description Writes the meeting as a Markdown file in the export folder, without the
          *     transcript unless parts names it. A re-export
          *     replaces its own earlier file while that is unchanged; any other file with the name gets a
          *     numbered name. 409 while the meeting is recording or being processed.
@@ -1538,7 +1538,7 @@ export interface paths {
         put?: never;
         /**
          * Export Meeting Word
-         * @description Writes the meeting as a Word file (.docx) in its space's folder, beside the Markdown files,
+         * @description Writes the meeting as a Word file (.docx) in the export folder, beside the Markdown files,
          *     with the same rules for names and re-exports. 409 while the meeting is recording or being
          *     processed.
          */
@@ -1560,8 +1560,8 @@ export interface paths {
         put?: never;
         /**
          * Export Meeting Obsidian
-         * @description Writes the meeting as a note in the Meetings folder of the Obsidian vault, with the date,
-         *     space and tags as properties. 409 when the vault folder is not set or does not exist, or while
+         * @description Writes the meeting as a note in the Meetings folder of the Obsidian vault, with the date
+         *     and tags as properties. 409 when the vault folder is not set or does not exist, or while
          *     the meeting is recording or being processed.
          */
         post: operations["exportMeetingObsidian"];
@@ -1737,7 +1737,7 @@ export interface paths {
         put?: never;
         /**
          * Add Code Repo
-         * @description Link a repo folder to one space and, unless index is false, start indexing it in the
+         * @description Link a repo folder and, unless index is false, start indexing it in the
          *     background. 409 when the folder does not exist, is a drive root, sits on a network share, is
          *     linked already, or is, holds or sits in the app's data, export or Logseq folder.
          */
@@ -1800,7 +1800,7 @@ export interface paths {
         /**
          * Get Code Matches
          * @description Where in the code, as stored by the meeting's last job or by findCodeMatches: files and
-         *     symbols for each topic of the summary, only from repos of the meeting's space.
+         *     symbols for each topic of the summary, from every linked repo.
          */
         get: operations["getCodeMatches"];
         put?: never;
@@ -2659,8 +2659,11 @@ export interface components {
         CodeRepoCreate: {
             /** Path */
             path: string;
-            /** Space */
-            space: string;
+            /**
+             * Space
+             * @description The default space when missing
+             */
+            space?: string | null;
             /**
              * Name
              * @description Shown name; the folder name when missing

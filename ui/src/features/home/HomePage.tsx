@@ -5,7 +5,6 @@ import type { MeetingsQuery } from '../../api/types'
 import button from '../../components/Button.module.css'
 import { formatDay, groupItems, ownerOf, setDate } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
-import type { SpaceFilter } from '../../lib/filters'
 import { formatLength, formatTime } from '../../lib/format'
 import { useToday } from '../../lib/useToday'
 import controls from '../../styles/controls.module.css'
@@ -17,22 +16,21 @@ const DECISIONS = 4
 const ITEMS = 5
 
 interface Props {
-  /** The meeting list's own query, so the page follows its space and filters. */
+  /** The meeting list's own query, so the page follows its filters. */
   query: MeetingsQuery
-  space: SpaceFilter
 }
 
 /** What shows before a meeting is picked: the latest meetings and the action items that wait. */
-export function HomePage({ query, space }: Props) {
+export function HomePage({ query }: Props) {
   const today = useToday()
   const { tick } = useActionItemActions()
   const { pending } = usePendingDeletesState()
   const meetings = (useMeetings(query).data ?? []).filter((m) => !pending.some((p) => p.id === m.id))
-  const items = useActionItems(space === 'all' ? {} : { space }).data ?? []
+  const items = useActionItems({}).data ?? []
   const open = groupItems(items, today)
     .filter((g) => g.key !== 'done')
     .flatMap((g) => g.items)
-  // Only for meetings in the list, so the section follows its space and filters.
+  // Only for meetings in the list, so the section follows its filters.
   const decisions = (usePendingDecisions().data ?? []).filter((d) => meetings.some((m) => m.id === d.meeting_id))
 
   const list = useRef<HTMLUListElement>(null)
