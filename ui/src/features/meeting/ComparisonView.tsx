@@ -455,7 +455,7 @@ function DisagreementBlock({ item, index, rank, recorded, noRecording, name, cho
           {item.topic || 'Untitled'}
         </h4>
         {choices !== 'none' && (
-          <span className="visually-hidden">{choice == null ? 'Not chosen yet' : 'Chosen'}</span>
+          <span className={cx(styles.state, choice != null && styles.stateDone)}>{choice == null ? 'Not chosen yet' : 'Chosen'}</span>
         )}
       </div>
       {choices === 'none' ? (

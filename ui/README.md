@@ -154,8 +154,8 @@ Notes from others are added on the meeting page; Compare and combine writes the 
 what the comparison found, with Open comparison. The comparison is its own view, opened with the
 Comparison toggle in the top bar (shown once a meeting has a comparison, with the number of
 disagreements not yet chosen): disagreements first, each topic a section with the claims as radios
-(yours first) and Keep both, and what the recording says with its lines in a column on the right
-(below when the view is narrow; a line opens the transcript drawer there); then what only one note
+(yours first) and Keep both, in a card with what the recording says and its lines below the claims
+(a line opens the transcript drawer there); then what only one note
 has, by person; then what both have, folded away. Choices can only change on the latest version. A
 line above, read out but not shown, says how many are left to choose and how many the recording has
 an answer for (a live region); Accept suggestions (shown when the recording suggests any) fills those in and Clear choices asks first. A choice is saved at once
