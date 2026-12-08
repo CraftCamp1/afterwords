@@ -37,8 +37,10 @@
 }
 
 /* The text's own first heading is the section's title, so it gets the title's size. */
-.lead > * > :is(h1, h2):first-child {
+.lead > * > :is(h1, h2, h3, h4, h5, h6):first-child {
+  margin-top: 0;
   font-size: var(--fs-part);
+  font-weight: 600;
   line-height: 1.3;
 }
 

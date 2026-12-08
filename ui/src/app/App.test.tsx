@@ -428,6 +428,17 @@ describe('the app against the mock service', () => {
     expect(await screen.findByRole('button', { name: 'Transcript' })).toHaveAttribute('aria-pressed', 'false')
   })
 
+  it('closes only the remove question on Escape, and keeps the participants open', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    await user.click(await screen.findByRole('button', { name: /^Participants: / }, WAIT))
+    const panel = screen.getByRole('dialog', { name: 'Participants' })
+    await user.click(within(panel).getByRole('button', { name: 'Remove Speaker 2' }))
+    expect(await screen.findByRole('dialog', { name: /^Remove/ })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Remove/ })).not.toBeInTheDocument())
+    expect(screen.getByRole('dialog', { name: 'Participants' })).toBeInTheDocument()
+  })
+
   it('renames a speaker in the transcript', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     const input = await screen.findByRole('textbox', { name: 'Name of Speaker 1' })

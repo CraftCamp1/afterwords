@@ -34,7 +34,9 @@ export function Popover({ label, anchor, trigger, onClose, align = 'start', clas
       aria-label={label}
       className={cx(styles.surface, align === 'end' && styles.end, className)}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        // A confirm dialog opened from inside closes on its own Escape, not the popover too.
+        const inner = (event.target as Element).closest('dialog')
+        if (event.key === 'Escape' && !(inner && ref.current?.contains(inner))) {
           event.preventDefault()
           event.stopPropagation()
           onClose()

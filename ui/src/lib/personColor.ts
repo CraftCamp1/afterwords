@@ -1,6 +1,6 @@
 import { PALETTE } from './tagColor'
 
-// Not the first blue, which is too close to the accent that marks your own notes.
+// Not the first blue, which is too close to the accent colour.
 const COLOURS = PALETTE.slice(1)
 
 /** A fixed colour per name, so a person has the same one wherever they are shown. */

@@ -14,6 +14,14 @@ Object.defineProperty(window, 'matchMedia', {
 Object.assign(HTMLDialogElement.prototype, {
   showModal(this: HTMLDialogElement) {
     this.setAttribute('open', '')
+    // As in a browser: focus moves in, and Escape closes the dialog.
+    this.querySelector<HTMLElement>('[autofocus], button')?.focus()
+    if (!this.dataset.escape) {
+      this.dataset.escape = 'closes'
+      this.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && this.open) this.close()
+      })
+    }
   },
   close(this: HTMLDialogElement) {
     this.removeAttribute('open')

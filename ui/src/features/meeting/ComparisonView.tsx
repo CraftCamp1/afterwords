@@ -161,7 +161,7 @@ function Result({ comparison, stale, onOpenLine, meetingRecorded, choosing }: Re
                 <li
                   key={source.label}
                   className={styles.item}
-                  style={{ '--dot': source.mine ? 'var(--accent)' : personColor(source.author) } as CSSProperties}
+                  style={{ '--dot': source.mine ? 'var(--warm)' : personColor(source.author) } as CSSProperties}
                 >
                   <div className={styles.head}>
                     <h4 className={styles.topic}>{source.mine ? 'Only in your notes' : `Only in the notes from ${source.author}`}</h4>
