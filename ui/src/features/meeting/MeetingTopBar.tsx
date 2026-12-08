@@ -14,8 +14,9 @@ import {
   useTranscript,
   useUpdateMeeting,
 } from '../../api/queries'
-import type { MeetingDetail } from '../../api/types'
+import type { EngineName, MeetingDetail } from '../../api/types'
 import { Button } from '../../components/Button'
+import { EngineSelect } from '../../components/EngineSelect'
 import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
 import { Menu, type MenuItem } from '../../components/Menu'
@@ -83,11 +84,8 @@ export function MeetingTopBar({ detail, onError, flash, onFlash }: Props) {
     <header className={styles.bar}>
       <div className={styles.left}>
         <SidebarButton />
-        <EngineMenu
-          value={meeting.engine}
-          onChange={(engine) => change({ engine })}
-          label={meeting.recorded ? 'Summary engine' : 'Engine'}
-        />
+        {/* A recording's engine is chosen when its summary is redone; notes alone keep the menu for combining. */}
+        {!meeting.recorded && <EngineMenu value={meeting.engine} onChange={(engine) => change({ engine })} label="Engine" />}
         {cloud && (
           <span className={styles.cloud} title={cloud.title}>
             <Icon name="cloud" size={15} />
@@ -217,7 +215,7 @@ function MoreMenu({
   onFlash: (flash: Flash) => void
 }) {
   const { meeting } = detail
-  const [open, setOpen] = useState<'delete' | 'copy' | null>(null)
+  const [open, setOpen] = useState<'delete' | 'copy' | 'redo' | null>(null)
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const drafts = useNoteDrafts()
@@ -448,10 +446,7 @@ function MoreMenu({
       key: 'redo',
       label: 'Redo summary',
       disabled: busy,
-      onSelect: () => {
-        onError(null)
-        redo.mutate(meeting.engine, { onError: (e) => onError(errorText(e)) })
-      },
+      onSelect: () => setOpen('redo'),
     })
   }
   // An older service has neither field: no archive or keep then.
@@ -519,6 +514,29 @@ function MoreMenu({
           }}
         />
       )}
+      {open === 'redo' && (
+        <Popover label="Redo the summary" anchor={anchor} trigger={trigger} align="end" onClose={() => setOpen(null)}>
+          <RedoForm
+            current={meeting.engine}
+            onCancel={() => {
+              setOpen(null)
+              trigger.current?.focus()
+            }}
+            onRedo={(engine) => {
+              setOpen(null)
+              trigger.current?.focus()
+              onError(null)
+              redo.mutate(engine, {
+                // The meeting keeps the engine last used, so a later redo or comparison starts from it.
+                onSuccess: () => {
+                  if (engine !== meeting.engine) update.mutate({ engine }, { onError: (e) => onError(`Not saved: ${errorText(e)}`) })
+                },
+                onError: (e) => onError(errorText(e)),
+              })
+            }}
+          />
+        </Popover>
+      )}
       {open === 'delete' && (
         <Popover label="Delete this meeting?" anchor={anchor} trigger={trigger} align="end" onClose={() => setOpen(null)}>
           <div className={styles.confirm}>
@@ -553,5 +571,39 @@ function MoreMenu({
         </Popover>
       )}
     </div>
+  )
+}
+
+function RedoForm({ current, onCancel, onRedo }: { current: EngineName; onCancel: () => void; onRedo: (engine: EngineName) => void }) {
+  const engines = useEngines()
+  const [engine, setEngine] = useState(current)
+  const status = findEngine(engines.data, engine)
+  const unusable = status != null && !status.usable
+  return (
+    <form
+      className={styles.confirm}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!unusable) onRedo(engine)
+      }}
+    >
+      <p className={styles.confirmTitle}>Redo the summary</p>
+      <EngineSelect value={engine} onChange={setEngine} ariaLabel="Engine" />
+      <p className={styles.confirmText}>
+        {unusable
+          ? (status.reason ?? 'This engine is not ready.')
+          : status
+            ? (cloudNotice(status) ?? 'Nothing leaves this PC.')
+            : WHERE_UNCHECKED}
+      </p>
+      <div className={styles.confirmActions}>
+        <Button size="sm" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button size="sm" variant="accent" type="submit" disabled={unusable} data-autofocus={unusable ? undefined : true}>
+          Redo
+        </Button>
+      </div>
+    </form>
   )
 }

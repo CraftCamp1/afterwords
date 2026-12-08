@@ -66,21 +66,27 @@ function cached(client: QueryClient): string {
   ])
 }
 
-describe('engine menu', () => {
-  it('shows an engine that is not ready as disabled, with what is missing, and links to Settings', async () => {
+describe('redo summary', () => {
+  it('chooses the engine there, says where the text goes, refuses one that is not ready and keeps the choice', async () => {
     const { db, user } = renderApp('default', '#/meetings/1')
     const meeting = db.meetings.find((m) => m.id === 1)
-    if (meeting) meeting.engine = 'openai'
-    await user.click(await screen.findByRole('button', { name: 'Summary engine: llm.example.test' }, WAIT))
-    const apiKey = screen.getByRole('menuitemradio', { name: /^Claude \(API key\)/ })
-    expect(apiKey).toHaveAttribute('aria-disabled', 'true')
-    expect(apiKey).toHaveTextContent('No Claude API key is set.')
-    expect(screen.getByRole('menuitemradio', { name: /^llm\.example\.test/ })).toHaveTextContent('Sent to llm.example.test')
-    await user.click(apiKey)
-    expect(screen.getByRole('menu')).toBeInTheDocument()
-    await user.click(screen.getByRole('menuitem', { name: 'Set up engines in Settings' }))
-    expect(window.location.hash).toBe('#/settings')
-    expect(await screen.findByRole('heading', { name: 'Engines' })).toBeInTheDocument()
+    if (meeting) meeting.engine = 'claude_api'
+    await screen.findByRole('heading', { level: 1, name: /^Weekly sync/ }, WAIT)
+    expect(screen.queryByRole('button', { name: /^Summary engine/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Redo summary' }))
+    const form = screen.getByRole('dialog', { name: 'Redo the summary' })
+    const select = within(form).getByRole('combobox', { name: 'Engine' })
+    expect(select).toHaveValue('claude_api')
+    expect(within(form).getByText('No Claude API key is set.')).toBeInTheDocument()
+    expect(within(form).getByRole('button', { name: 'Redo' })).toBeDisabled()
+
+    await user.selectOptions(select, 'openai')
+    expect(within(form).getByText(/sent to llm\.example\.test/)).toBeInTheDocument()
+    await user.click(within(form).getByRole('button', { name: 'Redo' }))
+    expect(screen.queryByRole('dialog', { name: 'Redo the summary' })).not.toBeInTheDocument()
+    await waitFor(() => expect(meeting?.engine).toBe('openai'))
+    expect(db.jobs.filter((j) => j.meeting_id === 1).at(-1)).toMatchObject({ kind: 'redo', engine: 'openai' })
   })
 })
 
@@ -96,10 +102,11 @@ describe('where the text goes', () => {
     const { db, user } = renderApp('localgeneral', '#/meetings/1')
     const meeting = db.meetings.find((m) => m.id === 1)
     if (meeting) meeting.engine = 'openai'
-    const trigger = await screen.findByRole('button', { name: 'Summary engine: 127.0.0.1' }, WAIT)
+    await screen.findByRole('heading', { level: 1, name: /^Weekly sync/ }, WAIT)
     expect(screen.queryByText(/^Sent to/)).not.toBeInTheDocument()
-    await user.click(trigger)
-    expect(screen.getByRole('menuitemradio', { name: /^127\.0\.0\.1/ })).toHaveTextContent('Stays on this PC')
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Redo summary' }))
+    expect(within(screen.getByRole('dialog', { name: 'Redo the summary' })).getByText('Nothing leaves this PC.')).toBeInTheDocument()
   })
 
   it('says where the text goes for each engine in Settings', async () => {
