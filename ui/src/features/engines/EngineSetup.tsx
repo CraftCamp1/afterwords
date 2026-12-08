@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ApiError, errorText } from '../../api/errors'
 import { keys, testEngine, useSettings, useUpdateEngine, useUpdateSettings } from '../../api/queries'
 import type { EngineName, EnginePatch, EngineStatus } from '../../api/types'
+import { Advanced } from '../../components/Advanced'
 import { Button } from '../../components/Button'
 import { Field } from '../../components/Field'
 import { Icon } from '../../components/Icon'
@@ -156,13 +157,15 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
               saved: ownDisplayName(status),
               onSave: (v) => saveEngine('display_name', v),
             })}
-            {field('context_tokens', {
-              label: 'Context size (tokens)',
-              hint: "The model's context window, at least 4096.",
-              saved: String(status.context_tokens ?? ''),
-              inputMode: 'numeric',
-              onSave: saveContext,
-            })}
+            <Advanced>
+              {field('context_tokens', {
+                label: 'Context size (tokens)',
+                hint: "The model's context window, at least 4096.",
+                saved: String(status.context_tokens ?? ''),
+                inputMode: 'numeric',
+                onSave: saveContext,
+              })}
+            </Advanced>
           </div>
         </>
       ) : (

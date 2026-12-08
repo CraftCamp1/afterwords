@@ -2,6 +2,7 @@ import { useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useSpeakersStatus, useSpeakersToken } from '../../api/queries'
 import type { Settings, SpeakerBackend } from '../../api/types'
+import { Advanced } from '../../components/Advanced'
 import { Button } from '../../components/Button'
 import { Checkbox } from '../../components/Checkbox'
 import { Field } from '../../components/Field'
@@ -23,21 +24,6 @@ export function SpeakersSettings({ settings }: { settings: Settings }) {
     >
       {(d) => (
         <div className={styles.grid}>
-          <fieldset className={cx(styles.themes, styles.wide)}>
-            <legend className={styles.sectionText}>Speaker model</legend>
-            {BACKENDS.map(({ value, label }) => (
-              <label key={value} className={styles.radio}>
-                <input
-                  type="radio"
-                  className={controls.radio}
-                  name="speaker_backend"
-                  checked={d.get('speaker_backend') === value}
-                  onChange={() => d.choose('speaker_backend', value)}
-                />
-                {label}
-              </label>
-            ))}
-          </fieldset>
           <div className={styles.wide}>
             <SpeakersStatusPanel />
           </div>
@@ -49,16 +35,34 @@ export function SpeakersSettings({ settings }: { settings: Settings }) {
               onChange={(v) => d.choose('label_speakers_default', v)}
             />
           </div>
-          <NumberField
-            label="Longest computer audio to label (minutes)"
-            hint="Longer meetings get no labels."
-            value={d.get('speaker_labels_max_minutes')}
-            onChange={(v) => d.set('speaker_labels_max_minutes', v)}
-            onBlur={d.commit}
-            onInvalid={() => d.discard('speaker_labels_max_minutes')}
-            min={1}
-            max={600}
-          />
+          {/* The token asked for below comes from this choice, so it stays in sight. */}
+          <Advanced open={d.get('speaker_backend') !== 'sherpa-onnx'}>
+            <fieldset className={cx(styles.themes, styles.wide)}>
+              <legend className={styles.sectionText}>Speaker model</legend>
+              {BACKENDS.map(({ value, label }) => (
+                <label key={value} className={styles.radio}>
+                  <input
+                    type="radio"
+                    className={controls.radio}
+                    name="speaker_backend"
+                    checked={d.get('speaker_backend') === value}
+                    onChange={() => d.choose('speaker_backend', value)}
+                  />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+            <NumberField
+              label="Longest computer audio to label (minutes)"
+              hint="Longer meetings get no labels."
+              value={d.get('speaker_labels_max_minutes')}
+              onChange={(v) => d.set('speaker_labels_max_minutes', v)}
+              onBlur={d.commit}
+              onInvalid={() => d.discard('speaker_labels_max_minutes')}
+              min={1}
+              max={600}
+            />
+          </Advanced>
         </div>
       )}
     </SettingsSection>

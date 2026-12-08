@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useDevices, useSettings, useSpeechDevices } from '../../api/queries'
 import type { Settings } from '../../api/types'
+import { Advanced } from '../../components/Advanced'
 import { ErrorState, Loading } from '../../components/States'
 import controls from '../../styles/controls.module.css'
 import { hasRetention } from '../../lib/retention'
@@ -173,25 +174,27 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
             />
             {d.get('transcriber') === 'openvino' ? (
               <>
-                <SelectField
-                  label="Device"
-                  value={d.get('openvino_device')}
-                  onChange={(v) => d.choose('openvino_device', v)}
-                  options={speechDeviceOptions(speech, d.get('openvino_device'))}
-                />
                 <TextField
                   label="Model"
                   value={d.get('openvino_model')}
                   onChange={(v) => d.set('openvino_model', v)}
                   onBlur={d.commit}
                 />
-                <TextField
-                  label="Model revision"
-                  hint="Empty takes the latest."
-                  value={d.get('openvino_model_revision')}
-                  onChange={(v) => d.set('openvino_model_revision', v)}
-                  onBlur={d.commit}
-                />
+                <Advanced>
+                  <SelectField
+                    label="Device"
+                    value={d.get('openvino_device')}
+                    onChange={(v) => d.choose('openvino_device', v)}
+                    options={speechDeviceOptions(speech, d.get('openvino_device'))}
+                  />
+                  <TextField
+                    label="Model revision"
+                    hint="Empty takes the latest."
+                    value={d.get('openvino_model_revision')}
+                    onChange={(v) => d.set('openvino_model_revision', v)}
+                    onBlur={d.commit}
+                  />
+                </Advanced>
               </>
             ) : (
               <>
@@ -201,29 +204,31 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
                   onChange={(v) => d.set('whisper_model', v)}
                   onBlur={d.commit}
                 />
-                <TextField
-                  label="Language detection model"
-                  hint="Empty uses the model above."
-                  value={d.get('whisper_detect_model')}
-                  onChange={(v) => d.set('whisper_detect_model', v)}
-                  onBlur={d.commit}
-                />
-                <SelectField
-                  label="Compute type"
-                  value={d.get('whisper_compute_type')}
-                  onChange={(v) => d.choose('whisper_compute_type', v)}
-                  options={COMPUTE_TYPES.map((t) => ({ value: t, label: t }))}
-                />
-                <NumberField
-                  label="Batch size"
-                  hint="Higher is faster and uses more memory."
-                  value={d.get('whisper_batch_size')}
-                  onChange={(v) => d.set('whisper_batch_size', v)}
-                  onBlur={d.commit}
-                  onInvalid={() => d.discard('whisper_batch_size')}
-                  min={1}
-                  max={64}
-                />
+                <Advanced>
+                  <TextField
+                    label="Language detection model"
+                    hint="Empty uses the model above."
+                    value={d.get('whisper_detect_model')}
+                    onChange={(v) => d.set('whisper_detect_model', v)}
+                    onBlur={d.commit}
+                  />
+                  <SelectField
+                    label="Compute type"
+                    value={d.get('whisper_compute_type')}
+                    onChange={(v) => d.choose('whisper_compute_type', v)}
+                    options={COMPUTE_TYPES.map((t) => ({ value: t, label: t }))}
+                  />
+                  <NumberField
+                    label="Batch size"
+                    hint="Higher is faster and uses more memory."
+                    value={d.get('whisper_batch_size')}
+                    onChange={(v) => d.set('whisper_batch_size', v)}
+                    onBlur={d.commit}
+                    onInvalid={() => d.discard('whisper_batch_size')}
+                    min={1}
+                    max={64}
+                  />
+                </Advanced>
               </>
             )}
           </div>

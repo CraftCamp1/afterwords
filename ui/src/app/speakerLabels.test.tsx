@@ -127,9 +127,16 @@ describe('speaker labels', () => {
     expect(await within(section).findByRole('radio', { name: 'Built in (no account)' })).toBeChecked()
     expect(await within(section).findByText(/about 33 MB, from GitHub/)).toBeInTheDocument()
     expect(within(section).queryByLabelText('Hugging Face token')).not.toBeInTheDocument()
+    const advanced = within(section).getByText('Advanced').closest('details')
+    expect(advanced).not.toHaveAttribute('open')
+    await user.click(within(section).getByText('Advanced'))
     await user.click(within(section).getByRole('radio', { name: 'pyannote (needs a Hugging Face account)' }))
     expect(await within(section).findByLabelText('Hugging Face token')).toBeInTheDocument()
     expect(db.settings.speaker_backend).toBe('pyannote')
+    expect(advanced).toHaveAttribute('open')
+    await user.click(within(section).getByRole('radio', { name: 'Built in (no account)' }))
+    await waitFor(() => expect(db.settings.speaker_backend).toBe('sherpa-onnx'))
+    expect(advanced).toHaveAttribute('open')
   })
 
   it('saves the token write-only and never shows it again', async () => {
