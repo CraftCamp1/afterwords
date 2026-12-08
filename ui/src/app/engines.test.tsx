@@ -80,6 +80,7 @@ describe('redo summary', () => {
     expect(select).toHaveValue('claude_api')
     expect(within(form).getByText('No Claude API key is set.')).toBeInTheDocument()
     expect(within(form).getByRole('button', { name: 'Redo' })).toBeDisabled()
+    expect(within(form).getByRole('button', { name: 'Set up in Settings' })).toBeInTheDocument()
 
     await user.selectOptions(select, 'openai')
     expect(within(form).getByText(/sent to llm\.example\.test/)).toBeInTheDocument()

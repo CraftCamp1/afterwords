@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { use, useCallback, useEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
 import {
   exportText,
@@ -14,7 +14,8 @@ import {
   useTranscript,
   useUpdateMeeting,
 } from '../../api/queries'
-import type { EngineName, MeetingDetail } from '../../api/types'
+import type { EngineName, FilePart, MeetingDetail } from '../../api/types'
+import { ENGINES_SECTION_ID, OpenSettingsContext } from '../../app/openSettings'
 import { Button } from '../../components/Button'
 import { EngineSelect } from '../../components/EngineSelect'
 import floating from '../../components/Floating.module.css'
@@ -33,10 +34,11 @@ import {
 } from '../../lib/engines'
 import type { MeetingState } from '../../lib/status'
 import { chooseSaveFolder } from '../../lib/saveFolder'
-import { EXPORT_CONTENTS, exportParts, readExportContents, saveExportContents } from '../../lib/exportContents'
+import { EXPORT_CONTENTS, exportParts, readExportContents, saveExportContents, type ExportContents } from '../../lib/exportContents'
 import { FLASH_MS, useSavedFlash } from '../../lib/useSavedFlash'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { CopyForLlm } from './CopyForLlm'
+import { ExportForm, type ExportChoice } from './ExportForm'
 import { EngineMenu } from './EngineMenu'
 import { combinedKey, saveTypedText, useCombinedDraft, useCombinedDrafts } from './combinedDraftsContext'
 import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
@@ -215,7 +217,7 @@ function MoreMenu({
   onFlash: (flash: Flash) => void
 }) {
   const { meeting } = detail
-  const [open, setOpen] = useState<'delete' | 'copy' | 'redo' | null>(null)
+  const [open, setOpen] = useState<'delete' | 'copy' | 'redo' | 'export' | null>(null)
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const drafts = useNoteDrafts()
@@ -274,9 +276,9 @@ function MoreMenu({
   const failed = (e: unknown) => onError(`Export failed: ${errorText(e)}`)
   const hasCombined = Boolean((combinedDraft?.text ?? detail.comparison?.body_markdown ?? '').trim())
   const hasSummary = Boolean(detail.summary?.body_markdown.trim())
-  const parts = exportParts(contents, { summary: hasSummary, combined: hasCombined })
+  const partsFor = (chosen: ExportContents) => exportParts(chosen, { summary: hasSummary, combined: hasCombined })
 
-  const saveAs = (to: typeof exportFile) => () => {
+  const saveAs = (to: typeof exportFile) => (parts: FilePart[]) => {
     onError(null)
     void saveNotes().then(async (saved) => {
       if (!saved) return
@@ -290,7 +292,7 @@ function MoreMenu({
   }
   const saveFile = saveAs(exportFile)
   const saveWord = saveAs(exportWord)
-  const sendToObsidian = () => {
+  const sendToObsidian = (parts: FilePart[]) => {
     onError(null)
     void saveNotes().then((saved) => {
       if (!saved) return
@@ -302,7 +304,7 @@ function MoreMenu({
     })
   }
 
-  const print = () => {
+  const print = (parts: FilePart[]) => {
     onError(null)
     void saveNotes().then((saved) => {
       if (!saved) return
@@ -342,6 +344,19 @@ function MoreMenu({
 
   const logseqBlocked = unfinished ?? logseqProblem?.replace(/\.$/, '')
   const obsidianBlocked = unfinished ?? folders.data?.obsidian_problem?.replace(/\.$/, '')
+  const targets: (ExportChoice<string> & { run: (parts: FilePart[]) => void })[] = [
+    { value: 'file', label: 'Markdown file', run: saveFile },
+    { value: 'word', label: 'Word file', run: saveWord },
+    { value: 'print', label: 'Print or PDF', run: print },
+    ...(folders.data?.obsidian_vault_dir
+      ? [{ value: 'obsidian', label: 'Obsidian', disabled: obsidianBlocked != null, hint: obsidianBlocked, run: sendToObsidian }]
+      : []),
+    // With a database graph chosen and no graph folder set, the folder export only adds a dead row.
+    ...(dbGraph && folders.data?.logseq_graph_dir === ''
+      ? []
+      : [{ value: 'logseq', label: 'Logseq', disabled: logseqBlocked != null, hint: logseqBlocked, run: sendToLogseq }]),
+    ...(dbGraph ? [{ value: 'logseq-db', label: `Logseq graph "${dbGraph}"`, run: sendToLogseqDb }] : []),
+  ]
   const items: MenuItem[] = [
     {
       key: 'copy-llm',
@@ -350,82 +365,13 @@ function MoreMenu({
       hint: nothingToCopy ? 'Nothing to copy yet' : undefined,
       onSelect: () => setOpen('copy'),
     },
-    ...EXPORT_CONTENTS.map(({ value, label }) => {
-      const missing = value === 'combined' ? !hasCombined : !hasSummary
-      return {
-        key: `contents-${value}`,
-        group: 'Export contains',
-        label,
-        checked: contents === value,
-        disabled: missing,
-        hint: missing ? (value === 'combined' ? 'No combined summary yet' : 'No summary yet') : undefined,
-        onSelect: () => {
-          setContents(value)
-          saveExportContents(value)
-        },
-      }
-    }),
     {
-      key: 'save-file',
-      group: 'Export to',
-      label: 'Markdown file',
+      key: 'export',
+      label: 'Export',
       disabled: unfinished != null,
       hint: unfinished ?? undefined,
-      onSelect: saveFile,
+      onSelect: () => setOpen('export'),
     },
-    {
-      key: 'save-word',
-      group: 'Export to',
-      label: 'Word file',
-      disabled: unfinished != null,
-      hint: unfinished ?? undefined,
-      onSelect: saveWord,
-    },
-    {
-      key: 'print',
-      group: 'Export to',
-      label: 'Print or PDF',
-      disabled: unfinished != null,
-      hint: unfinished ?? undefined,
-      onSelect: print,
-    },
-    ...(folders.data?.obsidian_vault_dir
-      ? [
-          {
-            key: 'obsidian',
-            group: 'Export to',
-            label: 'Obsidian',
-            disabled: obsidianBlocked != null,
-            hint: obsidianBlocked,
-            onSelect: sendToObsidian,
-          },
-        ]
-      : []),
-    // With a database graph chosen and no graph folder set, the folder export only adds a dead row.
-    ...(dbGraph && folders.data?.logseq_graph_dir === ''
-      ? []
-      : [
-          {
-            key: 'logseq',
-            group: 'Export to',
-            label: 'Logseq',
-            disabled: logseqBlocked != null,
-            hint: logseqBlocked,
-            onSelect: sendToLogseq,
-          },
-        ]),
-    ...(dbGraph
-      ? [
-          {
-            key: 'logseq-db',
-            group: 'Export to',
-            label: `Logseq graph "${dbGraph}"`,
-            disabled: unfinished != null,
-            hint: unfinished ?? undefined,
-            onSelect: sendToLogseqDb,
-          },
-        ]
-      : []),
   ]
   // A meeting without a recording has no transcript, so no summary to retry or redo.
   if (meeting.recorded && state.kind === 'failed' && state.summary) {
@@ -514,6 +460,29 @@ function MoreMenu({
           }}
         />
       )}
+      {open === 'export' && (
+        <Popover label="Export" anchor={anchor} trigger={trigger} align="end" onClose={() => setOpen(null)}>
+          <ExportForm
+            contents={contents}
+            contentChoices={EXPORT_CONTENTS.map(({ value, label }) => {
+              const missing = value === 'combined' ? !hasCombined : !hasSummary
+              return { value, label, disabled: missing, hint: missing ? (value === 'combined' ? 'No combined summary yet' : 'No summary yet') : undefined }
+            })}
+            targets={targets}
+            onCancel={() => {
+              setOpen(null)
+              trigger.current?.focus()
+            }}
+            onExport={(chosen, target) => {
+              setOpen(null)
+              trigger.current?.focus()
+              setContents(chosen)
+              saveExportContents(chosen)
+              targets.find((t) => t.value === target)?.run(partsFor(chosen))
+            }}
+          />
+        </Popover>
+      )}
       {open === 'redo' && (
         <Popover label="Redo the summary" anchor={anchor} trigger={trigger} align="end" onClose={() => setOpen(null)}>
           <RedoForm
@@ -579,6 +548,7 @@ function RedoForm({ current, onCancel, onRedo }: { current: EngineName; onCancel
   const [engine, setEngine] = useState(current)
   const status = findEngine(engines.data, engine)
   const unusable = status != null && !status.usable
+  const openSettings = use(OpenSettingsContext)
   return (
     <form
       className={styles.confirm}
@@ -597,6 +567,11 @@ function RedoForm({ current, onCancel, onRedo }: { current: EngineName; onCancel
             : WHERE_UNCHECKED}
       </p>
       <div className={styles.confirmActions}>
+        {unusable && (
+          <Button size="sm" variant="ghost" onClick={() => openSettings(ENGINES_SECTION_ID)}>
+            Set up in Settings
+          </Button>
+        )}
         <Button size="sm" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>

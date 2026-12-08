@@ -52,6 +52,22 @@ async function openMore(user: ReturnType<typeof userEvent.setup>) {
   return screen.getByRole('menu', { name: 'More actions' })
 }
 
+async function openExport(user: ReturnType<typeof userEvent.setup>) {
+  const menu = await openMore(user)
+  await user.click(within(menu).getByRole('menuitem', { name: 'Export' }))
+  return screen.getByRole('dialog', { name: 'Export' })
+}
+
+/** Exports through the Export dialog once the target can be chosen. */
+async function exportTo(user: ReturnType<typeof userEvent.setup>, target: string, contents?: string) {
+  const dialog = await openExport(user)
+  if (contents) await user.click(within(dialog).getByRole('radio', { name: contents }))
+  const radio = await within(dialog).findByRole('radio', { name: target })
+  await waitFor(() => expect(radio).toBeEnabled())
+  await user.click(radio)
+  await user.click(within(dialog).getByRole('button', { name: 'Export' }))
+}
+
 describe('copy', () => {
   it('copies the chosen parts with the header, and remembers the choice', async () => {
     const { user } = renderApp('default', '#/meetings/1')
@@ -167,8 +183,7 @@ describe('copy', () => {
 describe('save and send', () => {
   it('saves a Markdown file and shows its path in the status text', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
-    await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Markdown file' }))
+    await exportTo(user, 'Markdown file')
     const path = await screen.findByText(/^C:\\Users\\you\\Documents\\AfterWords\\.+ Weekly sync- release planning\.md$/)
     const status = path.closest('[title]')
     expect(status).toHaveTextContent(/^Saved to/)
@@ -178,29 +193,27 @@ describe('save and send', () => {
     expect(screen.queryAllByRole('status').some((el) => el.textContent.includes('Saved to'))).toBe(false)
   })
 
-  it('exports the full summary without the transcript, or the contents chosen in the menu', async () => {
+  it('exports the full summary without the transcript, or the contents chosen, and keeps both choices', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
-    const menu = await openMore(user)
-    const contents = within(menu).getByRole('group', { name: 'Export contains' })
-    expect(within(contents).getByRole('menuitemradio', { name: 'Full summary' })).toHaveAttribute('aria-checked', 'true')
-    await user.click(within(menu).getByRole('menuitem', { name: 'Markdown file' }))
+    const dialog = await openExport(user)
+    expect(within(dialog).getByRole('radio', { name: 'Full summary' })).toBeChecked()
+    await user.keyboard('{Escape}')
+    await exportTo(user, 'Markdown file')
     await screen.findByText(/Weekly sync- release planning\.md$/)
     expect(db.exportedParts).toEqual(['summary'])
 
-    await openMore(user)
-    await user.click(screen.getByRole('menuitemradio', { name: 'Executive summary' }))
-    await openMore(user)
-    expect(screen.getByRole('menuitemradio', { name: 'Executive summary' })).toHaveAttribute('aria-checked', 'true')
-    await user.click(screen.getByRole('menuitem', { name: 'Word file' }))
+    await exportTo(user, 'Word file', 'Executive summary')
     await screen.findByText(/Weekly sync- release planning\.docx$/)
     expect(db.exportedParts).toEqual(['executive'])
     expect(localStorage.getItem('meetingnotes.exportContents')).toBe('executive')
+    const again = await openExport(user)
+    expect(within(again).getByRole('radio', { name: 'Executive summary' })).toBeChecked()
+    expect(within(again).getByRole('radio', { name: 'Word file' })).toBeChecked()
   })
 
   it('saves a Word file beside the Markdown file', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
-    await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Word file' }))
+    await exportTo(user, 'Word file')
     const path = await screen.findByText(/^C:\\Users\\you\\Documents\\AfterWords\\.+ Weekly sync- release planning\.docx$/)
     expect(path.closest('[title]')).toHaveTextContent(/^Saved to/)
     expect(db.exported.size).toBe(1)
@@ -208,28 +221,26 @@ describe('save and send', () => {
 
   it('offers Obsidian once a vault is set, and says why when the folder is gone', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
-    const menu = await openMore(user)
-    await within(menu).findByRole('menuitem', { name: /^Logseq/ })
-    expect(within(menu).queryByRole('menuitem', { name: /^Obsidian/ })).not.toBeInTheDocument()
+    const dialog = await openExport(user)
+    expect(await within(dialog).findByRole('radio', { name: 'Logseq' })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('radio', { name: 'Obsidian' })).not.toBeInTheDocument()
     await user.keyboard('{Escape}')
     cleanupAndStop()
 
     const second = renderApp('default', '#/meetings/1')
     second.db.settings.obsidian_vault_dir = 'D:\\Vault'
-    await openMore(second.user)
-    await second.user.click(await screen.findByRole('menuitem', { name: 'Obsidian' }))
+    await exportTo(second.user, 'Obsidian')
     await screen.findByText(/^Sent to Obsidian:/)
     expect(screen.getByText(/^D:\\Vault\\Meetings\\.+\.md$/)).toBeInTheDocument()
-    await openMore(second.user)
-    await second.user.click(screen.getByRole('menuitem', { name: 'Obsidian' }))
+    await exportTo(second.user, 'Obsidian')
     await screen.findByText(/^Updated in Obsidian:/)
     cleanupAndStop()
 
     const third = renderApp('default', '#/meetings/1')
     third.db.settings.obsidian_vault_dir = 'D:\\missing'
-    const blocked = await within(await openMore(third.user)).findByRole('menuitem', { name: /^Obsidian/ })
-    expect(blocked).toHaveAttribute('aria-disabled', 'true')
-    expect(blocked).toHaveTextContent('The Obsidian vault folder does not exist')
+    const blocked = within(await openExport(third.user)).getByRole('radio', { name: 'Obsidian' })
+    await waitFor(() => expect(blocked).toBeDisabled())
+    expect(blocked).toHaveAccessibleDescription(/The Obsidian vault folder does not exist/)
     expect(db.exported.size).toBe(0)
   })
 
@@ -237,15 +248,13 @@ describe('save and send', () => {
     const { user } = renderApp('default', '#/meetings/1')
     const print = vi.fn()
     vi.stubGlobal('print', print)
-    await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Print or PDF' }))
+    await exportTo(user, 'Print or PDF')
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
     const sheet = document.querySelector('.print-sheet')
     expect(sheet).toHaveTextContent('Weekly sync: release planning')
     expect(sheet?.parentElement).toBe(document.body)
     // Without afterprint the sheet stays, and printing again still opens the dialog.
-    await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Print or PDF' }))
+    await exportTo(user, 'Print or PDF')
     await waitFor(() => expect(print).toHaveBeenCalledTimes(2))
     window.dispatchEvent(new Event('afterprint'))
     await waitFor(() => expect(document.querySelector('.print-sheet')).not.toBeInTheDocument())
@@ -254,14 +263,10 @@ describe('save and send', () => {
 
   it('does not export a meeting that is still being processed', async () => {
     const { user, db } = renderApp('default', '#/meetings/7')
-    db.settings.logseq_graph_dir = 'D:\\Notes\\graph'
     const menu = await openMore(user)
-    for (const name of [/^Markdown file/, /^Word file/, /^Print or PDF/, /^Logseq/]) {
-      const item = within(menu).getByRole('menuitem', { name })
-      await waitFor(() => expect(item).toHaveTextContent('Still being processed'))
-      expect(item).toHaveAttribute('aria-disabled', 'true')
-      expect(within(menu).getByRole('group', { name: 'Export to' })).toContainElement(item)
-    }
+    const item = within(menu).getByRole('menuitem', { name: /^Export/ })
+    await waitFor(() => expect(item).toHaveTextContent('Still being processed'))
+    expect(item).toHaveAttribute('aria-disabled', 'true')
     expect(db.exported.size).toBe(0)
   })
 
@@ -270,8 +275,7 @@ describe('save and send', () => {
     server.use(http.put(url('/meetings/:id/note'), () => HttpResponse.json({ detail: 'disk full' }, { status: 503 })))
     await openTab(user, 'Your notes')
     await user.type(await screen.findByRole('textbox', { name: 'Your notes' }), ' more')
-    await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Markdown file' }))
+    await exportTo(user, 'Markdown file')
     expect(await screen.findByText(/^Notes not saved, so nothing was exported/)).toBeInTheDocument()
     expect(db.exported.size).toBe(0)
   })
@@ -279,52 +283,43 @@ describe('save and send', () => {
   it('shows why a file could not be saved', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     db.exportFailure = { status: 503, detail: 'The export could not be written (PermissionError).' }
-    await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Markdown file' }))
+    await exportTo(user, 'Markdown file')
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Export failed: The export could not be written (PermissionError).',
     )
   })
 
-  it('keeps Send to Logseq unavailable until the folder is set', async () => {
+  it('keeps Logseq unavailable until the folder is set', async () => {
     const { user } = renderApp('default', '#/meetings/1')
-    const menu = await openMore(user)
-    const item = await within(menu).findByRole('menuitem', { name: /^Logseq/ })
-    await waitFor(() => expect(item).toHaveAttribute('aria-disabled', 'true'))
-    expect(item).toHaveTextContent('Set the Logseq folder in Settings')
-    await user.click(item)
-    expect(screen.getByRole('menu')).toBeInTheDocument()
+    const radio = await within(await openExport(user)).findByRole('radio', { name: 'Logseq' })
+    await waitFor(() => expect(radio).toBeDisabled())
+    expect(radio).toHaveAccessibleDescription('Set the Logseq folder in Settings')
   })
 
   it('sends to Logseq once the folder is set, and says when it updated the page', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     db.settings.logseq_graph_dir = 'D:\\Notes\\graph'
-    await openMore(user)
-    const item = screen.getByRole('menuitem', { name: 'Logseq' })
-    await waitFor(() => expect(item).not.toHaveAttribute('aria-disabled'))
-    await user.click(item)
+    await exportTo(user, 'Logseq')
     await screen.findByText(/^\d{4}-\d{2}-\d{2} Weekly sync- release planning$/)
     expect(screen.getByText(/^Sent to Logseq:/)).toBeInTheDocument()
-    await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Logseq' }))
+    await exportTo(user, 'Logseq')
     await screen.findByText(/^Updated in Logseq:/)
   })
 
   it('sends to the chosen Logseq database graph, and shows why when another graph is open', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     db.logseqDb = { chosen: 'Demo', open: 'Other', token: true, running: true }
-    await openMore(user)
-    const item = await screen.findByRole('menuitem', { name: 'Logseq graph "Demo"' })
+    const dialog = await openExport(user)
+    await within(dialog).findByRole('radio', { name: 'Logseq graph "Demo"' })
     // No graph folder is set, so the folder export is not offered beside it.
-    expect(screen.queryByRole('menuitem', { name: 'Logseq' })).not.toBeInTheDocument()
-    await user.click(item)
+    expect(within(dialog).queryByRole('radio', { name: 'Logseq' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await exportTo(user, 'Logseq graph "Demo"')
     expect(await screen.findByRole('alert')).toHaveTextContent('The graph "Other" is open in Logseq')
     db.logseqDb.open = 'Demo'
-    await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Logseq graph "Demo"' }))
+    await exportTo(user, 'Logseq graph "Demo"')
     await screen.findByText(/^Sent to Logseq graph "Demo":/)
-    await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Logseq graph "Demo"' }))
+    await exportTo(user, 'Logseq graph "Demo"')
     await screen.findByText(/^Updated in Logseq graph "Demo":/)
   })
 })

@@ -368,7 +368,7 @@ describe('the app against the mock service', () => {
     const menu = screen.getByRole('menu', { name: 'More actions' })
     expect(within(menu).getByRole('menuitem', { name: 'Copy' })).toHaveFocus()
     await user.keyboard('{ArrowDown}')
-    expect(within(menu).getByRole('menuitemradio', { name: 'Executive summary' })).toHaveFocus()
+    expect(within(menu).getByRole('menuitem', { name: 'Export' })).toHaveFocus()
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(more).toHaveFocus()
