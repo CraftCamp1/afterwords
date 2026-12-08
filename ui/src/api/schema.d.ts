@@ -361,8 +361,9 @@ export interface paths {
         get?: never;
         /**
          * Set Choice
-         * @description Chooses one claim of a disagreement, or keeping both. 404 when the comparison has no such
-         *     disagreement, 422 when the claim is not one of its claims, 409 for an earlier version.
+         * @description Chooses one claim of a disagreement, keeping both, or keeping several of three or more open
+         *     while the rest are left out. 404 when the comparison has no such disagreement, 422 when a
+         *     claim is not one of its claims, 409 for an earlier version.
          */
         put: operations["setComparisonChoice"];
         post?: never;
@@ -2355,12 +2356,17 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "claim" | "both";
+            kind: "claim" | "both" | "several";
             /**
              * Claim
              * @description Needed with kind claim: the claim's position
              */
             claim?: number | null;
+            /**
+             * Claims
+             * @description Needed with kind several: two or more positions, fewer than the disagreement has
+             */
+            claims?: number[] | null;
         };
         /** CodeInsight */
         CodeInsight: {
@@ -3059,15 +3065,20 @@ export interface components {
         DisagreementChoice: {
             /**
              * Kind
-             * @description claim: one claim is right; both: keep both open
+             * @description claim: one claim is right; both: keep all open; several: keep some open, drop the rest
              * @enum {string}
              */
-            kind: "claim" | "both";
+            kind: "claim" | "both" | "several";
             /**
              * Claim
              * @description With claim: the claim's position in claims, from 0; else null
              */
             claim: number | null;
+            /**
+             * Claims
+             * @description With several: the positions kept open, ascending; else null
+             */
+            claims?: number[] | null;
         };
         /** DisagreementClaim */
         DisagreementClaim: {

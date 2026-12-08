@@ -1871,7 +1871,7 @@
           "compare"
         ],
         "summary": "Set Choice",
-        "description": "Chooses one claim of a disagreement, or keeping both. 404 when the comparison has no such\ndisagreement, 422 when the claim is not one of its claims, 409 for an earlier version.",
+        "description": "Chooses one claim of a disagreement, keeping both, or keeping several of three or more open\nwhile the rest are left out. 404 when the comparison has no such disagreement, 422 when a\nclaim is not one of its claims, 409 for an earlier version.",
         "operationId": "setComparisonChoice",
         "parameters": [
           {
@@ -10066,7 +10066,8 @@
             "type": "string",
             "enum": [
               "claim",
-              "both"
+              "both",
+              "several"
             ],
             "title": "Kind"
           },
@@ -10082,6 +10083,24 @@
             ],
             "title": "Claim",
             "description": "Needed with kind claim: the claim's position"
+          },
+          "claims": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer",
+                  "maximum": 10000.0,
+                  "minimum": 0.0
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claims",
+            "description": "Needed with kind several: two or more positions, fewer than the disagreement has"
           }
         },
         "additionalProperties": false,
@@ -11620,10 +11639,11 @@
             "type": "string",
             "enum": [
               "claim",
-              "both"
+              "both",
+              "several"
             ],
             "title": "Kind",
-            "description": "claim: one claim is right; both: keep both open"
+            "description": "claim: one claim is right; both: keep all open; several: keep some open, drop the rest"
           },
           "claim": {
             "anyOf": [
@@ -11636,6 +11656,21 @@
             ],
             "title": "Claim",
             "description": "With claim: the claim's position in claims, from 0; else null"
+          },
+          "claims": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claims",
+            "description": "With several: the positions kept open, ascending; else null"
           }
         },
         "type": "object",

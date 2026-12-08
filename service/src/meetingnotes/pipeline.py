@@ -360,8 +360,9 @@ def apply_choices(ctx: PipelineContext, job: Job, on_progress: Progress) -> None
         compare_notes.Resolution(
             topic=d["topic"],
             claims=tuple(c["text"] for c in d["claims"]),
-            chosen=chosen.get(i),
-            per_recording=chosen.get(i) is not None and chosen.get(i) == suggestions[i],
+            chosen=c if isinstance(c := chosen.get(i), int) else None,
+            per_recording=isinstance(c, int) and c == suggestions[i],
+            among=c if isinstance(c, tuple) else (),
         )
         for i, d in enumerate(disagreements)
     ]

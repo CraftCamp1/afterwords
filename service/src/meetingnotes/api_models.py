@@ -531,8 +531,13 @@ class TranscriptEvidence(BaseModel):
 
 
 class DisagreementChoice(BaseModel):
-    kind: Literal["claim", "both"] = Field(description="claim: one claim is right; both: keep both open")
+    kind: Literal["claim", "both", "several"] = Field(
+        description="claim: one claim is right; both: keep all open; several: keep some open, drop the rest"
+    )
     claim: int | None = Field(description="With claim: the claim's position in claims, from 0; else null")
+    claims: list[int] | None = Field(
+        default=None, description="With several: the positions kept open, ascending; else null"
+    )
 
 
 class Disagreement(BaseModel):
@@ -591,8 +596,13 @@ class Comparison(ComparisonVersion):
 
 
 class ChoiceBody(Request):
-    kind: Literal["claim", "both"]
+    kind: Literal["claim", "both", "several"]
     claim: int | None = Field(default=None, ge=0, description="Needed with kind claim: the claim's position")
+    claims: list[Position] | None = Field(
+        default=None,
+        max_length=50,
+        description="Needed with kind several: two or more positions, fewer than the disagreement has",
+    )
 
 
 class ApplyChoicesRequest(Request):

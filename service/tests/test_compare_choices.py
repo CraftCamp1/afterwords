@@ -58,6 +58,10 @@ def apply_reply(user: str) -> str:
         claims = re.findall(r"^- (.+)$", block, re.MULTILINE)
         chosen = re.search(r'^Choice: "(.+)"\.', block, re.MULTILINE)
         marking = f"(to confirm: {claims[0]} or {claims[1]})"
+        kept = re.search(r"with only these values: (.+)\. Leave", block)
+        if kept:
+            values = re.findall(r'"([^"]+)"', kept.group(1))
+            draft = draft.replace(marking, f"(to confirm: {' or '.join(values)})")
         if chosen:
             mark = f" {compare.PER_RECORDING}" if "Mark it" in block else ""
             draft = draft.replace(marking, chosen.group(1) + mark)
@@ -115,13 +119,13 @@ def test_a_choice_is_set_changed_and_counted(cdeps):
     with client_for(cdeps) as client:
         first = client.put(choice_url(meeting_id, comparison_id, 0), json={"kind": "claim", "claim": 0})
         assert first.status_code == 200
-        assert first.json()["disagreements"][0]["choice"] == {"kind": "claim", "claim": 0}
+        assert first.json()["disagreements"][0]["choice"] == {"kind": "claim", "claim": 0, "claims": None}
         assert (first.json()["open_choices"], first.json()["suggested_open"]) == (2, 1)
         both = client.put(choice_url(meeting_id, comparison_id, 2), json={"kind": "both"}).json()
-        assert both["disagreements"][2]["choice"] == {"kind": "both", "claim": None}
+        assert both["disagreements"][2]["choice"] == {"kind": "both", "claim": None, "claims": None}
         body = {"kind": "claim", "claim": 1}
         changed = client.put(choice_url(meeting_id, comparison_id, 0), json=body).json()
-        assert changed["disagreements"][0]["choice"] == {"kind": "claim", "claim": 1}
+        assert changed["disagreements"][0]["choice"] == {"kind": "claim", "claim": 1, "claims": None}
         assert (changed["open_choices"], changed["suggested_open"]) == (1, 1)
         detail = client.get(f"/meetings/{meeting_id}").json()["comparison"]
     assert detail["open_choices"] == 1 and detail["apply_choices_reason"] is None
@@ -133,6 +137,11 @@ def test_a_choice_is_set_changed_and_counted(cdeps):
         (0, {"kind": "claim", "claim": 2}, 422),
         (0, {"kind": "claim"}, 422),
         (0, {"kind": "both", "claim": 0}, 422),
+        (0, {"kind": "several"}, 422),
+        (0, {"kind": "several", "claims": [0, 1]}, 422),
+        (0, {"kind": "several", "claims": [0]}, 422),
+        (0, {"kind": "both", "claims": [0, 1]}, 422),
+        (0, {"kind": "several", "claim": 0, "claims": [0, 1]}, 422),
         (0, {"kind": "claim", "claim": -1}, 422),
         (0, {"kind": "pick", "claim": 0}, 422),
         (0, {"kind": "claim", "claim": 0, "extra": 1}, 422),
@@ -145,6 +154,64 @@ def test_a_choice_must_name_a_claim_of_that_disagreement(cdeps, index, body, sta
     with client_for(cdeps) as client:
         assert client.put(choice_url(meeting_id, comparison_id, index), json=body).status_code == status
         assert client.get(f"/meetings/{meeting_id}/comparison").json()["open_choices"] == 3
+
+
+def third_claim(deps, comparison_id):
+    """Gives the first disagreement a third claim, as three notes would."""
+    conn = deps.connect()
+    row = conn.execute("SELECT result_json FROM comparisons WHERE id = ?", (comparison_id,)).fetchone()
+    result = json.loads(row[0])
+    first = result["disagreements"][0]["claims"]
+    first.append({**first[1], "text": "WEEK-3"})
+    conn.execute("UPDATE comparisons SET result_json = ? WHERE id = ?", (json.dumps(result), comparison_id))
+    conn.commit()
+    conn.close()
+
+
+def test_several_claims_of_three_can_be_kept_open(cdeps, engine):
+    meeting_id, comparison_id = compared(cdeps, recorded=False)
+    third_claim(cdeps, comparison_id)
+    url = choice_url(meeting_id, comparison_id, 0)
+    with client_for(cdeps) as client:
+        assert client.put(url, json={"kind": "several", "claims": [0, 1, 2]}).status_code == 422
+        assert client.put(url, json={"kind": "several", "claims": [0, 3]}).status_code == 422
+        assert client.put(url, json={"kind": "several", "claims": [2, 2]}).status_code == 422
+        kept = client.put(url, json={"kind": "several", "claims": [2, 0]})
+        assert kept.status_code == 200
+        choice = kept.json()["disagreements"][0]["choice"]
+        assert choice == {"kind": "several", "claim": None, "claims": [0, 2]}
+        assert kept.json()["open_choices"] == 2 and kept.json()["apply_choices_reason"] is None
+        one = client.put(url, json={"kind": "claim", "claim": 1}).json()
+        assert one["disagreements"][0]["choice"] == {"kind": "claim", "claim": 1, "claims": None}
+        client.put(url, json={"kind": "several", "claims": [0, 2]})
+    conn = cdeps.connect()
+    assert store.comparison_choices(conn, comparison_id) == {0: (0, 2)}
+    conn.close()
+    apply(cdeps, meeting_id, comparison_id)
+    run_jobs(cdeps)
+    _, user = engine.calls[-1]
+    assert 'with only these values: "WEEK-1"; "WEEK-3". Leave the other values out.' in user
+    latest = store_latest(cdeps, meeting_id)
+    assert compare.choices_from_json(latest.choices_applied) == {0: (0, 2)}
+
+
+def test_keeping_several_may_only_drop_the_values_left_out():
+    three = compare.Resolution("Start", ("WEEK-1", "WEEK-2", "WEEK-3"), None, False, among=(0, 2))
+    current = "- Migration runs in (to confirm: WEEK-1 or WEEK-2 or WEEK-3)\n- KEEP-LINE stays"
+    kept = "- Migration runs in (to confirm: WEEK-1 or WEEK-3)\n- KEEP-LINE stays"
+    assert compare.parse_updated_draft(f"<combined>\n{kept}\n</combined>", current, [three]) == kept
+    with pytest.raises(compare.CompareError):
+        rewritten = kept.replace("KEEP-LINE stays", "REWRITTEN " * 30)
+        compare.parse_updated_draft(f"<combined>\n{rewritten}\n</combined>", current, [three])
+    message = compare.build_choices_message(current, [three])
+    assert "Choice: none" not in message and '"WEEK-2"' not in message.split("Choice:")[1]
+    with pytest.raises(compare.CompareError, match="left out your choices"):
+        compare.parse_updated_draft(f"<combined>\n{current}\n</combined>", current, [three])
+
+
+def test_choices_written_before_several_still_read():
+    assert compare.choices_from_json("[[0, 1], [2, 0]]") == {0: 1, 2: 0}
+    assert compare.choices_from_json(compare.choices_to_json({1: (0, 2), 0: 1})) == {0: 1, 1: (0, 2)}
 
 
 def test_choice_routes_answer_404_for_another_meeting_and_409_for_an_earlier_version(cdeps):
@@ -174,15 +241,15 @@ def test_accepting_suggestions_never_changes_a_choice_already_made(cdeps):
         client.put(choice_url(meeting_id, comparison_id, 1), json={"kind": "both"})
         accepted = client.post(choice_url(meeting_id, comparison_id) + "/accept-suggestions").json()
         assert [d["choice"] for d in accepted["disagreements"]] == [
-            {"kind": "claim", "claim": 0},
-            {"kind": "both", "claim": None},
+            {"kind": "claim", "claim": 0, "claims": None},
+            {"kind": "both", "claim": None, "claims": None},
             None,
         ]
         client.delete(choice_url(meeting_id, comparison_id))
         fresh = client.post(choice_url(meeting_id, comparison_id) + "/accept-suggestions").json()
     assert [d["choice"] for d in fresh["disagreements"]] == [
-        {"kind": "claim", "claim": 1},
-        {"kind": "claim", "claim": 0},
+        {"kind": "claim", "claim": 1, "claims": None},
+        {"kind": "claim", "claim": 0, "claims": None},
         None,
     ]
     assert (fresh["open_choices"], fresh["suggested_open"]) == (1, 0)
@@ -221,7 +288,7 @@ def test_a_new_comparison_starts_without_choices(cdeps):
         latest = client.get(f"/meetings/{meeting_id}/comparison").json()
         older = client.get(f"/meetings/{meeting_id}/comparisons/{first}").json()
     assert latest["id"] != first and latest["open_choices"] == 3 and latest["updated_from"] is None
-    assert older["disagreements"][0]["choice"] == {"kind": "claim", "claim": 1}
+    assert older["disagreements"][0]["choice"] == {"kind": "claim", "claim": 1, "claims": None}
 
 
 def test_choices_go_with_their_comparison_and_meeting(cdeps):
@@ -724,7 +791,7 @@ def test_migration_11_keeps_a_version_10_database_and_adds_choices(tmp_path, mon
     templates = old.execute("SELECT * FROM templates ORDER BY id").fetchall()
     old.close()
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 23
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 24
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert [tuple(r) for r in conn.execute("SELECT * FROM templates ORDER BY id")] == templates
     assert store.get_summary(conn, 1, 1).template_id == 7

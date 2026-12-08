@@ -584,14 +584,14 @@ describe('the comparison view', () => {
     ])
 
     // Three notes: three claims, yours first, then one more choice to keep them all.
-    const group = within(view()).getByRole('radiogroup', { name: 'When the sprint starts' })
-    expect(within(group).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual([
+    const group = within(view()).getByRole('group', { name: 'When the sprint starts' })
+    expect(within(group).getAllByRole('checkbox').map((r) => r.closest('label')?.textContent)).toEqual([
       'YouMonday the 12th.',
       'Colleague AWednesday the 14th.',
       'Colleague BMonday the 12th, with the kickoff in the afternoon.',
       'Keep all',
     ])
-    expect(within(group).getAllByRole('radio').every((r) => !(r as HTMLInputElement).checked)).toBe(true)
+    expect(within(group).getAllByRole('checkbox').every((r) => !(r as HTMLInputElement).checked)).toBe(true)
     expect(within(topic('When the sprint starts')).getByText('Not chosen yet')).toBeInTheDocument()
     // Two of the three said something on this one, so it has two claims and "Keep both".
     expect(within(view()).getByRole('radiogroup', { name: 'Who runs the interviews' })).toHaveTextContent(/Keep both$/)
@@ -628,6 +628,29 @@ describe('the comparison view', () => {
     const drawer = screen.getByRole('complementary', { name: 'Transcript' })
     expect(within(drawer).getByText(/Right, east first then/).closest('li')).toHaveAttribute('aria-current', 'true')
     expect(view()).toBeInTheDocument()
+  })
+
+  it('keeps several of three claims open, or all, with checkboxes', async () => {
+    const { user, db } = renderApp('#/meetings/10?tab=comparison')
+    const first = db.comparisons.find((c) => c.id === 2)?.disagreements[0]
+    const second = first?.claims[1]
+    if (!first || !second) throw new Error('no disagreement')
+    first.claims.push({ source: { ...second.source, label: 'C', author: 'Colleague B' }, text: 'Five weeks.' })
+    await screen.findByRole('region', { name: 'Differences' }, WAIT)
+    const group = within(topic('How long the pilot runs'))
+    expect(group.queryByRole('radio')).not.toBeInTheDocument()
+    await user.click(group.getByRole('checkbox', { name: /^You/ }))
+    await waitFor(() => expect(first.choice).toEqual({ kind: 'claim', claim: 0 }))
+    await user.click(group.getByRole('checkbox', { name: /^Colleague B/ }))
+    await waitFor(() => expect(first.choice).toEqual({ kind: 'several', claim: null, claims: [0, 2] }))
+    expect(group.getByRole('checkbox', { name: /^Colleague A/ })).not.toBeChecked()
+    await user.click(group.getByRole('checkbox', { name: /^Colleague A/ }))
+    await waitFor(() => expect(first.choice).toEqual({ kind: 'both', claim: null }))
+    expect(group.getByRole('checkbox', { name: 'Keep all' })).toBeChecked()
+    await user.click(group.getByRole('checkbox', { name: /^You/ }))
+    await waitFor(() => expect(first.choice).toEqual({ kind: 'several', claim: null, claims: [1, 2] }))
+    // Another topic with two claims still has radios.
+    expect(within(topic('Where the pilot starts')).getAllByRole('radio')).toHaveLength(3)
   })
 
   it('chooses at once, keeps focus, and puts a choice back when it is not saved', async () => {

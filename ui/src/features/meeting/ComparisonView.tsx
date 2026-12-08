@@ -437,6 +437,26 @@ function DisagreementBlock({ item, index, rank, recorded, noRecording, name, cho
   const supported = transcript.status === 'supports' ? transcript.supports : null
   // Yours first; each keeps its position in the comparison, which is what a choice names.
   const claims = item.claims.map((claim, position) => ({ claim, position })).sort((a, b) => rank(a.claim.source) - rank(b.claim.source))
+  // With three or more claims, some can be kept open while the rest are left out.
+  const several = item.claims.length > 2
+  const kept =
+    choice == null
+      ? []
+      : choice.kind === 'both'
+        ? item.claims.map((_, position) => position)
+        : choice.kind === 'several'
+          ? (choice.claims ?? [])
+          : choice.claim == null
+            ? []
+            : [choice.claim]
+  // The last tick stays: only Clear choices takes a choice away.
+  const keep = (positions: number[]) => {
+    const [only] = positions
+    if (only == null) return
+    if (positions.length === 1) onChoose({ kind: 'claim', claim: only })
+    else if (positions.length === item.claims.length) onChoose({ kind: 'both', claim: null })
+    else onChoose({ kind: 'several', claim: null, claims: [...positions].sort((a, b) => a - b) })
+  }
   const lines = transcript.status === 'supports' || transcript.status === 'not_settled' ? transcript.lines : []
   const quiet = noRecording
     ? 'This meeting has no recording.'
@@ -471,19 +491,29 @@ function DisagreementBlock({ item, index, rank, recorded, noRecording, name, cho
           ))}
         </ul>
       ) : (
-        <div role="radiogroup" aria-labelledby={topicId} className={styles.claims}>
+        <div role={several ? 'group' : 'radiogroup'} aria-labelledby={topicId} className={styles.claims}>
           {claims.map(({ claim, position }) => {
             const isSupported = supported?.label === claim.source.label
             return (
               <label key={position} className={styles.claim}>
-                <input
-                  type="radio"
-                  className={controls.radio}
-                  name={name}
-                  checked={choice?.kind === 'claim' && choice.claim === position}
-                  disabled={choices !== 'editable'}
-                  onChange={() => onChoose({ kind: 'claim', claim: position })}
-                />
+                {several ? (
+                  <input
+                    type="checkbox"
+                    className={controls.check}
+                    checked={kept.includes(position)}
+                    disabled={choices !== 'editable'}
+                    onChange={() => keep(kept.includes(position) ? kept.filter((p) => p !== position) : [...kept, position])}
+                  />
+                ) : (
+                  <input
+                    type="radio"
+                    className={controls.radio}
+                    name={name}
+                    checked={choice?.kind === 'claim' && choice.claim === position}
+                    disabled={choices !== 'editable'}
+                    onChange={() => onChoose({ kind: 'claim', claim: position })}
+                  />
+                )}
                 <span className={styles.claimBody}>
                   <span className={styles.claimHead}>
                     <Tag source={claim.source} />
@@ -496,14 +526,16 @@ function DisagreementBlock({ item, index, rank, recorded, noRecording, name, cho
           })}
           <label className={cx(styles.claim, styles.both)}>
             <input
-              type="radio"
-              className={controls.radio}
-              name={name}
+              type={several ? 'checkbox' : 'radio'}
+              className={several ? controls.check : controls.radio}
+              name={several ? undefined : name}
               checked={choice?.kind === 'both'}
               disabled={choices !== 'editable'}
-              onChange={() => onChoose({ kind: 'both', claim: null })}
+              onChange={() => {
+                if (choice?.kind !== 'both') onChoose({ kind: 'both', claim: null })
+              }}
             />
-            <span>{item.claims.length > 2 ? 'Keep all' : 'Keep both'}</span>
+            <span>{several ? 'Keep all' : 'Keep both'}</span>
           </label>
         </div>
       )}

@@ -6,7 +6,7 @@ import logging
 import re
 import sqlite3
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import UTC, date, datetime
@@ -1022,28 +1022,42 @@ def add_updated_comparison(
             choices_applied=choices_applied,
         )
         conn.execute(
-            "INSERT INTO comparison_choices (comparison_id, disagreement, claim, chosen_at)"
-            " SELECT ?, disagreement, claim, chosen_at FROM comparison_choices WHERE comparison_id = ?",
+            "INSERT INTO comparison_choices (comparison_id, disagreement, claim, picked, chosen_at)"
+            " SELECT ?, disagreement, claim, picked, chosen_at FROM comparison_choices"
+            " WHERE comparison_id = ?",
             (added.id, base.id),
         )
     return added
 
 
-def comparison_choices(conn: sqlite3.Connection, comparison_id: int) -> dict[int, int | None]:
-    """The owner's choice per disagreement position: a claim position, or None for "keep both"."""
+def comparison_choices(conn: sqlite3.Connection, comparison_id: int) -> dict[int, compare.Choice]:
+    """The owner's choice per disagreement position: a claim position, several positions kept open,
+    or None for "keep both"."""
     rows = conn.execute(
-        "SELECT disagreement, claim FROM comparison_choices WHERE comparison_id = ?", (comparison_id,)
+        "SELECT disagreement, claim, picked FROM comparison_choices WHERE comparison_id = ?",
+        (comparison_id,),
     )
-    return {r["disagreement"]: r["claim"] for r in rows}
+    return {r["disagreement"]: tuple(json.loads(r["picked"])) if r["picked"] else r["claim"] for r in rows}
 
 
-def set_choices(conn: sqlite3.Connection, comparison_id: int, choices: dict[int, int | None]) -> None:
+def set_choices(conn: sqlite3.Connection, comparison_id: int, choices: Mapping[int, compare.Choice]) -> None:
     """Sets these choices and leaves the others; the caller checks them against the comparison."""
     conn.executemany(
-        "INSERT INTO comparison_choices (comparison_id, disagreement, claim, chosen_at) VALUES (?, ?, ?, ?)"
+        "INSERT INTO comparison_choices (comparison_id, disagreement, claim, picked, chosen_at)"
+        " VALUES (?, ?, ?, ?, ?)"
         " ON CONFLICT (comparison_id, disagreement) DO UPDATE SET claim = excluded.claim,"
-        " chosen_at = excluded.chosen_at WHERE claim IS NOT excluded.claim",
-        [(comparison_id, d, c, now_iso()) for d, c in choices.items()],
+        " picked = excluded.picked, chosen_at = excluded.chosen_at"
+        " WHERE claim IS NOT excluded.claim OR picked IS NOT excluded.picked",
+        [
+            (
+                comparison_id,
+                d,
+                c if isinstance(c, int) else None,
+                json.dumps(sorted(c)) if isinstance(c, tuple) else None,
+                now_iso(),
+            )
+            for d, c in choices.items()
+        ],
     )
 
 

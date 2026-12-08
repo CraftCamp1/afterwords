@@ -680,7 +680,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
 
   /** The choices that change the notes, as the service compares them: "keep both" is no change. */
   const appliedNow = (c: Comparison) =>
-    JSON.stringify(c.disagreements.flatMap((d) => (d.choice?.kind === 'claim' ? [[d.index, d.choice.claim]] : [])))
+    JSON.stringify(c.disagreements.flatMap((d) => (d.choice && d.choice.kind !== 'both' ? [[d.index, d.choice.claim ?? d.choice.claims]] : [])))
 
   /** The service's reason the combined summary cannot be updated with the choices, with its wording. */
   const applyProblem = (c: Comparison): string | null => {
@@ -868,11 +868,15 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (c instanceof Response) return c
       const d = c.disagreements[Number(params.index)]
       if (!d) return problem(404, `comparison ${c.id} has no disagreement ${String(params.index)}`)
-      const body = (await request.json()) as { kind: 'claim' | 'both'; claim?: number | null }
+      const body = (await request.json()) as { kind: 'claim' | 'both' | 'several'; claim?: number | null; claims?: number[] | null }
       if (body.kind === 'claim' && (body.claim == null || body.claim >= d.claims.length)) {
         return problem(422, `disagreement ${d.index} has claims 0 to ${d.claims.length - 1}`)
       }
-      d.choice = { kind: body.kind, claim: body.kind === 'claim' ? (body.claim ?? null) : null }
+      const kept = body.kind === 'several' ? [...(body.claims ?? [])].sort((a, b) => a - b) : null
+      if (kept && (kept.length < 2 || kept.length >= d.claims.length || kept.some((i) => i >= d.claims.length))) {
+        return problem(422, `keeping several takes two or more of claims 0 to ${d.claims.length - 1}, not all of them`)
+      }
+      d.choice = { kind: body.kind, claim: body.kind === 'claim' ? (body.claim ?? null) : null, ...(kept && { claims: kept }) }
       bump()
       return json(comparisonOut(c))
     }),

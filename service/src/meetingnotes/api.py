@@ -466,8 +466,10 @@ def _comparison(conn: sqlite3.Connection, c: models.Comparison) -> m.Comparison:
     )
 
 
-def _choice(claim: int | None) -> m.DisagreementChoice:
-    return m.DisagreementChoice(kind="both" if claim is None else "claim", claim=claim)
+def _choice(choice: compare_text.Choice) -> m.DisagreementChoice:
+    if isinstance(choice, tuple):
+        return m.DisagreementChoice(kind="several", claim=None, claims=list(choice))
+    return m.DisagreementChoice(kind="both" if choice is None else "claim", claim=choice)
 
 
 def create_app(
@@ -1190,8 +1192,9 @@ def create_app(
     async def set_choice(
         meeting_id: m.DbId, comparison_id: m.DbId, index: m.Position, body: m.ChoiceBody
     ) -> m.Comparison:
-        """Chooses one claim of a disagreement, or keeping both. 404 when the comparison has no such
-        disagreement, 422 when the claim is not one of its claims, 409 for an earlier version."""
+        """Chooses one claim of a disagreement, keeping both, or keeping several of three or more open
+        while the rest are left out. 404 when the comparison has no such disagreement, 422 when a
+        claim is not one of its claims, 409 for an earlier version."""
         found = latest_for_choices(meeting_id, comparison_id)
         disagreements = json.loads(found.result_json)["disagreements"]
         if index >= len(disagreements):
@@ -1199,9 +1202,19 @@ def create_app(
         claims = len(disagreements[index]["claims"])
         if body.kind == "claim" and (body.claim is None or body.claim >= claims):
             raise HTTPException(422, f"disagreement {index} has claims 0 to {claims - 1}")
-        if body.kind == "both" and body.claim is not None:
-            raise HTTPException(422, "keeping both takes no claim")
-        store.set_choices(conn(), comparison_id, {index: body.claim if body.kind == "claim" else None})
+        if body.kind != "claim" and body.claim is not None:
+            raise HTTPException(422, "only choosing one claim takes a claim")
+        if (body.kind == "several") != (body.claims is not None):
+            raise HTTPException(422, "claims goes with keeping several, and only with that")
+        choice: compare_text.Choice = body.claim if body.kind == "claim" else None
+        if body.claims is not None:
+            picked = tuple(sorted(set(body.claims)))
+            if len(picked) != len(body.claims) or not 2 <= len(picked) < claims or picked[-1] >= claims:
+                raise HTTPException(
+                    422, f"keeping several takes two or more of claims 0 to {claims - 1}, not all of them"
+                )
+            choice = picked
+        store.set_choices(conn(), comparison_id, {index: choice})
         log.info("meeting %d comparison %d: choice %d set (%s)", meeting_id, comparison_id, index, body.kind)
         return _comparison(conn(), found)
 

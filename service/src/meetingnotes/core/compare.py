@@ -472,6 +472,7 @@ LINES_PER_CHANGE = 3
 # Characters any update may change on top of what the choices explain: punctuation, a joining word.
 CHARS_SLACK = 40
 CHANGED_TOO_MUCH = "The answer changed more than your choices; nothing was saved. Try again."
+CHANGED_NOTHING = "The answer left out your choices; nothing was saved. Try again."
 _TO_CONFIRM = "(to confirm: ... or ...)"
 
 # The parser depends on this, so it is added after the editable template and cannot be edited away.
@@ -492,17 +493,23 @@ def suggested_claim(sources: Sequence[str], supports: str | None) -> int | None:
     return found[0] if len(found) == 1 else None
 
 
-def applied_choices(choices: Mapping[int, int | None]) -> dict[int, int]:
+# One claim's position, or several positions kept open with the rest left out; None keeps all.
+Choice = int | tuple[int, ...] | None
+
+
+def applied_choices(choices: Mapping[int, Choice]) -> dict[int, int | tuple[int, ...]]:
     """The choices that change the notes, by disagreement: "keep both" writes the same as no choice."""
     return {d: c for d, c in sorted(choices.items()) if c is not None}
 
 
-def choices_to_json(choices: Mapping[int, int]) -> str:
+def choices_to_json(choices: Mapping[int, int | tuple[int, ...]]) -> str:
     return json.dumps(sorted(choices.items()))
 
 
-def choices_from_json(text: str | None) -> dict[int, int]:
-    return {int(d): int(c) for d, c in json.loads(text)} if text else {}
+def choices_from_json(text: str | None) -> dict[int, int | tuple[int, ...]]:
+    if not text:
+        return {}
+    return {int(d): int(c) if isinstance(c, int) else tuple(c) for d, c in json.loads(text)}
 
 
 @dataclass(frozen=True)
@@ -513,6 +520,8 @@ class Resolution:
     chosen: int | None
     # The chosen claim is the one the recording supports.
     per_recording: bool
+    # Positions kept open while the other claims are left out; empty unless several were picked.
+    among: tuple[int, ...] = ()
 
 
 def _one_line(text: str) -> str:
@@ -552,7 +561,13 @@ def build_choices_message(draft: str, resolutions: Sequence[Resolution]) -> str:
     for n, r in enumerate(resolutions, 1):
         lines = [f"Disagreement {n}: {_one_line(r.topic) or '(no topic)'}", "Claims:"]
         lines += [f"- {_one_line(c)}" for c in r.claims]
-        if r.chosen is None:
+        if r.among:
+            kept = "; ".join(f'"{_one_line(r.claims[i])}"' for i in r.among)
+            lines.append(
+                f'Choice: keep it open as "{_TO_CONFIRM}" with only these values: {kept}.'
+                " Leave the other values out."
+            )
+        elif r.chosen is None:
             lines.append(f'Choice: none. Keep it open as "{_TO_CONFIRM}" with both values.')
         else:
             mark = f' Mark it "{PER_RECORDING}" once.' if r.per_recording else " Add no mark."
@@ -727,6 +742,9 @@ def parse_updated_draft(reply: str, current: str, changed: Sequence[Resolution])
     # A question a chosen claim answers may go, with its heading when nothing is left under it.
     before = _without_answered(draft_blocks(neutralise_draft(current)), after, changed)
     changes = len(changed)
+    # Leaving values out always shows; an unchanged answer followed the template's "keep it open".
+    if before == after and any(r.among for r in changed):
+        raise CompareError(CHANGED_NOTHING)
     if (
         _changed_blocks(before, after) > LINES_PER_CHANGE * max(changes, 1)
         or _changed_chars(before, after) > change_budget(changed)

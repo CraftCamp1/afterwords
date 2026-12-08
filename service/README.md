@@ -525,6 +525,7 @@ cannot be signed "Me", "You" or "Myself"; the owner's note is marked as such in 
 ### Choices on disagreements
 
 On the latest version each disagreement can get a choice: one claim (by its position) or keep both.
+With three or more claims, several can be kept open while the rest are left out (kind `several`).
 Choices are stored per version (`comparison_choices`, migration 11) and a new comparison starts
 without any. A comparison says, per disagreement, its `choice` and the claim the transcript
 `suggested` (only when the lines it cites still exist), and counts `open_choices` and
