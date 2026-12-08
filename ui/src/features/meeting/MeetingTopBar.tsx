@@ -10,7 +10,6 @@ import {
   useExportObsidian,
   useExportWord,
   useRedoSummary,
-  useRetention,
   useRetryMeeting,
   useTranscript,
   useUpdateMeeting,
@@ -252,8 +251,6 @@ function MoreMenu({
   const [contents, setContents] = useState(readExportContents)
   const folders = useExportFolders()
   const engines = useEngines().data
-  const rules = useRetention(true).data
-  const rulesOn = rules != null && (rules.archive_after_days != null || rules.delete_after_days != null)
   const logseqProblem = folders.data && !folders.data.logseq_ready ? (folders.data.logseq_problem ?? '') : null
 
   const comparing = state.kind === 'comparing'
@@ -478,22 +475,15 @@ function MoreMenu({
       onError(null)
       update.mutate(patch, { onSuccess: () => onFlash({ text: done }), onError: (e) => onError(errorText(e)) })
     }
-    const keepItem: MenuItem | null =
-      meeting.keep
-        ? {
-            key: 'keep',
-            label: 'Allow archiving and deleting',
-            hint: 'The rules for old meetings apply again',
-            onSelect: () => change({ keep: false }, 'No longer protected'),
-          }
-        : rulesOn
-          ? {
-              key: 'keep',
-              label: 'Keep forever',
-              hint: 'Skipped by the rules for old meetings',
-              onSelect: () => change({ keep: true }, 'Protected'),
-            }
-          : null
+    // Protecting a meeting is no longer offered; one protected earlier can still be released.
+    const keepItem: MenuItem | null = meeting.keep
+      ? {
+          key: 'keep',
+          label: 'Allow archiving and deleting',
+          hint: 'The rules for old meetings apply again',
+          onSelect: () => change({ keep: false }, 'No longer protected'),
+        }
+      : null
     items.push(
       meeting.archived
         ? {

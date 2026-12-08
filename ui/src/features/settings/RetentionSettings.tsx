@@ -94,7 +94,7 @@ export function RetentionSettings({ settings }: { settings: Settings }) {
         <SavedStatus saved={saved.visible} error={update.error} />
       </div>
       <p className={styles.sectionText}>
-        Run once a day in the background, never during a recording. Protected meetings are left alone.
+        Run once a day in the background, never during a recording.
       </p>
 
       <div className={styles.retentionRule}>
