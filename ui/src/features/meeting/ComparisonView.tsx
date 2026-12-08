@@ -98,9 +98,15 @@ function Result({ comparison, stale, onOpenLine, meetingRecorded, choosing }: Re
 
   return (
     <>
-      {stale && <p className={styles.muted}>The notes have changed since this comparison was made.</p>}
-      {comparison.transcript_used && (
-        <p className={styles.muted}>The transcript is evidence, not the truth. Check before you send.</p>
+      {(stale || comparison.transcript_used) && (
+        <p className={styles.muted}>
+          {[
+            stale && 'The notes have changed since this comparison was made.',
+            comparison.transcript_used && 'The transcript is evidence, not the truth. Check before you send.',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        </p>
       )}
       <div className={styles.filters}>
         <Chips
@@ -145,24 +151,26 @@ function Result({ comparison, stale, onOpenLine, meetingRecorded, choosing }: Re
       )}
 
       {show('only') && (
-        <Group title="Only in one" count={counts.only}>
+        <Group title="Only in one" count={counts.only} quiet>
           {bySource.length === 0 ? (
             <p className={styles.muted}>Nothing was only in one of the notes.</p>
           ) : (
-            bySource.map(({ source, points }) => (
-              <div key={source.label} className={styles.bySource}>
-                <h4 className={styles.sourceHeading}>
-                  <Tag source={source} />
-                </h4>
-                <ul className={styles.compact}>
-                  {points.map((point, i) => (
-                    <li key={i} className={styles.text}>
-                      {point.text}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))
+            <ul className={styles.topics}>
+              {bySource.map(({ source, points }) => (
+                <li key={source.label} className={styles.item}>
+                  <div className={styles.head}>
+                    <h4 className={styles.topic}>{source.mine ? 'Only in your notes' : `Only in the notes from ${source.author}`}</h4>
+                  </div>
+                  <ul className={styles.points}>
+                    {points.map((point, i) => (
+                      <li key={i} className={styles.text}>
+                        {point.text}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
           )}
         </Group>
       )}

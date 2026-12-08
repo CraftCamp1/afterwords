@@ -485,6 +485,8 @@
 .section {
   margin-top: var(--space-6);
   scroll-margin-top: 16px;
+  /* So the column names hide when the rows wrap, as on the page. */
+  container-type: inline-size;
 }
 
 .sectionHead {

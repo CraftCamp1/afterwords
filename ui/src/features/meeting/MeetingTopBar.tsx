@@ -10,6 +10,7 @@ import {
   useExportObsidian,
   useExportWord,
   useRedoSummary,
+  useRetention,
   useRetryMeeting,
   useTranscript,
   useUpdateMeeting,
@@ -251,6 +252,8 @@ function MoreMenu({
   const [contents, setContents] = useState(readExportContents)
   const folders = useExportFolders()
   const engines = useEngines().data
+  const rules = useRetention(true).data
+  const rulesOn = rules != null && (rules.archive_after_days != null || rules.delete_after_days != null)
   const logseqProblem = folders.data && !folders.data.logseq_ready ? (folders.data.logseq_problem ?? '') : null
 
   const comparing = state.kind === 'comparing'
@@ -362,7 +365,7 @@ function MoreMenu({
   const items: MenuItem[] = [
     {
       key: 'copy-llm',
-      label: 'Copy…',
+      label: 'Copy',
       disabled: nothingToCopy,
       hint: nothingToCopy ? 'Nothing to copy yet' : undefined,
       onSelect: () => setOpen('copy'),
@@ -384,7 +387,7 @@ function MoreMenu({
     }),
     {
       key: 'save-file',
-      group: 'Send to',
+      group: 'Export to',
       label: 'Markdown file',
       disabled: unfinished != null,
       hint: unfinished ?? undefined,
@@ -392,7 +395,7 @@ function MoreMenu({
     },
     {
       key: 'save-word',
-      group: 'Send to',
+      group: 'Export to',
       label: 'Word file',
       disabled: unfinished != null,
       hint: unfinished ?? undefined,
@@ -400,8 +403,8 @@ function MoreMenu({
     },
     {
       key: 'print',
-      group: 'Send to',
-      label: 'Print or PDF…',
+      group: 'Export to',
+      label: 'Print or PDF',
       disabled: unfinished != null,
       hint: unfinished ?? undefined,
       onSelect: print,
@@ -410,7 +413,7 @@ function MoreMenu({
       ? [
           {
             key: 'obsidian',
-            group: 'Send to',
+            group: 'Export to',
             label: 'Obsidian',
             disabled: obsidianBlocked != null,
             hint: obsidianBlocked,
@@ -424,7 +427,7 @@ function MoreMenu({
       : [
           {
             key: 'logseq',
-            group: 'Send to',
+            group: 'Export to',
             label: 'Logseq',
             disabled: logseqBlocked != null,
             hint: logseqBlocked,
@@ -435,7 +438,7 @@ function MoreMenu({
       ? [
           {
             key: 'logseq-db',
-            group: 'Send to',
+            group: 'Export to',
             label: `Logseq graph "${dbGraph}"`,
             disabled: unfinished != null,
             hint: unfinished ?? undefined,
@@ -475,6 +478,22 @@ function MoreMenu({
       onError(null)
       update.mutate(patch, { onSuccess: () => onFlash({ text: done }), onError: (e) => onError(errorText(e)) })
     }
+    const keepItem: MenuItem | null =
+      meeting.keep
+        ? {
+            key: 'keep',
+            label: 'Allow archiving and deleting',
+            hint: 'The rules for old meetings apply again',
+            onSelect: () => change({ keep: false }, 'No longer protected'),
+          }
+        : rulesOn
+          ? {
+              key: 'keep',
+              label: 'Keep forever',
+              hint: 'Skipped by the rules for old meetings',
+              onSelect: () => change({ keep: true }, 'Protected'),
+            }
+          : null
     items.push(
       meeting.archived
         ? {
@@ -487,24 +506,12 @@ function MoreMenu({
             label: 'Archive',
             onSelect: () => change({ archived: true }, 'Archived'),
           },
-      meeting.keep
-        ? {
-            key: 'keep',
-            label: 'Allow archiving and deleting',
-            hint: 'The rules for old meetings apply again',
-            onSelect: () => change({ keep: false }, 'No longer protected'),
-          }
-        : {
-            key: 'keep',
-            label: 'Never archive or delete',
-            hint: 'Skipped by the rules for old meetings',
-            onSelect: () => change({ keep: true }, 'Protected'),
-          },
     )
+    if (keepItem) items.push(keepItem)
   }
   items.push({
     key: 'delete',
-    label: 'Delete…',
+    label: 'Delete',
     danger: true,
     disabled: blocked != null,
     hint: blocked ?? undefined,

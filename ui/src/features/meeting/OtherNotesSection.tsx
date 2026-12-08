@@ -129,75 +129,84 @@ function OtherNoteView({ meetingId, note, onDeleted }: { meetingId: number; note
 
   return (
     <article className={styles.note} aria-label={`Notes from ${note.author}`}>
-      <h3 className={styles.author}>{note.author}</h3>
+      <div className={styles.noteHead}>
+        <h3 className={styles.author}>{note.author}</h3>
+        <div className={styles.noteActions}>
+          <Button icon="edit" ref={editButton} size="sm" variant="ghost" aria-label={`Edit the notes from ${note.author}`} onClick={() => setEditing(true)}>
+            Edit
+          </Button>
+          <div className={floating.anchor} ref={anchor}>
+            <Button
+              icon="trash"
+              ref={deleteButton}
+              size="sm"
+              variant="ghost"
+              aria-label={`Delete the notes from ${note.author}`}
+              aria-haspopup="dialog"
+              aria-expanded={confirming}
+              onClick={() => setConfirming(!confirming)}
+            >
+              Delete
+            </Button>
+            {confirming && (
+              <Popover label="Delete these notes?" anchor={anchor} trigger={deleteButton} align="end" onClose={() => setConfirming(false)}>
+                <div className={bar.confirm}>
+                  <p className={bar.confirmTitle}>Delete the notes from {note.author}?</p>
+                  <p className={bar.confirmText}>Comparisons made with them keep their text.</p>
+                  {remove.error && (
+                    <p className={styles.error} role="alert">
+                      Not deleted: {errorText(remove.error)}
+                    </p>
+                  )}
+                  <div className={bar.confirmActions}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      data-autofocus
+                      onClick={() => {
+                        setConfirming(false)
+                        deleteButton.current?.focus()
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      disabled={remove.isPending}
+                      onClick={() =>
+                        remove.mutate(note.id, {
+                          onSuccess: () => {
+                            setConfirming(false)
+                            onDeleted()
+                          },
+                        })
+                      }
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              </Popover>
+            )}
+          </div>
+        </div>
+      </div>
       <p id={textId} className={cx(styles.noteText, long && !expanded && styles.clamped)}>
         {note.body_markdown}
       </p>
-      <div className={styles.noteActions}>
-        {long && (
-          <Button size="sm" variant="ghost" aria-expanded={expanded} aria-controls={textId} onClick={() => setExpanded(!expanded)}>
-            {expanded ? 'Show less' : 'Show all'}
-          </Button>
-        )}
-        <Button icon="edit" ref={editButton} size="sm" variant="ghost" aria-label={`Edit the notes from ${note.author}`} onClick={() => setEditing(true)}>
-          Edit
+      {long && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className={styles.showAll}
+          aria-expanded={expanded}
+          aria-controls={textId}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? 'Show less' : 'Show all'}
         </Button>
-        <div className={floating.anchor} ref={anchor}>
-          <Button
-            icon="trash"
-            ref={deleteButton}
-            size="sm"
-            variant="ghost"
-            aria-label={`Delete the notes from ${note.author}`}
-            aria-haspopup="dialog"
-            aria-expanded={confirming}
-            onClick={() => setConfirming(!confirming)}
-          >
-            Delete
-          </Button>
-          {confirming && (
-            <Popover label="Delete these notes?" anchor={anchor} trigger={deleteButton} onClose={() => setConfirming(false)}>
-              <div className={bar.confirm}>
-                <p className={bar.confirmTitle}>Delete the notes from {note.author}?</p>
-                <p className={bar.confirmText}>Comparisons made with them keep their text.</p>
-                {remove.error && (
-                  <p className={styles.error} role="alert">
-                    Not deleted: {errorText(remove.error)}
-                  </p>
-                )}
-                <div className={bar.confirmActions}>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    data-autofocus
-                    onClick={() => {
-                      setConfirming(false)
-                      deleteButton.current?.focus()
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    disabled={remove.isPending}
-                    onClick={() =>
-                      remove.mutate(note.id, {
-                        onSuccess: () => {
-                          setConfirming(false)
-                          onDeleted()
-                        },
-                      })
-                    }
-                  >
-                    Delete
-                  </Button>
-                </div>
-              </div>
-            </Popover>
-          )}
-        </div>
-      </div>
+      )}
     </article>
   )
 }

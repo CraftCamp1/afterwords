@@ -114,8 +114,18 @@ describe('old meetings in settings', () => {
 })
 
 describe('archive and keep', () => {
+  it('offers Keep forever only while a rule for old meetings is on', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 }, WAIT)
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    expect(screen.getByRole('menuitem', { name: /^Archive/ })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /^Keep forever/ })).not.toBeInTheDocument()
+  })
+
   it('archives and keeps a meeting from its menu, and the Archived filter finds it', async () => {
-    const { db, user } = renderApp('default', '#/meetings/1')
+    const { db, user } = renderApp('default', '#/meetings/1', (db) => {
+      db.settings = { ...db.settings, archive_after_days: 365 }
+    })
     await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 }, WAIT)
     const list = meetingList()
     expect(within(list).getByRole('button', { name: /Weekly sync: release planning/ })).toBeInTheDocument()
@@ -128,7 +138,7 @@ describe('archive and keep', () => {
     expect(within(details).getByText('Archived')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'More actions' }))
-    await user.click(screen.getByRole('menuitem', { name: /^Never archive or delete/ }))
+    await user.click(screen.getByRole('menuitem', { name: /^Keep forever/ }))
     await waitFor(() => expect(db.meetings.find((m) => m.id === 1)?.keep).toBe(true))
     expect(await within(details).findByText('Protected')).toBeInTheDocument()
 
@@ -233,7 +243,7 @@ describe('against an older service', () => {
     await user.keyboard('{Escape}')
     await user.click(screen.getByRole('button', { name: 'More actions' }))
     expect(screen.queryByRole('menuitem', { name: /^Archive/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: /^Never archive or delete/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /^Keep forever/ })).not.toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: /^Delete/ })).toBeInTheDocument()
 
     window.location.hash = '#/settings/old-meetings'

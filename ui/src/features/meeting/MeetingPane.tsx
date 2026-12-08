@@ -364,7 +364,6 @@ function MeetingView({
                       detail={{ ...detail, comparison: detail.comparison }}
                       liveJob={liveJob}
                       version={version}
-                      onOpenComparison={() => onShowView('comparison')}
                       paused={state.kind === 'comparing'}
                     />
                   )}

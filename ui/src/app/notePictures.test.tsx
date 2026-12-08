@@ -62,6 +62,15 @@ describe('pictures in the notes', () => {
     expect(db.meetings.find((m) => m.id === 1)?.pictures).toHaveLength(0)
   })
 
+  it('deletes a picture from its thumbnail', async () => {
+    const { db, user } = renderApp('#/meetings/1')
+    paste(await notes(user), ['Files'], [png()])
+    const list = await screen.findByRole('list', { name: 'Pictures' }, WAIT)
+    await user.click(await within(list).findByRole('button', { name: 'Delete picture 1' }, WAIT))
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Pictures' })).not.toBeInTheDocument(), WAIT)
+    expect(db.meetings.find((m) => m.id === 1)?.pictures).toHaveLength(0)
+  })
+
   it('leaves a paste with text to the notes', async () => {
     const { db, user } = renderApp('#/meetings/1')
     const field = await notes(user)

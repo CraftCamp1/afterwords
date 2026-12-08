@@ -349,37 +349,22 @@ describe('compare and combine', () => {
 })
 
 describe('the result', () => {
-  it('says in one line what the comparison found and opens its view', async () => {
+  it('has no line on what the comparison found: the Differences tab says it', async () => {
     const { user } = renderApp('#/meetings/10')
     await openTab(user, /^Combined summary/)
     const result = await screen.findByRole('region', { name: 'Combined summary' }, WAIT)
-    expect(within(result).getByText('3 disagreements, 2 points only in one.')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: /^Disagreements/ })).not.toBeInTheDocument()
-
-    await user.click(within(result).getByRole('button', { name: 'See the differences' }))
-    await waitFor(() => expect(window.location.hash).toBe('#/meetings/10?tab=comparison'))
-    expect(screen.getByRole('heading', { name: 'Differences', level: 2 })).toHaveFocus()
-    expect(screen.getByRole('heading', { name: 'Steering group: rollout plan', level: 1 })).toBeInTheDocument()
-    expect(screen.queryByRole('textbox', { name: 'Your notes' })).not.toBeInTheDocument()
-  })
-
-  it('says when the notes agree', async () => {
-    const { db } = renderApp('#/meetings/13')
-    const comparison = db.comparisons.find((c) => c.meeting_id === 13)
-    if (comparison) comparison.only_in_one = []
-    await openTab(null, /^Combined summary/)
-    const result = await screen.findByRole('region', { name: 'Combined summary' }, WAIT)
-    expect(within(result).getByText('The notes agree.')).toBeInTheDocument()
+    expect(within(result).queryByText(/points only in one/)).not.toBeInTheDocument()
+    expect(within(result).queryByRole('button', { name: 'See the differences' })).not.toBeInTheDocument()
   })
 
   it('saves edits to the combined summary and asks before comparing again', async () => {
     localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['api.anthropic.com']))
     const { user, db } = renderApp('#/meetings/10')
     await openTab(user, /^Combined summary/)
-    // Read as formatted text until Edit is chosen.
+    // Read as formatted text until it is clicked, or the pencil is chosen.
     const shown = await screen.findByRole('group', { name: 'Combined summary' }, WAIT)
     expect(screen.queryByRole('textbox', { name: 'Combined summary' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    await user.click(screen.getByRole('button', { name: 'Edit the combined summary' }))
     const editor = screen.getByRole('textbox', { name: 'Combined summary' })
     await waitFor(() => expect(editor).toHaveFocus())
     expect(shown).not.toBeInTheDocument()
@@ -398,8 +383,20 @@ describe('the result', () => {
     // An edit typed during the run could land after its last check, so editing waits.
     const paused = screen.getByRole('group', { name: 'Combined summary' })
     expect(screen.queryByRole('textbox', { name: 'Combined summary' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit the combined summary' })).not.toBeInTheDocument()
     expect(paused).toHaveAccessibleDescription('Editing is paused while the notes are compared.')
+  })
+
+  it('edits the combined summary on a click and gives the pencil the focus on Escape', async () => {
+    const { user } = renderApp('#/meetings/10')
+    await openTab(user, /^Combined summary/)
+    const shown = await screen.findByRole('group', { name: 'Combined summary' }, WAIT)
+    await user.click(shown)
+    const editor = screen.getByRole('textbox', { name: 'Combined summary' })
+    await waitFor(() => expect(editor).toHaveFocus())
+    await user.keyboard('{Escape}')
+    expect(editor).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit the combined summary' })).toHaveFocus())
   })
 
   it('fails a run when the combined summary was edited meanwhile', async () => {
@@ -470,10 +467,9 @@ describe('the result', () => {
     const older = items.at(-1)
     if (!older) throw new Error('no older version')
     await user.click(older)
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit the combined summary' })).not.toBeInTheDocument())
     expect(screen.getByRole('group', { name: 'Combined summary' })).toBeInTheDocument()
     expect(screen.getByText(/^An earlier version/)).toBeInTheDocument()
-    expect(screen.getByText('The notes agree.')).toBeInTheDocument()
 
     // The view shows the same version, and says so.
     await openTab(user, /^Differences/)
@@ -496,7 +492,7 @@ describe('the result', () => {
   it('offers the combined summary and the notes from others to copy', async () => {
     const { user } = renderApp('#/meetings/10')
     await user.click(await screen.findByRole('button', { name: 'More actions' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Copy…' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Copy' }))
     const dialog = screen.getByRole('dialog', { name: 'Copy' })
     expect(within(dialog).getByRole('checkbox', { name: 'Combined summary' })).toBeChecked()
     expect(within(dialog).getByRole('checkbox', { name: 'Notes from others' })).not.toBeChecked()
@@ -541,7 +537,7 @@ describe('the comparison view', () => {
   it('goes back to the notes page with Back and gives focus to the toggle', async () => {
     const { user } = renderApp('#/meetings/10')
     await openTab(user, /^Combined summary/)
-    await user.click(await screen.findByRole('button', { name: 'See the differences' }, WAIT))
+    await openTab(user, /^Differences/)
     await screen.findByRole('region', { name: 'Differences' })
     window.history.back()
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Differences' })).not.toBeInTheDocument())
@@ -605,7 +601,11 @@ describe('the comparison view', () => {
     expect(within(view()).queryByText(/Supported by the recording/)).not.toBeInTheDocument()
 
     const only = screen.getByRole('region', { name: 'Only in one 4' })
-    expect(within(only).getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(['You', 'Colleague A', 'Colleague B'])
+    expect(within(only).getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual([
+      'Only in your notes',
+      'Only in the notes from Colleague A',
+      'Only in the notes from Colleague B',
+    ])
   })
 
   it('says what the recording supports and opens the drawer at its line', async () => {

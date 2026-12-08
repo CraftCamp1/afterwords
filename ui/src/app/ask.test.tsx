@@ -258,7 +258,7 @@ describe('ask about a meeting', () => {
     expect(screen.queryByText(/answering a question/)).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'More actions' }))
-    const remove = screen.getByRole('menuitem', { name: /Delete…/ })
+    const remove = screen.getByRole('menuitem', { name: /^Delete/ })
     expect(remove).toHaveAttribute('aria-disabled', 'true')
     expect(remove).toHaveTextContent('Wait until the answer is written')
   })

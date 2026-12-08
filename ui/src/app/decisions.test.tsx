@@ -244,7 +244,7 @@ describe('the decision log page', () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined)
     const { user } = renderApp('#/decisions/900', withLog)
     await user.click(await screen.findByRole('button', { name: 'Export' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Print or PDF…' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Print or PDF' }))
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
     expect(document.querySelector('.print-title')).toHaveTextContent('Customer X: decisions')
     print.mockRestore()

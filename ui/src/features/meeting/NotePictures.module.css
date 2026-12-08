@@ -13,6 +13,10 @@
   list-style: none;
 }
 
+.item {
+  position: relative;
+}
+
 .thumb {
   display: block;
   width: 96px;
@@ -33,6 +37,39 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* Shown on hover or focus, so the thumbnails stay quiet. */
+.remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--text);
+  opacity: 0;
+}
+
+.item:hover .remove,
+.remove:focus-visible {
+  opacity: 1;
+}
+
+/* No hover on touch screens, so it would be an invisible delete button. */
+@media (hover: none) {
+  .remove {
+    opacity: 1;
+  }
+}
+
+.remove:hover {
+  color: var(--danger-text);
 }
 
 .status {

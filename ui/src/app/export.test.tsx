@@ -58,7 +58,7 @@ describe('copy', () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
     const more = await screen.findByRole('button', { name: 'More actions' })
     await user.click(more)
-    await user.click(screen.getByRole('menuitem', { name: 'Copy…' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Copy' }))
     const dialog = screen.getByRole('dialog', { name: 'Copy' })
     expect(within(dialog).getByRole('checkbox', { name: 'Summary' })).toHaveFocus()
     await within(dialog).findByText(/^[\d,]+ characters$/)
@@ -79,7 +79,7 @@ describe('copy', () => {
     expect(more).toHaveFocus()
 
     await user.click(more)
-    await user.click(screen.getByRole('menuitem', { name: 'Copy…' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Copy' }))
     const again = screen.getByRole('dialog', { name: 'Copy' })
     expect(within(again).getByRole('checkbox', { name: 'Transcript' })).not.toBeChecked()
     expect(within(again).getByRole('checkbox', { name: 'My notes' })).toBeChecked()
@@ -101,7 +101,7 @@ describe('copy', () => {
     const editor = await screen.findByRole('textbox', { name: 'Your notes' })
     await user.type(editor, 'Typed just now')
     await user.click(await screen.findByRole('button', { name: 'More actions' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Copy…' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Copy' }))
     const dialog = screen.getByRole('dialog', { name: 'Copy' })
     await within(dialog).findByText(/This is long\..*Leave out the transcript/, undefined, WAIT)
     expect(meeting.note).toContain('Typed just now')
@@ -115,7 +115,7 @@ describe('copy', () => {
     const meeting = db.meetings.find((m) => m.id === 1)
     if (meeting) meeting.note = ''
     await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Copy…' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Copy' }))
     const dialog = screen.getByRole('dialog', { name: 'Copy' })
     await within(dialog).findByText('Nothing here yet')
     for (const name of ['Summary', 'My notes', 'Transcript']) {
@@ -131,7 +131,7 @@ describe('copy', () => {
   it('closes the copy popover when the menu opens again', async () => {
     const { user } = renderApp('default', '#/meetings/1')
     await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Copy…' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Copy' }))
     expect(screen.getByRole('dialog', { name: 'Copy' })).toBeInTheDocument()
     await openMore(user)
     expect(screen.queryByRole('dialog', { name: 'Copy' })).not.toBeInTheDocument()
@@ -144,7 +144,7 @@ describe('copy', () => {
     await openTab(user, 'Your notes')
     await user.type(await screen.findByRole('textbox', { name: 'Your notes' }), ' more')
     await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Copy…' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Copy' }))
     const dialog = screen.getByRole('dialog', { name: 'Copy' })
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/^Notes not saved, so nothing can be copied/)
     expect(within(dialog).getByRole('button', { name: 'Copy' })).toBeDisabled()
@@ -158,7 +158,7 @@ describe('copy', () => {
     meeting.note = ''
     meeting.segments = []
     const menu = await openMore(user)
-    const item = within(menu).getByRole('menuitem', { name: /^Copy…/ })
+    const item = within(menu).getByRole('menuitem', { name: /^Copy/ })
     expect(item).toHaveAttribute('aria-disabled', 'true')
     expect(item).toHaveTextContent('Nothing to copy yet')
   })
@@ -238,14 +238,14 @@ describe('save and send', () => {
     const print = vi.fn()
     vi.stubGlobal('print', print)
     await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Print or PDF…' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Print or PDF' }))
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
     const sheet = document.querySelector('.print-sheet')
     expect(sheet).toHaveTextContent('Weekly sync: release planning')
     expect(sheet?.parentElement).toBe(document.body)
     // Without afterprint the sheet stays, and printing again still opens the dialog.
     await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Print or PDF…' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Print or PDF' }))
     await waitFor(() => expect(print).toHaveBeenCalledTimes(2))
     window.dispatchEvent(new Event('afterprint'))
     await waitFor(() => expect(document.querySelector('.print-sheet')).not.toBeInTheDocument())
@@ -260,7 +260,7 @@ describe('save and send', () => {
       const item = within(menu).getByRole('menuitem', { name })
       await waitFor(() => expect(item).toHaveTextContent('Still being processed'))
       expect(item).toHaveAttribute('aria-disabled', 'true')
-      expect(within(menu).getByRole('group', { name: 'Send to' })).toContainElement(item)
+      expect(within(menu).getByRole('group', { name: 'Export to' })).toContainElement(item)
     }
     expect(db.exported.size).toBe(0)
   })

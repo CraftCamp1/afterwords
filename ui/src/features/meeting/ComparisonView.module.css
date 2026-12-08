@@ -309,13 +309,12 @@
   overflow-wrap: anywhere;
 }
 
-/* Only in one, and in both */
-.bySource + .bySource {
-  margin-top: var(--space-4);
-}
-
-.sourceHeading {
-  margin-bottom: 6px;
+/* Only in one: a card per person, as the disagreements; and in both */
+.points {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
 }
 
 .compact {

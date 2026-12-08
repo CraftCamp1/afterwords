@@ -154,7 +154,7 @@ describe('closing the app', () => {
       }),
     )
     await user.click(await screen.findByRole('button', { name: 'More actions' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Delete…' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
     await user.click(within(screen.getByRole('dialog', { name: 'Delete this meeting?' })).getByRole('button', { name: 'Delete' }))
     expect(await window.meetingNotes?.flushNotes()).toBe(true)
     expect(tried).toBe(true)

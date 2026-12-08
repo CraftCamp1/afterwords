@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type Ref } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type Ref } from 'react'
 import { errorText } from '../../api/errors'
 import { useComparisons, useEngines } from '../../api/queries'
 import type { Comparison, ComparisonVersion, EngineStatus, Job, MeetingDetail } from '../../api/types'
@@ -16,6 +16,8 @@ import { ApplyChoices } from './ApplyChoices'
 import { combinedKey, useCombinedDraft, useCombinedDrafts } from './combinedDraftsContext'
 import styles from './Compare.module.css'
 import bar from './MeetingTopBar.module.css'
+import { SectionHead } from './SectionHead'
+import { TriggerText } from './TriggerText'
 import { OLDER_VERSION_HINT, type ShownComparison } from './useShownComparison'
 
 const MAX_DRAFT_CHARS = 100_000
@@ -30,14 +32,13 @@ interface Props {
   detail: MeetingDetail & { comparison: Comparison }
   liveJob: Job | undefined
   version: ShownComparison
-  onOpenComparison: () => void
   /** A compare job is queued or running: an edit typed now could be saved after the run's last check. */
   paused: boolean
   ref?: Ref<HTMLElement>
 }
 
-/** The combined draft to edit and send on, one line on what the comparison found, and the update with the choices. */
-export function CompareResult({ detail, liveJob, version, onOpenComparison, paused, ref }: Props) {
+/** The combined draft to edit and send on, and the update with the choices. */
+export function CompareResult({ detail, liveJob, version, paused, ref }: Props) {
   const meetingId = detail.meeting.id
   const latest = detail.comparison
   const updating = paused && Boolean((liveJob ?? detail.meeting.job)?.applies_choices)
@@ -51,32 +52,33 @@ export function CompareResult({ detail, liveJob, version, onOpenComparison, paus
       {older && olderQuery.isError && <ErrorState error={olderQuery.error} />}
       {shown && (
         <>
-          <CombinedNotes meetingId={meetingId} comparison={shown} older={older} paused={paused} updating={updating} />
-          <div className={styles.byline}>
-            <span>
-              Written {formatDateTime(new Date(shown.created_at))}
-            </span>
-            {versions.data && versions.data.length > 1 && (
-              <Menu
-                label="Combined summary version"
-                button={`${versions.data.length} versions`}
-                buttonLabel={`${String(versions.data.length)} versions of the combined summary`}
-                buttonClassName={bar.ghost}
-                items={versions.data.map((v, i) => ({
-                  key: String(v.id),
-                  label: versionLabel(v, i === 0, engines),
-                  checked: v.id === (pickedId ?? latest.id),
-                  onSelect: () => pick(v.id),
-                }))}
-              />
-            )}
-          </div>
-          <div className={styles.found}>
-            <p>{foundText(shown)}</p>
-            <Button size="sm" variant="accent" onClick={onOpenComparison}>
-              See the differences
-            </Button>
-          </div>
+          <CombinedNotes
+            meetingId={meetingId}
+            comparison={shown}
+            older={older}
+            paused={paused}
+            updating={updating}
+            meta={
+              <>
+                <span>Written {formatDateTime(new Date(shown.created_at))}</span>
+                {versions.data && versions.data.length > 1 && (
+                  <Menu
+                    label="Combined summary version"
+                    button={<TriggerText text={`${versions.data.length} versions`} />}
+                    buttonLabel={`${String(versions.data.length)} versions of the combined summary`}
+                    buttonClassName={bar.ghost}
+                    align="end"
+                    items={versions.data.map((v, i) => ({
+                      key: String(v.id),
+                      label: versionLabel(v, i === 0, engines),
+                      checked: v.id === (pickedId ?? latest.id),
+                      onSelect: () => pick(v.id),
+                    }))}
+                  />
+                )}
+              </>
+            }
+          />
           {!older && shown.disagreements.length > 0 && choicesSupported(shown) && (
             <div className={styles.found}>
               <ApplyChoices detail={detail} comparison={shown} liveJob={liveJob} above />
@@ -88,26 +90,17 @@ export function CompareResult({ detail, liveJob, version, onOpenComparison, paus
   )
 }
 
-const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`
-
-function foundText(comparison: Comparison): string {
-  const disagreements = comparison.disagreements.length
-  const only = comparison.only_in_one.length
-  if (disagreements === 0 && only === 0) return 'The notes agree.'
-  const first = disagreements === 0 ? 'No disagreements' : plural(disagreements, 'disagreement', 'disagreements')
-  const second = only === 0 ? 'nothing only in one' : plural(only, 'point only in one', 'points only in one')
-  return `${first}, ${second}.`
-}
-
 interface CombinedProps {
   meetingId: number
   comparison: Comparison
   older: boolean
   paused: boolean
   updating: boolean
+  /** When it was written and its versions, beside the title. */
+  meta: ReactNode
 }
 
-function CombinedNotes({ meetingId, comparison, older, paused, updating }: CombinedProps) {
+function CombinedNotes({ meetingId, comparison, older, paused, updating, meta }: CombinedProps) {
   const readOnly = older || paused
   const drafts = useCombinedDrafts()
   const key = combinedKey(meetingId, comparison.id)
@@ -118,10 +111,14 @@ function CombinedNotes({ meetingId, comparison, older, paused, updating }: Combi
   const announcement = useSaveAnnouncement(status, 'Combined summary')
   const headingId = useId()
   const noteId = useId()
-  // Read as formatted text, like the summary; the Markdown shows only while editing.
+  // Read as formatted text, like the summary; a click in it, or the pencil, shows the Markdown to edit.
   const [editing, setEditing] = useState(false)
-  const editor = useRef<HTMLTextAreaElement>(null)
   const editButton = useRef<HTMLButtonElement>(null)
+  const focusPencil = useRef(false)
+  useEffect(() => {
+    if (!editing && focusPencil.current) editButton.current?.focus()
+    focusPencil.current = false
+  }, [editing])
   if (status !== previous) {
     setPrevious(status)
     if (status === 'saved') saved.show()
@@ -133,43 +130,55 @@ function CombinedNotes({ meetingId, comparison, older, paused, updating }: Combi
   // Leaving the meeting saves at once, as for your notes.
   useEffect(() => () => void drafts.flush(key), [drafts, key])
 
+  // A run that starts while the field is open would otherwise give it the focus back when it ends.
+  if (readOnly && editing) setEditing(false)
+  const startsWithHeading = /^\s*#{1,6}\s/.test(older ? comparison.body_markdown : text)
+  const editOnClick = (e: MouseEvent) => {
+    if (readOnly || (e.target as Element).closest('a, button, summary')) return
+    if (window.getSelection()?.toString()) return
+    setEditing(true)
+  }
+
   return (
     <div>
-      <div className={styles.labelRow}>
-        <h2 id={headingId} className={styles.sectionTitle}>
-          Combined summary
-        </h2>
-        {edited && <span className={styles.mark}>Edited</span>}
-        {!readOnly && saved.visible && <span className={styles.mark}>Saved</span>}
-        {!readOnly && (
-          <Button
-            ref={editButton}
-            size="sm"
-            variant="ghost"
-            className={styles.editToggle}
-            onClick={() => {
-              if (editing) void drafts.flush(key)
-              setEditing(!editing)
-              // The other of the two takes the focus the click had.
-              window.setTimeout(() => (editing ? editButton.current : editor.current)?.focus(), 0)
-            }}
-          >
-            {editing ? 'Done' : 'Edit'}
+      <SectionHead title="Combined summary" titleId={headingId} quietTitle={startsWithHeading && !(editing && !readOnly)}>
+        {edited && <span>Edited</span>}
+        {!readOnly && saved.visible && <span>Saved</span>}
+        {!(editing && !readOnly) && meta}
+        {!readOnly && !editing && (
+          <Button ref={editButton} size="sm" variant="ghost" icon="edit" onClick={() => setEditing(true)}>
+            Edit the combined summary
           </Button>
         )}
-      </div>
+      </SectionHead>
       {editing && !readOnly ? (
         <textarea
-          ref={editor}
           className={styles.editor}
           aria-labelledby={headingId}
           value={text}
+          autoFocus
           spellCheck
           onChange={(e) => drafts.edit(key, e.target.value)}
-          onBlur={() => void drafts.flush(key)}
+          onBlur={(e) => {
+            void drafts.flush(key)
+            // Still focused when the window lost focus: stay in the editor, as the summary does.
+            if (document.activeElement !== e.currentTarget) setEditing(false)
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return
+            focusPencil.current = true
+            e.currentTarget.blur()
+          }}
         />
       ) : (
-        <div role="group" aria-labelledby={headingId} aria-describedby={readOnly ? noteId : undefined} className={cx(readOnly && styles.paused)}>
+        // The pencil above does the same for the keyboard.
+        <div
+          role="group"
+          aria-labelledby={headingId}
+          aria-describedby={readOnly ? noteId : undefined}
+          className={cx(readOnly ? styles.paused : styles.editable)}
+          onClick={editOnClick}
+        >
           <MarkdownView text={older ? comparison.body_markdown : text} />
         </div>
       )}

@@ -12,7 +12,9 @@ import { formatDateTime } from '../../lib/format'
 import { matchSpans, type Phrase } from '../../lib/search'
 import type { MeetingState } from '../../lib/status'
 import bar from './MeetingTopBar.module.css'
+import { SectionHead } from './SectionHead'
 import styles from './SummarySection.module.css'
+import { TriggerText } from './TriggerText'
 
 function versionLabel(version: SummaryVersion, latest: boolean, engines: readonly EngineStatus[] | undefined): string {
   const when = formatDateTime(new Date(version.created_at))
@@ -163,44 +165,44 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
 
   return (
     <section ref={ref} className={styles.section} aria-label="Summary">
-      {!startsWithHeading && <h2 className={styles.heading}>Summary</h2>}
+      <SectionHead title="Summary" quietTitle={startsWithHeading}>
+        {shown && !editing && (
+          <>
+            <span>Written {formatDateTime(new Date(shown.created_at))}</span>
+            {versions.data && versions.data.length > 1 && (
+              <Menu
+                label="Summary version"
+                button={<TriggerText text={`${versions.data.length} versions`} />}
+                buttonLabel="Summary version"
+                buttonClassName={bar.ghost}
+                align="end"
+                items={versions.data.map((v, i) => ({
+                  key: String(v.id),
+                  label: versionLabel(v, i === 0, engines),
+                  checked: v.id === (versionId ?? latestId),
+                  onSelect: () => setVersionId(v.id),
+                }))}
+              />
+            )}
+            {canEdit && (
+              <Button ref={pencil} size="sm" variant="ghost" icon="edit" onClick={() => setEditing(true)}>
+                Edit the summary
+              </Button>
+            )}
+          </>
+        )}
+      </SectionHead>
       {versionId != null && versionId !== latestId && older.isPending && <Loading label="Loading the version" />}
       {versionId != null && versionId !== latestId && older.isError && <ErrorState error={older.error} />}
       {editing ? (
         <SummaryEditor meetingId={meeting.id} summary={detail.summary} onDone={endEdit} />
       ) : (
         shown && (
-          // The pencil below does the same for the keyboard.
+          // The pencil above does the same for the keyboard.
           <div className={canEdit ? styles.editable : undefined} onClick={editOnClick}>
             <MarkdownView text={text} phrases={searchPhrases} />
           </div>
         )
-      )}
-      {shown && !editing && (
-        <div className={styles.byline}>
-          <span>
-            Written {formatDateTime(new Date(shown.created_at))}
-          </span>
-          {canEdit && (
-            <Button ref={pencil} size="sm" variant="ghost" icon="edit" onClick={() => setEditing(true)}>
-              Edit the summary
-            </Button>
-          )}
-          {versions.data && versions.data.length > 1 && (
-            <Menu
-              label="Summary version"
-              button={`${versions.data.length} versions`}
-              buttonLabel="Summary version"
-              buttonClassName={bar.ghost}
-              items={versions.data.map((v, i) => ({
-                key: String(v.id),
-                label: versionLabel(v, i === 0, engines),
-                checked: v.id === (versionId ?? latestId),
-                onSelect: () => setVersionId(v.id),
-              }))}
-            />
-          )}
-        </div>
       )}
     </section>
   )

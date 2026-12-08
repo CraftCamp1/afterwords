@@ -1,11 +1,10 @@
-import { useId, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { useActionItemActions, useActionItems } from '../../api/queries'
 import { errorText } from '../../api/errors'
 import type { ActionItem } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { Icon } from '../../components/Icon'
-import { ResizeHandle } from '../../components/ResizeHandle'
 import { ErrorState, Loading } from '../../components/States'
 import {
   filterItems,
@@ -17,7 +16,6 @@ import {
   type Group,
   type StateFilter,
 } from '../../lib/actionItems'
-import { COLUMN_DEFAULTS, COLUMN_MAX, COLUMN_MIN, readColumnWidths, writeColumnWidths, type Column } from '../../lib/columnWidths'
 import { cx } from '../../lib/cx'
 import type { SpaceFilter } from '../../lib/filters'
 import { useSpaceChoices } from '../../lib/spaces'
@@ -26,6 +24,7 @@ import controls from '../../styles/controls.module.css'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { ActionItemRow } from './ActionItemRow'
 import styles from './ActionItems.module.css'
+import { useColumnSizing } from './useColumnSizing'
 import { useTicks } from './useTicks'
 
 const STATES: { value: StateFilter; label: string }[] = [
@@ -59,30 +58,8 @@ export function ActionItemsPage({ space }: { space: SpaceFilter }) {
   const spaceName = space === 'all' ? null : spaces.nameOf(space) || null
   // Picking several to delete: null while the list is the usual one.
   const [picked, setPicked] = useState<ReadonlySet<number> | null>(null)
-  const [widths, setWidths] = useState(() => readColumnWidths(window.localStorage))
   const sized = useRef<HTMLDivElement>(null)
-  const columnStyle = {
-    '--col-owner': `${widths.owner}px`,
-    '--col-due': `${widths.due}px`,
-    '--col-meeting': `${widths.meeting}px`,
-  } as CSSProperties
-  const handle = (column: Column, name: string) => (
-    <ResizeHandle
-      label={`Width of the ${name} column`}
-      growsTo="left"
-      value={widths[column]}
-      min={COLUMN_MIN}
-      max={COLUMN_MAX}
-      initial={COLUMN_DEFAULTS[column]}
-      className={styles.columnHandle}
-      onPreview={(width) => sized.current?.style.setProperty(`--col-${column}`, `${width}px`)}
-      onCommit={(width) => {
-        const next = { ...widths, [column]: width }
-        setWidths(next)
-        writeColumnWidths(window.localStorage, next)
-      }}
-    />
-  )
+  const { style: columnStyle, handle } = useColumnSizing(sized)
   const pickedItems = picked ? shown.filter((i) => picked.has(i.id)) : []
 
   return (

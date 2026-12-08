@@ -5,6 +5,13 @@
   scroll-margin-top: 16px;
 }
 
+/* Notes from others under the combined summary: a line between, so the summary ends there. */
+.section + .section {
+  margin-top: var(--space-7);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--divider);
+}
+
 .sectionTitle {
   margin: 0 0 8px;
   font-size: var(--fs-part);
@@ -69,11 +76,26 @@
   -webkit-box-orient: vertical;
 }
 
+.noteHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.noteHead .author {
+  flex: 1;
+  min-width: 0;
+}
+
 .noteActions {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   gap: 4px;
+}
+
+.showAll {
   margin-left: -12px;
+  justify-self: start;
 }
 
 /* The form to add or edit notes; a file dragged over it tints it. */
@@ -192,28 +214,12 @@
 }
 
 /* Result */
-.labelRow {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-
-.labelRow .sectionTitle {
-  margin: 0;
-}
-
-.editToggle {
-  margin-left: auto;
-}
-
 /* Shown but not editable while a run rewrites it. */
-.paused {
-  color: var(--muted);
+.editable {
+  cursor: text;
 }
 
-.mark {
-  font-size: var(--fs-label);
+.paused {
   color: var(--muted);
 }
 
@@ -242,17 +248,7 @@
   color: var(--muted);
 }
 
-.byline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  margin-top: var(--space-4);
-  font-size: var(--fs-meta);
-  color: var(--muted);
-}
-
-/* What the comparison found, with the way into its view; as the code section's prompt. */
+/* Under the combined summary: the update with the choices. */
 .found {
   display: flex;
   flex-wrap: wrap;

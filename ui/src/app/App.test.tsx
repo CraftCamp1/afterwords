@@ -390,7 +390,7 @@ describe('the app against the mock service', () => {
     const more = await screen.findByRole('button', { name: 'More actions' })
     await user.click(more)
     const menu = screen.getByRole('menu', { name: 'More actions' })
-    expect(within(menu).getByRole('menuitem', { name: 'Copy…' })).toHaveFocus()
+    expect(within(menu).getByRole('menuitem', { name: 'Copy' })).toHaveFocus()
     await user.keyboard('{ArrowDown}')
     expect(within(menu).getByRole('menuitemradio', { name: 'Executive summary' })).toHaveFocus()
     await user.keyboard('{Escape}')
@@ -402,7 +402,7 @@ describe('the app against the mock service', () => {
     const { user, db } = renderApp('default', '#/meetings/5')
     const more = await screen.findByRole('button', { name: 'More actions' })
     await user.click(more)
-    await user.click(screen.getByRole('menuitem', { name: 'Delete…' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
     const confirm = screen.getByRole('dialog', { name: 'Delete this meeting?' })
     expect(within(confirm).getByRole('button', { name: 'Cancel' })).toHaveFocus()
     await user.click(within(confirm).getByRole('button', { name: 'Delete' }))
@@ -419,7 +419,7 @@ describe('the app against the mock service', () => {
     expect(db.meetings.some((m) => m.id === 5)).toBe(true)
 
     await user.click(await screen.findByRole('button', { name: 'More actions' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Delete…' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
     await user.click(within(screen.getByRole('dialog', { name: 'Delete this meeting?' })).getByRole('button', { name: 'Delete' }))
     expect(db.meetings.some((m) => m.id === 5)).toBe(true)
     // Closing the app sends what waits.
@@ -430,7 +430,7 @@ describe('the app against the mock service', () => {
   it('keeps a meeting waiting for deletion hidden when Back leads to it', async () => {
     const { user } = renderApp('default', '#/meetings/5')
     await user.click(await screen.findByRole('button', { name: 'More actions' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Delete…' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
     await user.click(within(screen.getByRole('dialog', { name: 'Delete this meeting?' })).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(window.location.hash).toBe('#/'))
     window.location.hash = '#/meetings/5'
@@ -553,7 +553,7 @@ describe('the app against the mock service', () => {
     const { user, db } = renderApp('default', '#/meetings/5')
     const remove = async () => {
       await user.click(await screen.findByRole('button', { name: 'More actions' }))
-      await user.click(screen.getByRole('menuitem', { name: 'Delete…' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
       await user.click(within(screen.getByRole('dialog', { name: 'Delete this meeting?' })).getByRole('button', { name: 'Delete' }))
     }
     await remove()

@@ -4,6 +4,7 @@ import { usePictureActions, usePictures, usePictureUrl } from '../../api/queries
 import type { Picture } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
+import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
 import styles from './NotePictures.module.css'
 
@@ -23,8 +24,18 @@ export function NotePictures({ meetingId, actions }: { meetingId: number; action
       {pictures.length > 0 && (
         <ul className={styles.list} aria-label="Pictures">
           {pictures.map((picture, i) => (
-            <li key={picture.id}>
+            <li key={picture.id} className={styles.item}>
               <Thumbnail meetingId={meetingId} picture={picture} name={`Picture ${i + 1}`} onOpen={() => setOpenId(picture.id)} />
+              <button
+                type="button"
+                className={styles.remove}
+                aria-label={`Delete picture ${i + 1}`}
+                title="Delete the picture"
+                disabled={remove.isPending}
+                onClick={() => remove.mutate(picture.id)}
+              >
+                <Icon name="close" size={14} />
+              </button>
             </li>
           ))}
         </ul>

@@ -6,6 +6,7 @@ import { ownersOf } from '../../lib/actionItems'
 import { useToday } from '../../lib/useToday'
 import { ActionItemRow, ItemForm } from './ActionItemRow'
 import styles from './ActionItems.module.css'
+import { useColumnSizing } from './useColumnSizing'
 import { useTicks } from './useTicks'
 
 interface Props {
@@ -25,9 +26,11 @@ export function ActionItemsBlock({ meetingId, hasSummary }: Props) {
   const addButton = useRef<HTMLButtonElement>(null)
   const list = [...(items.data ?? [])].sort((a, b) => a.position - b.position || a.id - b.id)
   const owners = ownersOf(list)
+  const sized = useRef<HTMLElement>(null)
+  const columns = useColumnSizing(sized)
 
   return (
-    <section className={styles.section} aria-labelledby={headingId}>
+    <section ref={sized} style={columns.style} className={styles.section} aria-labelledby={headingId}>
       <div className={styles.sectionHead}>
         <h2 id={headingId} className={styles.sectionTitle} tabIndex={-1}>
           Action items
@@ -48,6 +51,19 @@ export function ActionItemsBlock({ meetingId, hasSummary }: Props) {
             ? 'The summary names no action items. Add one if something was agreed.'
             : 'Action items from the summary show here, and you can add your own.'}
         </p>
+      )}
+      {list.length > 0 && (
+        <div className={styles.columns}>
+          <span>Task</span>
+          <span className={styles.columnOwner}>
+            {columns.handle('owner', 'Owner')}
+            Owner
+          </span>
+          <span className={styles.columnDue}>
+            {columns.handle('due', 'Due')}
+            Due
+          </span>
+        </div>
       )}
       {list.length > 0 && (
         <ul className={styles.list}>

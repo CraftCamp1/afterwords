@@ -440,9 +440,9 @@ function ExportMenu({ seriesId }: { seriesId: number }) {
       checked: showPeople,
       onSelect: () => setShowPeople(!showPeople),
     },
-    { key: 'markdown', group: 'Send to', label: 'Markdown file', disabled: busy, onSelect: () => save('markdown') },
-    { key: 'word', group: 'Send to', label: 'Word file', disabled: busy, onSelect: () => save('word') },
-    { key: 'print', group: 'Send to', label: 'Print or PDF…', disabled: busy, onSelect: print },
+    { key: 'markdown', group: 'Export to', label: 'Markdown file', disabled: busy, onSelect: () => save('markdown') },
+    { key: 'word', group: 'Export to', label: 'Word file', disabled: busy, onSelect: () => save('word') },
+    { key: 'print', group: 'Export to', label: 'Print or PDF', disabled: busy, onSelect: print },
   ]
   return (
     <div className={styles.exportMenu}>
