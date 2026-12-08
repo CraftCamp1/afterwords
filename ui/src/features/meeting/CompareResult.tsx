@@ -17,6 +17,7 @@ import { combinedKey, useCombinedDraft, useCombinedDrafts } from './combinedDraf
 import styles from './Compare.module.css'
 import bar from './MeetingTopBar.module.css'
 import { SectionHead } from './SectionHead'
+import head from './SectionHead.module.css'
 import { TriggerText } from './TriggerText'
 import { OLDER_VERSION_HINT, type ShownComparison } from './useShownComparison'
 
@@ -141,7 +142,7 @@ function CombinedNotes({ meetingId, comparison, older, paused, updating, meta }:
 
   return (
     <div>
-      <SectionHead title="Combined summary" titleId={headingId} quietTitle={startsWithHeading && !(editing && !readOnly)}>
+      <SectionHead title="Combined summary" titleId={headingId} quietTitle={startsWithHeading}>
         {edited && <span>Edited</span>}
         {!readOnly && saved.visible && <span>Saved</span>}
         {!(editing && !readOnly) && meta}
@@ -153,7 +154,7 @@ function CombinedNotes({ meetingId, comparison, older, paused, updating, meta }:
       </SectionHead>
       {editing && !readOnly ? (
         <textarea
-          className={styles.editor}
+          className={head.editor}
           aria-labelledby={headingId}
           value={text}
           autoFocus
@@ -176,7 +177,7 @@ function CombinedNotes({ meetingId, comparison, older, paused, updating, meta }:
           role="group"
           aria-labelledby={headingId}
           aria-describedby={readOnly ? noteId : undefined}
-          className={cx(readOnly ? styles.paused : styles.editable)}
+          className={cx(head.lead, readOnly ? styles.paused : styles.editable)}
           onClick={editOnClick}
         >
           <MarkdownView text={older ? comparison.body_markdown : text} />

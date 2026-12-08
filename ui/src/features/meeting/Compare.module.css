@@ -223,31 +223,6 @@
   color: var(--muted);
 }
 
-.editor {
-  display: block;
-  width: 100%;
-  min-height: 3.2em;
-  field-sizing: content;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  caret-color: var(--accent);
-  resize: none;
-}
-
-/* The accent caret shows focus, as in your notes. */
-.editor:focus-visible {
-  outline: none;
-}
-
-.editor:read-only {
-  color: var(--muted);
-}
-
 /* Under the combined summary: the update with the choices. */
 .found {
   display: flex;

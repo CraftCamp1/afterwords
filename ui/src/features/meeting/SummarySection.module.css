@@ -12,21 +12,6 @@
   cursor: text;
 }
 
-.editor {
-  display: block;
-  width: 100%;
-  min-height: 8em;
-  field-sizing: content;
-  padding: 12px 14px;
-  border: 1px solid var(--hair);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--text);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  resize: none;
-}
-
 .problem {
   margin: 8px 0 0;
   font-size: var(--fs-meta);

@@ -14,6 +14,8 @@ const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base'
 export const nameOf = (s: Speaker) => s.display_name ?? s.label
 // The lines of a removed speaker go to "others", so that one and the user's own stay.
 export const isRemovable = (s: Speaker) => !s.is_me && s.label !== 'others'
+/** A detected voice nobody has named yet. */
+export const needsName = (s: Speaker) => !s.display_name && !s.is_me && !s.added && s.label !== 'others'
 
 /** The user first, then by name with Speaker 2 before Speaker 10. */
 export const speakersInOrder = (speakers: readonly Speaker[]) =>

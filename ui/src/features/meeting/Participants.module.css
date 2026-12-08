@@ -1,42 +1,141 @@
-.pill {
-  --tag: var(--text);
-}
-
-/* No remove button: the same space on both sides of the name, at the height of the others. */
-.pill.fixed {
-  min-height: 24px;
-  padding-right: 10px;
-}
-
-.rename {
-  min-width: 240px;
-  max-height: min(60vh, 420px);
-  overflow-y: auto;
-  padding: 4px;
-}
-
-.addForm {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 6px;
-  width: 260px;
-  padding: 2px;
-}
-
-.addForm p {
-  grid-column: 1 / -1;
-  margin: 0;
-}
-
-/* The name opens the rename list, like the pencil beside the pills. */
-.name {
-  padding: 0;
-  border: 0;
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 3px 10px 3px 4px;
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-pill);
   background: transparent;
-  color: inherit;
+  color: var(--text);
+  font-size: var(--fs-label);
+}
+
+.trigger:hover,
+.trigger[aria-expanded='true'] {
+  background: var(--hover);
+}
+
+.stack {
+  display: inline-flex;
+  flex: none;
+}
+
+/* Each letter overlaps the one before, with a ring in the page colour between them. */
+.stack > * {
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.stack > * + * {
+  margin-left: -6px;
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.names {
+  min-width: 0;
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unnamed {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.unnamed::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warm);
+}
+
+.panel {
+  width: 340px;
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.panelHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 4px 8px;
+}
+
+.panelTitle {
+  font-weight: 600;
+  outline: none;
+}
+
+.count {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
+.add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 4px;
+  padding: 6px 4px 2px;
+  border-top: 1px solid var(--divider);
+}
+
+.addIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px dashed var(--hair);
+  border-radius: 50%;
+  color: var(--muted);
+}
+
+.addInput {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  margin-left: -4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
   font: inherit;
 }
 
-.name:hover {
-  text-decoration: underline;
+.addInput:hover {
+  background: var(--hover);
+}
+
+.addInput:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--danger-text);
 }

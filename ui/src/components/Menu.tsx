@@ -128,7 +128,7 @@ export function Menu({ button, buttonLabel, buttonClassName, buttonId, className
           id={menuId}
           role="menu"
           aria-label={label}
-          className={cx(styles.surface, align === 'end' && styles.end)}
+          className={cx(styles.surface, styles.menu, align === 'end' && styles.end)}
           onKeyDown={onKeyDown}
         >
           {runs(items).map((run, index) => {

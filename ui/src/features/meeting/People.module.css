@@ -1,0 +1,98 @@
+.avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--avatar);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.small {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+
+.list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 40px;
+  padding: 2px 4px;
+  font-size: var(--fs-label);
+}
+
+/* Reads as text until hovered or focused, then shows it can be typed in. */
+.name {
+  flex: 1 1 8em;
+  min-width: 0;
+  padding: 4px 8px;
+  margin-left: -4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+}
+
+.name:hover {
+  background: var(--hover);
+}
+
+.name:focus-visible {
+  border-color: var(--accent);
+  background: var(--bg);
+  outline: none;
+}
+
+.me {
+  color: var(--warm-text);
+}
+
+.label {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
+.actions {
+  display: flex;
+  margin-left: auto;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+}
+
+.action:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.error {
+  flex-basis: 100%;
+  color: var(--danger-text);
+}

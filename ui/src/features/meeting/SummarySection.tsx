@@ -7,12 +7,14 @@ import { MarkdownView } from '../../components/Markdown'
 import { Menu } from '../../components/Menu'
 import { ErrorState, Loading } from '../../components/States'
 import { linesIn, withoutLines } from '../../lib/actionItems'
+import { cx } from '../../lib/cx'
 import { writerName } from '../../lib/engines'
 import { formatDateTime } from '../../lib/format'
 import { matchSpans, type Phrase } from '../../lib/search'
 import type { MeetingState } from '../../lib/status'
 import bar from './MeetingTopBar.module.css'
 import { SectionHead } from './SectionHead'
+import head from './SectionHead.module.css'
 import styles from './SummarySection.module.css'
 import { TriggerText } from './TriggerText'
 
@@ -67,7 +69,7 @@ function SummaryEditor({ meetingId, summary, onDone }: EditorProps) {
   return (
     <div>
       <textarea
-        className={styles.editor}
+        className={head.editor}
         aria-label="Summary text"
         value={text}
         autoFocus
@@ -199,7 +201,7 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
       ) : (
         shown && (
           // The pencil above does the same for the keyboard.
-          <div className={canEdit ? styles.editable : undefined} onClick={editOnClick}>
+          <div className={cx(head.lead, canEdit && styles.editable)} onClick={editOnClick}>
             <MarkdownView text={text} phrases={searchPhrases} />
           </div>
         )

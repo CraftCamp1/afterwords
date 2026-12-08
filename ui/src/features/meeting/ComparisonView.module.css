@@ -317,6 +317,27 @@
   padding-left: 20px;
 }
 
+/* A filled dot in the colour of whose notes the point is from. */
+.dotted {
+  padding-left: 0;
+  list-style: none;
+}
+
+.dotted > li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.dotted > li::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  margin-top: calc((1lh - 10px) / 2);
+  border-radius: 50%;
+  background: var(--dot, var(--muted));
+}
+
 .compact {
   display: grid;
   gap: 6px;

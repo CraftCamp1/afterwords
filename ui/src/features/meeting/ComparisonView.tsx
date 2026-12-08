@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { errorText } from '../../api/errors'
 import { useComparisonChoices } from '../../api/queries'
 import type { Comparison, Disagreement, Job, MeetingDetail, NoteSource } from '../../api/types'
@@ -10,6 +10,7 @@ import { ErrorState, Loading } from '../../components/States'
 import { choicesLine, choicesSupported } from '../../lib/compare'
 import { cx } from '../../lib/cx'
 import { formatTimestamp } from '../../lib/format'
+import { personColor } from '../../lib/personColor'
 import { compareRun } from '../../lib/status'
 import controls from '../../styles/controls.module.css'
 import { ApplyChoices } from './ApplyChoices'
@@ -157,11 +158,15 @@ function Result({ comparison, stale, onOpenLine, meetingRecorded, choosing }: Re
           ) : (
             <ul className={styles.topics}>
               {bySource.map(({ source, points }) => (
-                <li key={source.label} className={styles.item}>
+                <li
+                  key={source.label}
+                  className={styles.item}
+                  style={{ '--dot': source.mine ? 'var(--accent)' : personColor(source.author) } as CSSProperties}
+                >
                   <div className={styles.head}>
                     <h4 className={styles.topic}>{source.mine ? 'Only in your notes' : `Only in the notes from ${source.author}`}</h4>
                   </div>
-                  <ul className={styles.points}>
+                  <ul className={cx(styles.points, styles.dotted)}>
                     {points.map((point, i) => (
                       <li key={i} className={styles.text}>
                         {point.text}

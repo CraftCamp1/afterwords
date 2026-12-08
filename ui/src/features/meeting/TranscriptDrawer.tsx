@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type SubmitEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef } from 'react'
 import { errorText } from '../../api/errors'
-import { useMeeting, usePlaySpeakerClip, useRemoveSpeaker, useRenameSpeaker, useTranscript } from '../../api/queries'
+import { useMeeting, useRemoveSpeaker, useTranscript } from '../../api/queries'
 import type { Job, Meeting, Speaker } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
@@ -9,10 +9,9 @@ import { ErrorState, Loading } from '../../components/States'
 import { cx } from '../../lib/cx'
 import { formatTimestamp } from '../../lib/format'
 import { markWords, type Phrase } from '../../lib/search'
-import { isRemovable } from '../../lib/speakers'
 import { meetingState } from '../../lib/status'
 import { paragraphs, type Line } from '../../lib/transcript'
-import controls from '../../styles/controls.module.css'
+import { PeopleList } from './People'
 import { SpeakerLabels } from './SpeakerLabels'
 import styles from './TranscriptDrawer.module.css'
 import { TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
@@ -110,7 +109,7 @@ function Content({
           {speakers.length > 0 && (
             <>
               <h3 className={styles.speakersTitle}>Participants</h3>
-              <SpeakerNames meetingId={meeting.id} speakers={speakers} />
+              <PeopleList meetingId={meeting.id} speakers={speakers} />
             </>
           )}
           <SpeakerLabels meeting={meeting} state={state} />
@@ -206,18 +205,6 @@ function scrollToMiddle(line: HTMLElement) {
   pane.scrollTop += offset - (pane.clientHeight - line.offsetHeight) / 2
 }
 
-export function SpeakerNames({ meetingId, speakers }: { meetingId: number; speakers: Speaker[] }) {
-  return (
-    <ul className={styles.speakerList} aria-label="Participants">
-      {speakers.map((speaker) => (
-        <li key={speaker.label}>
-          <SpeakerName meetingId={meetingId} speaker={speaker} />
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 /** Asks first: the lines of a removed speaker go back to "others". */
 export function RemoveSpeakerDialog({ meetingId, speaker, onClose }: { meetingId: number; speaker: Speaker; onClose: () => void }) {
   const remove = useRemoveSpeaker(meetingId)
@@ -244,112 +231,5 @@ export function RemoveSpeakerDialog({ meetingId, speaker, onClose }: { meetingId
         </p>
       )}
     </Dialog>
-  )
-}
-
-function SpeakerName({ meetingId, speaker }: { meetingId: number; speaker: Speaker }) {
-  const rename = useRenameSpeaker(meetingId)
-  const remove = useRemoveSpeaker(meetingId)
-  const play = usePlaySpeakerClip(meetingId)
-  const hasAudio = useMeeting(meetingId).data?.meeting.has_audio ?? false
-  const [draft, setDraft] = useState<string | null>(null)
-  const [removing, setRemoving] = useState(false)
-  const name = speaker.display_name ?? speaker.label
-
-  if (draft == null) {
-    return (
-      <span className={styles.speakerItem}>
-        <span className={cx(styles.speakerName, speaker.is_me && styles.me)}>{name}</span>
-        {speaker.display_name && !speaker.added && <span className={styles.originalLabel}>{speaker.label}</span>}
-        <span className={styles.speakerActions}>
-          {hasAudio && !speaker.added && (
-            <button
-              type="button"
-              className={cx(styles.speakerAction, 'press')}
-              disabled={play.isPending}
-              onClick={() => play.mutate(speaker.label)}
-              aria-label={`Play a clip of ${name}`}
-              title="Play a clip"
-            >
-              <Icon name="play" size={15} />
-            </button>
-          )}
-          <button
-            type="button"
-            className={cx(styles.speakerAction, 'press')}
-            onClick={() => setDraft(name)}
-            aria-label={`Rename ${name}`}
-            title="Rename"
-          >
-            <Icon name="edit" size={15} />
-          </button>
-          {isRemovable(speaker) && (
-            <button
-              type="button"
-              className={cx(styles.speakerAction, 'press')}
-              onClick={() => (speaker.added ? remove.mutate(speaker.label) : setRemoving(true))}
-              aria-label={`Remove ${name}`}
-              title="Remove"
-            >
-              <Icon name="trash" size={15} />
-            </button>
-          )}
-        </span>
-        {(rename.error ?? remove.error ?? play.error) && (
-          <span className={styles.error} role="alert">
-            {errorText(rename.error ?? remove.error ?? play.error)}
-          </span>
-        )}
-        {removing && <RemoveSpeakerDialog meetingId={meetingId} speaker={speaker} onClose={() => setRemoving(false)} />}
-      </span>
-    )
-  }
-
-  const submit = (event: SubmitEvent) => {
-    event.preventDefault()
-    const value = draft.trim()
-    setDraft(null)
-    rename.mutate({ label: speaker.label, displayName: value && value !== speaker.label ? value : null })
-  }
-
-  return (
-    <form className={styles.renameForm} onSubmit={submit}>
-      <input
-        className={controls.input}
-        aria-label={`New name for ${speaker.label}`}
-        value={draft}
-        maxLength={100}
-        autoFocus
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            // Handled here, so the drawer or popover stays open.
-            e.preventDefault()
-            e.stopPropagation()
-            setDraft(null)
-          }
-        }}
-      />
-      <div className={styles.renameActions}>
-        <Button size="sm" type="submit" variant="accent">
-          Save
-        </Button>
-        {speaker.display_name && !speaker.added && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              setDraft(null)
-              rename.mutate({ label: speaker.label, displayName: null })
-            }}
-          >
-            Use “{speaker.label}”
-          </Button>
-        )}
-        <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
-          Cancel
-        </Button>
-      </div>
-    </form>
   )
 }

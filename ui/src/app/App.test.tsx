@@ -288,7 +288,7 @@ describe('the app against the mock service', () => {
     })
   })
 
-  it('shows every meeting tag as a pill under the title, and the speakers with a rename', async () => {
+  it('shows every meeting tag as a pill under the title, and the speakers to name in place', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     const meeting = db.meetings.find((m) => m.id === 1)
     if (!meeting) throw new Error('no meeting 1')
@@ -313,15 +313,18 @@ describe('the app against the mock service', () => {
     const speakers = db.meetings.find((m) => m.id === 1)?.speakers ?? []
     expect(speakers.length).toBeGreaterThan(0)
     expect(screen.getByText('Participants', { selector: 'dt' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Rename participants' }))
-    const rename = screen.getByRole('dialog', { name: 'Rename participants' })
-    expect(within(rename).getAllByRole('listitem')).toHaveLength(speakers.length)
-    const [first] = within(rename).getAllByRole('button', { name: /^Rename / })
-    if (!first) throw new Error('no speaker to rename')
-    await user.click(first)
+    await user.click(screen.getByRole('button', { name: /^Participants: / }))
+    const panel = screen.getByRole('dialog', { name: 'Participants' })
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(speakers.length)
+    expect(within(panel).queryByRole('button', { name: /^Rename/ })).not.toBeInTheDocument()
+    const field = within(panel).getByRole('textbox', { name: 'Name of Speaker 1' })
+    await user.type(field, ' and more')
     await user.keyboard('{Escape}')
-    expect(within(rename).queryByRole('textbox')).not.toBeInTheDocument()
-    expect(rename).toBeInTheDocument()
+    expect(field).toHaveValue('Speaker 1')
+    expect(panel).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(panel).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Participants: / })).toHaveFocus()
   })
 
   it('filters by a tag picked from the search suggestions', async () => {
@@ -427,8 +430,7 @@ describe('the app against the mock service', () => {
 
   it('renames a speaker in the transcript', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
-    await user.click(await screen.findByRole('button', { name: 'Rename Speaker 1' }))
-    const input = screen.getByLabelText('New name for Speaker 1')
+    const input = await screen.findByRole('textbox', { name: 'Name of Speaker 1' })
     await user.clear(input)
     await user.type(input, 'Product owner{Enter}')
     await waitFor(() =>
@@ -442,29 +444,24 @@ describe('the app against the mock service', () => {
   it('adds a participant by hand, and makes two speakers one when they get the same name', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     const meeting = db.meetings.find((m) => m.id === 1)
-    const people = await screen.findByRole('list', { name: 'Participants' }, WAIT)
-    await user.click(screen.getByRole('button', { name: 'Add a participant' }))
-    const add = screen.getByRole('dialog', { name: 'Add a participant' })
-    await user.type(within(add).getByRole('textbox', { name: 'Name' }), 'Kari')
-    await user.click(within(add).getByRole('button', { name: 'Add' }))
-    expect(await within(people).findByText('Kari')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /^Participants: / }, WAIT))
+    const panel = screen.getByRole('dialog', { name: 'Participants' })
+    await user.type(within(panel).getByRole('textbox', { name: 'Add a participant' }), 'Kari{Enter}')
+    expect(await within(panel).findByDisplayValue('Kari')).toBeInTheDocument()
     expect(meeting?.speakers.find((s) => s.display_name === 'Kari')?.added).toBe(true)
 
-    // Speaker 1 was Kari all along: her lines go to the one name, and one pill is left.
-    await user.click(screen.getByRole('button', { name: 'Rename participants' }))
-    const rename = screen.getByRole('dialog', { name: 'Rename participants' })
-    await user.click(within(rename).getByRole('button', { name: 'Rename Speaker 1' }))
-    await user.type(within(rename).getByRole('textbox'), '{Control>}a{/Control}Kari{Enter}')
+    // Speaker 1 was Kari all along: her lines go to the one name, and one row is left.
+    const field = within(panel).getByRole('textbox', { name: 'Name of Speaker 1' })
+    await user.clear(field)
+    await user.type(field, 'Kari{Enter}')
     await waitFor(() => expect(meeting?.speakers.some((s) => s.label === 'Speaker 1')).toBe(false))
     expect(meeting?.segments.some((s) => s.speaker === 'Speaker 1')).toBe(false)
-    await waitFor(() => expect(within(people).getAllByText('Kari')).toHaveLength(1))
+    await waitFor(() => expect(within(panel).getAllByDisplayValue('Kari')).toHaveLength(1))
 
     // Someone added by hand goes without a question.
-    await user.keyboard('{Escape}')
-    await user.click(screen.getByRole('button', { name: 'Add a participant' }))
-    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Ola{Enter}')
-    await user.click(await within(people).findByRole('button', { name: 'Remove Ola' }))
-    await waitFor(() => expect(within(people).queryByText('Ola')).not.toBeInTheDocument())
+    await user.type(within(panel).getByRole('textbox', { name: 'Add a participant' }), 'Ola{Enter}')
+    await user.click(await within(panel).findByRole('button', { name: 'Remove Ola' }))
+    await waitFor(() => expect(within(panel).queryByDisplayValue('Ola')).not.toBeInTheDocument())
     expect(screen.queryByRole('dialog', { name: /^Remove/ })).not.toBeInTheDocument()
   })
 
@@ -606,13 +603,13 @@ describe('the app against the mock service', () => {
       const drawer = await screen.findByRole('complementary', { name: 'Transcript' })
       await waitFor(() => expect(within(drawer).getByRole('button', { name: 'Close the transcript' })).toHaveFocus())
 
-      // Escape in the rename field only leaves the field.
-      await user.click(await within(drawer).findByRole('button', { name: 'Rename Speaker 1' }))
-      expect(within(drawer).getByLabelText('New name for Speaker 1')).toHaveFocus()
+      // Escape in a name field only undoes the typing.
+      const field = await within(drawer).findByRole('textbox', { name: 'Name of Speaker 1' })
+      await user.type(field, 'x')
       await user.keyboard('{Escape}')
-      expect(within(drawer).queryByLabelText('New name for Speaker 1')).not.toBeInTheDocument()
+      expect(field).toHaveValue('Speaker 1')
       expect(screen.getByRole('complementary', { name: 'Transcript' })).toBeInTheDocument()
-      within(drawer).getByRole('button', { name: 'Rename Speaker 1' }).focus()
+      within(drawer).getByRole('button', { name: 'Close the transcript' }).focus()
       await user.keyboard('{Escape}')
       expect(screen.queryByRole('complementary', { name: 'Transcript' })).not.toBeInTheDocument()
       expect(toggle).toHaveFocus()

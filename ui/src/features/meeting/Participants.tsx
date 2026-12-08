@@ -1,121 +1,104 @@
 import { useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
-import { useAddSpeaker, useRemoveSpeaker } from '../../api/queries'
+import { useAddSpeaker } from '../../api/queries'
 import type { MeetingDetail } from '../../api/types'
-import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
-import { isRemovable, nameOf, speakersInOrder } from '../../lib/speakers'
-import controls from '../../styles/controls.module.css'
+import { nameOf, needsName, speakersInOrder } from '../../lib/speakers'
 import styles from './Participants.module.css'
-import pills from './TagPicker.module.css'
-import { RemoveSpeakerDialog, SpeakerNames } from './TranscriptDrawer'
+import { Avatar, PeopleList } from './People'
 
 type Speaker = MeetingDetail['speakers'][number]
 
-/** Who was in the meeting, as pills: detected speakers and people added by hand. */
+const SHOWN_AVATARS = 4
+
+/** Who was in the meeting: their letters and names on one button, which opens the list to edit. */
 export function Participants({ meetingId, speakers: unsorted }: { meetingId: number; speakers: readonly Speaker[] }) {
   const speakers = speakersInOrder(unsorted)
-  const remove = useRemoveSpeaker(meetingId)
-  const [open, setOpen] = useState<'add' | 'rename' | null>(null)
-  const [removing, setRemoving] = useState<Speaker | null>(null)
+  const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLDivElement>(null)
-  const addTrigger = useRef<HTMLButtonElement>(null)
-  const renameTrigger = useRef<HTMLButtonElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const unnamed = speakers.filter(needsName).length
+  const named = speakers.length - unnamed
+  const names = speakers.map(nameOf).join(', ')
+  const unnamedText = unnamed === 1 ? '1 needs a name' : `${String(unnamed)} need names`
 
   return (
-    <div className={cx(floating.anchor, pills.picker)} ref={anchor}>
-      {speakers.length > 0 && (
-        <ul className={pills.pills} aria-label="Participants">
-          {speakers.map((speaker) => (
-            <li key={speaker.label} className={cx(pills.pill, styles.pill, !isRemovable(speaker) && styles.fixed)} title={nameOf(speaker)}>
-              <button type="button" className={cx(pills.pillName, styles.name)} onClick={() => setOpen('rename')}>
-                {nameOf(speaker)}
-              </button>
-              {isRemovable(speaker) && (
-                <button
-                  type="button"
-                  className={pills.remove}
-                  aria-label={`Remove ${nameOf(speaker)}`}
-                  disabled={remove.isPending}
-                  // Someone added by hand has no lines to lose, so there is nothing to confirm.
-                  onClick={() => (speaker.added ? remove.mutate(speaker.label) : setRemoving(speaker))}
-                >
-                  <Icon name="close" size={12} />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {speakers.length > 0 && (
-        <Button
-          icon="edit"
-          ref={renameTrigger}
-          size="sm"
-          variant="ghost"
-          aria-expanded={open === 'rename'}
-          aria-haspopup="dialog"
-          onClick={() => setOpen(open === 'rename' ? null : 'rename')}
-        >
-          Rename participants
-        </Button>
-      )}
+    <div className={floating.anchor} ref={anchor}>
       <button
-        ref={addTrigger}
+        ref={trigger}
         type="button"
-        className={cx(pills.add, 'press')}
-        aria-label="Add a participant"
-        title="Add a participant"
-        aria-expanded={open === 'add'}
+        className={cx(styles.trigger, 'press')}
+        aria-expanded={open}
         aria-haspopup="dialog"
-        onClick={() => setOpen(open === 'add' ? null : 'add')}
+        aria-label={speakers.length > 0 ? `Participants: ${names}${unnamed > 0 ? `, ${unnamedText}` : ''}` : 'Add participants'}
+        onClick={() => setOpen(!open)}
       >
-        <Icon name="plus" size={14} />
+        {speakers.length > 0 ? (
+          <>
+            <span className={styles.stack}>
+              {speakers.slice(0, SHOWN_AVATARS).map((s) => (
+                <Avatar key={s.label} speaker={s} small />
+              ))}
+              {speakers.length > SHOWN_AVATARS && <span className={styles.more}>+{speakers.length - SHOWN_AVATARS}</span>}
+            </span>
+            <span className={styles.names}>{names}</span>
+            {unnamed > 0 && <span className={styles.unnamed}>{unnamedText}</span>}
+          </>
+        ) : (
+          <>
+            <Icon name="plus" size={14} />
+            <span className={styles.names}>Add</span>
+          </>
+        )}
+        <Icon name="chevron" size={14} />
       </button>
-      {remove.isError && <span className={pills.error} role="alert">{errorText(remove.error)}</span>}
-      {open === 'rename' && (
-        <Popover label="Rename participants" anchor={anchor} trigger={renameTrigger} onClose={() => setOpen(null)}>
-          <div className={styles.rename}>
-            <SpeakerNames meetingId={meetingId} speakers={speakers} />
+      {open && (
+        <Popover label="Participants" anchor={anchor} trigger={trigger} onClose={() => setOpen(false)} className={styles.panel}>
+          <div className={styles.panelHead}>
+            <span className={styles.panelTitle} tabIndex={-1} data-autofocus>
+              Participants
+            </span>
+            {speakers.length > 0 && (
+              <span className={styles.count}>
+                {named} of {speakers.length} named
+              </span>
+            )}
           </div>
+          {speakers.length > 0 && <PeopleList meetingId={meetingId} speakers={speakers} />}
+          <AddPerson meetingId={meetingId} />
         </Popover>
       )}
-      {open === 'add' && (
-        <Popover label="Add a participant" anchor={anchor} trigger={addTrigger} onClose={() => setOpen(null)}>
-          <AddForm meetingId={meetingId} onAdded={() => setOpen(null)} />
-        </Popover>
-      )}
-      {removing && <RemoveSpeakerDialog meetingId={meetingId} speaker={removing} onClose={() => setRemoving(null)} />}
     </div>
   )
 }
 
-function AddForm({ meetingId, onAdded }: { meetingId: number; onAdded: () => void }) {
+function AddPerson({ meetingId }: { meetingId: number }) {
   const add = useAddSpeaker(meetingId)
   const [name, setName] = useState('')
   const submit = (event: SubmitEvent) => {
     event.preventDefault()
-    if (name.trim()) add.mutate(name.trim(), { onSuccess: onAdded })
+    if (name.trim() && !add.isPending) add.mutate(name.trim(), { onSuccess: () => setName('') })
   }
   return (
-    <form className={styles.addForm} onSubmit={submit}>
+    <form className={styles.add} onSubmit={submit}>
+      <span className={styles.addIcon} aria-hidden="true">
+        <Icon name="plus" size={14} />
+      </span>
       <input
-        className={controls.input}
-        aria-label="Name"
-        placeholder="Name"
+        className={styles.addInput}
+        aria-label="Add a participant"
+        placeholder="Add a participant"
         value={name}
         maxLength={100}
-        autoFocus
+        // Not disabled, which would drop the focus before the next name.
+        readOnly={add.isPending}
         onChange={(e) => setName(e.target.value)}
       />
-      <Button size="sm" type="submit" variant="accent" disabled={!name.trim() || add.isPending}>
-        Add
-      </Button>
       {add.isError && (
-        <p className={pills.error} role="alert">
+        <p className={styles.error} role="alert">
           {errorText(add.error)}
         </p>
       )}
