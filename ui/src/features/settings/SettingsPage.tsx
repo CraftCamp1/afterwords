@@ -7,6 +7,7 @@ import controls from '../../styles/controls.module.css'
 import { hasRetention } from '../../lib/retention'
 import { speechDeviceOptions } from '../../lib/speechDevices'
 import type { ThemePreference } from '../../lib/theme'
+import { RecordingNotice } from '../recording/RecordingNotice'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { BackupSettings } from './BackupSettings'
 import { CodeSettings } from './CodeSettings'
@@ -105,9 +106,12 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
         settings={settings}
         keys={['mic_device', 'system_device', 'stop_after_silence_min']}
         extra={
-          devices.data && !devices.data.available ? (
-            <p className={styles.warning}>No devices listed: {devices.data.reason ?? 'audio support is missing.'}</p>
-          ) : null
+          <>
+            <RecordingNotice />
+            {devices.data && !devices.data.available && (
+              <p className={styles.warning}>No devices listed: {devices.data.reason ?? 'audio support is missing.'}</p>
+            )}
+          </>
         }
       >
         {(d) => (

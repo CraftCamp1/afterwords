@@ -33,6 +33,7 @@ import {
   whereUnchecked,
 } from '../../lib/engines'
 import type { MeetingState } from '../../lib/status'
+import { copyRecordingNotice } from '../../lib/recordingNotice'
 import { chooseSaveFolder } from '../../lib/saveFolder'
 import { EXPORT_CONTENTS, exportParts, readExportContents, saveExportContents, type ExportContents } from '../../lib/exportContents'
 import { FLASH_MS, useSavedFlash } from '../../lib/useSavedFlash'
@@ -389,6 +390,19 @@ function MoreMenu({
       onSelect: () => setOpen('export'),
     },
   ]
+  if (meeting.recorded) {
+    items.push({
+      key: 'notice',
+      label: 'Copy recording notice',
+      hint: 'A sentence to tell the others',
+      onSelect: () => {
+        copyRecordingNotice().then(
+          () => onFlash({ text: 'Recording notice copied' }),
+          () => onError('Not copied: the clipboard could not be written.'),
+        )
+      },
+    })
+  }
   // A meeting without a recording has no transcript, so no summary to retry or redo.
   if (meeting.recorded && state.kind === 'failed' && state.summary) {
     const moved = state.redo ? null : movedDestination(meeting.job?.destination, findEngine(engines, state.engine))

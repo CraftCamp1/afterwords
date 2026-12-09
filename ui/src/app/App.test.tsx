@@ -387,6 +387,20 @@ describe('the app against the mock service', () => {
     expect(more).toHaveFocus()
   })
 
+  it('copies a recording notice from the menu and from Settings', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: /Copy recording notice/ }))
+    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^I'd like to record this meeting/))
+    expect(await screen.findByText('Recording notice copied')).toBeVisible()
+
+    window.location.hash = '#/settings/recording'
+    await user.click(await screen.findByRole('button', { name: 'Copy notice' }))
+    expect(writeText).toHaveBeenCalledTimes(2)
+    expect(await screen.findByText('Copied')).toBeVisible()
+  })
+
   it('deletes a meeting after confirmation, with Undo before it is sent', async () => {
     const { user, db } = renderApp('default', '#/meetings/5')
     const more = await screen.findByRole('button', { name: 'More actions' })

@@ -174,7 +174,7 @@ describe('copy', () => {
     meeting.note = ''
     meeting.segments = []
     const menu = await openMore(user)
-    const item = within(menu).getByRole('menuitem', { name: /^Copy/ })
+    const item = within(menu).getByRole('menuitem', { name: /^Copy(?! recording)/ })
     expect(item).toHaveAttribute('aria-disabled', 'true')
     expect(item).toHaveTextContent('Nothing to copy yet')
   })
