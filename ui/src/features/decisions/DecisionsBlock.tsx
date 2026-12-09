@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type SubmitEvent } from 'react'
+import { useId, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useDecisionActions, useLogVersionActions, useMeetingDecisions, useSeriesDecisions } from '../../api/queries'
 import type { Decision, DecisionKind, DecisionVersion, FoundDecision, Meeting, RecordDecision } from '../../api/types'
@@ -10,7 +10,7 @@ import { cx } from '../../lib/cx'
 import { dayKey } from '../../lib/dates'
 import controls from '../../styles/controls.module.css'
 import styles from './Decisions.module.css'
-import { SeriesPicker } from './SeriesPicker'
+import { SERIES_ROW_ID } from './SeriesPicker'
 
 const KIND_WORDS: Record<DecisionKind, string> = { agreed: 'Agreed', changed: 'Changed', dropped: 'Dropped' }
 const LOOKS = { same: 'the same as', changed: 'like a change to', dropped: 'like it drops' } as const
@@ -26,25 +26,23 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
   const { setText } = useLogVersionActions()
   const [adding, setAdding] = useState(false)
   const headingId = useId()
-  const seriesTrigger = useRef<HTMLButtonElement>(null)
   const decisions = log.data ?? []
   const inSeries = meeting.series_id != null
   const problem = record.error ?? setAside.error ?? remove.error ?? setText.error
   const busy = record.isPending || setAside.isPending || remove.isPending || setText.isPending
   const failed = inSeries ? (view.error ?? log.error) : null
   const chooseSeries = () => {
-    seriesTrigger.current?.scrollIntoView({ block: 'center' })
-    seriesTrigger.current?.click()
+    const trigger = document.querySelector<HTMLButtonElement>(`#${SERIES_ROW_ID} button`)
+    trigger?.scrollIntoView({ block: 'center' })
+    trigger?.click()
   }
 
   return (
     <section className={styles.section} aria-labelledby={headingId}>
-      <h2 id={headingId} className={styles.title}>
-        Decisions
-      </h2>
-      <div className={styles.seriesRow}>
-        <span className={styles.rowLabel}>Series</span>
-        <SeriesPicker meeting={meeting} triggerRef={seriesTrigger} />
+      <div className={styles.blockHead}>
+        <h2 id={headingId} className={styles.title}>
+          Decisions
+        </h2>
         {inSeries && (
           <div className={styles.rowActions}>
             <a className={cx(button.button, button.secondary)} href={`#/decisions/${String(meeting.series_id)}`}>
@@ -56,7 +54,7 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
           </div>
         )}
       </div>
-      {!inSeries && <p className={styles.callout}>Choose a series to keep a log of what its meetings decide, change and drop.</p>}
+      {!inSeries && <p className={styles.callout}>Choose a series under the title to keep a log of what its meetings decide, change and drop.</p>}
       {failed ? (
         <ErrorState
           title="The decisions could not be loaded"

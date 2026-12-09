@@ -68,10 +68,12 @@ describe('the decision log on a meeting', () => {
     const { user, db } = renderApp('#/meetings/1')
     await openTab(user, 'Decisions')
     expect(within(block()).getByText(/^Choose a series/)).toBeInTheDocument()
-    await user.click(within(block()).getByRole('button', { name: 'Series: none' }))
+    // The series is set under the title; the tab has no picker of its own.
+    expect(within(block()).queryByRole('button', { name: /^Series:/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Series: none' }))
     await user.click(screen.getByRole('menuitem', { name: 'New series…' }))
     await user.type(screen.getByRole('textbox', { name: 'Name of the series' }), 'Customer X{Enter}')
-    await within(block()).findByRole('button', { name: 'Series: Customer X' })
+    await screen.findByRole('button', { name: 'Series: Customer X' })
     expect(db.meetings.find((m) => m.id === 1)?.series_id).toBe(db.series[0]?.id)
 
     const first = await within(block()).findByRole('group', { name: EXPORT_LINE })

@@ -47,10 +47,14 @@ export function ActionItemsPage() {
 
   const all = useMemo(() => items.data ?? [], [items.data])
   const owners = useMemo(() => ownersOf(all), [all])
-  const anyWithoutOwner = all.some((i) => !ownerOf(i))
   // A chosen owner whose items are all gone stops filtering.
   const shownOwner = owner === null || owner === NO_OWNER || owners.some((o) => o.toLocaleLowerCase() === owner.toLocaleLowerCase()) ? owner : null
   const shown = filterItems(all, state, shownOwner, ticks.doneAs)
+  // The menu offers only owners with items under Open, Done or All; the one picked stays.
+  const inState = filterItems(all, state, null, ticks.doneAs)
+  const menuOwners = ownersOf(inState)
+  if (shownOwner && shownOwner !== NO_OWNER && !menuOwners.some((o) => o.toLocaleLowerCase() === shownOwner.toLocaleLowerCase())) menuOwners.push(shownOwner)
+  const anyWithoutOwner = inState.some((i) => !ownerOf(i)) || shownOwner === NO_OWNER
   const groups = groupItems(shown, today, ticks.doneAs)
   // Picking several to delete: null while the list is the usual one.
   const [picked, setPicked] = useState<ReadonlySet<number> | null>(null)
@@ -94,7 +98,7 @@ export function ActionItemsPage() {
                   </button>
                 ))}
               </div>
-              {(owners.length > 0 || anyWithoutOwner) && (
+              {(menuOwners.length > 0 || anyWithoutOwner) && (
                 <div className={styles.ownerField}>
                   <label htmlFor={ownerId}>Owner</label>
                   <select
@@ -104,7 +108,7 @@ export function ActionItemsPage() {
                     onChange={(e) => setOwner(e.target.value === '*' ? null : e.target.value)}
                   >
                     <option value="*">Everyone</option>
-                    {owners.map((o) => (
+                    {menuOwners.map((o) => (
                       <option key={o} value={o}>
                         {o}
                       </option>

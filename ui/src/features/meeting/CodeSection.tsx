@@ -4,8 +4,11 @@ import { useCodeMatches, useFindCodeMatches } from '../../api/queries'
 import type { CodeMatch } from '../../api/types'
 import { Button } from '../../components/Button'
 import { matchLocation } from '../../lib/code'
+import { cx } from '../../lib/cx'
+import { formatDateTime } from '../../lib/format'
 import { CodeInsights } from './CodeInsights'
 import styles from './CodeSection.module.css'
+import head from './SectionHead.module.css'
 import type { Flash } from './MeetingTopBar'
 
 interface Props {
@@ -50,9 +53,16 @@ export function CodeSection({ meetingId, queueBusy, onFlash, onError }: Props) {
 
   return (
     <section className={styles.section} aria-labelledby={headingId}>
-      <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
-        Where in the code
-      </h2>
+      <div className={head.head}>
+        <h2 ref={heading} id={headingId} className={cx(head.title, styles.heading)} tabIndex={-1}>
+          Where in the code
+        </h2>
+        {data.computed_at && (
+          <div className={head.meta}>
+            <span>Looked {formatDateTime(new Date(data.computed_at))}</span>
+          </div>
+        )}
+      </div>
       {prompt && (
         <div className={styles.stale}>
           <p>{prompt.text}</p>

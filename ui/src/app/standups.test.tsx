@@ -59,8 +59,8 @@ describe('the standup log', () => {
 
   it('makes a new series a standup when its name says so', async () => {
     const { db, user } = renderApp('#/meetings/1?tab=decisions', 'default')
-    const block = await screen.findByRole('region', { name: 'Decisions' })
-    await user.click(within(block).getByRole('button', { name: 'Series: none' }))
+    await screen.findByRole('region', { name: 'Decisions' })
+    await user.click(screen.getByRole('button', { name: 'Series: none' }))
     await user.click(screen.getByRole('menuitem', { name: 'New series…' }))
     await user.type(screen.getByRole('textbox', { name: 'Name of the series' }), 'Daily sync')
     expect(screen.getByRole('checkbox', { name: 'A standup' })).toBeChecked()
@@ -68,7 +68,7 @@ describe('the standup log', () => {
     expect(await screen.findByRole('tab', { name: 'Standup' })).toBeInTheDocument()
     expect(db.series.find((s) => s.name === 'Daily sync')?.kind).toBe('standup')
 
-    await user.click(within(block).getByRole('button', { name: 'Series: Daily sync' }))
+    await user.click(screen.getByRole('button', { name: 'Series: Daily sync' }))
     await user.click(screen.getByRole('menuitem', { name: /Stop treating Daily sync as a standup/ }))
     await vi.waitFor(() => expect(screen.queryByRole('tab', { name: 'Standup' })).not.toBeInTheDocument())
   })

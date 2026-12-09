@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type RefObject, type SubmitEvent } from 'react'
+import { useId, useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useSeries, useSetMeetingSeries, useSetSeriesKind } from '../../api/queries'
 import type { Meeting } from '../../api/types'
@@ -12,16 +12,17 @@ import { TriggerText } from '../meeting/TriggerText'
 import styles from './Decisions.module.css'
 
 const MAX_NAME_CHARS = 80
+/** The meeting's own series row, which a tab opens when a line needs a series first. */
+export const SERIES_ROW_ID = 'meeting-series'
+
 const STANDUP_NAME = /stand-?up|daily/i
 
 interface Props {
   meeting: Meeting
-  /** To open the menu from elsewhere, such as a line that needs a series first. */
-  triggerRef?: RefObject<HTMLButtonElement | null>
 }
 
 /** The series this meeting belongs to: pick one, make one, or none. */
-export function SeriesPicker({ meeting, triggerRef }: Props) {
+export function SeriesPicker({ meeting }: Props) {
   const series = useSeries()
   const set = useSetMeetingSeries(meeting.id)
   const [naming, setNaming] = useState(false)
@@ -31,8 +32,7 @@ export function SeriesPicker({ meeting, triggerRef }: Props) {
   const [standup, setStandup] = useState<boolean | null>(null)
   const setKind = useSetSeriesKind()
   const anchor = useRef<HTMLDivElement>(null)
-  const ownTrigger = useRef<HTMLButtonElement>(null)
-  const trigger = triggerRef ?? ownTrigger
+  const trigger = useRef<HTMLButtonElement>(null)
   const current = series.data?.find((s) => s.id === meeting.series_id)
 
   const items: MenuItem[] = [

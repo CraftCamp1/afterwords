@@ -155,6 +155,22 @@ describe('action items page', () => {
     expect(box(OVERDUE)).toBeInTheDocument()
   })
 
+  it('offers only the owners with items under Open, Done or All, and keeps the one picked', async () => {
+    const { user } = renderApp('#/action-items')
+    await pageTitle()
+    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    const names = () => within(screen.getByRole('combobox', { name: 'Owner' })).getAllByRole('option').map((o) => o.textContent)
+    expect(names()).toContain('Speaker 2')
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Owner' }), 'Speaker 1')
+    await user.click(show('Done'))
+    // Speaker 1 has nothing done, but stays while picked; Speaker 2 has nothing done either.
+    expect(names()).toContain('Speaker 1')
+    expect(names()).not.toContain('Speaker 2')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Owner' }), 'Everyone')
+    expect(names()).not.toContain('Speaker 1')
+  })
+
   it('edits the task in its own column, and keeps the other columns as they are', async () => {
     const { db, user } = renderApp('#/action-items')
     await pageTitle()

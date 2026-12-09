@@ -15,17 +15,12 @@
   font-weight: 600;
 }
 
-.seriesRow {
+.blockHead {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   width: 100%;
-}
-
-.rowLabel {
-  font-size: var(--fs-label);
-  font-weight: 600;
 }
 
 .rowActions {

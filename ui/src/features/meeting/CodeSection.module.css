@@ -2,14 +2,6 @@
   scroll-margin-top: 16px;
 }
 
-.heading {
-  margin: 0 0 8px;
-  font-size: var(--fs-part);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1.3;
-}
-
 .heading:focus-visible {
   outline-offset: 4px;
 }

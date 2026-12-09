@@ -1,5 +1,5 @@
 import type { MeetingDetail } from '../../api/types'
-import { SeriesPicker } from '../decisions/SeriesPicker'
+import { SERIES_ROW_ID, SeriesPicker } from '../decisions/SeriesPicker'
 import styles from './MeetingDetails.module.css'
 import { Participants } from './Participants'
 import { TagPicker } from './TagPicker'
@@ -17,7 +17,7 @@ export function MeetingDetails({ detail }: { detail: MeetingDetail }) {
       </div>
       <div className={styles.row}>
         <dt className={styles.label}>Series</dt>
-        <dd className={styles.value}>
+        <dd id={SERIES_ROW_ID} className={styles.value}>
           <SeriesPicker meeting={meeting} />
         </dd>
       </div>
