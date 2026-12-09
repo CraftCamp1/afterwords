@@ -193,3 +193,143 @@ a.text:hover .task {
   border-radius: 50%;
   background: var(--live);
 }
+
+/* The latest meeting, in the accent, above the rest. */
+.hero {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  overflow: hidden;
+  padding: 22px 24px;
+  border-radius: 18px;
+  background: var(--accent);
+  color: var(--on-accent);
+  text-decoration: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 14px 32px -14px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.heroWave {
+  position: absolute;
+  top: 22px;
+  right: 24px;
+  bottom: 22px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 196px;
+}
+
+.heroWave > span {
+  flex: 1;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.heroLabel,
+.heroTitle,
+.heroText,
+.heroButton {
+  position: relative;
+}
+
+.heroLabel {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--on-accent-muted);
+}
+
+.heroTitle {
+  max-width: calc(100% - 220px);
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.heroText {
+  max-width: min(420px, calc(100% - 220px));
+  color: var(--on-accent-quiet);
+}
+
+.heroButton {
+  margin-top: 4px;
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--on-accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.hero:hover .heroButton {
+  background: var(--on-accent-quiet);
+}
+
+@container main (max-width: 700px) {
+  .heroWave {
+    display: none;
+  }
+
+  .heroTitle,
+  .heroText {
+    max-width: 100%;
+  }
+}
+
+/* Earlier meetings as rows on the page; the one under the pointer lifts. */
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 12px;
+  border-radius: 12px;
+  box-shadow: inset 0 -1px 0 var(--hair);
+  color: inherit;
+  text-decoration: none;
+}
+
+.row:hover {
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--hair), 0 1px 2px rgba(16, 24, 40, 0.06);
+}
+
+.row .date {
+  width: 40px;
+  padding: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.row .month {
+  color: var(--muted);
+}
+
+.chevron {
+  display: grid;
+  flex: none;
+  color: var(--muted);
+  transform: rotate(-90deg);
+}
+
+.review {
+  flex: none;
+  padding: 8px 16px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-weight: 600;
+  white-space: nowrap;
+}

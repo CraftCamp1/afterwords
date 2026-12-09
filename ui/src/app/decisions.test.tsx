@@ -58,7 +58,7 @@ describe('the decision log on a meeting', () => {
     const second = within(block()).getByRole('group', { name: MIGRATION_LINE })
     await user.click(within(second).getByRole('button', { name: 'Not a decision' }))
     window.location.hash = '#/'
-    await screen.findByRole('heading', { name: 'Latest meetings' })
+    await screen.findByRole('heading', { name: 'Earlier meetings' })
     const links = () => screen.queryAllByRole('link').map((a) => a.getAttribute('href'))
     await waitFor(() => expect(links()).toContain('#/meetings/1'))
     expect(links()).not.toContain('#/meetings/1?tab=decisions')
@@ -263,9 +263,10 @@ describe('the decision log page', () => {
 describe('the front page', () => {
   it('lists the latest meetings and the open action items of the chosen space', async () => {
     renderApp('#/')
-    const meetings = await screen.findByRole('region', { name: 'Latest meetings' })
+    expect(await screen.findByRole('link', { name: /^Latest meeting/ })).toHaveAttribute('href', expect.stringMatching(/^#\/meetings\/\d+$/))
+    const meetings = await screen.findByRole('region', { name: 'Earlier meetings' })
     expect(within(meetings).getAllByRole('link').length).toBeGreaterThan(0)
-    expect(within(meetings).getAllByRole('link').length).toBeLessThanOrEqual(5)
+    expect(within(meetings).getAllByRole('link').length).toBeLessThanOrEqual(4)
     const items = await screen.findByRole('region', { name: 'Action items' })
     expect(within(items).getAllByRole('link')[0]).toHaveAttribute('href', expect.stringMatching(/^#\/(meetings\/\d+|action-items)$/))
   })

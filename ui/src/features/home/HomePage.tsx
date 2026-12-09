@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
 import { useActionItemActions, useActionItems, useMeetings, usePendingDecisions } from '../../api/queries'
-import type { MeetingsQuery } from '../../api/types'
+import type { Meeting, MeetingsQuery } from '../../api/types'
 import button from '../../components/Button.module.css'
-import { formatDay, groupItems, ownerOf, setDate } from '../../lib/actionItems'
+import { Icon } from '../../components/Icon'
+import { formatDay, groupItems, isOverdue, ownerOf, setDate } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import { formatLength, formatTime } from '../../lib/format'
 import { useToday } from '../../lib/useToday'
@@ -14,6 +15,22 @@ import styles from './Home.module.css'
 const MEETINGS = 5
 const DECISIONS = 4
 const ITEMS = 5
+// An ornament in the shape of the app's mark, not the meeting's sound.
+const WAVE = [22, 38, 56, 34, 64, 46, 28, 52, 70, 40, 24, 48, 62, 36, 54, 42, 26, 58, 44, 30, 50, 34]
+
+function heroText(m: Meeting, open: number, overdue: number, found: number): string {
+  const started = new Date(m.started_at)
+  const when = [
+    started.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }),
+    formatTime(started),
+    formatLength(m.duration_ms),
+  ].filter(Boolean).join(', ')
+  const parts = [
+    found > 0 ? `${String(found)} ${found === 1 ? 'decision' : 'decisions'} found` : null,
+    open > 0 ? `${String(open)} open ${open === 1 ? 'action item' : 'action items'}${overdue > 0 ? `, ${String(overdue)} overdue` : ''}` : null,
+  ].filter(Boolean)
+  return parts.length > 0 ? `${when}. ${parts.join(' and ')}.` : `${when}.`
+}
 
 interface Props {
   /** The meeting list's own query, so the page follows its filters. */
@@ -45,31 +62,53 @@ export function HomePage({ query }: Props) {
     next?.focus()
   }, [open.length])
   const openIn = (meetingId: number) => open.filter((i) => i.meeting_id === meetingId).length
+  const overdueIn = (meetingId: number) => open.filter((i) => i.meeting_id === meetingId && isOverdue(i, today)).length
+  const foundIn = (meetingId: number) => decisions.find((d) => d.meeting_id === meetingId)?.count ?? 0
+  const [latest, ...rest] = meetings
+  const earlier = rest.slice(0, MEETINGS - 1)
 
   return (
     <section className={styles.home} aria-label="Start">
       <h1 className={styles.title}>{today.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
       <div className={styles.columns}>
         <div className={styles.wide}>
-          {meetings.length > 0 && (
+          {latest && (
+            <a
+              className={styles.hero}
+              href={`#/meetings/${String(latest.id)}`}
+              aria-labelledby="home-latest-label home-latest-title"
+              aria-describedby="home-latest-text"
+            >
+              <span className={styles.heroWave} aria-hidden="true">
+                {WAVE.map((h, i) => (
+                  <span key={i} style={{ height: `${String(h)}%` }} />
+                ))}
+              </span>
+              <span id="home-latest-label" className={styles.heroLabel}>{latest.status === 'recording' ? 'Recording now' : 'Latest meeting'}</span>
+              <span id="home-latest-title" className={styles.heroTitle}>{latest.title}</span>
+              <span id="home-latest-text" className={cx(styles.heroText, 'num')}>{heroText(latest, openIn(latest.id), overdueIn(latest.id), foundIn(latest.id))}</span>
+              <span className={styles.heroButton}>Open meeting</span>
+            </a>
+          )}
+          {earlier.length > 0 && (
             <section className={styles.group} aria-labelledby="home-meetings">
               <h2 id="home-meetings" className={styles.heading}>
-                Latest meetings
+                Earlier meetings
               </h2>
-              <ul className={styles.list}>
-                {meetings.slice(0, MEETINGS).map((m) => {
+              <ul className={styles.rows}>
+                {earlier.map((m) => {
                   const started = new Date(m.started_at)
                   const waiting = openIn(m.id)
                   return (
                     <li key={m.id}>
-                      <a className={styles.card} href={`#/meetings/${String(m.id)}`}>
-                        <span className={styles.date}>
+                      <a className={styles.row} href={`#/meetings/${String(m.id)}`}>
+                        <span className={cx(styles.date, 'num')}>
                           <span className={styles.day}>{started.getDate()}</span>
                           <span className={styles.month}>{started.toLocaleDateString(undefined, { month: 'short' })}</span>
                         </span>
                         <span className={styles.text}>
                           <span className={styles.main}>{m.title}</span>
-                          <span className={styles.meta}>{[formatTime(started), formatLength(m.duration_ms)].filter(Boolean).join(' · ')}</span>
+                          <span className={cx(styles.meta, 'num')}>{[formatTime(started), formatLength(m.duration_ms)].filter(Boolean).join(' · ')}</span>
                         </span>
                         {m.status === 'recording' && (
                           <span className={styles.recording}>
@@ -78,6 +117,9 @@ export function HomePage({ query }: Props) {
                           </span>
                         )}
                         {waiting > 0 && <span className={styles.pill}>{waiting} open {waiting === 1 ? 'item' : 'items'}</span>}
+                        <span className={styles.chevron} aria-hidden="true">
+                          <Icon name="chevron" size={14} />
+                        </span>
                       </a>
                     </li>
                   )
@@ -100,6 +142,7 @@ export function HomePage({ query }: Props) {
                           {d.count} found{d.series_id == null ? ' · no series yet' : ''}
                         </span>
                       </span>
+                      <span className={styles.review}>Review {d.count === 1 ? 'decision' : `${String(d.count)} decisions`}</span>
                     </a>
                   </li>
                 ))}
