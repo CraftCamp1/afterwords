@@ -43,7 +43,6 @@ export function Participants({ meetingId, speakers: unsorted }: { meetingId: num
               ))}
               {speakers.length > SHOWN_AVATARS && <span className={styles.more}>+{speakers.length - SHOWN_AVATARS}</span>}
             </span>
-            <span className={styles.names}>{names}</span>
             {unnamed > 0 && <span className={styles.unnamed}>{unnamedText}</span>}
           </>
         ) : (

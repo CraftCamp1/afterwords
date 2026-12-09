@@ -61,7 +61,7 @@
 
 .logged {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
   gap: 12px;
   align-items: start;
   padding: 16px 18px;
@@ -104,7 +104,15 @@
 }
 
 .number {
+  justify-self: start;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: 12px;
   font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
 }
 
 .form,
@@ -241,7 +249,7 @@
 
 .entry {
   display: grid;
-  grid-template-columns: 44px 104px minmax(0, 1fr);
+  grid-template-columns: 52px 104px minmax(0, 1fr);
   gap: 12px;
   align-items: baseline;
 }
@@ -344,7 +352,7 @@
 
 .cardHead {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 70px auto;
+  grid-template-columns: 52px minmax(0, 1fr) 70px auto;
   gap: 12px;
   align-items: start;
   width: 100%;
@@ -462,7 +470,6 @@
 
 .step:not([data-latest]) .entryText {
   color: var(--muted);
-  text-decoration: line-through;
 }
 
 .stepHead {

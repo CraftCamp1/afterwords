@@ -273,7 +273,7 @@ function DecisionCard({ decision, actions, onDelete }: { decision: Decision; act
       )}
       {open && (
         <ol id={historyId} className={styles.history} aria-label={`History of D-${String(decision.number)}`}>
-          {decision.versions.map((v) => (
+          {decision.versions.map((v, i, all) => (
             <li key={v.id} className={styles.step} data-latest={v === latest ? '' : undefined}>
               <div className={styles.stepHead}>
                 <span className={styles.stepDay}>{dayText(v.decided_on)}</span>
@@ -284,7 +284,8 @@ function DecisionCard({ decision, actions, onDelete }: { decision: Decision; act
                 {v.text}
                 {v.person && <span className={styles.muted}> ({v.person})</span>}
               </p>
-              <VersionSource version={v} />
+              {/* The source once, on the newest line it is true for. */}
+              {(i === 0 || sourceOf(all[i - 1]) !== sourceOf(v)) && <VersionSource version={v} />}
             </li>
           ))}
         </ol>
@@ -292,6 +293,8 @@ function DecisionCard({ decision, actions, onDelete }: { decision: Decision; act
     </li>
   )
 }
+
+const sourceOf = (v: DecisionVersion | undefined) => v?.meeting_id ?? null
 
 function VersionSource({ version }: { version: DecisionVersion }) {
   if (version.meeting_id == null) return <span className={styles.logLink}>Added by hand</span>
