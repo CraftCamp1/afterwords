@@ -435,34 +435,26 @@ function CloudConsent({ name, notice, onCancel, onContinue }: Consent & { onCanc
   )
 }
 
-type StepState = 'done' | 'active' | 'todo'
-
 /**
- * What answering is doing now. It is one request to the engine, with no tools: the meeting is
- * read and the question sent, then the engine writes. The seconds show the wait still moves.
+ * What answering is doing now, as one line. It is one request to the engine, with no tools: the
+ * meeting is read and the question sent, then the engine writes. The seconds show the wait still moves.
  */
 function AnswerProgress({ question: q, retrying, queueBusy, engineLabel }: { question: Question; retrying: boolean; queueBusy: boolean; engineLabel: string }) {
   const running = q.job_state === 'running'
   const writing = running && (q.job_progress ?? 0) >= 0.1
   // Between polls a queued one just starts, so waiting is only told when something else runs.
   const waiting = !running && queueBusy && !retrying
-  const steps: { key: string; label: string; state: StepState }[] = [
-    ...(waiting ? [{ key: 'wait', label: 'Waiting for other work to finish', state: 'active' as const }] : []),
-    { key: 'read', label: 'Reading the meeting', state: writing ? 'done' : waiting ? 'todo' : 'active' },
-    { key: 'write', label: `${engineLabel} is writing the answer`, state: writing ? 'active' : 'todo' },
-  ]
+  const [key, label] = waiting
+    ? ['wait', 'Waiting for other work to finish']
+    : writing
+      ? ['write', `${engineLabel} is writing the answer`]
+      : ['read', 'Reading the meeting']
   return (
-    <ol className={styles.steps} aria-label="Answering">
-      {steps.map((step) => (
-        <li key={step.key} className={styles.step} data-state={step.state} aria-current={step.state === 'active' ? 'step' : undefined}>
-          <span className={styles.stepMark} aria-hidden="true">
-            {step.state === 'done' && <Icon name="check" size={12} />}
-          </span>
-          {step.label}
-          {step.state === 'active' && <Elapsed key={step.key} />}
-        </li>
-      ))}
-    </ol>
+    <p className={styles.step} role="status" aria-label="Answering">
+      <span className={styles.stepMark} aria-hidden="true" />
+      {label}
+      <Elapsed key={key} />
+    </p>
   )
 }
 
@@ -473,7 +465,12 @@ function Elapsed() {
     const timer = window.setInterval(() => setSeconds((n) => n + 1), 1000)
     return () => window.clearInterval(timer)
   }, [])
-  return seconds >= 3 ? <span className={styles.stepTime}>{seconds} s</span> : null
+  // Hidden from the status line, which would otherwise be read out every second.
+  return seconds >= 3 ? (
+    <span className={styles.stepTime} aria-hidden="true">
+      {seconds} s
+    </span>
+  ) : null
 }
 
 /** Where a question would go: the engine's name, where its text goes, and the host to agree to. */

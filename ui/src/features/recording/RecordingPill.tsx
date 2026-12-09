@@ -46,7 +46,8 @@ export function RecordingPill({ live, firstRun, onOpenSettings, onStart, startin
   const active = (kind === 'recording' || kind === 'paused') && recording
 
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
-  const width = active ? 'wide' : noMic || kind === 'unknown' || kind === 'connecting' ? 'mid' : 'narrow'
+  // Paused, the pill makes room for the word; recording, it is as wide as what it holds.
+  const width = active ? (kind === 'paused' ? 'wide' : 'fit') : noMic || kind === 'unknown' || kind === 'connecting' ? 'mid' : 'narrow'
 
   return (
     <div

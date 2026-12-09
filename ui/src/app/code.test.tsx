@@ -153,12 +153,10 @@ describe('where in the code on a meeting', () => {
     expect(within(section).queryByText(/has changed/)).not.toBeInTheDocument()
   })
 
-  it('shows nothing when nothing matched, or the space has no linked folder', async () => {
+  it('keeps the Code tab when nothing matched, and says so', async () => {
     renderApp('#/meetings/6')
-    await screen.findByRole('heading', { name: /Sammendrag|Summary/ })
-    // Give the matches request time to answer before checking it stays hidden.
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    expect(screen.queryByText('Where in the code')).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('tab', { name: 'Code' }, WAIT))
+    expect(await screen.findByText('Nothing in the linked folders matches the topics of this summary.')).toBeInTheDocument()
   })
 
   it('hides the matches when no folder is linked', async () => {

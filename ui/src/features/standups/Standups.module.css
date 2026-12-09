@@ -8,7 +8,9 @@
 }
 
 .intro {
-  font-size: var(--fs-ui);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--muted);
 }
 
 .people {

@@ -195,7 +195,7 @@ describe('ask about a meeting', () => {
     expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['api.anthropic.com']))
     const item = await within(await screen.findByRole('list', { name: 'Questions and answers' }, WAIT)).findByText('When does the recording bar hide?')
     const sent = item.closest('li') as HTMLElement
-    expect(within(sent).getByRole('list', { name: 'Answering' })).toBeInTheDocument()
+    expect(within(sent).getByRole('status', { name: 'Answering' })).toBeInTheDocument()
     expect(sent).not.toHaveTextContent(/%/)
     expect(field()).toHaveValue('')
     expect(field()).toHaveFocus()
@@ -295,20 +295,19 @@ describe('ask about a meeting', () => {
     expect(db.jobs.find((j) => j.meeting_id === 5 && j.kind === 'ask')).toMatchObject({ engine: 'claude_api', state: 'running' })
   })
 
-  it('shows each step of answering, with the engine that writes, and how long it has waited', async () => {
+  it('shows one line for what answering does now, with the engine that writes, and how long it has waited', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const { db } = renderApp('#/meetings/6?tab=ask')
     await askView()
-    const steps = within(exchange(exchanges().length - 1)).getByRole('list', { name: 'Answering' })
-    expect(within(steps).getByText('Reading the meeting').closest('li')).toHaveAttribute('aria-current', 'step')
+    const line = () => within(exchange(exchanges().length - 1)).getByRole('status', { name: 'Answering' })
+    expect(line()).toHaveTextContent('Reading the meeting')
     const job = db.jobs.find((j) => j.meeting_id === 6 && j.kind === 'ask' && j.state === 'running')
     if (job) job.progress = 0.1
     db.revision += 1
-    const writing = within(steps).getByText('Claude (API key) is writing the answer')
-    await waitFor(() => expect(writing.closest('li')).toHaveAttribute('aria-current', 'step'), WAIT)
-    expect(within(steps).getByText('Reading the meeting').closest('li')).toHaveAttribute('data-state', 'done')
+    await waitFor(() => expect(line()).toHaveTextContent('Claude (API key) is writing the answer'), WAIT)
+    expect(line()).not.toHaveTextContent('Reading the meeting')
     await vi.advanceTimersByTimeAsync(4000)
-    expect(writing.closest('li')).toHaveTextContent(/\d+ s$/)
+    expect(line()).toHaveTextContent(/\d+ s$/)
     vi.useRealTimers()
   })
 

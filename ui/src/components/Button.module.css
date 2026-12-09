@@ -10,6 +10,7 @@
   font-size: var(--fs-ui);
   font-weight: 500;
   line-height: 1;
+  text-decoration: none;
   white-space: nowrap;
 }
 

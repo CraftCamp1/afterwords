@@ -22,7 +22,7 @@ export function RecordingWidget() {
     // The window is dragged by anything that is not a button.
     <div className={styles.widget} role="region" aria-label="Recorder" data-tauri-drag-region>
       <svg className={styles.logo} viewBox="0 0 32 32" aria-hidden="true" data-tauri-drag-region>
-        <g fill="currentColor">
+        <g fill="currentColor" className={active && !paused ? styles.moving : undefined}>
           <rect x="5" y="13" width="2" height="6" rx="1" />
           <rect x="9" y="10" width="2" height="12" rx="1" />
           <rect x="13" y="7" width="2" height="18" rx="1" />

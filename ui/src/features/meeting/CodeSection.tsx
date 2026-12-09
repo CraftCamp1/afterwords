@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useRef } from 'react'
 import { errorText } from '../../api/errors'
 import { useCodeMatches, useFindCodeMatches } from '../../api/queries'
 import type { CodeMatch } from '../../api/types'
@@ -16,11 +16,10 @@ interface Props {
   onError: (message: string) => void
 }
 
-/** Files and symbols for each topic of the summary, and code insights from them. Nothing at all when nothing matched. */
+/** Files and symbols for each topic of the summary, and code insights from them. */
 export function CodeSection({ meetingId, queueBusy, onFlash, onError }: Props) {
   const matches = useCodeMatches(meetingId)
   const find = useFindCodeMatches(meetingId)
-  const [lookedAgain, setLookedAgain] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const headingId = useId()
 
@@ -32,13 +31,10 @@ export function CodeSection({ meetingId, queueBusy, onFlash, onError }: Props) {
     : data.stale
       ? { text: 'The summary or the code has changed.', action: 'Look again' }
       : null
-  if (none && !prompt && !lookedAgain) return null
-
   const lookAgain = () => {
     if (find.isPending) return
     find.mutate(undefined, {
       onSuccess: () => {
-        setLookedAgain(true)
         // The button goes away with its line.
         window.setTimeout(() => heading.current?.focus(), 0)
       },

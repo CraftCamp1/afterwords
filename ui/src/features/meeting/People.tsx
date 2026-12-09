@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import { errorText } from '../../api/errors'
 import { useMeeting, usePlaySpeakerClip, useRemoveSpeaker, useRenameSpeaker } from '../../api/queries'
+import { stopClip } from '../../lib/playClip'
 import type { MeetingDetail } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
@@ -55,12 +56,11 @@ function Person({ meetingId, speaker }: { meetingId: number; speaker: Speaker })
           <button
             type="button"
             className={cx(styles.action, 'press')}
-            disabled={play.isPending}
-            onClick={() => play.mutate(speaker.label)}
-            aria-label={`Play a clip of ${name}`}
-            title="Play a clip"
+            onClick={() => (play.isPending ? stopClip() : play.mutate(speaker.label))}
+            aria-label={play.isPending ? `Stop the clip of ${name}` : `Play a clip of ${name}`}
+            title={play.isPending ? 'Stop' : 'Play a clip'}
           >
-            <Icon name="play" size={14} />
+            <Icon name={play.isPending ? 'stop' : 'play'} size={14} />
           </button>
         )}
         {isRemovable(speaker) && (

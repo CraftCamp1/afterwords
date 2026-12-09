@@ -87,11 +87,6 @@
   outline: none;
 }
 
-.count {
-  color: var(--muted);
-  font-size: var(--fs-meta);
-}
-
 .add {
   display: flex;
   flex-wrap: wrap;

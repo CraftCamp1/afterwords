@@ -73,13 +73,15 @@ describe('speaker labels', () => {
     class FakeAudioContext {
       destination = {}
       decodeAudioData = (data: ArrayBuffer) => Promise.resolve({ length: data.byteLength })
-      createBufferSource = () => ({ buffer: null as unknown, connect: () => undefined, stop: () => undefined, start: () => started.push(1) })
+      createBufferSource = () => ({ buffer: null as unknown, onended: null, connect: () => undefined, stop: () => undefined, start: () => started.push(1) })
     }
     vi.stubGlobal('AudioContext', FakeAudioContext)
     const { user, db } = renderApp('default', '#/meetings/1')
     await user.click(await screen.findByRole('button', { name: 'Play a clip of Speaker 1' }))
     await waitFor(() => expect(started).toHaveLength(1))
     expect(db.clipsPlayed).toEqual(['Speaker 1'])
+    await user.click(screen.getByRole('button', { name: 'Stop the clip of Speaker 1' }))
+    expect(await screen.findByRole('button', { name: 'Play a clip of Speaker 1' })).toBeInTheDocument()
   })
 
   it('says labels can no longer be added once the audio is deleted', async () => {

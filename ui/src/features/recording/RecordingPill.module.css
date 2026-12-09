@@ -39,6 +39,10 @@
   width: 236px;
 }
 
+.fit {
+  width: 324px;
+}
+
 .wide {
   width: 360px;
 }
@@ -185,6 +189,7 @@
 .meters {
   display: flex;
   flex: 1;
+  justify-content: center;
   align-items: center;
   gap: 10px;
   height: 22px;

@@ -21,7 +21,6 @@ export function Participants({ meetingId, speakers: unsorted }: { meetingId: num
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const unnamed = speakers.filter(needsName).length
-  const named = speakers.length - unnamed
   const names = speakers.map(nameOf).join(', ')
   const unnamedText = unnamed === 1 ? '1 needs a name' : `${String(unnamed)} need names`
 
@@ -61,11 +60,6 @@ export function Participants({ meetingId, speakers: unsorted }: { meetingId: num
             <span className={styles.panelTitle} tabIndex={-1} data-autofocus>
               Participants
             </span>
-            {speakers.length > 0 && (
-              <span className={styles.count}>
-                {named} of {speakers.length} named
-              </span>
-            )}
           </div>
           {speakers.length > 0 && <PeopleList meetingId={meetingId} speakers={speakers} />}
           <AddPerson meetingId={meetingId} />

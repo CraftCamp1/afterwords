@@ -92,24 +92,12 @@
   color: var(--muted);
 }
 
-.steps {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--fs-ui);
-}
-
 .step {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--muted);
-}
-
-.step[data-state='active'] {
-  color: var(--text);
+  margin: 0;
+  font-size: var(--fs-ui);
 }
 
 .stepMark {
@@ -120,18 +108,11 @@
   height: 12px;
 }
 
-.step[data-state='todo'] .stepMark::before,
-.step[data-state='active'] .stepMark::before {
+.stepMark::before {
   content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.step[data-state='active'] .stepMark::before {
   width: 8px;
   height: 8px;
+  border-radius: 50%;
   background: var(--accent);
   animation: step-pulse 1.2s ease-in-out infinite;
 }
@@ -144,7 +125,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .step[data-state='active'] .stepMark::before {
+  .stepMark::before {
     animation: none;
   }
 }

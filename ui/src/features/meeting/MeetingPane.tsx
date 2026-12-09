@@ -187,8 +187,8 @@ function MeetingView({
   const [picked, setPicked] = useState<Part>(() => (focus && HIT_PARTS[focus.tab]) ?? (detail.summary ? 'summary' : 'notes'))
   const code = useCodeMatches(meeting.id, detail.summary != null).data
   const linked = code != null && code.repo_count > 0
-  // The tab stays while it is open, also when a new look finds nothing.
-  const codeTab = linked && (picked === 'code' || code.topics.length > 0 || !code.computed || code.stale)
+  // With a folder linked the tab is always there, and says when nothing matched.
+  const codeTab = linked
   const standupSeries = useSeries().data?.some((s) => s.id === meeting.series_id && s.kind === 'standup') ?? false
   const part: Part =
     picked === 'summary' && !meeting.recorded

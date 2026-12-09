@@ -35,10 +35,6 @@
   margin-left: auto;
 }
 
-.rowActions a {
-  text-decoration: none;
-}
-
 .seriesPill {
   display: inline-flex;
   align-items: center;
@@ -61,12 +57,11 @@
   background: var(--hover);
 }
 
+/* As the other tabs tell what is missing: plain muted text, no box. */
 .callout {
-  width: 100%;
-  padding: 12px 16px;
-  border-radius: var(--radius-row);
-  background: var(--surface-2);
-  font-size: var(--fs-ui);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--muted);
 }
 
 .logged {
