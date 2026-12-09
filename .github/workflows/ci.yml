@@ -38,6 +38,8 @@ jobs:
   service:
     runs-on: windows-latest
     timeout-minutes: 30
+    env:
+      UV_PYTHON: "3.13"
     defaults:
       run:
         shell: bash
@@ -50,7 +52,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install --quiet uv==0.12.7
-      # The pure core and its tests; audio, transcription and speaker parts are optional extras.
-      - run: uv sync --frozen
+      # The extras the tests import; the speaker models (torch) are left out to keep CI small.
+      - run: uv sync --frozen --extra audio --extra transcribe --extra openvino --extra claude-api --extra secrets
       - run: uv run --frozen ruff check src tests
       - run: uv run --frozen pytest -q -p no:cacheprovider
