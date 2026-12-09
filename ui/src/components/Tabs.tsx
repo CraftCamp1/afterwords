@@ -1,5 +1,6 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { cx } from '../lib/cx'
+import { Icon } from './Icon'
 import styles from './Tabs.module.css'
 
 export interface TabItem<T extends string> {
@@ -29,6 +30,8 @@ const EDGE = 40
 export function Tabs<T extends string>({ label, tabs, selected, onSelect, panelId }: Props<T>) {
   const list = useRef<HTMLDivElement>(null)
   const reachable = selected ?? tabs[0]?.key
+  // Which way the row has more tabs than it shows, for the arrows a mouse can scroll with.
+  const [more, setMore] = useState({ left: false, right: false })
 
   // A number that arrives later widens its tab.
   const widths = tabs.map((tab) => `${tab.key}:${String(tab.count ?? 0)}`).join()
@@ -42,6 +45,29 @@ export function Tabs<T extends string>({ label, tabs, selected, onSelect, panelI
     if (inner.left < outer.left) row.scrollLeft -= outer.left - inner.left + EDGE
     else if (inner.right > outer.right) row.scrollLeft += inner.right - outer.right + EDGE
   }, [selected, widths])
+
+  useEffect(() => {
+    const row = list.current
+    if (!row) return
+    const measure = () => {
+      const left = row.scrollLeft > 1
+      const right = row.scrollLeft + row.clientWidth < row.scrollWidth - 1
+      setMore((m) => (m.left === left && m.right === right ? m : { left, right }))
+    }
+    measure()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(row)
+    row.addEventListener('scroll', measure, { passive: true })
+    return () => {
+      observer?.disconnect()
+      row.removeEventListener('scroll', measure)
+    }
+  }, [widths])
+
+  const scrollBy = (direction: 1 | -1) => {
+    const row = list.current
+    if (row) row.scrollBy({ left: direction * row.clientWidth * 0.7, behavior: 'smooth' })
+  }
 
   const onKeyDown = (event: KeyboardEvent, index: number) => {
     const last = tabs.length - 1
@@ -93,6 +119,33 @@ export function Tabs<T extends string>({ label, tabs, selected, onSelect, panelI
           </button>
         ))}
       </div>
+      {/* Keyboard users move with the arrow keys; these are for the mouse. */}
+      {more.left && (
+        <button
+          type="button"
+          className={cx(styles.arrow, styles.arrowLeft)}
+          tabIndex={-1}
+          aria-hidden="true"
+          // Keeps focus where it was: a hidden button must not take it.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => scrollBy(-1)}
+        >
+          <Icon name="chevron" size={14} />
+        </button>
+      )}
+      {more.right && (
+        <button
+          type="button"
+          className={cx(styles.arrow, styles.arrowRight)}
+          tabIndex={-1}
+          aria-hidden="true"
+          // Keeps focus where it was: a hidden button must not take it.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => scrollBy(1)}
+        >
+          <Icon name="chevron" size={14} />
+        </button>
+      )}
     </div>
   )
 }

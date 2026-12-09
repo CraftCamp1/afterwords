@@ -71,7 +71,13 @@ export function HomePage({ query }: Props) {
                           <span className={styles.main}>{m.title}</span>
                           <span className={styles.meta}>{[formatTime(started), formatLength(m.duration_ms)].filter(Boolean).join(' · ')}</span>
                         </span>
-                        {waiting > 0 && <span className={styles.pill}>{waiting} open items</span>}
+                        {m.status === 'recording' && (
+                          <span className={styles.recording}>
+                            <span className={styles.liveDot} aria-hidden="true" />
+                            Recording
+                          </span>
+                        )}
+                        {waiting > 0 && <span className={styles.pill}>{waiting} open {waiting === 1 ? 'item' : 'items'}</span>}
                       </a>
                     </li>
                   )

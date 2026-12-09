@@ -18,6 +18,7 @@ import { meetingState, recordedTracks, workingText, type MeetingState } from '..
 import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
 import { DecisionsBlock } from '../decisions/DecisionsBlock'
 import { StandupBlock } from '../standups/StandupBlock'
+import { FirstHome } from '../home/FirstHome'
 import { HomePage } from '../home/HomePage'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineMenu } from './EngineMenu'
@@ -97,7 +98,7 @@ export function MeetingPane(props: Props) {
             {notice ? (
               <Notice text={notice} />
             ) : searching ? null : firstRun ? (
-              <p className={styles.emptyLine}>Your meetings will appear here. Start one with New recording.</p>
+              <FirstHome />
             ) : (
               <HomePage query={props.listQuery} />
             )}

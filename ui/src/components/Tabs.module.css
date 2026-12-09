@@ -1,7 +1,44 @@
 .fit {
+  position: relative;
   container: tabs / inline-size;
   flex: 1;
   min-width: 0;
+}
+
+.arrow {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--hair);
+  color: var(--muted);
+  transform: translateY(-50%);
+}
+
+.arrow:hover {
+  color: var(--text);
+}
+
+.arrowLeft {
+  left: 0;
+}
+
+.arrowLeft svg {
+  transform: rotate(90deg);
+}
+
+.arrowRight {
+  right: 0;
+}
+
+.arrowRight svg {
+  transform: rotate(-90deg);
 }
 
 /* Scrolls sideways when the names do not fit, so no tab goes missing. */
@@ -70,7 +107,7 @@
 }
 
 /* Too narrow for the full names: the short ones show, and the full ones stay for screen readers. */
-@container tabs (max-width: 540px) {
+@container tabs (max-width: 600px) {
   .tabs {
     gap: var(--space-4);
   }
@@ -85,5 +122,11 @@
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
+  }
+}
+
+@container tabs (max-width: 460px) {
+  .tabs {
+    gap: var(--space-3);
   }
 }

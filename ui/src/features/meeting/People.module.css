@@ -13,6 +13,11 @@
   line-height: 1;
 }
 
+.unnamedAvatar {
+  background: var(--field);
+  color: var(--muted);
+}
+
 .small {
   width: 24px;
   height: 24px;
