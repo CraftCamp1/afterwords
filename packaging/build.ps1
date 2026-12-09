@@ -153,7 +153,7 @@ Set-Content -Path (Join-Path $Runtime 'meetingnotes-installed') -Value "Python $
 
 Step 'Checking the runtime and writing the notices'
 Invoke-Checked $Python @('-I', '-B', (Join-Path $PSScriptRoot 'notices.py'), $Runtime, (Join-Path $Stage 'THIRD_PARTY_NOTICES.txt'),
-  "$vcVersion")
+  "$vcVersion", $Ui)
 Invoke-Checked $Python @('-I', '-B', (Join-Path $PSScriptRoot 'check_runtime.py'), $Runtime)
 
 Step 'Compiling the bytecode'

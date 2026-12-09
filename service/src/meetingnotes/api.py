@@ -3270,7 +3270,10 @@ def serve(
         out.write(json.dumps({"port": sock.getsockname()[1], "token": token}) + "\n")
         out.flush()
         # log_config=None: our logging setup (stderr) is used. The access log has method, path and
-        # status only, never bodies.
+        # status only, never bodies or query strings.
+        access = logging.getLogger("uvicorn.access")
+        if not any(isinstance(f, _NoQueryStrings) for f in access.filters):
+            access.addFilter(_NoQueryStrings())
         config = uvicorn.Config(
             app,
             log_config=None,
@@ -3287,6 +3290,16 @@ def serve(
         run(server, sock)
     finally:
         sock.close()
+
+
+class _NoQueryStrings(logging.Filter):
+    """Query strings can hold a name or a space; the access log keeps the path alone."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
+            record.args = (*args[:2], args[2].split("?", 1)[0], *args[3:])
+        return True
 
 
 def _exit_when_closed(stream: IO[str], server) -> None:

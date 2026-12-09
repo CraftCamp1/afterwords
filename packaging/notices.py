@@ -1,10 +1,14 @@
 """Writes THIRD_PARTY_NOTICES.txt for the bundled runtime and refuses a tree with a GPL package.
 
 Run with the bundled interpreter, so the metadata read is that of the tree being shipped:
-    runtime/python.exe -I -B notices.py <runtime folder> <output file> [<Visual C++ runtime version>]
+    runtime/python.exe -I -B notices.py <runtime folder> <output file> [<VC++ runtime version>] [<ui folder>]
+
+With the ui folder, the Rust crates and npm packages compiled into afterwords.exe are added (needs cargo).
 """
 
+import json
 import re
+import subprocess
 import sys
 from importlib import metadata
 from pathlib import Path
@@ -52,6 +56,56 @@ def licence_files(dist: metadata.Distribution, site: Path) -> list[Path]:
     return sorted(set(found), key=lambda p: p.relative_to(site).as_posix().lower())
 
 
+def folder_licence_files(folder: Path) -> list[Path]:
+    found = [p for p in folder.iterdir() if p.is_file() and LICENCE_NAME.match(p.name)]
+    return sorted(p for p in found if p.suffix not in NOT_TEXT)
+
+
+def shell_crates(manifest: Path) -> list[tuple[str, str, str, Path]]:
+    """The Rust crates compiled into afterwords.exe: normal dependencies, without build-time macros."""
+    found = subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--locked", "--manifest-path", str(manifest),
+         "--filter-platform", "x86_64-pc-windows-msvc"],
+        capture_output=True, check=True, encoding="utf-8",
+    )
+    data = json.loads(found.stdout)
+    packages = {p["id"]: p for p in data["packages"]}
+    nodes = {n["id"]: n for n in data["resolve"]["nodes"]}
+    root = data["resolve"]["root"]
+    seen, todo = set(), [root]
+    while todo:
+        current = todo.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        for dep in nodes[current]["deps"]:
+            macro = any(t["kind"] == ["proc-macro"] for t in packages[dep["pkg"]]["targets"])
+            if not macro and any(k["kind"] is None for k in dep["dep_kinds"]):
+                todo.append(dep["pkg"])
+    seen.discard(root)
+    rows = []
+    for pid in seen:
+        p = packages[pid]
+        licence = p["license"] or "see the licence text"
+        rows.append((p["name"], p["version"], licence, Path(p["manifest_path"]).parent))
+    return sorted(rows, key=lambda r: (r[0].lower(), r[1]))
+
+
+def ui_packages(ui: Path) -> list[tuple[str, str, str, Path]]:
+    """The npm packages the interface bundle is built from; type-only packages ship nothing."""
+    lock = json.loads((ui / "package-lock.json").read_text(encoding="utf-8"))
+    rows = []
+    for key, p in lock["packages"].items():
+        if not key or p.get("dev") or p.get("devOptional"):
+            continue
+        name = key.rsplit("node_modules/", 1)[-1]
+        folder = ui / key
+        if name.startswith("@types/") or not folder.is_dir():
+            continue
+        rows.append((name, p.get("version", ""), p.get("license") or "see the licence text", folder))
+    return sorted(rows, key=lambda r: (r[0].lower(), r[1]))
+
+
 def classify(licence: str) -> str | None:
     if LGPL.search(licence):
         return "LGPL"
@@ -62,7 +116,7 @@ def classify(licence: str) -> str | None:
     return None
 
 
-def main(runtime: Path, out: Path, vc_version: str = "") -> int:
+def main(runtime: Path, out: Path, vc_version: str = "", ui: Path | None = None) -> int:
     site = runtime / "Lib" / "site-packages"
     dists = sorted(metadata.distributions(path=[str(site)]), key=lambda d: d.metadata["Name"].lower())
     rows = []
@@ -90,6 +144,20 @@ def main(runtime: Path, out: Path, vc_version: str = "") -> int:
         if not required.is_file():
             print(f"missing: {required}", file=sys.stderr)
             return 1
+
+    shell: list[tuple[str, list[tuple[str, str, str, Path]]]] = []
+    if ui is not None:
+        shell = [
+            ("Rust crates", shell_crates(ui / "src-tauri" / "Cargo.toml")),
+            ("npm packages", ui_packages(ui)),
+        ]
+        for _, parts in shell:
+            for name, version, licence, folder in parts:
+                flag = classify(licence)
+                if flag:
+                    flags.append(f"{flag}: {name} {version} ({licence})")
+                for path in folder_licence_files(folder):
+                    texts.append((f"{name} {version}", path))
 
     width = max(len(r[0]) for r in rows)
     lines = [
@@ -128,13 +196,28 @@ def main(runtime: Path, out: Path, vc_version: str = "") -> int:
         f"{'Package':<{width}}  {'Version':<12}  Licence (from the package metadata)",
     ]
     lines += [f"{n:<{width}}  {v:<12}  {lic}" for n, v, lic in rows]
-    lines += ["", "4. Licence texts", "----------------", "", "== Python (runtime/LICENSE.txt) ==", ""]
+    if shell:
+        lines += [
+            "",
+            "4. The desktop app (afterwords.exe)",
+            "-----------------------------------",
+            "Compiled into the app: the desktop shell's Rust crates and the interface's npm packages,",
+            "including the Instrument Sans font (SIL Open Font License 1.1).",
+        ]
+        for title, parts in shell:
+            w = max(len(p[0]) for p in parts)
+            lines += ["", f"{title}:", f"{'Name':<{w}}  {'Version':<12}  Licence"]
+            lines += [f"{n:<{w}}  {v:<12}  {lic}" for n, v, lic, _ in parts]
+    number = 5 if shell else 4
+    lines += ["", f"{number}. Licence texts", "----------------"]
+    lines += ["", "== Python (runtime/LICENSE.txt) ==", ""]
     lines.append(python_licence.read_text(encoding="utf-8", errors="replace").strip())
     # sherpa-onnx-core ships ONNX Runtime as sherpa_onnx/lib/onnxruntime.dll without its licence file.
     lines += ["", "== ONNX Runtime (sherpa_onnx/lib/onnxruntime.dll) ==", ""]
     lines.append(onnxruntime.read_text(encoding="utf-8").strip())
     for owner, path in texts:
-        lines += ["", f"== {owner}: {path.relative_to(site).as_posix()} ==", ""]
+        shown = path.relative_to(site) if path.is_relative_to(site) else Path(path.parent.name, path.name)
+        lines += ["", f"== {owner}: {shown.as_posix()} ==", ""]
         lines.append(path.read_text(encoding="utf-8", errors="replace").strip())
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -148,4 +231,5 @@ def main(runtime: Path, out: Path, vc_version: str = "") -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:4]))
+    ui_dir = Path(sys.argv[4]) if len(sys.argv) > 4 else None
+    sys.exit(main(Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:4], ui=ui_dir))

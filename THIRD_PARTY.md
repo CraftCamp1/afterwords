@@ -16,6 +16,12 @@ The MIT licence asks that its copyright and permission notice go with copies and
 portions: an installer or other distribution must include the MIT licence text with both copyright
 lines above.
 
+## Speech model (OpenVINO transcriber)
+
+| Name | Source | Licence | How it reaches the PC |
+| --- | --- | --- | --- |
+| Whisper large-v3-turbo, INT8 OpenVINO conversion (`OpenVINO/whisper-large-v3-turbo-int8-ov`, the default; another model can be chosen in Settings) | https://huggingface.co/OpenVINO/whisper-large-v3-turbo-int8-ov, converted from https://huggingface.co/openai/whisper-large-v3-turbo | MIT (the `license` field of both model cards) | Downloaded from Hugging Face at first use, not distributed with the app |
+
 ## Speaker labels
 
 | Name | Source | Licence | How it reaches the PC |
@@ -43,7 +49,9 @@ build stops if a package's licence is GPL.
 | libsndfile, inside `soundfile` (`_soundfile_data`) | https://github.com/libsndfile/libsndfile | LGPL-2.1, as a separate DLL that can be replaced | In the installer |
 | The Python packages of the extras `audio`, `openvino`, `secrets`, `claude-api` and their dependencies | PyPI, versions from `service/uv.lock` | Per package, listed in `THIRD_PARTY_NOTICES.txt` | In the installer |
 
-The desktop shell's Rust crates and the interface's npm packages (and the Instrument Sans font) are
-compiled into `afterwords.exe`; their notices are not generated yet. Open point: generate them (for
-example with `cargo about` and an npm licence report) and add them to `THIRD_PARTY_NOTICES.txt`
-before the installer is handed out beyond testing.
+The desktop shell's Rust crates and the interface's npm packages (with the Instrument Sans font,
+OFL-1.1) are compiled into `afterwords.exe`. The build adds them to `THIRD_PARTY_NOTICES.txt`: the
+crates `cargo metadata` lists as normal dependencies for Windows (build-time macros left out), the
+npm packages that are not dev dependencies (type-only `@types` left out), each with its licence and
+the licence files in its folder. Four crates ship no licence file (`alloc-stdlib`, `selectors`,
+`webview2-com`, `webview2-com-sys`); their licence is listed by name.

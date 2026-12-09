@@ -333,6 +333,17 @@ def test_serve_prints_port_and_token_first_and_binds_loopback(deps, monkeypatch)
     assert seen["config"].log_config is None
 
 
+def test_serve_keeps_query_strings_out_of_the_access_log(deps, monkeypatch, caplog):
+    monkeypatch.setenv(api.TOKEN_ENV, TOKEN)
+    api.serve(deps, out=io.StringIO(), run=lambda server, sock: None)
+    api.serve(deps, out=io.StringIO(), run=lambda server, sock: None)
+    access = logging.getLogger("uvicorn.access")
+    assert sum(isinstance(f, api._NoQueryStrings) for f in access.filters) == 1
+    with caplog.at_level(logging.INFO, logger="uvicorn.access"):
+        access.info('%s - "%s %s HTTP/%s" %d', "127.0.0.1:1", "GET", "/action-items?owner=Kari", "1.1", 200)
+    assert "/action-items HTTP/1.1" in caplog.text and "Kari" not in caplog.text
+
+
 def wait_for_exit(server, seconds):
     deadline = time.monotonic() + seconds
     while not server.should_exit and time.monotonic() < deadline:

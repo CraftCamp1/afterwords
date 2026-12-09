@@ -57,6 +57,23 @@ The steps:
 
 The installer lands in `out\installer\` (git-ignored, like everything under `out\`).
 
+## Before each shared build
+
+Testers may send their logs, and each build ships third-party code and models. Run these before an
+installer goes to anyone:
+
+1. Logs hold no meeting content. Record a meeting, then summarize, ask, and export it, and run
+   `uv run python scripts/check_logs.py` in `service/`. It reads the meetings database and looks
+   for titles, names, tags, action items, questions and lines of notes, summaries and transcripts
+   in the app's log folder. It prints only where a match is; exit code 1 means it found one.
+2. `npm audit` in `ui/`: no high or critical findings left unexplained.
+3. `pip-audit` for the service, on the locked versions:
+   `uv export --frozen --all-extras --no-dev --no-emit-project --no-hashes -o req.txt`, then
+   `uvx pip-audit -r req.txt --no-deps --disable-pip`. Drop the lines for Python below 3.12 and for
+   macOS first; pip-audit refuses a package listed twice.
+4. `THIRD_PARTY.md` names everything the installer bundles and every model the app downloads. The
+   build writes `THIRD_PARTY_NOTICES.txt` itself and stops on a GPL licence; read its flags.
+
 ## What is in the installer
 
 | Part | Why |
