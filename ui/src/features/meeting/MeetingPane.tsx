@@ -190,9 +190,10 @@ function MeetingView({
   const part: Part = picked === 'summary' && !meeting.recorded ? 'notes' : picked === 'code' && !codeTab ? 'summary' : picked
   const panelId = useId()
   const tabId = (key: Part | 'comparison') => (key === 'comparison' ? COMPARISON_TOGGLE_ID : `${panelId}-${key}`)
-  // Lists and cards use the width; running text keeps to the reading column.
+  // Lists and cards use the width; running text keeps to the reading column, and in the
+  // summaries only the text does, so their date line ends at the same right edge as the others.
   const shown: Part | null = view ? null : state.kind === 'recording' ? 'notes' : part
-  const wide = shown === 'actions' || shown === 'others' || shown === 'decisions' || shown === 'code'
+  const wide = shown === 'summary' || shown === 'actions' || shown === 'others' || shown === 'decisions' || shown === 'code'
   const openItems = openCount(useActionItems({ meeting_id: meeting.id }).data)
   const toDecide = (useMeetingDecisions(meeting.id).data?.found ?? []).filter((line) => !line.outcome).length
   const toChoose = detail.comparison ? openChoices((version.shown ?? detail.comparison).disagreements).open : 0

@@ -36,6 +36,12 @@
   padding-inline: 8px;
 }
 
+/* The line above spans the tab; the text keeps to the reading column. */
+.lead > *,
+.editor {
+  max-width: var(--reading-width);
+}
+
 /* The text's own first heading is the section's title, so it gets the title's size. */
 .lead > * > :is(h1, h2, h3, h4, h5, h6):first-child {
   margin-top: 0;
