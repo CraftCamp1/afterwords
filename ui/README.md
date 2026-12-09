@@ -324,7 +324,7 @@ with the MSVC toolchain), the WebView2 runtime (part of Windows 11) and, for the
 | Script | What it does |
 | --- | --- |
 | `npm run tauri:dev` | Starts Vite and the app in debug mode. The service runs from this source tree (`uv run --project ../service --all-extras meetingnotes serve`) unless `shell.json` says otherwise; the first start installs its packages and can take minutes |
-| `npm run tauri:build` | Production build of the interface, then a release build of the app: `src-tauri/target/release/meetingnotes.exe`. No installer is made (`bundle.active` is false); the installer comes from `packaging/build.ps1` (see `packaging/README.md`) |
+| `npm run tauri:build` | Production build of the interface, then a release build of the app: `src-tauri/target/release/afterwords.exe`. No installer is made (`bundle.active` is false); the installer comes from `packaging/build.ps1` (see `packaging/README.md`) |
 
 Build the release app with `npm run tauri:build`, not with a plain `cargo build --release`: without
 the Tauri CLI the build lacks the bundled interface and would load the dev server address, so such a
@@ -349,7 +349,7 @@ your user name to check.
 ### Which service it starts
 
 The shell reads the command from `shell.json` in its config folder
-(`%APPDATA%\app.meetingnotes.desktop\shell.json`), or from the file named by the environment
+(`%APPDATA%\app.afterwords.desktop\shell.json`), or from the file named by the environment
 variable `MEETINGNOTES_SHELL_CONFIG`:
 
 ```
@@ -407,7 +407,7 @@ Windows shows notifications as coming from PowerShell.
   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` and
   `WEBVIEW2_USER_DATA_FOLDER` at start, so no debugging port or other browser can be slipped in
   through the environment. Debug builds keep them (useful for driving the window in tests).
-- **Logs.** `%LOCALAPPDATA%\app.meetingnotes.desktop\logs\meetingnotes.log`: the shell's log and
+- **Logs.** `%LOCALAPPDATA%\app.afterwords.desktop\logs\meetingnotes.log`: the shell's log and
   the service's stderr, at most 1 MB per file and three old files. The token is removed from every
   line. From the service, log records are kept as they are (without the once-a-second state polls),
   but a traceback is replaced by one line with the exception's class name: exception messages, from

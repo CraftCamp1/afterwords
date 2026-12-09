@@ -61,7 +61,7 @@ The installer lands in `out\installer\` (git-ignored, like everything under `out
 
 | Part | Why |
 | --- | --- |
-| `meetingnotes.exe` | The desktop shell; starts `runtime\python.exe -I -B -m meetingnotes.cli serve` |
+| `afterwords.exe` | The desktop shell; starts `runtime\python.exe -I -B -m meetingnotes.cli serve` |
 | `runtime\` | CPython with the service and the extras above |
 | `THIRD_PARTY_NOTICES.txt` | Licences of everything bundled |
 
@@ -96,6 +96,8 @@ only the `models--OpenVINO--whisper-...` folder there.
 - Not code signed: Windows SmartScreen shows "Windows protected your PC" with "Unknown publisher"
   when the installer is first run. The person chooses More info, then Run anyway. Some company PCs
   block unsigned installers outright.
-- No update check. The upgrade hook and the uninstaller have not been run yet.
+- No update check. A silent install (`/S`) over a running copy closes it, replaces `runtime\` and
+  starts cleanly; a silent uninstall removes the app folder and its uninstall entry and keeps the
+  data. The installer's own windows have not been clicked through.
 - The installer needs the WebView2 runtime (part of Windows 11); on a PC without it, the installer
   downloads Microsoft's bootstrapper.

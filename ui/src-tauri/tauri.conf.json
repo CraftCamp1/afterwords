@@ -1,9 +1,9 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "AfterWords",
-  "mainBinaryName": "meetingnotes",
+  "mainBinaryName": "afterwords",
   "version": "0.1.0",
-  "identifier": "app.meetingnotes.desktop",
+  "identifier": "app.afterwords.desktop",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://127.0.0.1:5173",

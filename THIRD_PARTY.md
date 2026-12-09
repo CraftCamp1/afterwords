@@ -44,6 +44,6 @@ build stops if a package's licence is GPL.
 | The Python packages of the extras `audio`, `openvino`, `secrets`, `claude-api` and their dependencies | PyPI, versions from `service/uv.lock` | Per package, listed in `THIRD_PARTY_NOTICES.txt` | In the installer |
 
 The desktop shell's Rust crates and the interface's npm packages (and the Instrument Sans font) are
-compiled into `meetingnotes.exe`; their notices are not generated yet. Open point: generate them (for
+compiled into `afterwords.exe`; their notices are not generated yet. Open point: generate them (for
 example with `cargo about` and an npm licence report) and add them to `THIRD_PARTY_NOTICES.txt`
 before the installer is handed out beyond testing.
