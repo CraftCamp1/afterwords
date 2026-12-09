@@ -17,3 +17,28 @@ export const SIDEBAR_FOLDED_KEY = 'meetingnotes.sidebarFolded'
 
 /** Below this width the sidebar is an overlay behind a button. */
 export const SIDEBAR_OVERLAY_QUERY = '(max-width: 819px)'
+
+/** In the desktop window the side menu's one button sits in the title bar, outside the app's tree. */
+export const TITLEBAR_SIDEBAR_ID = 'titlebar-sidebar'
+
+export interface BarToggle {
+  shown: boolean
+  toggle: () => void
+}
+
+let barToggle: BarToggle | null = null
+const listeners = new Set<() => void>()
+
+/** Null takes the button away, as on the settings page, where the menu always stays. */
+export function publishBarToggle(next: BarToggle | null) {
+  if (barToggle?.shown === next?.shown && (barToggle === null) === (next === null)) return
+  barToggle = next
+  for (const listener of listeners) listener()
+}
+
+export function subscribeBarToggle(listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+export const readBarToggle = () => barToggle

@@ -7,7 +7,7 @@ import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
-import { openTab } from './openTab'
+import { openNotes, openTab } from './openTab'
 
 let stop: (() => void) | null = null
 
@@ -452,7 +452,7 @@ describe('the result', () => {
 
   it('says so when your own notes change too', async () => {
     const { user } = renderApp('#/meetings/10')
-    await openTab(user, 'Your notes')
+    await openNotes(user)
     await user.type(await screen.findByRole('textbox', { name: 'Your notes' }, WAIT), '- One more point')
     await window.meetingNotes?.flushNotes()
     await openTab(user, /^Combined summary/)
@@ -527,11 +527,10 @@ describe('the comparison view', () => {
     // Nothing left to choose: the count goes.
     expect(button).toHaveAccessibleName('Differences')
 
-    await openTab(user, 'Your notes')
+    await openTab(user, 'Summary')
     expect(window.location.hash).toBe('#/meetings/10')
     expect(screen.queryByRole('region', { name: 'Differences' })).not.toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Your notes' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Your notes' })).toHaveFocus()
+    expect(screen.getByRole('tab', { name: 'Summary' })).toHaveFocus()
   })
 
   it('goes back to the notes page with Back and gives focus to the toggle', async () => {

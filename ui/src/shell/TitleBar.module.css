@@ -42,6 +42,24 @@
   letter-spacing: -0.01em;
 }
 
+.menu {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: 4px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--muted);
+  transition: background-color var(--hover-time), color var(--hover-time);
+}
+
+.menu:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
 .controls {
   display: flex;
   height: 100%;

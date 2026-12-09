@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { publishBarToggle } from '../features/sidebar/sidebarToggle'
 import { TitleBar } from './TitleBar'
 
 const win = vi.hoisted(() => ({
@@ -20,5 +21,19 @@ describe('the window top bar', () => {
     await user.click(await screen.findByRole('button', { name: 'Restore' }))
     await user.click(screen.getByRole('button', { name: 'Close' }))
     expect([win.minimize, win.toggleMaximize, win.close].map((f) => f.mock.calls.length)).toEqual([1, 1, 1])
+  })
+
+  it('holds the side menu button beside the name, and none when the app gives none', async () => {
+    const user = userEvent.setup()
+    const toggle = vi.fn()
+    render(<TitleBar />)
+    expect(screen.queryByRole('button', { name: /side menu/ })).not.toBeInTheDocument()
+    act(() => publishBarToggle({ shown: true, toggle }))
+    await user.click(screen.getByRole('button', { name: 'Hide the side menu' }))
+    expect(toggle).toHaveBeenCalledTimes(1)
+    act(() => publishBarToggle({ shown: false, toggle }))
+    expect(screen.getByRole('button', { name: 'Show the side menu' })).toHaveAttribute('aria-expanded', 'false')
+    act(() => publishBarToggle(null))
+    expect(screen.queryByRole('button', { name: /side menu/ })).not.toBeInTheDocument()
   })
 })

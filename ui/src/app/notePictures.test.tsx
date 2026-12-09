@@ -4,7 +4,7 @@ import { resetClient } from '../api/client'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
-import { openTab } from './openTab'
+import { openNotes } from './openTab'
 import { createQueryClient } from './queryClient'
 
 let stop: (() => void) | null = null
@@ -38,7 +38,7 @@ const WAIT = { timeout: 4000 }
 // The first bytes of a PNG file.
 const png = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])], 'shot.png', { type: 'image/png' })
 const notes = async (user: ReturnType<typeof userEvent.setup>) => {
-  await openTab(user, 'Your notes')
+  await openNotes(user)
   return screen.findByRole('textbox', { name: 'Your notes' }, WAIT)
 }
 const paste = (field: HTMLElement, types: string[], files: File[]) =>

@@ -297,7 +297,8 @@ function StandupLogEntry({ open, onOpen }: { open: boolean; onOpen: () => void }
 
 export function SidebarButton() {
   const { open, away, show } = use(SidebarToggleContext)
-  if (!away) return null
+  // The desktop window shows its menu button in the title bar instead.
+  if (!away || isTauri()) return null
   return (
     <button
       id={SIDEBAR_SHOW_ID}

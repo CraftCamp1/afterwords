@@ -41,7 +41,7 @@ type View = 'comparison' | 'ask'
 /** The parts of a meeting that each have a tab; the comparison's tab opens its view. */
 type Part = 'summary' | 'code' | 'actions' | 'notes' | 'others' | 'decisions' | 'standup'
 // Where a search hit lands. The combined summary sits under the notes from others.
-const HIT_PARTS: Partial<Record<HitTab, Part>> = { summary: 'summary', notes: 'notes', others: 'others', combined: 'others', decisions: 'decisions' }
+const HIT_PARTS: Partial<Record<HitTab, Part>> = { summary: 'summary', others: 'others', combined: 'others', decisions: 'decisions' }
 
 const LANGUAGES: Record<string, string> = { en: 'English', no: 'Norwegian', nb: 'Norwegian', nn: 'Norwegian' }
 
@@ -183,8 +183,7 @@ function MeetingView({
   const queueBusy = queue?.some((j) => j.state === 'running') ?? false
   const language = meeting.language ? (LANGUAGES[meeting.language] ?? meeting.language) : null
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
-  // Set once: a summary that arrives later must not pull the page away from the notes being written.
-  const [picked, setPicked] = useState<Part>(() => (focus && HIT_PARTS[focus.tab]) ?? (detail.summary ? 'summary' : 'notes'))
+  const [picked, setPicked] = useState<Part>(() => (focus && HIT_PARTS[focus.tab]) ?? (meeting.recorded ? 'summary' : 'actions'))
   const code = useCodeMatches(meeting.id, detail.summary != null).data
   const linked = code != null && code.repo_count > 0
   // With a folder linked the tab is always there, and says when nothing matched.
@@ -192,7 +191,7 @@ function MeetingView({
   const standupSeries = useSeries().data?.some((s) => s.id === meeting.series_id && s.kind === 'standup') ?? false
   const part: Part =
     picked === 'summary' && !meeting.recorded
-      ? 'notes'
+      ? 'actions'
       : picked === 'code' && !codeTab
         ? 'summary'
         : picked === 'standup' && !standupSeries
@@ -203,8 +202,9 @@ function MeetingView({
   // Lists and cards use the width; running text keeps to the reading column, and in the
   // summaries only the text does, so their date line ends at the same right edge as the others.
   const shown: Part | null = view ? null : state.kind === 'recording' ? 'notes' : part
-  const [notesBeside, setNotesBeside] = useState(readNotesBeside)
-  // Your own notes in a column beside the part shown, to read or write while looking at it.
+  // Your own notes have one place: a column beside the part shown. Set once, so a summary that
+  // arrives later does not close the notes being written; without one yet they start open.
+  const [notesBeside, setNotesBeside] = useState(() => readNotesBeside() || !detail.summary || focus?.tab === 'notes')
   const beside = notesBeside && shown != null && shown !== 'notes'
   const wide = shown === 'summary' || shown === 'actions' || shown === 'others' || shown === 'decisions' || shown === 'standup' || shown === 'code'
   const openItems = openCount(useActionItems({ meeting_id: meeting.id }).data)
@@ -219,17 +219,21 @@ function MeetingView({
     countLabel: `${String(openItems)} open`,
     id: tabId('actions'),
   }
-  const noteTabs: TabItem<Part | 'comparison'>[] = [
-    { key: 'notes', label: 'Your notes', short: 'Notes', id: tabId('notes') },
-    { key: 'others', label: 'Combined summary', short: 'Combined', count: detail.other_notes?.length, id: tabId('others') },
-  ]
+  const combinedTab: TabItem<Part | 'comparison'> = {
+    key: 'others',
+    label: 'Combined summary',
+    short: 'Combined',
+    count: detail.other_notes?.length,
+    id: tabId('others'),
+  }
   // While recording there is only the notepad.
   const tabs: TabItem<Part | 'comparison'>[] =
     state.kind === 'recording'
       ? []
       : [
           ...summaryTab,
-          ...(meeting.recorded ? [itemsTab, ...noteTabs] : [...noteTabs, itemsTab]),
+          itemsTab,
+          combinedTab,
           { key: 'decisions' as const, label: 'Decisions', count: toDecide, countLabel: `${String(toDecide)} to go through`, id: tabId('decisions') },
           ...(standupSeries ? [{ key: 'standup' as const, label: 'Standup', id: tabId('standup') }] : []),
           ...(codeTab ? [{ key: 'code' as const, label: 'Code', id: tabId('code') }] : []),

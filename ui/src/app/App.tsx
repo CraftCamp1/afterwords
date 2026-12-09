@@ -1,3 +1,4 @@
+import { isTauri } from '@tauri-apps/api/core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useDevices, useLiveState, useMeeting, useMeetings, useRecordingControls, useSettings, useSetup, useTags } from '../api/queries'
 import { ResizeHandle } from '../components/ResizeHandle'
@@ -18,11 +19,13 @@ import { SearchBox } from '../features/sidebar/SearchBox'
 import { SEARCH_INPUT_ID } from '../features/sidebar/searchFocus'
 import { Sidebar } from '../features/sidebar/Sidebar'
 import {
+  publishBarToggle,
   SIDEBAR_FOLD_ID,
   SIDEBAR_FOLDED_KEY,
   SIDEBAR_OVERLAY_QUERY,
   SIDEBAR_SHOW_ID,
   SidebarToggleContext,
+  TITLEBAR_SIDEBAR_ID,
 } from '../features/sidebar/sidebarToggle'
 import { filtersToQuery, NO_FILTERS, withoutMissingTag, type Filters } from '../lib/filters'
 import { PANE_LIMITS, usePaneWidths } from '../lib/paneWidths'
@@ -186,7 +189,7 @@ export function App() {
     away: sidebarOverlay ? ('overlay' as const) : folded ? ('folded' as const) : null,
     show: () => {
       if (!sidebarOverlay) {
-        fold(false, SIDEBAR_FOLD_ID)
+        fold(false, isTauri() ? TITLEBAR_SIDEBAR_ID : SIDEBAR_FOLD_ID)
         return
       }
       sidebarTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -195,6 +198,23 @@ export function App() {
       setSidebarOpen(true)
     },
   }
+  // The desktop window has one button for the menu, in its title bar; the page has none of its own.
+  const inBar = isTauri()
+  const barShown = sidebarOverlay ? sidebarOpen : !folded
+  const barToggle = useRef<() => void>(() => undefined)
+  useEffect(() => {
+    barToggle.current = () => {
+      if (!barShown) sidebarToggle.show()
+      else if (sidebarOverlay) setSidebarOpen(false)
+      else fold(true, TITLEBAR_SIDEBAR_ID)
+    }
+  })
+  const settingsShown = route.view === 'settings' && !sidebarOverlay
+  useEffect(() => {
+    if (!inBar) return
+    publishBarToggle(settingsShown ? null : { shown: barShown, toggle: () => barToggle.current() })
+  }, [inBar, settingsShown, barShown])
+  useEffect(() => () => publishBarToggle(null), [])
 
   const openMeeting = (id: number | null, hit: HitFocus | null = null) => {
     // The page under the sidebar changes, so its button is about to go.
@@ -284,7 +304,7 @@ export function App() {
               open={sidebarOpen}
               leaving={leaving}
               onClose={() => setSidebarOpen(false)}
-              onFold={sidebarOverlay ? null : () => fold(true, SIDEBAR_SHOW_ID)}
+              onFold={sidebarOverlay || inBar ? null : () => fold(true, SIDEBAR_SHOW_ID)}
               onRecord={canRecord ? startRecording : null}
               onImport={startImport}
               meetingsOpen={route.view === 'meetings'}

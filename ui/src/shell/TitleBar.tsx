@@ -1,12 +1,15 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { Icon } from '../components/Icon'
 import { LogoMark } from '../components/LogoMark'
+import { readBarToggle, subscribeBarToggle, TITLEBAR_SIDEBAR_ID } from '../features/sidebar/sidebarToggle'
 import { APP_NAME } from '../lib/appName'
 import styles from './TitleBar.module.css'
 
 /** The desktop window's own top bar: the window has no Windows title bar, so this one moves and closes it. */
 export function TitleBar() {
   const [maximized, setMaximized] = useState(false)
+  const menu = useSyncExternalStore(subscribeBarToggle, readBarToggle)
 
   useEffect(() => {
     const win = getCurrentWindow()
@@ -34,6 +37,19 @@ export function TitleBar() {
     <header className={styles.bar} data-tauri-drag-region>
       <LogoMark className={styles.mark} />
       <span className={styles.name}>{APP_NAME}</span>
+      {menu && (
+        <button
+          id={TITLEBAR_SIDEBAR_ID}
+          type="button"
+          className={styles.menu}
+          aria-label={menu.shown ? 'Hide the side menu' : 'Show the side menu'}
+          title={menu.shown ? 'Hide the side menu' : 'Show the side menu'}
+          aria-expanded={menu.shown}
+          onClick={menu.toggle}
+        >
+          <Icon name="sidebar" size={17} />
+        </button>
+      )}
       <div className={styles.controls}>
         <button type="button" className={styles.control} aria-label="Minimize" onClick={act('minimize')}>
           <svg viewBox="0 0 12 12" aria-hidden="true">

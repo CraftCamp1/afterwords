@@ -6,7 +6,7 @@ import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
-import { openTab } from './openTab'
+import { openNotes } from './openTab'
 
 let stop: (() => void) | null = null
 
@@ -81,22 +81,20 @@ describe('the app against the mock service', () => {
     expect(summary).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tabpanel', { name: 'Summary' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Summary' })).toBeInTheDocument()
-    expect(screen.queryByRole('textbox', { name: 'Your notes' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Your notes' })).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('tab', { name: 'Your notes' }))
-    expect(screen.getByRole('textbox', { name: 'Your notes' })).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Summary' })).not.toBeInTheDocument()
-
-    await user.keyboard('{ArrowLeft}')
+    summary.focus()
+    await user.keyboard('{ArrowRight}')
     const items = screen.getByRole('tab', { name: /^Action items/ })
     expect(items).toHaveAttribute('aria-selected', 'true')
     expect(items).toHaveFocus()
     expect(screen.getByRole('region', { name: 'Action items' })).toBeInTheDocument()
   })
 
-  it('opens a meeting without a summary on your notes', async () => {
+  it('opens a meeting without a summary with your notes beside', async () => {
     renderApp('default', '#/meetings/12')
-    expect(await screen.findByRole('tab', { name: 'Your notes' }, WAIT)).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByRole('button', { name: 'Your notes beside' }, WAIT)).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('textbox', { name: 'Your notes' })).toBeVisible()
     expect(screen.queryByRole('tab', { name: 'Summary' })).not.toBeInTheDocument()
   })
 
@@ -269,7 +267,7 @@ describe('the app against the mock service', () => {
 
   it('saves notes automatically and shows when they are saved', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
-    await openTab(user, 'Your notes')
+    await openNotes(user)
     const editor = await screen.findByRole('textbox', { name: 'Your notes' })
     await user.type(editor, 'Check the dry run')
     await screen.findByText('Saved', undefined, WAIT)

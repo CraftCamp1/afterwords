@@ -8,7 +8,7 @@ import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
-import { openTab } from './openTab'
+import { openNotes } from './openTab'
 
 let stop: (() => void) | null = null
 
@@ -113,7 +113,7 @@ describe('copy', () => {
       track: 'system' as const,
       speaker: 'others',
     }))
-    await openTab(user, 'Your notes')
+    await openNotes(user)
     const editor = await screen.findByRole('textbox', { name: 'Your notes' })
     await user.type(editor, 'Typed just now')
     await user.click(await screen.findByRole('button', { name: 'More actions' }))
@@ -157,7 +157,7 @@ describe('copy', () => {
     const { user, server } = renderApp('default', '#/meetings/1')
     server.use(http.put(url('/meetings/:id/note'), () => HttpResponse.json({ detail: 'disk full' }, { status: 503 })))
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
-    await openTab(user, 'Your notes')
+    await openNotes(user)
     await user.type(await screen.findByRole('textbox', { name: 'Your notes' }), ' more')
     await openMore(user)
     await user.click(screen.getByRole('menuitem', { name: 'Copy' }))
@@ -273,7 +273,7 @@ describe('save and send', () => {
   it('exports nothing when the typed notes cannot be saved', async () => {
     const { user, db, server } = renderApp('default', '#/meetings/1')
     server.use(http.put(url('/meetings/:id/note'), () => HttpResponse.json({ detail: 'disk full' }, { status: 503 })))
-    await openTab(user, 'Your notes')
+    await openNotes(user)
     await user.type(await screen.findByRole('textbox', { name: 'Your notes' }), ' more')
     await exportTo(user, 'Markdown file')
     expect(await screen.findByText(/^Notes not saved, so nothing was exported/)).toBeInTheDocument()
