@@ -1,0 +1,11 @@
+# gitleaks configuration: the default rules, minus the fake secrets that the redaction tests
+# feed to the code insights filter. CI (.github/workflows/security.yml) scans the commits of
+# every pull request and every push with it; a manual run scans the whole history.
+title = "AfterWords"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake secrets in the redaction tests"
+paths = ['''(^|/)service/tests/test_code_insights\.py$''']
