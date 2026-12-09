@@ -195,7 +195,7 @@ describe('ask about a meeting', () => {
     expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['api.anthropic.com']))
     const item = await within(await screen.findByRole('list', { name: 'Questions and answers' }, WAIT)).findByText('When does the recording bar hide?')
     const sent = item.closest('li') as HTMLElement
-    expect(within(sent).getByText('Answering…')).toBeInTheDocument()
+    expect(within(sent).getByRole('list', { name: 'Answering' })).toBeInTheDocument()
     expect(sent).not.toHaveTextContent(/%/)
     expect(field()).toHaveValue('')
     expect(field()).toHaveFocus()
@@ -249,7 +249,7 @@ describe('ask about a meeting', () => {
     const { user, db } = renderApp('#/meetings/6?tab=ask')
     await askView()
     const items = exchanges()
-    expect(items.at(-1)).toHaveTextContent('Answering…')
+    expect(items.at(-1)).toHaveTextContent('Reading the meeting')
     expect(items.at(-1)).not.toHaveTextContent(/%/)
     expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('aria-disabled', 'true')
     await user.type(field(), 'Neste spørsmål{Enter}')
@@ -269,7 +269,7 @@ describe('ask about a meeting', () => {
     const failed = exchange(0)
     expect(within(failed).getByText('Ollama is not running at http://127.0.0.1:11434. Start it and try again.')).toBeInTheDocument()
     await user.click(within(failed).getByRole('button', { name: 'Retry' }))
-    expect(await within(failed).findByText('Answering…', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(failed).findByText('Reading the meeting', undefined, WAIT)).toBeInTheDocument()
     expect(db.questions.find((q) => q.meeting_id === 5)?.state).toBe('pending')
     expect(db.jobs.find((j) => j.meeting_id === 5 && j.kind === 'ask')).toMatchObject({ engine: 'ollama' })
   })
@@ -290,9 +290,26 @@ describe('ask about a meeting', () => {
 
     await user.click(retry)
     await user.click(within(screen.getByRole('dialog', { name: CLAUDE })).getByRole('button', { name: 'Continue' }))
-    expect(await within(failed).findByText('Answering…', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(failed).findByText('Reading the meeting', undefined, WAIT)).toBeInTheDocument()
     expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['api.anthropic.com']))
     expect(db.jobs.find((j) => j.meeting_id === 5 && j.kind === 'ask')).toMatchObject({ engine: 'claude_api', state: 'running' })
+  })
+
+  it('shows each step of answering, with the engine that writes, and how long it has waited', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { db } = renderApp('#/meetings/6?tab=ask')
+    await askView()
+    const steps = within(exchange(exchanges().length - 1)).getByRole('list', { name: 'Answering' })
+    expect(within(steps).getByText('Reading the meeting').closest('li')).toHaveAttribute('aria-current', 'step')
+    const job = db.jobs.find((j) => j.meeting_id === 6 && j.kind === 'ask' && j.state === 'running')
+    if (job) job.progress = 0.1
+    db.revision += 1
+    const writing = within(steps).getByText('Claude (API key) is writing the answer')
+    await waitFor(() => expect(writing.closest('li')).toHaveAttribute('aria-current', 'step'), WAIT)
+    expect(within(steps).getByText('Reading the meeting').closest('li')).toHaveAttribute('data-state', 'done')
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(writing.closest('li')).toHaveTextContent(/\d+ s$/)
+    vi.useRealTimers()
   })
 
   it('says a question waits while other work runs, and that it is answered once its turn comes', async () => {
@@ -300,10 +317,11 @@ describe('ask about a meeting', () => {
     const job = db.jobs.find((j) => j.meeting_id === 6 && j.kind === 'ask' && j.state === 'running')
     if (job) job.state = 'queued'
     await askView()
-    expect(exchanges().at(-1)).toHaveTextContent('Waiting for other work to finish…')
+    expect(exchanges().at(-1)).toHaveTextContent('Waiting for other work to finish')
     if (job) job.state = 'running'
     db.revision += 1
-    await waitFor(() => expect(exchanges().at(-1)).toHaveTextContent('Answering…'), WAIT)
+    await waitFor(() => expect(exchanges().at(-1)).not.toHaveTextContent('Waiting for other work'), WAIT)
+    expect(exchanges().at(-1)).toHaveTextContent('Reading the meeting')
     // The sidebar keeps the meeting as it is; a question is never its status.
     for (const row of screen.getAllByRole('button', { name: /Arkitekturmøte/ })) {
       expect(row).not.toHaveTextContent(/Answering|Waiting|question/i)

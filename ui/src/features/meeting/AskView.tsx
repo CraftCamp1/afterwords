@@ -209,6 +209,7 @@ export function AskPanel({ meetingId, queueBusy, overlay, onClose, onOpenLine }:
                     question={q}
                     retrying={retry.isPending && retry.variables === q.id}
                     queueBusy={queueBusy}
+                    engineLabel={engineName(q.asked_engine ?? data.engine, findEngine(engines, q.asked_engine ?? data.engine))}
                     consent={confirming === q.id ? retryConsent(q) : null}
                     onCancelRetry={() => setConfirming(null)}
                     onRetry={() => askAgain(q)}
@@ -219,7 +220,7 @@ export function AskPanel({ meetingId, queueBusy, overlay, onClose, onOpenLine }:
                 {ask.isPending && (
                   <li className={styles.exchange}>
                     <p className={styles.question}>{ask.variables.question}</p>
-                    <p className={styles.working}>Answering…</p>
+                    <p className={styles.working}>Sending the question…</p>
                   </li>
                 )}
               </ol>
@@ -311,6 +312,7 @@ interface ExchangeProps {
   question: Question
   retrying: boolean
   queueBusy: boolean
+  engineLabel: string
   /** The cloud consent for asking again, shown over Retry; given the way to close it. */
   consent: Consent | null
   onCancelRetry: () => void
@@ -319,7 +321,7 @@ interface ExchangeProps {
   onOpenLine: (segmentId: number) => void
 }
 
-function Exchange({ question: q, retrying, queueBusy, consent, onCancelRetry, onRetry, onDelete, onOpenLine }: ExchangeProps) {
+function Exchange({ question: q, retrying, queueBusy, engineLabel, consent, onCancelRetry, onRetry, onDelete, onOpenLine }: ExchangeProps) {
   const [copied, setCopied] = useState(false)
   const retryAnchor = useRef<HTMLDivElement>(null)
   const retryButton = useRef<HTMLButtonElement>(null)
@@ -343,7 +345,7 @@ function Exchange({ question: q, retrying, queueBusy, consent, onCancelRetry, on
   return (
     <li className={styles.exchange}>
       <p className={styles.question}>{q.question}</p>
-      {q.state === 'pending' && <p className={styles.working}>{pendingText(q, retrying, queueBusy)}</p>}
+      {q.state === 'pending' && <AnswerProgress question={q} retrying={retrying} queueBusy={queueBusy} engineLabel={engineLabel} />}
       {q.state === 'failed' && (
         <div className={styles.failed}>
           <p>{q.error ?? 'The question could not be answered.'}</p>
@@ -433,10 +435,45 @@ function CloudConsent({ name, notice, onCancel, onContinue }: Consent & { onCanc
   )
 }
 
-function pendingText(q: Question, retrying: boolean, queueBusy: boolean): string {
-  if (retrying) return 'Retrying…'
-  // Queued behind a long transcription it can wait a while; between polls a queued one just starts.
-  return q.job_state === 'queued' && queueBusy ? 'Waiting for other work to finish…' : 'Answering…'
+type StepState = 'done' | 'active' | 'todo'
+
+/**
+ * What answering is doing now. It is one request to the engine, with no tools: the meeting is
+ * read and the question sent, then the engine writes. The seconds show the wait still moves.
+ */
+function AnswerProgress({ question: q, retrying, queueBusy, engineLabel }: { question: Question; retrying: boolean; queueBusy: boolean; engineLabel: string }) {
+  const running = q.job_state === 'running'
+  const writing = running && (q.job_progress ?? 0) >= 0.1
+  // Between polls a queued one just starts, so waiting is only told when something else runs.
+  const waiting = !running && queueBusy && !retrying
+  const steps: { key: string; label: string; state: StepState }[] = [
+    ...(waiting ? [{ key: 'wait', label: 'Waiting for other work to finish', state: 'active' as const }] : []),
+    { key: 'read', label: 'Reading the meeting', state: writing ? 'done' : waiting ? 'todo' : 'active' },
+    { key: 'write', label: `${engineLabel} is writing the answer`, state: writing ? 'active' : 'todo' },
+  ]
+  return (
+    <ol className={styles.steps} aria-label="Answering">
+      {steps.map((step) => (
+        <li key={step.key} className={styles.step} data-state={step.state} aria-current={step.state === 'active' ? 'step' : undefined}>
+          <span className={styles.stepMark} aria-hidden="true">
+            {step.state === 'done' && <Icon name="check" size={12} />}
+          </span>
+          {step.label}
+          {step.state === 'active' && <Elapsed key={step.key} />}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** Seconds on screen, shown from the third so a quick step does not flicker a number. */
+function Elapsed() {
+  const [seconds, setSeconds] = useState(0)
+  useEffect(() => {
+    const timer = window.setInterval(() => setSeconds((n) => n + 1), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  return seconds >= 3 ? <span className={styles.stepTime}>{seconds} s</span> : null
 }
 
 /** Where a question would go: the engine's name, where its text goes, and the host to agree to. */

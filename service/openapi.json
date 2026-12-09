@@ -13587,6 +13587,18 @@
             "title": "Job State",
             "description": "While pending: queued, waiting for other work of the queue, or running, being answered"
           },
+          "job_progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Progress",
+            "description": "While running: below 0.1 the meeting is being read, from 0.1 the engine is writing"
+          },
           "answer_markdown": {
             "anyOf": [
               {

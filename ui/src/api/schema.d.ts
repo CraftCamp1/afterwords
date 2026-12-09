@@ -3903,6 +3903,11 @@ export interface components {
              */
             job_state?: ("queued" | "running") | null;
             /**
+             * Job Progress
+             * @description While running: below 0.1 the meeting is being read, from 0.1 the engine is writing
+             */
+            job_progress?: number | null;
+            /**
              * Answer Markdown
              * @description Set when answered
              */

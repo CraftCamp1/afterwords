@@ -377,6 +377,9 @@ def _questions(
                 "job_state": job.state
                 if q.state == "pending" and (job := jobs.get(q.job_id)) and job.state in ("queued", "running")
                 else None,
+                "job_progress": job.progress
+                if q.state == "pending" and (job := jobs.get(q.job_id)) and job.state == "running"
+                else None,
                 "asked_engine": job.engine if (job := jobs.get(q.job_id)) else None,
                 "citations": [
                     m.TranscriptLine(segment_id=s.id, start_ms=s.start_ms, speaker=s.speaker, text=s.text)

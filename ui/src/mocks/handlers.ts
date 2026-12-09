@@ -217,7 +217,12 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   const questionOut = (q: Question): Question => {
     const job = db.jobs.find((j) => j.id === q.job_id)
     const state = q.state === 'pending' ? job?.state : undefined
-    return { ...q, job_state: state === 'queued' || state === 'running' ? state : null, asked_engine: job?.engine ?? null }
+    return {
+      ...q,
+      job_state: state === 'queued' || state === 'running' ? state : null,
+      job_progress: state === 'running' ? (job?.progress ?? 0) : null,
+      asked_engine: job?.engine ?? null,
+    }
   }
 
   const meetingOut = (m: MockMeeting): Meeting => ({

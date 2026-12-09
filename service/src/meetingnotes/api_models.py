@@ -680,6 +680,10 @@ class Question(BaseModel):
         None,
         description="While pending: queued, waiting for other work of the queue, or running, being answered",
     )
+    job_progress: float | None = Field(
+        None,
+        description="While running: below 0.1 the meeting is being read, from 0.1 the engine is writing",
+    )
     answer_markdown: str | None = Field(description="Set when answered")
     citations: list[TranscriptLine] = Field(
         description="The transcript lines the answer relies on, in the model's order; checked to be this"

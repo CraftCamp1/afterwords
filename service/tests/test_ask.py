@@ -377,17 +377,19 @@ def test_a_waiting_question_says_whether_its_job_is_queued_or_running(adeps):
         queued = client.post(f"/meetings/{meeting_id}/questions", json={"question": QUESTION}).json()
         assert queued["question"]["job_state"] == "queued"
         assert queued["question"]["asked_engine"] == "ollama"
+        assert queued["question"]["job_progress"] is None
         conn = adeps.connect()
-        store.update_job(conn, queued["job"]["id"], state="running")
+        store.update_job(conn, queued["job"]["id"], state="running", progress=0.1)
         conn.close()
         (running,) = client.get(f"/meetings/{meeting_id}/questions").json()["questions"]
         assert running["job_state"] == "running"
+        assert running["job_progress"] == 0.1
         conn = adeps.connect()
         store.update_job(conn, queued["job"]["id"], state="queued")
         conn.close()
         run_jobs(adeps)
         (answered,) = client.get(f"/meetings/{meeting_id}/questions").json()["questions"]
-    assert answered["job_state"] is None
+    assert answered["job_state"] is None and answered["job_progress"] is None
 
 
 def test_a_job_whose_engine_moved_fails_without_sending(adeps, engine):
