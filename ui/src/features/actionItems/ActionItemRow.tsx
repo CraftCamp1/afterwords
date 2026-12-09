@@ -61,21 +61,6 @@ export function ActionItemRow({ item, done, today, showMeeting, owners, onTick, 
     })
   }
 
-  if (editing) {
-    return (
-      <ItemForm
-        title="Edit the action item"
-        submitLabel="Save"
-        initial={item}
-        onSave={onSave}
-        onDone={() => {
-          setEditing(false)
-          refocus()
-        }}
-      />
-    )
-  }
-
   const menu: MenuItem[] = [
     { key: 'edit', label: 'Edit', onSelect: () => setEditing(true) },
     {
@@ -100,9 +85,20 @@ export function ActionItemRow({ item, done, today, showMeeting, owners, onTick, 
         onChange={(e) => onTick(e.target.checked)}
       />
       <div className={styles.body}>
-        <label htmlFor={`action-item-${item.id}`} className={styles.task}>
-          {item.task}
-        </label>
+        {editing ? (
+          <TaskEditor
+            task={item.task}
+            onSave={(task) => save({ task })}
+            onDone={() => {
+              setEditing(false)
+              refocus()
+            }}
+          />
+        ) : (
+          <label htmlFor={`action-item-${item.id}`} className={styles.task}>
+            {item.task}
+          </label>
+        )}
         {note && (
           <span id={noteId} className={styles.note}>
             {note}
@@ -188,6 +184,49 @@ export function ActionItemRow({ item, done, today, showMeeting, owners, onTick, 
         </div>
       </div>
     </div>
+  )
+}
+
+/** The task in its own column: Enter or leaving the field saves, Escape puts it back. */
+function TaskEditor({ task, onSave, onDone }: { task: string; onSave: (task: string) => Promise<unknown>; onDone: () => void }) {
+  const [draft, setDraft] = useState(task)
+  const done = useRef(false)
+  const finish = () => {
+    if (done.current) return
+    done.current = true
+    const text = draft.trim()
+    if (!text || text === task) {
+      onDone()
+      return
+    }
+    // A failed save keeps the field open with the typed text; the row says why.
+    onSave(text).then(onDone, () => {
+      done.current = false
+    })
+  }
+  return (
+    <textarea
+      className={styles.taskEditor}
+      aria-label="Task"
+      value={draft}
+      maxLength={MAX_TASK_CHARS}
+      rows={1}
+      autoFocus
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setDraft(e.target.value.replace(/\n/g, ' '))}
+      onBlur={finish}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          finish()
+        } else if (event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+          done.current = true
+          onDone()
+        }
+      }}
+    />
   )
 }
 
@@ -291,17 +330,15 @@ function meetingDate(startedAt: string): string {
 interface FormProps {
   title: string
   submitLabel: string
-  initial?: ActionItem
   onSave: (input: ActionItemCreate) => Promise<unknown>
   onDone: () => void
 }
 
-/** Task, owner and day on the row itself; Escape or Cancel leaves it unchanged. */
-export function ItemForm({ title, submitLabel, initial, onSave, onDone }: FormProps) {
-  const [task, setTask] = useState(initial?.task ?? '')
-  const [owner, setOwner] = useState(initial?.owner ?? '')
-  const initialDate = initial ? setDate(initial) : null
-  const [due, setDue] = useState(initialDate ?? '')
+/** A new item's task, owner and day; Escape or Cancel adds nothing. */
+export function ItemForm({ title, submitLabel, onSave, onDone }: FormProps) {
+  const [task, setTask] = useState('')
+  const [owner, setOwner] = useState('')
+  const [due, setDue] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const id = useId()
@@ -314,7 +351,7 @@ export function ItemForm({ title, submitLabel, initial, onSave, onDone }: FormPr
       return
     }
     setSaving(true)
-    onSave({ task: task.trim(), owner: owner.trim() || null, due_text: due || (initialDate ? null : (initial?.due_text ?? null)) }).then(onDone, (error: unknown) => {
+    onSave({ task: task.trim(), owner: owner.trim() || null, due_text: due || null }).then(onDone, (error: unknown) => {
       setSaving(false)
       setProblem(`Not saved: ${errorText(error)}`)
     })

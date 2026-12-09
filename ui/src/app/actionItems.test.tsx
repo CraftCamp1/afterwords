@@ -155,23 +155,20 @@ describe('action items page', () => {
     expect(box(OVERDUE)).toBeInTheDocument()
   })
 
-  it('edits an item on its row', async () => {
+  it('edits the task in its own column, and keeps the other columns as they are', async () => {
     const { db, user } = renderApp('#/action-items')
     await pageTitle()
     await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
     await pick(user, OVERDUE, 'Edit')
-    const form = screen.getByRole('form', { name: 'Edit the action item' })
-    const task = within(form).getByRole('textbox', { name: 'Task' })
+    expect(screen.queryByRole('form')).not.toBeInTheDocument()
+    const task = screen.getByRole('textbox', { name: 'Task' })
     expect(task).toHaveFocus()
     await user.clear(task)
-    await user.type(task, 'Send the revised pilot plan')
-    await user.clear(within(form).getByRole('textbox', { name: 'Owner' }))
-    await user.click(within(form).getByRole('button', { name: 'Save' }))
+    await user.type(task, 'Send the revised pilot plan{Enter}')
 
     const edited = await screen.findByRole('checkbox', { name: 'Send the revised pilot plan' }, WAIT)
     expect(edited).toBeInTheDocument()
     const saved = db.actionItems.find((i) => i.task === 'Send the revised pilot plan')
-    expect(saved?.owner).toBeNull()
     expect(saved?.edited).toBe(true)
     await waitFor(() => expect(more('Send the revised pilot plan')).toHaveFocus())
 
@@ -182,24 +179,13 @@ describe('action items page', () => {
     expect(box('Send the revised pilot plan')).toBeInTheDocument()
   })
 
-  it('keeps focus on an edited item that moved to another group, or gives it to the title when it left', async () => {
-    const { user } = renderApp('#/action-items')
+  it('keeps focus on an item whose new day moved it to another group', async () => {
+    renderApp('#/action-items')
     await pageTitle()
     await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
-    await pick(user, OVERDUE, 'Edit')
-    fireEvent.change(screen.getByLabelText('Due date'), { target: { value: '' } })
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.change(screen.getByLabelText(new RegExp(`^Due date for: ${OVERDUE}`)), { target: { value: '' } })
     await waitFor(() => expect(within(group(/^No date/)).getByRole('button', { name: `More: ${OVERDUE}` })).toHaveFocus())
     expect(screen.queryByRole('heading', { name: /^Overdue/ })).not.toBeInTheDocument()
-
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Owner' }), 'me')
-    await pick(user, OVERDUE, 'Edit')
-    const owner = screen.getByRole('textbox', { name: 'Owner' })
-    await user.clear(owner)
-    await user.type(owner, 'Speaker 2')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(screen.queryByRole('checkbox', { name: OVERDUE })).not.toBeInTheDocument())
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Action items' })).toHaveFocus())
   })
 
   it('changes the person and the day on the row, and keeps what was said until a day is chosen', async () => {
