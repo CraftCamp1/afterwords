@@ -250,6 +250,23 @@ def test_a_plain_folder_is_walked_without_skipped_folders(tmp_path, monkeypatch)
     assert method == "walk" and files == ["a.py", "src/c.ts"]
 
 
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is not on PATH")
+def test_a_folder_of_repos_keeps_each_repos_gitignore(tmp_path):
+    root = write_tree(
+        tmp_path / "all",
+        {"notes.md": "# notes\n", "app/.gitignore": "out/\nlocal.py\n", "app/main.py": "x = 1\n",
+         "app/local.py": "y = 2\n", "app/out/built.js": "z\n", "app/src/deep.py": "w\n",
+         "app/node_modules/lib/index.js": "v\n"},
+    )
+    subprocess.run(["git", "init", "-q", str(root / "app")], check=True)
+    files, method = coderepos.list_files(root)
+    assert method == "walk"
+    assert sorted(files) == ["app/.gitignore", "app/main.py", "app/src/deep.py", "notes.md"]
+    with (root / "app" / ".gitignore").open("a", encoding="utf-8") as f:
+        f.write("main.py\n")
+    assert coderepos.ignored_paths(root, ["app/main.py", "app/src/deep.py", "notes.md"]) == {"app/main.py"}
+
+
 def test_links_out_of_the_repo_are_never_followed(conn, tmp_path):
     outside = write_tree(tmp_path / "outside", {"private.py": "def outside_only():\n    pass\n"})
     root = write_tree(tmp_path / "repo", {"app.py": "def kept():\n    pass\n"})
@@ -609,7 +626,7 @@ def test_migration_7_keeps_a_version_6_database(tmp_path, monkeypatch):
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 25
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 26
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert store.get_meeting(conn, 1).title == "Kept"

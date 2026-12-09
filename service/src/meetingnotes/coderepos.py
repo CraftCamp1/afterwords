@@ -204,6 +204,8 @@ def _git_files(root: Path) -> list[str] | None:
 
 
 def _walk_files(root: Path, stop: threading.Event) -> list[str]:
+    """A repo inside the folder is listed by its own git, so its .gitignore holds there too."""
+    git = shutil.which("git")
     found: list[str] = []
     for folder, dirs, files in os.walk(root, followlinks=False):
         if stop.is_set():
@@ -211,33 +213,87 @@ def _walk_files(root: Path, stop: threading.Event) -> list[str]:
         if len(found) >= MAX_LISTED:
             return found[:MAX_LISTED]
         here = Path(folder)
+        inner = _inner_repo_files(git, here) if git and here != root and (here / ".git").exists() else None
+        if inner is not None:
+            prefix = here.relative_to(root).as_posix()
+            # As the walk, so an untracked node_modules without a .gitignore cannot fill the list.
+            found.extend(
+                f"{prefix}/{rel}"
+                for rel in inner
+                if not any(d.lower() in code_index.SKIP_DIRS for d in rel.split("/")[:-1])
+            )
+            dirs[:] = []
+            continue
         dirs[:] = sorted(
             d for d in dirs if d.lower() not in code_index.SKIP_DIRS and not is_link(here / d)
         )
         for name in sorted(files):
             found.append((here / name).relative_to(root).as_posix())
-    return found
+    return found[:MAX_LISTED]
+
+
+def _inner_repo_files(git: str, repo: Path) -> list[str] | None:
+    """None when git cannot list it; the walk then goes through it without its .gitignore."""
+    try:
+        done = _run_git(git, repo, "ls-files", "-co", "--exclude-standard", "-z")
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        return None
+    return sorted({p for p in done.stdout.decode("utf-8", errors="replace").split("\0") if p})
+
+
+def _check_ignore(git: str, folder: Path, rels: list[str]) -> subprocess.CompletedProcess[bytes] | None:
+    try:
+        return _run_git(git, folder, "check-ignore", "-z", "--stdin", given="\0".join(rels).encode("utf-8"))
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _listed(done: subprocess.CompletedProcess[bytes]) -> set[str]:
+    return {p for p in done.stdout.decode("utf-8", errors="replace").split("\0") if p}
 
 
 def ignored_paths(root: Path, rels: list[str]) -> set[str] | None:
-    """Which of these files git ignores now, in one call; empty for a folder outside any git work tree,
-    which the index walks. None when that cannot be checked: git is missing for a folder with its own
-    .git, or git fails."""
+    """Which of these files git ignores now, in one call; for a folder outside any git work tree, by
+    the repos inside it, as the index lists them. None when that cannot be checked: git is missing for
+    a folder with its own .git, or git fails."""
     if not rels:
         return set()
     own_repo = (root / ".git").exists()
     git = shutil.which("git")
     if git is None:
         return None if own_repo else set()
-    try:
-        done = _run_git(git, root, "check-ignore", "-z", "--stdin", given="\0".join(rels).encode("utf-8"))
-    except (OSError, subprocess.SubprocessError):
+    done = _check_ignore(git, root, rels)
+    if done is None:
         return None
     # 0: some are ignored, 1: none is.
     if done.returncode in (0, 1):
-        return {p for p in done.stdout.decode("utf-8", errors="replace").split("\0") if p}
+        return _listed(done)
     outside = b"not a git repository" in done.stderr.lower()
-    return set() if outside and not own_repo else None
+    if not outside or own_repo:
+        return None
+    groups: dict[str, list[str]] = {}
+    for rel in rels:
+        inner = _inner_repo(root, rel)
+        if inner is not None:
+            groups.setdefault(inner, []).append(rel[len(inner) + 1 :])
+    ignored: set[str] = set()
+    for inner, inner_rels in groups.items():
+        done = _check_ignore(git, root / inner, inner_rels)
+        if done is None or done.returncode not in (0, 1):
+            return None
+        ignored |= {f"{inner}/{rel}" for rel in _listed(done)}
+    return ignored
+
+
+def _inner_repo(root: Path, rel: str) -> str | None:
+    """The nearest repo inside root that holds this file, as a folder relative to root."""
+    parts = rel.split("/")[:-1]
+    for i in range(len(parts), 0, -1):
+        if (root.joinpath(*parts[:i]) / ".git").exists():
+            return "/".join(parts[:i])
+    return None
 
 
 def _final_path(fd: int) -> str | None:
