@@ -20,7 +20,7 @@ import { cx } from '../../lib/cx'
 import { useToday } from '../../lib/useToday'
 import controls from '../../styles/controls.module.css'
 import { SidebarButton } from '../sidebar/Sidebar'
-import { ActionItemRow } from './ActionItemRow'
+import { ActionItemRow, MAX_FIELD_CHARS } from './ActionItemRow'
 import styles from './ActionItems.module.css'
 import { useColumnSizing } from './useColumnSizing'
 import { useTicks } from './useTicks'
@@ -115,6 +115,18 @@ export function ActionItemsPage() {
                     ))}
                     {anyWithoutOwner && <option value={NO_OWNER}>No owner</option>}
                   </select>
+                  {shownOwner && shownOwner !== NO_OWNER && (
+                    <OwnerEdit
+                      key={shownOwner}
+                      owner={shownOwner}
+                      items={all.filter((i) => ownerOf(i).toLocaleLowerCase() === shownOwner.toLocaleLowerCase())}
+                      others={owners.filter((o) => o.toLocaleLowerCase() !== shownOwner.toLocaleLowerCase())}
+                      onDone={(next, changed) => {
+                        setOwner(next)
+                        setAnnouncement(`${changed} ${changed === 1 ? 'action item' : 'action items'} changed.`)
+                      }}
+                    />
+                  )}
                 </div>
               )}
               {shown.length > 0 && (
@@ -261,6 +273,99 @@ function SelectBar({ shown, picked, onPick, onDone }: SelectBarProps) {
         <p>They are removed from this page and from their meetings. This cannot be undone.</p>
       </Dialog>
     </div>
+  )
+}
+
+interface OwnerEditProps {
+  owner: string
+  /** Every item of this owner, open and done. */
+  items: readonly ActionItem[]
+  others: readonly string[]
+  /** With the owner to show next, null for everyone, and how many items changed. */
+  onDone: (next: string | null, changed: number) => void
+}
+
+/** Renames an owner on all their items, or takes them off; "me" into a name, or a speaker label away. */
+function OwnerEdit({ owner, items, others, onDone }: OwnerEditProps) {
+  const { update } = useActionItemActions()
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState(owner)
+  const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const listId = useId()
+  const fieldId = useId()
+  const count = `${items.length} ${items.length === 1 ? 'action item' : 'action items'}`
+  const next = name.trim()
+
+  const apply = async (to: string | null) => {
+    setSaving(true)
+    setProblem(null)
+    const results = await Promise.allSettled(items.map((item) => update.mutateAsync({ item, patch: { owner: to } })))
+    const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+    setSaving(false)
+    if (failed[0]) {
+      setProblem(`${failed.length} of ${results.length} could not be changed: ${errorText(failed[0].reason)}`)
+      return
+    }
+    setOpen(false)
+    onDone(to, results.length)
+  }
+
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="ghost"
+        icon="edit"
+        onClick={() => {
+          // A cancelled try leaves nothing behind.
+          setName(owner)
+          setProblem(null)
+          setOpen(true)
+        }}
+      >
+        {`Rename or remove ${owner}`}
+      </Button>
+      <Dialog
+        open={open}
+        title={`${owner} on ${count}`}
+        onClose={() => setOpen(false)}
+        actions={
+          <>
+            <Button variant="danger" disabled={saving} onClick={() => void apply(null)}>
+              Remove from all
+            </Button>
+            <Button variant="ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" disabled={saving || !next || next === owner} onClick={() => void apply(next)}>
+              {saving ? 'Saving…' : 'Rename'}
+            </Button>
+          </>
+        }
+      >
+        <label htmlFor={fieldId}>New name</label>
+        <input
+          id={fieldId}
+          className={controls.input}
+          value={name}
+          list={listId}
+          maxLength={MAX_FIELD_CHARS}
+          autoFocus
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && next && next !== owner && !saving) void apply(next)
+          }}
+        />
+        <datalist id={listId}>
+          {others.map((o) => (
+            <option key={o} value={o} />
+          ))}
+        </datalist>
+        <p>Pick another owner to merge them. Remove takes the owner off these items and keeps the items.</p>
+        {problem && <p role="alert">{problem}</p>}
+      </Dialog>
+    </>
   )
 }
 

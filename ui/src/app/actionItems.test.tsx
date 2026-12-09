@@ -171,6 +171,32 @@ describe('action items page', () => {
     expect(names()).not.toContain('Speaker 1')
   })
 
+  it('renames an owner on all their items, and takes another one off', async () => {
+    const { user } = renderApp('#/action-items')
+    await pageTitle()
+    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    const owner = () => screen.getByRole('combobox', { name: 'Owner' })
+    const names = () => within(owner()).getAllByRole('option').map((o) => o.textContent)
+    expect(screen.queryByRole('button', { name: /Rename or remove/ })).not.toBeInTheDocument()
+
+    await user.selectOptions(owner(), 'Speaker 1')
+    await user.click(screen.getByRole('button', { name: 'Rename or remove Speaker 1' }))
+    const dialog = await screen.findByRole('dialog')
+    const field = within(dialog).getByRole('combobox', { name: 'New name' })
+    await user.clear(field)
+    await user.type(field, 'Kari')
+    await user.click(within(dialog).getByRole('button', { name: 'Rename' }))
+    await waitFor(() => expect(owner()).toHaveValue('Kari'))
+    expect(box(NO_DATE)).toBeInTheDocument()
+    expect(names()).not.toContain('Speaker 1')
+
+    await user.selectOptions(owner(), 'Speaker 2')
+    await user.click(screen.getByRole('button', { name: 'Rename or remove Speaker 2' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from all' }))
+    await waitFor(() => expect(owner()).toHaveValue('*'))
+    expect(names()).not.toContain('Speaker 2')
+  })
+
   it('edits the task in its own column, and keeps the other columns as they are', async () => {
     const { db, user } = renderApp('#/action-items')
     await pageTitle()
