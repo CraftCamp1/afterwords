@@ -82,6 +82,7 @@ function Backup({ status, onRemoved }: { status: BackupStatus; onRemoved: () => 
       <div className={styles.form}>
         <TextField
           label="Backup folder"
+          hint="Backups include the audio and are not encrypted. A folder that syncs to a cloud drive, such as OneDrive, sends them to that service."
           placeholder="D:\Backups"
           maxLength={1000}
           value={draft ?? status.folder}

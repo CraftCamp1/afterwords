@@ -15,6 +15,11 @@ nothing from it: no meetings, no statistics, no crash reports.
   (`%LOCALAPPDATA%\MeetingNotes`).
 - Keys, in Windows Credential Manager.
 
+The app does not encrypt these files itself. Anyone who can sign in to your Windows account, or who
+gets hold of the disk, can read them. Turn on device encryption (Settings > Privacy & security >
+Device encryption) or, on Windows Pro, BitLocker (Control Panel > BitLocker Drive Encryption), so a
+lost or stolen PC does not expose your meetings.
+
 ## Leaves your PC, and when
 
 | What | Goes to | When |
@@ -37,8 +42,10 @@ service's own terms and by your agreement with it, not by this app.
 ## Your part
 
 You decide what is recorded and where the text is sent. Before you record, tell the other participants
-and ask if it is OK. For work meetings, and for meetings with people outside your organisation, follow
-your employer's rules, both for recording and for sending text to a service outside your PC. The people
+and ask if it is OK. Settings > Recording, and "Copy recording notice" in a meeting's ··· menu, give
+you a sentence to paste into the invitation or the call chat. For work meetings, and for meetings
+with people outside your organisation, follow your employer's rules, both for recording and for
+sending text to a service outside your PC. The people
 you record can ask you what you hold about them and ask you to delete it; deleting a meeting in the app
 removes its recording, transcript, notes and summaries. It does not remove the app's last few automatic
 copies of the database in its data folder, which are replaced over time, nor a backup or export you
