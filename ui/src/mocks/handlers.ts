@@ -36,6 +36,7 @@ import type {
   SearchRequest,
   Settings,
   SpaceInfo,
+  StandupUpdate,
   Summary,
   Tag,
   Template,
@@ -61,6 +62,7 @@ import {
   type MockActionItem,
   type MockCodeInsight,
   type MockDb,
+  type MockSeries,
   type MockMeeting,
   type MockRepo,
   type MockSpace,
@@ -1132,7 +1134,12 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     return folder.includes('missing') ? 'The Obsidian vault folder does not exist.' : null
   }
 
-  const seriesOut = (series: { id: number; name: string }) => ({
+  const meetingStandup = (meetingId: number) => ({
+    found: db.standupFound.get(meetingId) ?? [],
+    logged: db.standupLogged.filter((e) => e.meeting_id === meetingId).map(({ person, part, text }) => ({ person, part, text })),
+  })
+
+  const seriesOut = (series: MockSeries) => ({
     ...series,
     meetings: db.meetings.filter((m) => m.series_id === series.id).length,
     decisions: db.decisions.filter((d) => d.series_id === series.id).length,
@@ -2108,11 +2115,12 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.get(url('/series'), () => json([...db.series].sort((a, b) => a.name.localeCompare(b.name)).map(seriesOut))),
 
     http.post(url('/series'), async ({ request }) => {
-      const name = ((await request.json()) as { name: string }).name.trim()
+      const body = (await request.json()) as { name: string; kind?: MockSeries['kind'] }
+      const name = body.name.trim()
       if (db.series.some((s) => s.name.toLowerCase() === name.toLowerCase())) {
         return problem(409, 'a series with that name exists already')
       }
-      const created = { id: db.nextId++, name }
+      const created: MockSeries = { id: db.nextId++, name, kind: body.kind ?? 'other' }
       db.series.push(created)
       bump()
       return json(seriesOut(created), 201)
@@ -2141,6 +2149,66 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const ext = body.format === 'word' ? 'docx' : 'md'
       return json({ path: `${exportFolder()}\\Decision log\\${series.name} decisions.${ext}` })
     }),
+
+    http.put(url('/series/:id/kind'), async ({ params, request }) => {
+      const series = db.series.find((s) => s.id === Number(params.id))
+      if (!series) return problem(404, `series ${String(params.id)} not found`)
+      series.kind = ((await request.json()) as { kind: MockSeries['kind'] }).kind
+      bump()
+      return json(seriesOut(series))
+    }),
+
+    http.get(url('/meetings/:id/standup'), ({ params }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      return json(meetingStandup(m.id))
+    }),
+
+    http.put(url('/meetings/:id/standup'), async ({ params, request }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      if (db.series.find((s) => s.id === m.series_id)?.kind !== 'standup') {
+        return problem(409, 'this meeting is not in a standup series')
+      }
+      const { updates } = (await request.json()) as { updates: StandupUpdate[] }
+      const said_on = m.started_at.slice(0, 10)
+      db.standupLogged = [
+        ...db.standupLogged.filter((e) => e.meeting_id !== m.id),
+        ...updates.map((u) => ({ ...u, id: db.nextId++, meeting_id: m.id, said_on })),
+      ]
+      bump()
+      return json(meetingStandup(m.id))
+    }),
+
+    http.get(url('/standups'), () =>
+      json(
+        db.series
+          .filter((s) => s.kind === 'standup')
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((s) => {
+            const meetingIds = new Set(db.meetings.filter((m) => m.series_id === s.id).map((m) => m.id))
+            const logged = db.standupLogged
+              .filter((e) => meetingIds.has(e.meeting_id))
+              .sort((a, b) => a.said_on.localeCompare(b.said_on) || a.id - b.id)
+            const entries = logged.map((e, i) => ({
+              ...e,
+              meeting_title: find(String(e.meeting_id))?.title ?? '',
+              also_on:
+                e.part === 'done'
+                  ? []
+                  : [
+                      ...new Set(
+                        logged
+                          .slice(0, i)
+                          .filter((p) => p.said_on < e.said_on && p.part !== 'done' && p.person.toLowerCase() === e.person.toLowerCase() && related(p.text, e.text))
+                          .map((p) => p.said_on),
+                      ),
+                    ],
+            }))
+            return { series_id: s.id, name: s.name, meetings: meetingIds.size, entries: entries.reverse() }
+          }),
+      ),
+    ),
 
     http.put(url('/meetings/:id/series'), async ({ params, request }) => {
       const m = find(params.id)
@@ -2952,4 +3020,13 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json(backupStatus(), 202)
     }),
   ]
+}
+
+/** As the service: two updates are about the same thing when they share at least half their words, and two or more. */
+function related(a: string, b: string) {
+  const words = (t: string) => new Set(t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])
+  const x = words(a)
+  const y = words(b)
+  const shared = [...x].filter((w) => y.has(w)).length
+  return shared >= 2 && shared / Math.min(x.size, y.size) >= 0.5
 }

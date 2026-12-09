@@ -1,8 +1,9 @@
 import { useId, useRef, useState, type RefObject, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
-import { useSeries, useSetMeetingSeries } from '../../api/queries'
+import { useSeries, useSetMeetingSeries, useSetSeriesKind } from '../../api/queries'
 import type { Meeting } from '../../api/types'
 import { Button } from '../../components/Button'
+import { Checkbox } from '../../components/Checkbox'
 import floating from '../../components/Floating.module.css'
 import { Menu, type MenuItem } from '../../components/Menu'
 import { Popover } from '../../components/Popover'
@@ -11,6 +12,7 @@ import { TriggerText } from '../meeting/TriggerText'
 import styles from './Decisions.module.css'
 
 const MAX_NAME_CHARS = 80
+const STANDUP_NAME = /stand-?up|daily/i
 
 interface Props {
   meeting: Meeting
@@ -25,6 +27,9 @@ export function SeriesPicker({ meeting, triggerRef }: Props) {
   const [naming, setNaming] = useState(false)
   const nameId = useId()
   const [name, setName] = useState('')
+  // Until the person ticks or unticks it, the name decides.
+  const [standup, setStandup] = useState<boolean | null>(null)
+  const setKind = useSetSeriesKind()
   const anchor = useRef<HTMLDivElement>(null)
   const ownTrigger = useRef<HTMLButtonElement>(null)
   const trigger = triggerRef ?? ownTrigger
@@ -44,17 +49,30 @@ export function SeriesPicker({ meeting, triggerRef }: Props) {
       onSelect: () => {
         set.reset()
         setName('')
+        setStandup(null)
         setNaming(true)
       },
     },
+    ...(current
+      ? [
+          {
+            key: 'kind',
+            label: current.kind === 'standup' ? `Stop treating ${current.name} as a standup` : `Make ${current.name} a standup`,
+            hint: current.kind === 'standup' ? 'What is in the standup log stays' : "Lists each person's done, next and blockers",
+            onSelect: () => setKind.mutate({ id: current.id, kind: current.kind === 'standup' ? 'other' : 'standup' }),
+          },
+        ]
+      : []),
   ]
+  const isStandup = standup ?? STANDUP_NAME.test(name)
+  const problem = set.error ?? setKind.error
 
   const create = (event: SubmitEvent) => {
     event.preventDefault()
     const typed = name.trim()
     if (!typed) return
     set.mutate(
-      { name: typed },
+      { name: typed, kind: isStandup ? 'standup' : 'other' },
       {
         onSuccess: () => {
           setNaming(false)
@@ -88,6 +106,12 @@ export function SeriesPicker({ meeting, triggerRef }: Props) {
               data-autofocus
               onChange={(e) => setName(e.target.value)}
             />
+            <Checkbox
+              label="A standup"
+              checked={isStandup}
+              onChange={setStandup}
+              hint="Its meetings list each person's done, next and blockers for the standup log."
+            />
             {set.error && (
               <p className={styles.error} role="alert">
                 Not saved: {errorText(set.error)}
@@ -104,9 +128,9 @@ export function SeriesPicker({ meeting, triggerRef }: Props) {
           </form>
         </Popover>
       )}
-      {set.error && !naming && (
+      {problem && !naming && (
         <p className={styles.error} role="alert">
-          Not saved: {errorText(set.error)}
+          Not saved: {errorText(problem)}
         </p>
       )}
     </div>

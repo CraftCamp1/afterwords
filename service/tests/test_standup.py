@@ -1,0 +1,119 @@
+from fakes import FakeEngine
+from meetingnotes import decisions, pipeline, standups, store
+from meetingnotes.core import standup
+from meetingnotes.core.standup import Update
+from test_api import client_for
+from test_decisions import add_meeting
+from test_pipeline import make_ctx, make_meeting, run_until_summary
+
+ANSWER = """\
+Kari | done | Finished the **export** dialog
+- Kari | next | Start on the migration script
+Ola | blocker | Waiting for the test database
+Ola | Blocked | waiting for the test database
+Ola | maybe | not a part
+just a sentence
+| done | no name
+"""
+
+
+def test_parse_keeps_well_formed_lines_once():
+    assert standup.parse(ANSWER) == [
+        Update("Kari", "done", "Finished the export dialog"),
+        Update("Kari", "next", "Start on the migration script"),
+        Update("Ola", "blocker", "Waiting for the test database"),
+    ]
+    assert standup.parse("NONE") == []
+    assert len(standup.parse("\n".join(f"P | done | task {i}" for i in range(200)))) == standup.MAX_ITEMS
+
+
+def test_related_needs_shared_words_not_just_one():
+    assert standup.related("Waiting for the test database", "still waiting on the test database")
+    assert not standup.related("Waiting for the test database", "Review the export dialog")
+    assert not standup.related("the export", "the migration")
+    assert not standup.related("", "anything")
+
+
+def test_a_standup_series_logs_what_the_person_confirms_and_marks_repeats(deps):
+    first = add_meeting(deps, None, "2026-12-01T08:00:00+00:00", title="Daily")
+    second = add_meeting(deps, None, "2026-12-02T08:00:00+00:00", title="Daily")
+    other = add_meeting(deps, None, "2026-12-02T09:00:00+00:00", title="Planning")
+    with client_for(deps) as client:
+        series = client.post("/series", json={"name": "Daily", "kind": "standup"}).json()
+        assert series["kind"] == "standup"
+        plain = client.post("/series", json={"name": "Planning"}).json()
+        assert plain["kind"] == "other"
+        for meeting_id in (first, second):
+            client.put(f"/meetings/{meeting_id}/series", json={"series_id": series["id"]})
+        client.put(f"/meetings/{other}/series", json={"series_id": plain["id"]})
+
+        conn = deps.connect()
+        try:
+            standups.set_found(conn, first, standup.parse(ANSWER))
+        finally:
+            conn.close()
+        found = client.get(f"/meetings/{first}/standup").json()
+        assert [u["person"] for u in found["found"]] == ["Kari", "Kari", "Ola"] and found["logged"] == []
+
+        blocker = {"person": "Ola", "part": "blocker", "text": "Waiting for the test database"}
+        done = {"person": "Kari", "part": "done", "text": "Finished the export dialog"}
+        logged = client.put(f"/meetings/{first}/standup", json={"updates": [done, blocker]}).json()
+        assert logged["logged"] == [done, blocker]
+        again = {"person": "Ola", "part": "blocker", "text": "Still waiting for the test database"}
+        client.put(f"/meetings/{second}/standup", json={"updates": [done, again]})
+        response = client.put(f"/meetings/{other}/standup", json={"updates": [done]})
+        assert response.status_code == 409
+
+        log = client.get("/standups").json()
+        assert [x["name"] for x in log] == ["Daily"]
+        entries = log[0]["entries"]
+        assert [(e["said_on"], e["person"], e["part"]) for e in entries] == [
+            ("2026-12-02", "Ola", "blocker"),
+            ("2026-12-02", "Kari", "done"),
+            ("2026-12-01", "Ola", "blocker"),
+            ("2026-12-01", "Kari", "done"),
+        ]
+        # A finished task said twice is not a repeat; a blocker is.
+        assert [e["also_on"] for e in entries] == [["2026-12-01"], [], [], []]
+
+        assert client.put(f"/meetings/{first}/standup", json={"updates": []}).json()["logged"] == []
+        assert client.put(f"/series/{series['id']}/kind", json={"kind": "other"}).json()["kind"] == "other"
+        assert client.get("/standups").json() == []
+        assert client.put("/series/999/kind", json={"kind": "standup"}).status_code == 404
+
+
+def test_the_summary_step_finds_updates_only_in_a_standup_series(conn, tmp_path):
+    engine = FakeEngine(reply=lambda system, user: ANSWER if "standup" in system else "## Summary\nTalked.")
+    meeting = make_meeting(conn, tmp_path / "a")
+    series = decisions.create_series(conn, "Daily", "standup")
+    decisions.set_meeting_series(conn, meeting.id, series.id)
+    store.enqueue_job(conn, meeting.id)
+    ctx = make_ctx(conn, engine=engine)
+    run_until_summary(conn, meeting.id, ctx)
+    pipeline.summarize(ctx, meeting.id, lambda p: None)
+    assert len(standups.meeting_standup(conn, meeting.id).found) == 3
+
+    plain = make_meeting(conn, tmp_path / "b")
+    store.enqueue_job(conn, plain.id)
+    run_until_summary(conn, plain.id, ctx)
+    calls = len(engine.calls)
+    pipeline.summarize(ctx, plain.id, lambda p: None)
+    assert len(engine.calls) == calls + 1
+    assert standups.meeting_standup(conn, plain.id).found == []
+
+
+def test_a_failed_search_for_updates_keeps_the_summary(conn, tmp_path):
+    def reply(system, user):
+        if "standup" in system:
+            raise RuntimeError("engine down")
+        return "## Summary\nTalked."
+
+    meeting = make_meeting(conn, tmp_path / "a")
+    series = decisions.create_series(conn, "Daily", "standup")
+    decisions.set_meeting_series(conn, meeting.id, series.id)
+    store.enqueue_job(conn, meeting.id)
+    ctx = make_ctx(conn, engine=FakeEngine(reply=reply))
+    run_until_summary(conn, meeting.id, ctx)
+    pipeline.summarize(ctx, meeting.id, lambda p: None)
+    assert store.latest_summary(conn, meeting.id) is not None
+    assert standups.meeting_standup(conn, meeting.id).found == []

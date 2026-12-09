@@ -37,8 +37,10 @@ import type {
   RetentionPreview,
   RetentionStatus,
   SearchResults,
+  SeriesKind,
   Settings,
   SettingsPatch,
+  StandupUpdate,
   StateSnapshot,
 } from './types'
 
@@ -56,6 +58,8 @@ export const keys = {
   // Under 'series', so every change to a log or a meeting asks again.
   pendingDecisions: ['series', 'pending'] as const,
   meetingDecisions: (id: number) => ['meeting', id, 'decisions'] as const,
+  standupLog: ['series', 'standups'] as const,
+  meetingStandup: (id: number) => ['meeting', id, 'standup'] as const,
   settings: ['settings'] as const,
   engines: ['engines'] as const,
   setup: ['setup'] as const,
@@ -1328,8 +1332,8 @@ export function useDecisionLogText(seriesId: number) {
 export function useSetMeetingSeries(meetingId: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (to: { id: number | null } | { name: string }) => {
-      const id = 'name' in to ? (await api((c) => c.POST('/series', { body: { name: to.name } }))).id : to.id
+    mutationFn: async (to: { id: number | null } | { name: string; kind?: SeriesKind }) => {
+      const id = 'name' in to ? (await api((c) => c.POST('/series', { body: { name: to.name, kind: to.kind ?? 'other' } }))).id : to.id
       return api((c) =>
         c.PUT('/meetings/{meeting_id}/series', { params: { path: { meeting_id: meetingId } }, body: { series_id: id } }),
       )
@@ -1339,6 +1343,39 @@ export function useSetMeetingSeries(meetingId: number) {
       void queryClient.invalidateQueries({ queryKey: keys.series })
       void queryClient.invalidateQueries({ queryKey: keys.meetingDecisions(meetingId) })
       void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+    },
+  })
+}
+
+export function useSetSeriesKind() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (to: { id: number; kind: SeriesKind }) =>
+      api((c) => c.PUT('/series/{series_id}/kind', { params: { path: { series_id: to.id } }, body: { kind: to.kind } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.series }),
+  })
+}
+
+export function useStandupLog() {
+  return useQuery({ queryKey: keys.standupLog, queryFn: () => api((c) => c.GET('/standups')) })
+}
+
+export function useMeetingStandup(meetingId: number, enabled = true) {
+  return useQuery({
+    queryKey: keys.meetingStandup(meetingId),
+    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/standup', { params: { path: { meeting_id: meetingId } } })),
+    enabled,
+  })
+}
+
+export function useLogMeetingStandup(meetingId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (updates: StandupUpdate[]) =>
+      api((c) => c.PUT('/meetings/{meeting_id}/standup', { params: { path: { meeting_id: meetingId } }, body: { updates } })),
+    onSuccess: (standup) => {
+      queryClient.setQueryData(keys.meetingStandup(meetingId), standup)
+      void queryClient.invalidateQueries({ queryKey: keys.standupLog })
     },
   })
 }

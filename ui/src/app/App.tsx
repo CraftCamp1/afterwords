@@ -3,6 +3,7 @@ import { useDevices, useLiveState, useMeeting, useMeetings, useRecordingControls
 import { ResizeHandle } from '../components/ResizeHandle'
 import { ActionItemsPage } from '../features/actionItems/ActionItemsPage'
 import { DecisionLogPage } from '../features/decisions/DecisionLogPage'
+import { StandupLogPage } from '../features/standups/StandupLogPage'
 import { FirstRunSetup } from '../features/engines/FirstRunSetup'
 import { DeleteToast } from '../features/meeting/DeleteToast'
 import { AskPanel } from '../features/meeting/AskView'
@@ -303,6 +304,8 @@ export function App() {
               onOpenActionItems={() => openPage({ view: 'action-items' })}
               decisionsOpen={route.view === 'decisions'}
               onOpenDecisions={() => openPage({ view: 'decisions', seriesId: null })}
+              standupsOpen={route.view === 'standups'}
+              onOpenStandups={() => openPage({ view: 'standups' })}
               search={sidebarOverlay ? <SearchBox {...searchProps} place="side" /> : null}
               query={q}
               onClearSearch={() => search('')}
@@ -339,6 +342,8 @@ export function App() {
                 <SettingsPage theme={theme} section={route.section} />
               ) : route.view === 'action-items' ? (
                 <ActionItemsPage />
+              ) : route.view === 'standups' ? (
+                <StandupLogPage />
               ) : route.view === 'decisions' ? (
                 <DecisionLogPage
                   seriesId={route.seriesId}

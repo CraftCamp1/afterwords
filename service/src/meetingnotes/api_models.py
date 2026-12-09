@@ -1687,15 +1687,65 @@ DecisionKind = Literal["agreed", "changed", "dropped"]
 CandidateKey = Annotated[str, StringConstraints(min_length=1, max_length=decision_text.MAX_TEXT_CHARS)]
 
 
+SeriesKind = Literal["other", "standup"]
+StandupPart = Literal["done", "next", "blocker"]
+
+
 class Series(BaseModel):
     id: DbId
     name: str
     meetings: int
     decisions: int
+    kind: SeriesKind = Field(
+        description="standup: its meetings list each person's updates for the standup log"
+    )
 
 
 class SeriesBody(Request):
     name: SeriesName
+
+
+class SeriesCreate(SeriesBody):
+    kind: SeriesKind = "other"
+
+
+class SeriesKindBody(Request):
+    kind: SeriesKind
+
+
+class StandupUpdate(Request):
+    person: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    part: StandupPart
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class MeetingStandup(BaseModel):
+    found: list[StandupUpdate] = Field(description="What the engine found when the summary was written")
+    logged: list[StandupUpdate] = Field(description="What this meeting added to the standup log")
+
+
+class StandupLogBody(Request):
+    updates: list[StandupUpdate] = Field(max_length=200, description="Replaces what the meeting logged")
+
+
+class StandupEntry(BaseModel):
+    id: DbId
+    meeting_id: DbId
+    meeting_title: str
+    said_on: date
+    person: str
+    part: StandupPart
+    text: str
+    also_on: list[date] = Field(
+        description="Earlier days in the series when this person said something like it"
+    )
+
+
+class StandupSeriesLog(BaseModel):
+    series_id: DbId
+    name: str
+    meetings: int
+    entries: list[StandupEntry] = Field(description="Newest first")
 
 
 class MeetingSeries(Request):

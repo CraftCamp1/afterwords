@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from meetingnotes import coderepos, decisions, runtime, store
+from meetingnotes import coderepos, decisions, runtime, standups, store
 from meetingnotes.config import Settings
 from meetingnotes.core import ask as ask_notes
 from meetingnotes.core import code_insights as insights
@@ -272,6 +272,15 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         if ctx.conn.in_transaction:
             ctx.conn.execute("ROLLBACK")
         log.warning("meeting %d: decisions not judged: %s", meeting_id, type(exc).__name__)
+    if standups.is_standup(ctx.conn, meeting_id):
+        try:
+            found = standups.find(ctx.conn, meeting_id, engine)
+            log.info("meeting %d: %d standup updates found", meeting_id, found)
+        except Exception as exc:
+            # The summary stands; the updates are found again when it is redone.
+            if ctx.conn.in_transaction:
+                ctx.conn.execute("ROLLBACK")
+            log.warning("meeting %d: standup updates not found: %s", meeting_id, type(exc).__name__)
     on_progress(1.0)
 
 

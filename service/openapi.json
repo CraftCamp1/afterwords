@@ -4259,7 +4259,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SeriesBody"
+                "$ref": "#/components/schemas/SeriesCreate"
               }
             }
           },
@@ -4825,6 +4825,275 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/series/{series_id}/kind": {
+      "put": {
+        "tags": [
+          "standups"
+        ],
+        "summary": "Set Series Kind",
+        "description": "Makes a series a standup or not. What its meetings found or logged stays.",
+        "operationId": "setSeriesKind",
+        "parameters": [
+          {
+            "name": "series_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Series Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesKindBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Series"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/standups": {
+      "get": {
+        "tags": [
+          "standups"
+        ],
+        "summary": "Get Standup Log",
+        "description": "Every standup series with what its meetings logged, newest first, and which updates repeat.",
+        "operationId": "getStandupLog",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StandupSeriesLog"
+                  },
+                  "type": "array",
+                  "title": "Response Getstanduplog"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/standup": {
+      "get": {
+        "tags": [
+          "standups"
+        ],
+        "summary": "Get Meeting Standup",
+        "description": "The updates found in a standup meeting, and what it added to the log. Nothing is logged\nwithout the person.",
+        "operationId": "getMeetingStandup",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetingStandup"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "standups"
+        ],
+        "summary": "Log Meeting Standup",
+        "description": "Sets what the meeting adds to its series' standup log. 409 when it is not in a standup series.",
+        "operationId": "logMeetingStandup",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StandupLogBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetingStandup"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         }
       }
@@ -13185,6 +13454,32 @@
         ],
         "title": "MeetingSeries"
       },
+      "MeetingStandup": {
+        "properties": {
+          "found": {
+            "items": {
+              "$ref": "#/components/schemas/StandupUpdate"
+            },
+            "type": "array",
+            "title": "Found",
+            "description": "What the engine found when the summary was written"
+          },
+          "logged": {
+            "items": {
+              "$ref": "#/components/schemas/StandupUpdate"
+            },
+            "type": "array",
+            "title": "Logged",
+            "description": "What this meeting added to the standup log"
+          }
+        },
+        "type": "object",
+        "required": [
+          "found",
+          "logged"
+        ],
+        "title": "MeetingStandup"
+      },
       "NewMeeting": {
         "properties": {
           "title": {
@@ -14759,6 +15054,15 @@
           "decisions": {
             "type": "integer",
             "title": "Decisions"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "other",
+              "standup"
+            ],
+            "title": "Kind",
+            "description": "standup: its meetings list each person's updates for the standup log"
           }
         },
         "type": "object",
@@ -14766,7 +15070,8 @@
           "id",
           "name",
           "meetings",
-          "decisions"
+          "decisions",
+          "kind"
         ],
         "title": "Series"
       },
@@ -14785,6 +15090,49 @@
           "name"
         ],
         "title": "SeriesBody"
+      },
+      "SeriesCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "other",
+              "standup"
+            ],
+            "title": "Kind",
+            "default": "other"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SeriesCreate"
+      },
+      "SeriesKindBody": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "other",
+              "standup"
+            ],
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "SeriesKindBody"
       },
       "SetAsideDecision": {
         "properties": {
@@ -15732,6 +16080,155 @@
           "download_bytes"
         ],
         "title": "SpeechModelStatus"
+      },
+      "StandupEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": -9.223372036854776e+18,
+            "title": "Id"
+          },
+          "meeting_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": -9.223372036854776e+18,
+            "title": "Meeting Id"
+          },
+          "meeting_title": {
+            "type": "string",
+            "title": "Meeting Title"
+          },
+          "said_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Said On"
+          },
+          "person": {
+            "type": "string",
+            "title": "Person"
+          },
+          "part": {
+            "type": "string",
+            "enum": [
+              "done",
+              "next",
+              "blocker"
+            ],
+            "title": "Part"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "also_on": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Also On",
+            "description": "Earlier days in the series when this person said something like it"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "meeting_id",
+          "meeting_title",
+          "said_on",
+          "person",
+          "part",
+          "text",
+          "also_on"
+        ],
+        "title": "StandupEntry"
+      },
+      "StandupLogBody": {
+        "properties": {
+          "updates": {
+            "items": {
+              "$ref": "#/components/schemas/StandupUpdate"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Updates",
+            "description": "Replaces what the meeting logged"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "updates"
+        ],
+        "title": "StandupLogBody"
+      },
+      "StandupSeriesLog": {
+        "properties": {
+          "series_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": -9.223372036854776e+18,
+            "title": "Series Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "meetings": {
+            "type": "integer",
+            "title": "Meetings"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/StandupEntry"
+            },
+            "type": "array",
+            "title": "Entries",
+            "description": "Newest first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "series_id",
+          "name",
+          "meetings",
+          "entries"
+        ],
+        "title": "StandupSeriesLog"
+      },
+      "StandupUpdate": {
+        "properties": {
+          "person": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Person"
+          },
+          "part": {
+            "type": "string",
+            "enum": [
+              "done",
+              "next",
+              "blocker"
+            ],
+            "title": "Part"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "person",
+          "part",
+          "text"
+        ],
+        "title": "StandupUpdate"
       },
       "StartRecording": {
         "properties": {

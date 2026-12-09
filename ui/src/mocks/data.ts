@@ -24,6 +24,7 @@ import type {
   Space,
   SpaceInfo,
   Speaker,
+  StandupUpdate,
   Summary,
   Template,
 } from '../api/types'
@@ -41,6 +42,7 @@ export type Scenario =
   | 'backupfailed'
   | 'newpc'
   | 'retention'
+  | 'standup'
 
 /** As the service: merge, summarize and compare are one call with nothing to measure. */
 export const measuredStep = (step: string) => step === 'transcribe' || step === 'label' || step === 'cleanup'
@@ -152,7 +154,10 @@ export interface MockDb {
   exported: Map<string, string>
   /** The parts the last text, file or Word export asked for. */
   exportedParts: string[] | null
-  series: { id: number; name: string }[]
+  series: MockSeries[]
+  /** What the engine found in a standup meeting, by meeting id. */
+  standupFound: Map<number, StandupUpdate[]>
+  standupLogged: (StandupUpdate & { id: number; meeting_id: number; said_on: string })[]
   decisions: Decision[]
   /** What was said about a found decision line, by `${meetingId}:${key}`. */
   decisionOutcomes: Map<string, { outcome: 'recorded' | 'same' | 'ignored'; versionId: number | null }>
@@ -1293,6 +1298,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     exported: new Map(),
     exportedParts: null,
     series: [],
+    standupFound: new Map(),
+    standupLogged: [],
     decisions: [],
     decisionOutcomes: new Map(),
     clipsPlayed: [],
@@ -1635,6 +1642,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
   addActionItems(db, now)
 
   if (scenario === 'retention') addOldMeetings(db, now, add)
+  if (scenario === 'standup') addStandups(db, now)
 
   if (scenario === 'recording' || scenario === 'nosignal') {
     const live = add({
@@ -1683,4 +1691,27 @@ function addOldMeetings(db: MockDb, now: Date, add: (m: NewMockMeeting) => MockM
   old(23, 'Office move', 820)
   db.settings = { ...db.settings, archive_after_days: 365 }
   db.retentionRuns.push({ ran_at: iso(new Date(now.getTime() - 5 * HOUR)), outcome: 'done', archived: 1, deleted: 0, reason: null })
+}
+
+export interface MockSeries {
+  id: number
+  name: string
+  kind: 'other' | 'standup'
+}
+
+/** A standup series: the release sync has updates to go through, the vendor demo logged some the day before. */
+function addStandups(db: MockDb, now: Date) {
+  db.series.push({ id: 90, name: 'Team standup', kind: 'standup' })
+  for (const m of db.meetings) if (m.id === 1 || m.id === 3) m.series_id = 90
+  db.standupFound.set(1, [
+    { person: 'Kari', part: 'done', text: 'Finished the export dialog' },
+    { person: 'Kari', part: 'next', text: 'Start on the migration script' },
+    { person: 'Ola', part: 'done', text: 'Reviewed the backup settings' },
+    { person: 'Ola', part: 'blocker', text: 'Still waiting for the test database' },
+  ])
+  const yesterday = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10)
+  db.standupLogged.push(
+    { id: 1, meeting_id: 3, said_on: yesterday, person: 'Kari', part: 'next', text: 'Finish the export dialog' },
+    { id: 2, meeting_id: 3, said_on: yesterday, person: 'Ola', part: 'blocker', text: 'Waiting for the test database' },
+  )
 }

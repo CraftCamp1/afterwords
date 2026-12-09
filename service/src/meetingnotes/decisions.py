@@ -18,12 +18,16 @@ class DecisionError(ValueError):
     """The message is safe to show."""
 
 
+SeriesKind = Literal["other", "standup"]
+
+
 @dataclass(frozen=True)
 class Series:
     id: int
     name: str
     meetings: int
     decisions: int
+    kind: SeriesKind = "other"
 
 
 @dataclass(frozen=True)
@@ -88,7 +92,7 @@ class MeetingDecisions:
 _SERIES = (
     "SELECT s.id, s.name,"
     " (SELECT COUNT(*) FROM meetings m WHERE m.series_id = s.id) AS meetings,"
-    " (SELECT COUNT(*) FROM decisions d WHERE d.series_id = s.id) AS decisions"
+    " (SELECT COUNT(*) FROM decisions d WHERE d.series_id = s.id) AS decisions, s.kind"
     " FROM series s"
 )
 _VERSION = (
@@ -110,9 +114,11 @@ def get_series(conn: sqlite3.Connection, series_id: int) -> Series:
     return Series(**dict(row))
 
 
-def create_series(conn: sqlite3.Connection, name: str) -> Series:
+def create_series(conn: sqlite3.Connection, name: str, kind: SeriesKind = "other") -> Series:
     try:
-        cur = conn.execute("INSERT INTO series (name, created_at) VALUES (?, ?)", (name, store.now_iso()))
+        cur = conn.execute(
+            "INSERT INTO series (name, created_at, kind) VALUES (?, ?, ?)", (name, store.now_iso(), kind)
+        )
     except sqlite3.IntegrityError:
         raise DecisionError("a series with that name exists already") from None
     return get_series(conn, cur.lastrowid)
@@ -124,6 +130,13 @@ def rename_series(conn: sqlite3.Connection, series_id: int, name: str) -> Series
         conn.execute("UPDATE series SET name = ? WHERE id = ?", (name, series_id))
     except sqlite3.IntegrityError:
         raise DecisionError("a series with that name exists already") from None
+    return get_series(conn, series_id)
+
+
+def set_series_kind(conn: sqlite3.Connection, series_id: int, kind: SeriesKind) -> Series:
+    """What its meetings found or logged stays; the standup log shows only standup series."""
+    get_series(conn, series_id)
+    conn.execute("UPDATE series SET kind = ? WHERE id = ?", (kind, series_id))
     return get_series(conn, series_id)
 
 

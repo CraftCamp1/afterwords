@@ -104,7 +104,7 @@ describe('the decision log on a meeting', () => {
 
   it('suggests the earlier decision a line changes, and adds one typed by hand', async () => {
     const { user, db } = renderApp('#/meetings/1', (db) => {
-      db.series.push({ id: 900, name: 'Release' })
+      db.series.push({ id: 900, name: 'Release', kind: 'other' })
       const meeting = db.meetings.find((m) => m.id === 1)
       if (meeting) meeting.series_id = 900
       db.decisions.push({
@@ -142,7 +142,7 @@ describe('the decision log on a meeting', () => {
 
 describe('the decision log page', () => {
   const withLog = (db: ReturnType<typeof createMockServer>['db']) => {
-    db.series.push({ id: 900, name: 'Customer X' }, { id: 910, name: 'Board' })
+    db.series.push({ id: 900, name: 'Customer X', kind: 'other' }, { id: 910, name: 'Board', kind: 'other' })
     const first = { id: 902, decision_id: 901, meeting_id: 2, meeting_title: 'Customer sync', kind: 'agreed' as const, text: 'Delivery by 20 December.', person: 'Kari', decided_on: '2026-11-20', number: 1, series_id: 900 }
     const second = { ...first, id: 903, meeting_id: 1, kind: 'changed' as const, text: 'Delivery by 15 January.', person: null, decided_on: '2026-12-04' }
     const other = { ...first, id: 905, decision_id: 904, text: 'We keep the weekly meeting.', person: null, number: 2 }

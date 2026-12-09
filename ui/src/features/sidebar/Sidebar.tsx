@@ -43,6 +43,8 @@ interface Props {
   actionItemsOpen: boolean
   decisionsOpen: boolean
   onOpenDecisions: () => void
+  standupsOpen: boolean
+  onOpenStandups: () => void
   onOpenActionItems: () => void
   /** The search field, while it lives in the side menu: in a narrow window. */
   search: ReactNode
@@ -167,6 +169,7 @@ export function Sidebar(props: Props) {
         </button>
         <ActionItemsEntry open={props.actionItemsOpen} onOpen={props.onOpenActionItems} />
         <DecisionLogEntry open={props.decisionsOpen} onOpen={props.onOpenDecisions} />
+        <StandupLogEntry open={props.standupsOpen} onOpen={props.onOpenStandups} />
       </div>
 
       <div className={styles.rule} />
@@ -272,6 +275,22 @@ function DecisionLogEntry({ open, onOpen }: { open: boolean; onOpen: () => void 
       onClick={onOpen}
     >
       <span>Decision log</span>
+    </button>
+  )
+}
+
+/** Shown once a series is a standup; that is set where a meeting's series is chosen. */
+function StandupLogEntry({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+  const series = useSeries()
+  if (!open && !series.data?.some((s) => s.kind === 'standup')) return null
+  return (
+    <button
+      type="button"
+      className={cx(styles.navRow, open && styles.navRowOn, 'press')}
+      aria-current={open ? 'page' : undefined}
+      onClick={onOpen}
+    >
+      <span>Standup log</span>
     </button>
   )
 }

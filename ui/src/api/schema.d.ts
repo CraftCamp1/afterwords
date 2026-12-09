@@ -910,6 +910,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/series/{series_id}/kind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Series Kind
+         * @description Makes a series a standup or not. What its meetings found or logged stays.
+         */
+        put: operations["setSeriesKind"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/standups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Standup Log
+         * @description Every standup series with what its meetings logged, newest first, and which updates repeat.
+         */
+        get: operations["getStandupLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/standup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Meeting Standup
+         * @description The updates found in a standup meeting, and what it added to the log. Nothing is logged
+         *     without the person.
+         */
+        get: operations["getMeetingStandup"];
+        /**
+         * Log Meeting Standup
+         * @description Sets what the meeting adds to its series' standup log. 409 when it is not in a standup series.
+         */
+        put: operations["logMeetingStandup"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/{meeting_id}/series": {
         parameters: {
             query?: never;
@@ -3727,6 +3792,19 @@ export interface components {
              */
             series_id: number | null;
         };
+        /** MeetingStandup */
+        MeetingStandup: {
+            /**
+             * Found
+             * @description What the engine found when the summary was written
+             */
+            found: components["schemas"]["StandupUpdate"][];
+            /**
+             * Logged
+             * @description What this meeting added to the standup log
+             */
+            logged: components["schemas"]["StandupUpdate"][];
+        };
         /** NewMeeting */
         NewMeeting: {
             /** Title */
@@ -4368,11 +4446,36 @@ export interface components {
             meetings: number;
             /** Decisions */
             decisions: number;
+            /**
+             * Kind
+             * @description standup: its meetings list each person's updates for the standup log
+             * @enum {string}
+             */
+            kind: "other" | "standup";
         };
         /** SeriesBody */
         SeriesBody: {
             /** Name */
             name: string;
+        };
+        /** SeriesCreate */
+        SeriesCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @default other
+             * @enum {string}
+             */
+            kind: "other" | "standup";
+        };
+        /** SeriesKindBody */
+        SeriesKindBody: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "other" | "standup";
         };
         /** SetAsideDecision */
         SetAsideDecision: {
@@ -4816,6 +4919,68 @@ export interface components {
              * @description Bytes the first transcription downloads once from Hugging Face (the whole model; files already there are skipped); 0 when present, null when the size is not known (a model other than the default)
              */
             download_bytes: number | null;
+        };
+        /** StandupEntry */
+        StandupEntry: {
+            /** Id */
+            id: number;
+            /** Meeting Id */
+            meeting_id: number;
+            /** Meeting Title */
+            meeting_title: string;
+            /**
+             * Said On
+             * Format: date
+             */
+            said_on: string;
+            /** Person */
+            person: string;
+            /**
+             * Part
+             * @enum {string}
+             */
+            part: "done" | "next" | "blocker";
+            /** Text */
+            text: string;
+            /**
+             * Also On
+             * @description Earlier days in the series when this person said something like it
+             */
+            also_on: string[];
+        };
+        /** StandupLogBody */
+        StandupLogBody: {
+            /**
+             * Updates
+             * @description Replaces what the meeting logged
+             */
+            updates: components["schemas"]["StandupUpdate"][];
+        };
+        /** StandupSeriesLog */
+        StandupSeriesLog: {
+            /** Series Id */
+            series_id: number;
+            /** Name */
+            name: string;
+            /** Meetings */
+            meetings: number;
+            /**
+             * Entries
+             * @description Newest first
+             */
+            entries: components["schemas"]["StandupEntry"][];
+        };
+        /** StandupUpdate */
+        StandupUpdate: {
+            /** Person */
+            person: string;
+            /**
+             * Part
+             * @enum {string}
+             */
+            part: "done" | "next" | "blocker";
+            /** Text */
+            text: string;
         };
         /** StartRecording */
         StartRecording: {
@@ -7954,7 +8119,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SeriesBody"];
+                "application/json": components["schemas"]["SeriesCreate"];
             };
         };
         responses: {
@@ -8367,6 +8532,208 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    setSeriesKind: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeriesKindBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Series"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getStandupLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandupSeriesLog"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getMeetingStandup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingStandup"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    logMeetingStandup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StandupLogBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingStandup"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -18,6 +18,7 @@ export type Route =
   | { view: 'settings'; section: string }
   | { view: 'action-items' }
   | { view: 'decisions'; seriesId: number | null }
+  | { view: 'standups' }
 
 /** Settings show one section at a time; without one in the address it is the first. */
 export function settingsRoute(section?: string): Route {
@@ -35,6 +36,7 @@ export function parseRoute(hash: string): Route {
   const [path = '', search = ''] = hash.replace(/^#\/?/, '').split('?', 2)
   if (path === 'settings' || path.startsWith('settings/')) return settingsRoute(path.slice('settings/'.length))
   if (path === 'action-items') return { view: 'action-items' }
+  if (path === 'standups') return { view: 'standups' }
   const log = /^decisions(?:\/(\d+))?$/.exec(path)
   if (log) return { view: 'decisions', seriesId: log[1] ? Number(log[1]) : null }
   const match = /^meetings\/(\d+)$/.exec(path)
@@ -49,6 +51,7 @@ export function parseRoute(hash: string): Route {
 export function routeHash(route: Route): string {
   if (route.view === 'settings') return route.section === SETTINGS_SECTION_IDS[0] ? '#/settings' : `#/settings/${route.section}`
   if (route.view === 'action-items') return '#/action-items'
+  if (route.view === 'standups') return '#/standups'
   if (route.view === 'decisions') return route.seriesId == null ? '#/decisions' : `#/decisions/${route.seriesId}`
   const params = new URLSearchParams()
   if (route.q) params.set('q', route.q)

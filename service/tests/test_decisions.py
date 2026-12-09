@@ -59,7 +59,13 @@ def test_series_are_made_renamed_and_removed_only_without_decisions(deps):
     meeting_id = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00")
     with client_for(deps) as client:
         series = client.post("/series", json={"name": " Customer X "}).json()
-        assert series == {"id": series["id"], "name": "Customer X", "meetings": 0, "decisions": 0}
+        assert series == {
+            "id": series["id"],
+            "name": "Customer X",
+            "meetings": 0,
+            "decisions": 0,
+            "kind": "other",
+        }
         assert client.post("/series", json={"name": "customer x"}).status_code == 409
         other = client.post("/series", json={"name": "Other"}).json()
         assert client.patch(f"/series/{other['id']}", json={"name": "Customer X"}).status_code == 409

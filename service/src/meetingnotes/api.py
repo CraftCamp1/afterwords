@@ -42,6 +42,7 @@ from meetingnotes import (
     retention,
     speakers,
     speech_devices,
+    standups,
     store,
 )
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
@@ -52,6 +53,7 @@ from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
 from meetingnotes.core.merge import format_transcript
+from meetingnotes.core.standup import Update
 from meetingnotes.db import safety
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
@@ -1817,9 +1819,9 @@ def create_app(
         status_code=201,
         responses=CONFLICT,
     )
-    async def create_series(body: m.SeriesBody) -> m.Series:
+    async def create_series(body: m.SeriesCreate) -> m.Series:
         try:
-            return m.Series.model_validate(asdict(decisions.create_series(conn(), body.name)))
+            return m.Series.model_validate(asdict(decisions.create_series(conn(), body.name, body.kind)))
         except decisions.DecisionError as exc:
             raise HTTPException(409, str(exc)) from None
 
@@ -1928,6 +1930,49 @@ def create_app(
     async def list_pending_decisions() -> list[m.PendingDecisions]:
         """The newest meetings with found decisions nobody has said anything about yet."""
         return [m.PendingDecisions.model_validate(asdict(p)) for p in decisions.pending(conn())]
+
+    @app.put(
+        "/series/{series_id}/kind",
+        operation_id="setSeriesKind",
+        tags=["standups"],
+        responses=NOT_FOUND,
+    )
+    async def set_series_kind(series_id: m.DbId, body: m.SeriesKindBody) -> m.Series:
+        """Makes a series a standup or not. What its meetings found or logged stays."""
+        series_or_404(series_id)
+        return m.Series.model_validate(asdict(decisions.set_series_kind(conn(), series_id, body.kind)))
+
+    @app.get("/standups", operation_id="getStandupLog", tags=["standups"])
+    async def get_standup_log() -> list[m.StandupSeriesLog]:
+        """Every standup series with what its meetings logged, newest first, and which updates repeat."""
+        return [m.StandupSeriesLog.model_validate(asdict(x)) for x in standups.standup_log(conn())]
+
+    @app.get(
+        "/meetings/{meeting_id}/standup",
+        operation_id="getMeetingStandup",
+        tags=["standups"],
+        responses=NOT_FOUND,
+    )
+    async def get_meeting_standup(meeting_id: m.DbId) -> m.MeetingStandup:
+        """The updates found in a standup meeting, and what it added to the log. Nothing is logged
+        without the person."""
+        meeting_or_404(meeting_id)
+        return m.MeetingStandup.model_validate(asdict(standups.meeting_standup(conn(), meeting_id)))
+
+    @app.put(
+        "/meetings/{meeting_id}/standup",
+        operation_id="logMeetingStandup",
+        tags=["standups"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def log_meeting_standup(meeting_id: m.DbId, body: m.StandupLogBody) -> m.MeetingStandup:
+        """Sets what the meeting adds to its series' standup log. 409 when it is not in a standup series."""
+        meeting_or_404(meeting_id)
+        updates = [Update(u.person, u.part, u.text) for u in body.updates]
+        try:
+            return m.MeetingStandup.model_validate(asdict(standups.log(conn(), meeting_id, updates)))
+        except standups.StandupError as exc:
+            raise HTTPException(409, str(exc)) from None
 
     @app.put(
         "/meetings/{meeting_id}/series",

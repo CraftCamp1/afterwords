@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError, errorText } from '../../api/errors'
-import { useActionItems, useCodeMatches, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSetup, useUpdateMeeting } from '../../api/queries'
+import { useActionItems, useCodeMatches, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSeries, useSetup, useUpdateMeeting } from '../../api/queries'
 import type { EngineName, Job, MeetingDetail, MeetingsQuery, RecordingStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
@@ -17,6 +17,7 @@ import { speechModelBytes } from '../../lib/speechModel'
 import { meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
 import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
 import { DecisionsBlock } from '../decisions/DecisionsBlock'
+import { StandupBlock } from '../standups/StandupBlock'
 import { HomePage } from '../home/HomePage'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineMenu } from './EngineMenu'
@@ -38,7 +39,7 @@ import { useShownComparison } from './useShownComparison'
 
 type View = 'comparison' | 'ask'
 /** The parts of a meeting that each have a tab; the comparison's tab opens its view. */
-type Part = 'summary' | 'code' | 'actions' | 'notes' | 'others' | 'decisions'
+type Part = 'summary' | 'code' | 'actions' | 'notes' | 'others' | 'decisions' | 'standup'
 // Where a search hit lands. The combined summary sits under the notes from others.
 const HIT_PARTS: Partial<Record<HitTab, Part>> = { summary: 'summary', notes: 'notes', others: 'others', combined: 'others', decisions: 'decisions' }
 
@@ -188,7 +189,15 @@ function MeetingView({
   const linked = code != null && code.repo_count > 0
   // The tab stays while it is open, also when a new look finds nothing.
   const codeTab = linked && (picked === 'code' || code.topics.length > 0 || !code.computed || code.stale)
-  const part: Part = picked === 'summary' && !meeting.recorded ? 'notes' : picked === 'code' && !codeTab ? 'summary' : picked
+  const standupSeries = useSeries().data?.some((s) => s.id === meeting.series_id && s.kind === 'standup') ?? false
+  const part: Part =
+    picked === 'summary' && !meeting.recorded
+      ? 'notes'
+      : picked === 'code' && !codeTab
+        ? 'summary'
+        : picked === 'standup' && !standupSeries
+          ? 'decisions'
+          : picked
   const panelId = useId()
   const tabId = (key: Part | 'comparison') => (key === 'comparison' ? COMPARISON_TOGGLE_ID : `${panelId}-${key}`)
   // Lists and cards use the width; running text keeps to the reading column, and in the
@@ -197,7 +206,7 @@ function MeetingView({
   const [notesBeside, setNotesBeside] = useState(readNotesBeside)
   // Your own notes in a column beside the part shown, to read or write while looking at it.
   const beside = notesBeside && shown != null && shown !== 'notes'
-  const wide = shown === 'summary' || shown === 'actions' || shown === 'others' || shown === 'decisions' || shown === 'code'
+  const wide = shown === 'summary' || shown === 'actions' || shown === 'others' || shown === 'decisions' || shown === 'standup' || shown === 'code'
   const openItems = openCount(useActionItems({ meeting_id: meeting.id }).data)
   const toDecide = (useMeetingDecisions(meeting.id).data?.found ?? []).filter((line) => !line.outcome).length
   const toChoose = detail.comparison ? openChoices((version.shown ?? detail.comparison).disagreements).open : 0
@@ -222,6 +231,7 @@ function MeetingView({
           ...summaryTab,
           ...(meeting.recorded ? [itemsTab, ...noteTabs] : [...noteTabs, itemsTab]),
           { key: 'decisions' as const, label: 'Decisions', count: toDecide, countLabel: `${String(toDecide)} to go through`, id: tabId('decisions') },
+          ...(standupSeries ? [{ key: 'standup' as const, label: 'Standup', id: tabId('standup') }] : []),
           ...(codeTab ? [{ key: 'code' as const, label: 'Code', id: tabId('code') }] : []),
           ...(detail.comparison ? [{ key: 'comparison' as const, label: 'Differences', count: toChoose, countLabel: `${String(toChoose)} left to choose`, id: tabId('comparison') }] : []),
         ]
@@ -365,6 +375,11 @@ function MeetingView({
                 <div className={styles.part} hidden={shown !== 'decisions'}>
                   {shown === 'decisions' && <DecisionsBlock meeting={meeting} />}
                 </div>
+                {standupSeries && (
+                  <div className={styles.part} hidden={shown !== 'standup'}>
+                    {shown === 'standup' && <StandupBlock meeting={meeting} hasSummary={detail.summary != null} />}
+                  </div>
+                )}
                 <div className={styles.part} hidden={shown !== 'others'}>
                   {detail.comparison && (
                     <CompareResult
