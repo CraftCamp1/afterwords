@@ -361,6 +361,19 @@ describe('the app against the mock service', () => {
     expect(await screen.findByText('Recent meetings')).toBeInTheDocument()
   })
 
+  it('shows your notes beside another part, and remembers it', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    const toggle = await screen.findByRole('button', { name: 'Your notes beside' }, WAIT)
+    expect(screen.getByRole('heading', { name: 'Your notes', hidden: true })).not.toBeVisible()
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('heading', { name: 'Summary' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Your notes' })).toBeVisible()
+    expect(localStorage.getItem('meetingnotes.notesBeside')).toBe('true')
+    await user.click(toggle)
+    expect(screen.getByRole('heading', { name: 'Your notes', hidden: true })).not.toBeVisible()
+  })
+
   it('closes a menu with Escape and gives focus back to its button', async () => {
     const { user } = renderApp('default', '#/meetings/1')
     const more = await screen.findByRole('button', { name: 'More actions' })

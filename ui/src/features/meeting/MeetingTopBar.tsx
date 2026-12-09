@@ -110,6 +110,9 @@ interface ActionsProps {
   state: MeetingState
   drawerOpen: boolean
   onToggleDrawer: () => void
+  /** Whether your notes show beside the part; null when there is nothing to show them beside. */
+  notesBeside: boolean | null
+  onToggleNotes: () => void
   /** Whether the ask view is open; null when it cannot be opened, as while recording. */
   askOpen: boolean | null
   onToggleAsk: () => void
@@ -121,10 +124,23 @@ interface ActionsProps {
 }
 
 /** What opens beside or over the meeting, at the end of its tab row. */
-export function MeetingActions({ detail, state, drawerOpen, onToggleDrawer, askOpen, onToggleAsk, answering, onDelete, onError, onFlash }: ActionsProps) {
+export function MeetingActions({ detail, state, drawerOpen, onToggleDrawer, notesBeside, onToggleNotes, askOpen, onToggleAsk, answering, onDelete, onError, onFlash }: ActionsProps) {
   const { meeting } = detail
   return (
     <div className={styles.right}>
+      {notesBeside != null && (
+        <button
+          type="button"
+          className={cx(styles.transcript, notesBeside && styles.transcriptOn, 'press')}
+          aria-pressed={notesBeside}
+          aria-label="Your notes beside"
+          title="Your notes beside"
+          onClick={onToggleNotes}
+        >
+          <Icon name="edit" size={16} />
+          <span className={styles.transcriptText}>Notes</span>
+        </button>
+      )}
       {askOpen != null && (
         <button
           id={ASK_TOGGLE_ID}
