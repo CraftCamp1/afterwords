@@ -1120,7 +1120,12 @@ class EngineStatus(BaseModel):
     uses_key: bool | None = Field(
         default=None, description="The engine takes an API key (PUT /engines/{name}/key)"
     )
-    key_set: bool | None = Field(default=None, description="A key is stored; the key is never returned")
+    key_set: bool | None = Field(
+        default=None, description="A key is stored or in the environment; the key is never returned"
+    )
+    key_from_env: bool | None = Field(
+        default=None, description="claude_api: no key is stored and ANTHROPIC_API_KEY is used instead"
+    )
     base_url: str | None = Field(default=None, description="openai: the service's base URL, or empty")
     context_tokens: int | None = Field(
         default=None, description="ollama and openai: the model's context window in tokens"

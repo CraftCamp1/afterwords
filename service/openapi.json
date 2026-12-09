@@ -11880,7 +11880,19 @@
               }
             ],
             "title": "Key Set",
-            "description": "A key is stored; the key is never returned"
+            "description": "A key is stored or in the environment; the key is never returned"
+          },
+          "key_from_env": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key From Env",
+            "description": "claude_api: no key is stored and ANTHROPIC_API_KEY is used instead"
           },
           "base_url": {
             "anyOf": [

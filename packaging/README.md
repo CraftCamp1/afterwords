@@ -86,6 +86,7 @@ The uninstaller removes the app folder. It leaves the person's own data and the 
 | What | Where | Size |
 | --- | --- | --- |
 | Meetings, notes, settings, speaker models, OpenVINO cache | `%LOCALAPPDATA%\MeetingNotes` | varies |
+| API keys and tokens | Windows Credential Manager, entries ending in `@MeetingNotes` | tiny |
 | Speech model | `%USERPROFILE%\.cache\huggingface\hub\models--OpenVINO--whisper-large-v3-turbo-int8-ov` (or under `HF_HUB_CACHE` / `HF_HOME` if set) | about 830 MB |
 
 To remove them, delete those folders. The Hugging Face cache may hold models of other programs; delete

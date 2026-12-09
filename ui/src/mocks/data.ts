@@ -1039,7 +1039,7 @@ export interface MockEngines {
   setupDone: boolean
   ollamaRunning: boolean
   ollamaContextTokens: number
-  claudeApi: { model: string; keySet: boolean }
+  claudeApi: { model: string; keySet: boolean; keyFromEnv?: boolean }
   openai: { baseUrl: string; name: string; model: string; contextTokens: number; keySet: boolean; serverUp: boolean }
   /** For trying Test: a fixed outcome per engine, instead of one that follows whether it is ready. */
   tests: Partial<Record<EngineName, { ok: boolean; reason: string | null; elapsedMs: number }>>
@@ -1134,9 +1134,10 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
       destination: 'Anthropic (api.anthropic.com)',
       host: 'api.anthropic.com',
       uses_key: true,
-      key_set: api.keySet,
+      key_set: api.keySet || api.keyFromEnv === true,
+      key_from_env: !api.keySet && api.keyFromEnv === true,
     },
-    api.keySet ? null : 'No Claude API key is set.',
+    api.keySet || api.keyFromEnv ? null : 'No Claude API key is set.',
     KEY_CHECKED_LATER,
   )
 

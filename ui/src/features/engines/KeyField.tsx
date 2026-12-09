@@ -51,6 +51,8 @@ export function KeyField({ status, name, announce }: Props) {
 
   const needsAddress = name === 'openai' && !status.base_url
   const keySet = status.key_set === true
+  // An environment key cannot be removed here; a saved key takes its place.
+  const fromEnv = status.key_from_env === true
   const showInput = !keySet || replacing
   const hintId = `${id}-hint`
   const errorId = `${id}-error`
@@ -60,7 +62,9 @@ export function KeyField({ status, name, announce }: Props) {
       ? status.is_local
         ? `Used only for ${status.host}. A server on this PC often needs no key.`
         : `Used only for ${status.host}.`
-      : 'Used only for this engine.'
+      : name === 'claude_api'
+        ? 'Used only for this engine. Set a monthly spend limit in the Anthropic Console, so a leaked key costs no more than that.'
+        : 'Used only for this engine.'
 
   const save = async (event: SubmitEvent) => {
     event.preventDefault()
@@ -106,7 +110,7 @@ export function KeyField({ status, name, announce }: Props) {
       <div className={styles.key}>
         <span className={fieldStyles.label}>API key</span>
         <div className={styles.keySaved}>
-          <p className={styles.keySavedText}>A key is saved.</p>
+          <p className={styles.keySavedText}>{fromEnv ? 'Uses the key in ANTHROPIC_API_KEY.' : 'A key is saved.'}</p>
           <Button
             ref={replaceButton}
             size="sm"
@@ -116,45 +120,47 @@ export function KeyField({ status, name, announce }: Props) {
               focusNext.current = 'input'
             }}
           >
-            Replace
+            {fromEnv ? 'Save a key' : 'Replace'}
           </Button>
-          <div className={floating.anchor} ref={anchor}>
-            <Button
-              icon="trash"
-              ref={removeButton}
-              size="sm"
-              variant="ghost"
-              aria-haspopup="dialog"
-              aria-expanded={confirming}
-              onClick={() => setConfirming(!confirming)}
-            >
-              Remove
-            </Button>
-            {confirming && (
-              <Popover label="Remove the saved key?" anchor={anchor} trigger={removeButton} align="end" onClose={() => setConfirming(false)}>
-                <div className={bar.confirm}>
-                  <p className={bar.confirmTitle}>Remove the saved key?</p>
-                  <p className={bar.confirmText}>Summaries with this engine stop working until a new key is saved.</p>
-                  <div className={bar.confirmActions}>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      data-autofocus
-                      onClick={() => {
-                        setConfirming(false)
-                        removeButton.current?.focus()
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                    <Button size="sm" variant="danger" disabled={busy} onClick={() => void remove()}>
-                      Remove
-                    </Button>
+          {!fromEnv && (
+            <div className={floating.anchor} ref={anchor}>
+              <Button
+                icon="trash"
+                ref={removeButton}
+                size="sm"
+                variant="ghost"
+                aria-haspopup="dialog"
+                aria-expanded={confirming}
+                onClick={() => setConfirming(!confirming)}
+              >
+                Remove
+              </Button>
+              {confirming && (
+                <Popover label="Remove the saved key?" anchor={anchor} trigger={removeButton} align="end" onClose={() => setConfirming(false)}>
+                  <div className={bar.confirm}>
+                    <p className={bar.confirmTitle}>Remove the saved key?</p>
+                    <p className={bar.confirmText}>Summaries with this engine stop working until a new key is saved.</p>
+                    <div className={bar.confirmActions}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        data-autofocus
+                        onClick={() => {
+                          setConfirming(false)
+                          removeButton.current?.focus()
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                      <Button size="sm" variant="danger" disabled={busy} onClick={() => void remove()}>
+                        Remove
+                      </Button>
+                    </div>
                   </div>
-                </div>
-              </Popover>
-            )}
-          </div>
+                </Popover>
+              )}
+            </div>
+          )}
         </div>
         <p className={fieldStyles.hint}>{hint}</p>
         {error && (

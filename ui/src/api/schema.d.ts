@@ -3178,9 +3178,14 @@ export interface components {
             uses_key?: boolean | null;
             /**
              * Key Set
-             * @description A key is stored; the key is never returned
+             * @description A key is stored or in the environment; the key is never returned
              */
             key_set?: boolean | null;
+            /**
+             * Key From Env
+             * @description claude_api: no key is stored and ANTHROPIC_API_KEY is used instead
+             */
+            key_from_env?: boolean | null;
             /**
              * Base Url
              * @description openai: the service's base URL, or empty

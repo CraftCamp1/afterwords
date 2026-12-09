@@ -563,6 +563,30 @@ def test_status_of_the_new_engines_says_what_is_missing(fake_keyring, monkeypatc
     assert engine_status.claude_api_status(settings).usable
 
 
+def test_the_claude_key_comes_from_the_environment_when_none_is_stored(fake_keyring, monkeypatch):
+    settings = Settings()
+    monkeypatch.setenv("ANTHROPIC_API_KEY", f"  {KEY}\n")
+    status = engine_status.claude_api_status(settings)
+    assert status.usable and status.key_set and status.key_from_env
+    assert engine_keys.read_key("claude_api", settings) == KEY
+    stored = "sk-stored-" + "b" * 20
+    engine_keys.save_key("claude_api", settings, stored)
+    status = engine_status.claude_api_status(settings)
+    assert status.key_set and not status.key_from_env
+    assert engine_keys.read_key("claude_api", settings) == stored
+
+
+def test_an_unusable_or_foreign_environment_key_is_ignored(fake_keyring, monkeypatch):
+    settings = Settings(openai_base_url=HOSTED, openai_model="m")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "has spaces in it")
+    monkeypatch.setenv("OPENAI_API_KEY", KEY)
+    status = engine_status.claude_api_status(settings)
+    assert not status.key_set
+    assert status.reason == "ANTHROPIC_API_KEY is set but does not look like an API key."
+    assert engine_keys.read_key("openai", settings) is None
+    assert not engine_status.openai_status(settings).key_set
+
+
 def test_a_local_openai_server_is_probed_and_counts_as_local(monkeypatch):
     probed = []
     monkeypatch.setattr(engine_status, "local_server_reachable", lambda url: probed.append(url) or False)

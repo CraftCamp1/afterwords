@@ -1,5 +1,6 @@
 """API keys of the summary engines, in the Windows Credential Manager. Never in settings or logs."""
 import logging
+import os
 import re
 
 from meetingnotes import secrets
@@ -8,6 +9,9 @@ from meetingnotes.config import Settings
 log = logging.getLogger(__name__)
 
 KEY_ENGINES = ("claude_api", "openai")
+# Read when no key is stored, as the official SDKs do. Not for the OpenAI-compatible engine: its key is
+# bound to one address, and an OpenAI key in the environment must never go to another one.
+ENV_KEYS = {"claude_api": "ANTHROPIC_API_KEY"}
 MAX_KEY_CHARS = 500
 _KEY = re.compile(r"^[\x21-\x7e]{8,500}$")
 
@@ -85,11 +89,22 @@ def forget_moved_key(before: Settings, after: Settings) -> None:
     log.info("openai key of the old address removed")
 
 
+def env_key(engine: str) -> str | None:
+    var = ENV_KEYS.get(engine)
+    if var is None:
+        return None
+    try:
+        return check_key_format(os.environ.get(var, ""))
+    except ValueError:
+        return None
+
+
 def read_key(engine: str, settings: Settings) -> str | None:
     try:
-        return secrets.get_secret(secret_name(engine, settings))
+        stored = secrets.get_secret(secret_name(engine, settings))
     except Exception:
-        return None
+        stored = None
+    return stored if stored is not None else env_key(engine)
 
 
 def key_state(engine: str, settings: Settings) -> tuple[bool, str | None]:

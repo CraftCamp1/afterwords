@@ -144,6 +144,17 @@ describe('the key field', () => {
     expect(again).toHaveFocus()
   })
 
+  it('says when the Claude key comes from the environment, and offers no Remove for it', async () => {
+    const { db, user } = renderApp('default', '#/settings')
+    db.engines.claudeApi = { ...db.engines.claudeApi, keySet: false, keyFromEnv: true }
+    const section = await card('Claude (API key)')
+    expect(within(section).getByText('Uses the key in ANTHROPIC_API_KEY.')).toBeInTheDocument()
+    expect(within(section).getByText(/Set a monthly spend limit in the Anthropic Console/)).toBeInTheDocument()
+    expect(within(section).queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
+    await user.click(within(section).getByRole('button', { name: 'Save a key' }))
+    expect(within(section).getByLabelText('New API key')).toHaveFocus()
+  })
+
   it('removes the key only after the confirmation, and gives focus back on Cancel', async () => {
     const { db, user } = renderApp('default', '#/settings')
     const section = await card('llm.example.test')

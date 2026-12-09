@@ -3,6 +3,7 @@ Only servers on this PC are contacted; a hosted service is reached only by an ex
 import dataclasses
 import importlib.util
 import logging
+import os
 import threading
 import time
 from dataclasses import dataclass
@@ -67,6 +68,7 @@ class EngineStatus:
     host: str | None = None
     uses_key: bool = False
     key_set: bool = False
+    key_from_env: bool = False
     base_url: str | None = None
     context_tokens: int | None = None
     # False: the engine's library is not in this app, so it cannot be set up here.
@@ -238,7 +240,10 @@ def ollama_status(settings: Settings) -> EngineStatus:
 
 def claude_api_status(settings: Settings) -> EngineStatus:
     key_set, problem = engine_keys.key_state("claude_api", settings)
-    extra = {"uses_key": True, "key_set": key_set}
+    from_env = not key_set and engine_keys.env_key("claude_api") is not None
+    if from_env:
+        key_set, problem = True, None
+    extra = {"uses_key": True, "key_set": key_set, "key_from_env": from_env}
     if not anthropic_sdk_installed():
         reason = "The Claude API-key engine is not installed in this app."
         hint = None if runtime.installed_build() else INSTALL_COMMAND
@@ -246,6 +251,9 @@ def claude_api_status(settings: Settings) -> EngineStatus:
     if problem:
         return _status(settings, "claude_api", problem, **extra)
     if not key_set:
+        if os.environ.get("ANTHROPIC_API_KEY", "").strip():
+            reason = "ANTHROPIC_API_KEY is set but does not look like an API key."
+            return _status(settings, "claude_api", reason, **extra)
         return _status(settings, "claude_api", "No Claude API key is set.", **extra)
     return _status(settings, "claude_api", None, KEY_CHECKED_LATER, **extra)
 

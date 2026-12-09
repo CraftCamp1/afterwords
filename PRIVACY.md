@@ -13,7 +13,8 @@ nothing from it: no meetings, no statistics, no crash reports.
   is carried from one meeting to the next.
 - Your notes, transcripts, summaries, action items, the search index and the settings, in one folder
   (`%LOCALAPPDATA%\MeetingNotes`).
-- Keys, in Windows Credential Manager.
+- Keys, in Windows Credential Manager. They stay there after uninstalling: remove them in Settings
+  first, or delete the `MeetingNotes` entries in Credential Manager.
 
 The app does not encrypt these files itself. Anyone who can sign in to your Windows account, or who
 gets hold of the disk, can read them. Turn on device encryption (Settings > Privacy & security >

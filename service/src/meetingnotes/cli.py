@@ -1110,7 +1110,8 @@ def cmd_engines_list(args: argparse.Namespace, io: Io) -> int:
         if s.model:
             io.say(f"  Model:     {s.model}")
         if s.uses_key:
-            io.say(f"  Key set:   {'yes' if s.key_set else 'no'}")
+            key = "yes, from ANTHROPIC_API_KEY" if s.key_from_env else "yes" if s.key_set else "no"
+            io.say(f"  Key set:   {key}")
     return 0
 
 

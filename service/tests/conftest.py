@@ -31,6 +31,12 @@ def documents(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_key_in_environment(monkeypatch):
+    """A key in the developer's own environment would make "no key" tests pass a key."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def no_real_speech_devices(monkeypatch):
     """Tests never ask this PC's hardware: nothing is found unless a test passes its own core."""
     real = speech_devices.detect

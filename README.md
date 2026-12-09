@@ -41,7 +41,9 @@ your notes, and the app shows where that text goes before it is sent.
 | OpenAI-compatible service | The address you enter | Its address, a model and, if it needs one, a key |
 | Ollama on this PC | Stays on this PC | Ollama installed separately, and a model |
 
-Keys are kept in Windows Credential Manager, never in a file.
+Keys are kept in Windows Credential Manager, never in a file. With no Claude key saved, the app uses
+the key in the `ANTHROPIC_API_KEY` environment variable, if there is one (set it before starting the
+app). Set a monthly spend limit in the Anthropic Console, so a leaked key costs no more than that.
 
 ## Before you record
 
