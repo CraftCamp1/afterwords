@@ -78,7 +78,7 @@
   margin: 0;
   padding: 10px 16px;
   border-radius: var(--radius-row);
-  background: var(--warm-tint);
+  background: var(--accent-tint);
   color: var(--text);
   font-size: var(--fs-ui);
   line-height: var(--lh-ui);

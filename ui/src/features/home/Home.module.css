@@ -9,7 +9,7 @@
   font-size: var(--fs-title);
   font-weight: 600;
   line-height: 1.15;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--tracking-title);
 }
 
 .columns {
@@ -143,8 +143,8 @@ a.text:hover .task {
   flex: none;
   padding: 3px 10px;
   border-radius: var(--radius-pill);
-  background: var(--warm-tint);
-  color: var(--warm-text);
+  background: var(--pill-bg);
+  color: var(--pill-text);
   font-size: var(--fs-label);
   font-weight: 600;
   white-space: nowrap;

@@ -7,7 +7,7 @@
   width: var(--sidebar-width);
   min-height: 0;
   padding: 22px 16px 12px 14px;
-  background: var(--bg);
+  background: var(--side);
 }
 
 @media (max-width: 819px) {
@@ -250,8 +250,9 @@
 
 .navRowOn,
 .navRowOn:hover {
-  background: var(--accent-tint);
-  color: var(--accent-text);
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--hair);
+  font-weight: 600;
 }
 
 .navCount {

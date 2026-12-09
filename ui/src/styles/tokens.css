@@ -1,5 +1,5 @@
-/* Design tokens, the only place with colour values. Cobalt is action and selection, orange is "yours
-   or found", red is "recording now". */
+/* Design tokens, the only place with colour values. Cobalt is action, selection and "yours", amber is
+   "needs a look" (overdue, a blocker, a change), red is "recording now". Counts are neutral. */
 :root {
   --font-ui: 'Instrument Sans', system-ui, sans-serif;
 
@@ -11,9 +11,12 @@
   --fs-live: 16px;
   --fs-section: 19px;
   --fs-part: 22px;
-  --fs-title: 34px;
+  --fs-title: 38px;
+  --fs-reading: 15px;
+  --tracking-title: -0.025em;
   --lh-ui: 1.45;
   --lh-body: 1.6;
+  --lh-reading: 1.7;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -38,27 +41,34 @@
   --hover-time: 160ms;
 
   color-scheme: light;
+  /* The window around the page: title bar and side menu. The page itself is a sheet on it. */
+  --side: #f1f2f5;
   --bg: #ffffff;
-  --surface-2: #f6f8ff;
-  --field: #f3f4f7;
-  --divider: #eeeff2;
-  --hair: #e2e3e6;
+  --sheet-shadow: 0 0 0 1px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04),
+    0 12px 32px -18px rgba(16, 24, 40, 0.18);
+  --surface-2: #f7f8fa;
+  --field: #eceef2;
+  --divider: #eceef2;
+  --hair: #e3e5ea;
   --hover: rgba(23, 24, 28, 0.05);
   --text: #121318;
-  --muted: #5c5f68;
+  --muted: #5e6270;
   --accent: #1f47ff;
   --on-accent: #ffffff;
   --on-accent-muted: rgba(255, 255, 255, 0.65);
   --on-accent-quiet: rgba(255, 255, 255, 0.9);
   --on-accent-soft: rgba(127, 127, 127, 0.18);
   --accent-text: #1a3ff0;
-  --accent-tint: rgba(31, 71, 255, 0.14);
-  --warm: #ff7a1a;
-  --warm-tint: rgba(255, 122, 26, 0.3);
-  --warm-text: #2a1300;
-  --ok-tint: #dff3e5;
+  --accent-tint: #e8ecff;
+  --pill-bg: #eceef2;
+  --pill-text: #3f4350;
+  --warm: #f07a1a;
+  --warm-tint: #ffe4cc;
+  --warm-text: #7a3b00;
+  --ok-tint: #e0f2e6;
   --ok-text: #1d5a34;
   --live: #e5484d;
+  --wave-mine: #8fa4ff;
   --danger-text: #c62828;
   --backdrop: rgba(18, 19, 24, 0.3);
 }
@@ -66,22 +76,27 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --bg: #131316;
-    --surface-2: #1b1c22;
-    --field: #1e1f24;
-    --divider: rgba(255, 255, 255, 0.07);
-    --hair: rgba(255, 255, 255, 0.09);
+    --side: #0f1013;
+    --bg: #17181d;
+    --sheet-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 12px 32px -16px rgba(0, 0, 0, 0.7);
+    --surface-2: #1b1c21;
+    --field: #22242a;
+    --divider: #24262c;
+    --hair: #2a2c33;
     --hover: rgba(255, 255, 255, 0.05);
     --text: #f4f4f6;
-    --muted: #a0a2aa;
+    --muted: #a0a3ad;
     --accent: #3a5bff;
-    --accent-text: #8fa4ff;
-    --accent-tint: rgba(58, 91, 255, 0.26);
+    --accent-text: #a9b8ff;
+    --accent-tint: #1d2550;
+    --pill-bg: #262830;
+    --pill-text: #c8cad3;
     --warm: #ff8a2a;
-    --warm-tint: rgba(255, 138, 42, 0.32);
+    --warm-tint: #4a2f1a;
     --warm-text: #ffc48c;
-    --ok-tint: rgba(64, 184, 112, 0.22);
+    --ok-tint: #16301f;
     --ok-text: #8fe0ae;
+    --live: #ff5f57;
     --danger-text: #ff8a80;
     --backdrop: rgba(0, 0, 0, 0.5);
   }
@@ -89,22 +104,27 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #131316;
-  --surface-2: #1b1c22;
-  --field: #1e1f24;
-  --divider: rgba(255, 255, 255, 0.07);
-  --hair: rgba(255, 255, 255, 0.09);
+  --side: #0f1013;
+  --bg: #17181d;
+  --sheet-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 12px 32px -16px rgba(0, 0, 0, 0.7);
+  --surface-2: #1b1c21;
+  --field: #22242a;
+  --divider: #24262c;
+  --hair: #2a2c33;
   --hover: rgba(255, 255, 255, 0.05);
   --text: #f4f4f6;
-  --muted: #a0a2aa;
+  --muted: #a0a3ad;
   --accent: #3a5bff;
-  --accent-text: #8fa4ff;
-  --accent-tint: rgba(58, 91, 255, 0.26);
+  --accent-text: #a9b8ff;
+  --accent-tint: #1d2550;
+  --pill-bg: #262830;
+  --pill-text: #c8cad3;
   --warm: #ff8a2a;
-  --warm-tint: rgba(255, 138, 42, 0.32);
+  --warm-tint: #4a2f1a;
   --warm-text: #ffc48c;
-  --ok-tint: rgba(64, 184, 112, 0.22);
+  --ok-tint: #16301f;
   --ok-text: #8fe0ae;
+  --live: #ff5f57;
   --danger-text: #ff8a80;
   --backdrop: rgba(0, 0, 0, 0.5);
 }

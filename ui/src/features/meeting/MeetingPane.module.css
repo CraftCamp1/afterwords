@@ -34,7 +34,7 @@
   font-size: var(--fs-title);
   font-weight: 600;
   line-height: 1.15;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--tracking-title);
   overflow-wrap: anywhere;
 }
 

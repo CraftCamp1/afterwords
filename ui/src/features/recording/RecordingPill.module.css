@@ -215,9 +215,9 @@
   transition: transform 100ms linear;
 }
 
-/* Warm is "yours" across the app. */
+/* Your own microphone, in the accent that marks "yours" across the app. */
 .mine .bar {
-  background: var(--warm);
+  background: var(--wave-mine);
 }
 
 .silent .bar {

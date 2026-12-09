@@ -1,6 +1,7 @@
 .prose {
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
+  font-size: var(--fs-reading);
+  line-height: var(--lh-reading);
+  font-variant-numeric: normal;
   overflow-wrap: anywhere;
 }
 

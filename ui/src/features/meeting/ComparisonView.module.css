@@ -377,8 +377,8 @@
 }
 
 .tagMine {
-  background: var(--warm-tint);
-  color: var(--warm-text);
+  background: var(--accent-tint);
+  color: var(--accent-text);
 }
 
 @media (prefers-reduced-motion: reduce) {

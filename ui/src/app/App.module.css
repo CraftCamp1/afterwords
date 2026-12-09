@@ -3,7 +3,7 @@
   display: flex;
   height: 100%;
   min-width: 720px;
-  background: var(--bg);
+  background: var(--side);
 }
 
 .main {
@@ -12,7 +12,11 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  border-left: 1px solid var(--divider);
+  /* The page is a sheet on the window, which the title bar and side menu share. */
+  margin: 0 8px 8px 0;
+  border-radius: var(--radius-drawer);
+  background: var(--bg);
+  box-shadow: var(--sheet-shadow);
   container: main / inline-size;
   --pill-shift: 0px;
 }
@@ -66,7 +70,9 @@
 
 @media (max-width: 819px) {
   .main {
-    border-left: 0;
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 
   .column {

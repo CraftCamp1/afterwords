@@ -17,6 +17,8 @@ body {
   font-family: var(--font-ui);
   font-size: var(--fs-ui);
   line-height: var(--lh-ui);
+  /* Times, durations and counts line up in lists; running text sets its own. */
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
