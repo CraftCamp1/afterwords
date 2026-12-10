@@ -87,6 +87,7 @@ async function bmp(name, width, height) {
   }
   await writeFile(`${dir}${name}.bmp`, out)
 }
-await bmp('installer-side', 164, 314)
-await bmp('installer-header', 150, 57)
+// Twice NSIS's size: MUI fits them to the control, and shrinking stays sharp where enlarging blurs.
+await bmp('installer-side', 328, 628)
+await bmp('installer-header', 300, 114)
 await browser.close()
