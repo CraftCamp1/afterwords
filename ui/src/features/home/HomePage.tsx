@@ -11,12 +11,11 @@ import { useToday } from '../../lib/useToday'
 import controls from '../../styles/controls.module.css'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
 import styles from './Home.module.css'
+import { WAVE } from './wave'
 
 const MEETINGS = 5
 const DECISIONS = 4
 const ITEMS = 5
-// An ornament in the shape of the app's mark, not the meeting's sound.
-const WAVE = [22, 38, 56, 34, 64, 46, 28, 52, 70, 40, 24, 48, 62, 36, 54, 42, 26, 58, 44, 30, 50, 34]
 
 function heroText(m: Meeting, open: number, overdue: number, found: number): string {
   const started = new Date(m.started_at)

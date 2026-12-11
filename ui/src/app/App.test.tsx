@@ -221,7 +221,17 @@ describe('the app against the mock service', () => {
 
   it('shows the empty state on a new install', async () => {
     renderApp('empty')
-    expect(await screen.findByText('Your meetings will appear here. Start one with New recording.')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Record your first meeting' })).toBeInTheDocument()
+  })
+
+  it('starts the first recording from the first home page', async () => {
+    const { user, db } = renderApp('empty')
+    const hero = (await screen.findByRole('heading', { name: 'Record your first meeting' })).parentElement
+    if (!hero) throw new Error('no hero')
+    const record = within(hero).getByRole('button', { name: 'New recording' })
+    await waitFor(() => expect(record).toBeEnabled())
+    await user.click(record)
+    await waitFor(() => expect(db.recording).not.toBeNull())
   })
 
   it('makes a running recording unmistakable, pauses it and says so', async () => {
@@ -249,7 +259,8 @@ describe('the app against the mock service', () => {
 
   it('starts a recording at once, with the defaults from the settings, and opens it', async () => {
     const { user, db } = renderApp('empty')
-    await user.click(await screen.findByRole('button', { name: 'New recording' }))
+    const recorder = await screen.findByRole('region', { name: /^Recorder/ })
+    await user.click(await within(recorder).findByRole('button', { name: 'New recording' }))
     await waitFor(() => expect(db.recording).not.toBeNull())
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     const meeting = db.meetings.at(-1)

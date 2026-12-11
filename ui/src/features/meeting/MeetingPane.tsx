@@ -18,7 +18,7 @@ import { meetingState, recordedTracks, workingText, type MeetingState } from '..
 import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
 import { DecisionsBlock } from '../decisions/DecisionsBlock'
 import { StandupBlock } from '../standups/StandupBlock'
-import { FirstHome } from '../home/FirstHome'
+import { FirstHome, type SetupNote } from '../home/FirstHome'
 import { HomePage } from '../home/HomePage'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineMenu } from './EngineMenu'
@@ -60,6 +60,14 @@ interface Props {
   listQuery: MeetingsQuery
   /** No meetings at all yet. */
   firstRun: boolean
+  /** How the first-run setup ended in this run, for the first home page. */
+  setupNote: SetupNote
+  /** The setup screen just closed, so the first home page takes focus once. */
+  setupFocus: boolean
+  onSetupFocused: () => void
+  /** Starts a recording from the first home page; null while one cannot start. */
+  onRecord: (() => void) | null
+  onImport: () => void
   /** The list shows search results, which say for themselves what was found. */
   searching: boolean
   /** A short message for the empty page, such as why the meeting closed. */
@@ -94,11 +102,15 @@ export function MeetingPane(props: Props) {
           <SidebarButton />
         </header>
         <div className={styles.scroll}>
-          <div className={notice || searching || firstRun ? styles.reading : undefined}>
+          <div className={notice || searching ? styles.reading : undefined}>
             {notice ? (
               <Notice text={notice} />
             ) : searching ? null : firstRun ? (
-              <FirstHome />
+              <FirstHome
+                setupNote={props.setupNote}
+                takeFocus={props.setupFocus}
+                onFocused={props.onSetupFocused}
+                onRecord={props.onRecord} onImport={props.onImport} />
             ) : (
               <HomePage query={props.listQuery} />
             )}

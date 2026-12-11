@@ -122,6 +122,27 @@ const SHOTS = [
   { name: 'summary-failed', path: '/#/meetings/3' },
   { name: 'queued', path: '/#/meetings/7' },
   { name: 'empty-first-run', path: '/?scenario=empty#/' },
+  {
+    name: 'first-run-done',
+    path: '/?scenario=firstrun#/',
+    act: async (page) => {
+      await page.getByRole('radio', { name: 'Claude (API key)' }).check()
+      await page.getByLabel('API key', { exact: true }).fill(FAKE_KEY)
+      await page.getByRole('button', { name: 'Save key' }).click()
+      await page.locator('button:not([aria-disabled])', { hasText: 'Finish' }).click()
+      await page.getByText('Setup is done').waitFor()
+    },
+  },
+  {
+    name: 'first-run-later',
+    path: '/?scenario=firstrun#/',
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Set up later' }).click()
+      await page.getByRole('button', { name: 'Set up an engine' }).waitFor()
+    },
+  },
+  { name: 'narrow-720-empty-first-run', path: '/?scenario=empty#/', size: { width: 720, height: 700 } },
+  { name: 'mid-1100-empty-first-run', path: '/?scenario=empty#/', size: { width: 1100, height: 760 } },
   { name: 'no-microphone', path: '/?scenario=nomic#/' },
   { name: 'search-results', path: '/#/meetings/1?q=migration' },
   { name: 'search-none', path: '/#/?q=zebra' },

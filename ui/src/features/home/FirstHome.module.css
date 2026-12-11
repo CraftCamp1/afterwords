@@ -1,59 +1,138 @@
-.first {
-  display: grid;
-  gap: var(--space-4);
-  max-width: var(--reading-width);
+.title:focus-visible {
+  outline-offset: 4px;
 }
 
-.title {
+/* Headings and paragraphs inside the hero keep the hero's spacing. */
+.heroTitle,
+.heroText {
   margin: 0;
-  font-size: var(--fs-title);
+}
+
+.actions {
+  position: relative;
+  /* Clear of the wave, as the hero's text is. */
+  max-width: calc(100% - 220px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: 4px;
+}
+
+.record,
+.import {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  font: inherit;
   font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: var(--tracking-title);
+  cursor: pointer;
+  transition: background-color var(--hover-time) ease;
 }
 
-.lead {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--fs-body);
+.record {
+  background: var(--on-accent);
+  color: var(--accent);
 }
 
-.steps {
-  display: grid;
-  gap: var(--space-3);
-  margin: var(--space-4) 0 0;
-  padding: 0;
-  list-style: none;
+.record:hover:not([aria-disabled='true']) {
+  background: var(--on-accent-quiet);
 }
 
-.step {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
-  gap: var(--space-3);
-  align-items: start;
-  padding: var(--space-4);
-  border: 1px solid var(--hair);
+.record[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.import {
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--on-accent);
+}
+
+.import:hover {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.record:focus-visible,
+.import:focus-visible {
+  outline: 2px solid var(--on-accent);
+  outline-offset: 2px;
+}
+
+.dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 99px;
+  background: var(--live);
+}
+
+/* Summaries wait for an engine: said once, under the hero. */
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: 14px 18px;
   border-radius: var(--radius-row);
+  background: var(--accent-tint);
+}
+
+.noteText {
+  margin: 0;
+  color: var(--text);
+}
+
+.noteText:focus-visible {
+  outline-offset: 4px;
+}
+
+.noteLink {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.noteLink:hover {
+  text-decoration: underline;
+}
+
+/* The steps sit where earlier meetings will, as the same rows without the pointer lift. */
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 12px;
+  box-shadow: inset 0 -1px 0 var(--hair);
 }
 
 .number {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-menu);
   background: var(--accent-tint);
   color: var(--accent-text);
-  font-weight: 600;
+  font-size: var(--fs-section);
+  font-weight: 700;
 }
 
-.name {
-  display: block;
-  font-size: var(--fs-body);
-  font-weight: 600;
-}
-
-.text {
-  display: block;
+.empty {
+  margin: 0;
   color: var(--muted);
+}
+
+@container main (max-width: 700px) {
+  .actions {
+    max-width: 100%;
+  }
 }

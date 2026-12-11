@@ -286,7 +286,11 @@ describe('first-run setup', () => {
     expect(document.body.innerHTML).not.toContain(FAKE_KEY)
 
     await user.click(finish)
-    expect(await screen.findByText('Setup is done. Start a meeting with New recording.')).toBeInTheDocument()
+    // The first home page, not a bare line: it says setup is done and offers the first recording.
+    const welcome = await screen.findByRole('heading', { name: 'Welcome to AfterWords', level: 1 })
+    await waitFor(() => expect(welcome).toHaveFocus())
+    expect(screen.getByText('Setup is done')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Record your first meeting' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Choose a summary engine' })).not.toBeInTheDocument()
     expect(db.engines.setupDone).toBe(true)
     expect(db.settings.default_engine).toBe('claude_api')
@@ -314,9 +318,18 @@ describe('first-run setup', () => {
     expect(screen.getByText('Summaries need an engine. Set one up in Settings when you are ready.')).toHaveFocus()
     expect(db.engines.setupDone).toBe(false)
     expect(localStorage).toHaveLength(0)
+    expect(screen.getByRole('heading', { name: 'Welcome to AfterWords', level: 1 })).toBeInTheDocument()
     const recorder = screen.getByRole('region', { name: /^Recorder/ })
     await user.click(await within(recorder).findByRole('button', { name: 'New recording' }))
     await waitFor(() => expect(db.recording).not.toBeNull())
+  })
+
+  it('points from the welcome page to the engine settings after Set up later', async () => {
+    const { user } = renderApp('firstrun', '#/')
+    await user.click(await screen.findByRole('button', { name: 'Set up later' }, WAIT))
+    await user.click(screen.getByRole('button', { name: 'Set up an engine' }))
+    // Engines are the first section of Settings, so the address is Settings' own.
+    await waitFor(() => expect(document.getElementById('engines')).toBeInTheDocument())
   })
 
   it('is not shown once setup is done', async () => {

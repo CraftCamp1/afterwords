@@ -8,6 +8,7 @@ import { StandupLogPage } from '../features/standups/StandupLogPage'
 import { FirstRunSetup } from '../features/engines/FirstRunSetup'
 import { DeleteToast } from '../features/meeting/DeleteToast'
 import { AskPanel } from '../features/meeting/AskView'
+import type { SetupNote } from '../features/home/FirstHome'
 import { MeetingPane } from '../features/meeting/MeetingPane'
 import { TranscriptDrawer } from '../features/meeting/TranscriptDrawer'
 import { DRAWER_OVERLAY_QUERY } from '../features/meeting/transcriptToggle'
@@ -56,6 +57,10 @@ export function App() {
   const [route, navigate] = useRoute()
   const [chosenFilters, setFilters] = useState<Filters>(NO_FILTERS)
   const [notice, setNotice] = useState<string | null>(null)
+  // How the setup screen was left in this run; the first home page says so.
+  const [setupNote, setSetupNote] = useState<SetupNote>(null)
+  const [setupFocus, setSetupFocus] = useState(false)
+  const setupFocused = useCallback(() => setSetupFocus(false), [])
   // The remembered choice is for the side-by-side drawer; as an overlay it starts closed.
   const drawerOverlay = useMediaQuery(DRAWER_OVERLAY_QUERY)
   const sidebarOverlay = useMediaQuery(SIDEBAR_OVERLAY_QUERY)
@@ -116,6 +121,8 @@ export function App() {
   const archiving = hasRetention(useSettings().data)
   const archivedCount = useMeetings(ARCHIVED_ONLY, listEmpty && archiving).data?.length
   const firstRun = listEmpty && (archivedCount ?? 0) === 0
+  // Focus waits for the welcome page only while there is one to show.
+  if (setupFocus && !firstRun) setSetupFocus(false)
   const setup = useSetup()
   const micAvailable = useDevices().data?.available
   // Not kept anywhere: "Set up later" lasts until the app starts again.
@@ -373,12 +380,19 @@ export function App() {
                 <FirstRunSetup
                   setup={setup.data}
                   onDone={() => {
-                    setNotice('Setup is done. Start a meeting with New recording.')
-                    focusMain()
+                    setSetupNote('done')
+                    // Before the first meeting the welcome page says it; with meetings, a line does.
+                    if (firstRun) setSetupFocus(true)
+                    else {
+                      setNotice('Setup is done. Start a meeting with New recording.')
+                      focusMain()
+                    }
                   }}
                   onLater={() => {
                     setSetupLater(true)
-                    setNotice('Summaries need an engine. Set one up in Settings when you are ready.')
+                    setSetupNote('later')
+                    if (firstRun) setSetupFocus(true)
+                    else setNotice('Summaries need an engine. Set one up in Settings when you are ready.')
                   }}
                 />
               ) : (
@@ -391,6 +405,11 @@ export function App() {
                   recording={recording}
                   listQuery={query}
                   firstRun={firstRun}
+                  setupNote={setupNote}
+                  setupFocus={setupFocus}
+                  onSetupFocused={setupFocused}
+                  onRecord={canRecord ? startRecording : null}
+                  onImport={startImport}
                   searching={searching}
                   notice={notice}
                   onGone={leaveMeeting}
