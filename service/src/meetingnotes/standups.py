@@ -116,6 +116,22 @@ def log(conn: sqlite3.Connection, meeting_id: int, updates: list[Update]) -> Mee
     return meeting_standup(conn, meeting_id)
 
 
+def log_found_if_new(conn: sqlite3.Connection, meeting_id: int) -> bool:
+    """Logs what was found when the meeting has nothing in the log yet, so a redo keeps the person's edits."""
+    said_on = meeting_date(store.get_meeting(conn, meeting_id).started_at).isoformat()
+    # Checked inside the write lock, so an edit saved meanwhile from the Standup tab is never overwritten.
+    with _transaction(conn):
+        if conn.execute("SELECT 1 FROM standup_entries WHERE meeting_id = ?", (meeting_id,)).fetchone():
+            return False
+        added = conn.execute(
+            "INSERT INTO standup_entries (meeting_id, person, part, text, said_on, created_at)"
+            " SELECT meeting_id, person, part, text, ?, ? FROM standup_found"
+            " WHERE meeting_id = ? ORDER BY position",
+            (said_on, store.now_iso(), meeting_id),
+        ).rowcount
+    return added > 0
+
+
 def standup_log(conn: sqlite3.Connection) -> list[SeriesLog]:
     """Every standup series by name, its entries newest first, each with the earlier days it repeats."""
     logs = []

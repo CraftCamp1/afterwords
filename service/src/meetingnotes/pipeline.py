@@ -275,7 +275,8 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     if standups.is_standup(ctx.conn, meeting_id):
         try:
             found = standups.find(ctx.conn, meeting_id, engine)
-            log.info("meeting %d: %d standup updates found", meeting_id, found)
+            logged = standups.log_found_if_new(ctx.conn, meeting_id)
+            log.info("meeting %d: %d standup updates found, logged: %s", meeting_id, found, logged)
         except Exception as exc:
             # The summary stands; the updates are found again when it is redone.
             if ctx.conn.in_transaction:

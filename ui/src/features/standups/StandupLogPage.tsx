@@ -59,7 +59,7 @@ export function StandupLogPage() {
               </header>
               {shown.entries.length === 0 ? (
                 <p className={decisions.callout}>
-                  Nothing logged yet. Open a meeting in this series, check its Standup tab and add the updates to the log.
+                  Nothing logged yet. New meetings in this series log their updates when they are processed. For earlier meetings, add them from the meeting's Standup tab.
                 </p>
               ) : (
                 <ol className={decisions.timeline}>

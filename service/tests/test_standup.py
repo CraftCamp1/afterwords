@@ -92,6 +92,7 @@ def test_the_summary_step_finds_updates_only_in_a_standup_series(conn, tmp_path)
     run_until_summary(conn, meeting.id, ctx)
     pipeline.summarize(ctx, meeting.id, lambda p: None)
     assert len(standups.meeting_standup(conn, meeting.id).found) == 3
+    assert len(standups.meeting_standup(conn, meeting.id).logged) == 3
 
     plain = make_meeting(conn, tmp_path / "b")
     store.enqueue_job(conn, plain.id)
@@ -117,3 +118,18 @@ def test_a_failed_search_for_updates_keeps_the_summary(conn, tmp_path):
     pipeline.summarize(ctx, meeting.id, lambda p: None)
     assert store.latest_summary(conn, meeting.id) is not None
     assert standups.meeting_standup(conn, meeting.id).found == []
+
+
+def test_a_redone_summary_keeps_what_the_person_logged(conn, tmp_path):
+    engine = FakeEngine(reply=lambda system, user: ANSWER if "standup" in system else "## Summary\nTalked.")
+    meeting = make_meeting(conn, tmp_path / "a")
+    series = decisions.create_series(conn, "Daily", "standup")
+    decisions.set_meeting_series(conn, meeting.id, series.id)
+    store.enqueue_job(conn, meeting.id)
+    ctx = make_ctx(conn, engine=engine)
+    run_until_summary(conn, meeting.id, ctx)
+    pipeline.summarize(ctx, meeting.id, lambda p: None)
+    kept = standups.meeting_standup(conn, meeting.id).logged[:1]
+    standups.log(conn, meeting.id, kept)
+    pipeline.summarize(ctx, meeting.id, lambda p: None)
+    assert standups.meeting_standup(conn, meeting.id).logged == kept
