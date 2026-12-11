@@ -145,13 +145,10 @@ def test_silent_computer_audio_needs_no_diarizer(conn, tmp_path):
     assert diarizer.calls == [] and store.get_meeting(conn, meeting.id).labels_state == "done"
 
 
-def test_segments_no_turn_reaches_stay_others(conn, tmp_path):
+def test_segments_no_turn_reaches_go_to_the_speaker_before_them(conn, tmp_path):
     _, meeting = process(conn, tmp_path, diarizer=FakeDiarizer([SpeakerTurn(1400, 2000, "A")]))
-    assert speakers_of(conn, meeting.id)[1:] == [
-        ("system", "Speaker 1"),
-        ("system", "others"),
-        ("system", "others"),
-    ]
+    assert speakers_of(conn, meeting.id)[1:] == [("system", "Speaker 1")] * 3
+    assert "others" not in [s.label for s in store.list_speakers(conn, meeting.id)]
 
 
 def test_label_step_reports_progress(conn, tmp_path):

@@ -77,6 +77,23 @@ def drop_minor_speakers(found: Sequence[str | None], weights: Sequence[int]) -> 
     return [label if label is not None and total[label] >= floor else None for label in found]
 
 
+def fill_gaps(found: Sequence[str | None]) -> list[str | None]:
+    """Each segment without a speaker takes the one before it, or the one after at the start.
+
+    A line the model could not place is most often the same voice going on, and a leftover
+    "others" beside the speakers that were found reads as an extra person.
+    """
+    filled = list(found)
+    last: str | None = None
+    for i, label in enumerate(filled):
+        if label is None:
+            filled[i] = last
+        else:
+            last = label
+    first = next((label for label in filled if label is not None), None)
+    return [label if label is not None else first for label in filled]
+
+
 def final_labels(
     previous: Sequence[str | None], found: Sequence[str | None], weights: Sequence[int]
 ) -> list[str | None]:

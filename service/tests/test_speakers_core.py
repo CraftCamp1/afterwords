@@ -7,6 +7,7 @@ from meetingnotes.core.speakers import (
     MINOR_SHARE,
     assign_speakers,
     drop_minor_speakers,
+    fill_gaps,
     final_labels,
 )
 from meetingnotes.models import Segment
@@ -168,3 +169,12 @@ def test_two_voices_merged_into_one_keep_the_label_they_share_most():
 def test_final_labels_needs_equal_lengths():
     with pytest.raises(ValueError):
         final_labels(["Speaker 1"], ["A", "B"], [1, 1])
+
+
+# fill_gaps
+
+
+def test_unplaced_lines_take_the_speaker_before_them_or_the_first_one():
+    assert fill_gaps([None, "A", None, None, "B", None]) == ["A", "A", "A", "A", "B", "B"]
+    assert fill_gaps([None, None]) == [None, None]
+    assert fill_gaps([]) == []

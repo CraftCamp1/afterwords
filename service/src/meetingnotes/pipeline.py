@@ -14,7 +14,7 @@ from meetingnotes.core import code_insights as insights
 from meetingnotes.core import compare as compare_notes
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import merge_tracks
-from meetingnotes.core.speakers import assign_speakers, drop_minor_speakers, final_labels
+from meetingnotes.core.speakers import assign_speakers, drop_minor_speakers, fill_gaps, final_labels
 from meetingnotes.core.summarize import summarize as summarize_segments
 from meetingnotes.models import (
     ASK_STEP,
@@ -202,6 +202,7 @@ def label_speakers(ctx: PipelineContext, meeting: Meeting, on_progress: Progress
     # A number the person gave is kept: a quiet participant is not a fragment.
     if meeting.other_voices is None:
         found = drop_minor_speakers(found, weights)
+    found = fill_gaps(found)
     labels = final_labels([s.speaker for s in segments], found, weights)
     store.set_segment_speakers(
         ctx.conn,
