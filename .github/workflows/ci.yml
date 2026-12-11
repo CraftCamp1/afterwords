@@ -34,6 +34,26 @@ jobs:
       - run: npm run lint
       - run: npx vitest run --maxWorkers=2
 
+  # The desktop shell is Windows-only too (windows-sys), so it is checked on Windows. Without this,
+  # Rust dependency updates would pass CI without the shell ever being compiled.
+  tauri:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: ui/src-tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ui/src-tauri
+      # The shell embeds ../dist at compile time; a placeholder is enough for a check.
+      - run: mkdir -p ../dist && echo '<!doctype html>' > ../dist/index.html
+      - run: cargo check --locked --all-targets
+
   # The service is Windows-only (Credential Manager, Windows paths and audio): its tests need Windows.
   service:
     runs-on: windows-latest
