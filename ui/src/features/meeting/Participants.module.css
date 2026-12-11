@@ -1,15 +1,23 @@
+/* The same pill as the series picker above it. */
 .trigger {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   max-width: 100%;
-  min-height: 34px;
-  padding: 3px 10px 3px 4px;
-  border: 1px solid var(--hair);
+  height: 28px;
+  padding: 0 8px 0 12px;
+  border: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--field);
   color: var(--text);
   font-size: var(--fs-label);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* The avatars sit 2 px inside the pill's left end. */
+.trigger:has(.stack) {
+  padding-left: 2px;
 }
 
 .trigger:hover,
@@ -22,9 +30,14 @@
   flex: none;
 }
 
-/* Each letter overlaps the one before, with a ring in the page colour between them. */
+/* Each letter overlaps the one before, with a ring in the pill's colour between them. */
 .stack > * {
-  box-shadow: 0 0 0 2px var(--bg);
+  box-shadow: 0 0 0 2px var(--field);
+}
+
+.trigger:hover .stack > *,
+.trigger[aria-expanded='true'] .stack > * {
+  box-shadow: 0 0 0 2px var(--hover);
 }
 
 .stack > * + * {
@@ -38,9 +51,14 @@
   height: 24px;
   padding: 0 6px;
   border-radius: var(--radius-pill);
-  background: var(--field);
+  background: var(--bg);
   color: var(--muted);
   font-size: 12px;
+}
+
+/* On the pill's own colour, an unnamed avatar needs the page colour to keep its circle. */
+.stack > [class*='unnamedAvatar'] {
+  background: var(--bg);
 }
 
 .names {

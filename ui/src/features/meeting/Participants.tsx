@@ -47,11 +47,11 @@ export function Participants({ meetingId, speakers: unsorted }: { meetingId: num
           </>
         ) : (
           <>
-            <Icon name="plus" size={14} />
+            <Icon name="plus" size={12} />
             <span className={styles.names}>Add</span>
           </>
         )}
-        <Icon name="chevron" size={14} />
+        <Icon name="chevron" size={12} />
       </button>
       {open && (
         <Popover label="Participants" anchor={anchor} trigger={trigger} onClose={() => setOpen(false)} className={styles.panel}>
