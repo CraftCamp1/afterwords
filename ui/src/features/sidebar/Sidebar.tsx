@@ -263,7 +263,7 @@ function ActionItemsEntry({ open, onOpen }: { open: boolean; onOpen: () => void 
   )
 }
 
-/** Shown once a meeting series exists; series are made on a meeting's Decisions tab. */
+/** Shown once a meeting series exists; series are made under a meeting's title. */
 function DecisionLogEntry({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   const series = useSeries()
   if (!open && !series.data?.length) return null

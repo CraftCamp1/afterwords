@@ -6,12 +6,13 @@ invented sample meetings.
 
 ## The window
 
-- **Side menu** on the left: New meeting, Action items, Decision log, tags, the list of meetings,
-  and Settings at the bottom. The button beside New meeting hides the menu.
-- **Front page**: shown when no meeting is open. It has your latest meetings and your open action
-  items.
-- **Meeting page**: one meeting, with tabs for its summary, action items, your notes, the combined
-  summary and its decisions. Under the title are its tags, its series and who took part.
+- **Side menu** on the left: New meeting, Meetings, Action items, the list of recent meetings, tags,
+  and Settings at the bottom. Decision log joins it once you have a meeting series, and Standup log
+  once a series is a standup. The button beside New meeting hides the menu.
+- **Front page**: shown when no meeting is open. It has your latest meeting, earlier meetings,
+  decisions to go through and your open action items.
+- **Meeting page**: one meeting, with tabs for its summary, action items, combined summary and
+  decisions. Under the title are its tags, its series and who took part.
 
 ![The front page with the latest meetings and open action items](docs/images/front-page.png)
 
@@ -40,14 +41,16 @@ needs one, a key. The service's own pages say what to use.
 
 ## Record a meeting
 
-1. Choose **New recording** at the bottom of the window. Tell the others that you record.
+1. Choose **New recording** at the bottom of the window, or **New meeting**, then **Record now**.
+   Tell the others that you record: Settings > Recording has a sentence to copy into the invitation
+   or the chat, and so does **Copy recording notice** in a recorded meeting's ··· menu.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
    with Ctrl+V to keep a picture with them.
 3. Stop the recording. The app transcribes it on your PC and then asks your summary engine for a
    summary. The status line shows which step it is on.
 
-The first recording downloads the speech model once (about 830 MB). You can also import an audio file,
-or make a meeting with notes only and no recording.
+The first recording downloads the speech model once (about 830 MB). **New meeting** also offers
+**Notes only**, a meeting without a recording, and **From an audio file**.
 
 While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
 another program, a small recording window stays on top of the screen with the same buttons. Drag it
@@ -59,34 +62,37 @@ where you want it.
 
 | Tab or button | What it holds |
 | --- | --- |
-| Summary | The summary. Click the text to correct it. Earlier versions are kept. |
+| Summary | The summary. The pencil beside its date lets you correct it; earlier versions are kept. |
 | Action items | The meeting's action items, to tick, edit or add to. |
-| Your notes | What you typed, and the pictures you added. Click a picture to see it large. |
-| Combined summary | Your notes and notes from others, combined into one text. Edit switches to the text editor. |
-| Decisions | The decisions found in the summary, for the decision log. |
+| Combined summary | Your notes and notes from others, combined into one text. |
+| Decisions | The decisions found in the summary, to put in the decision log. |
+| Standup | For a standup series: each person's done, next and blockers, see "Standup log" below. |
+| Code | Shown when you have linked code folders, see "Code insights" below. |
 | Differences | Where the notes disagree, once notes have been compared. |
-| Transcript | Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line. |
+| Notes | Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large. |
 | Ask | Ask a question about this meeting. The answer points to the lines it builds on. |
+| Transcript | Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line. |
 
-A new summary can be written with another template or engine from the meeting's top bar. Templates
-are edited in Settings.
+**Redo summary** in the ··· menu writes a new summary, with the same or another engine. The summary
+template is edited in Settings > Templates; a change applies to the next summary.
 
-**Participants** under the title lists who took part. Add a name with the plus, and change names with
-**Rename participants**.
+**Participants** under the title shows who took part. Open it to give each speaker a name; a speaker
+still called "Speaker 1" shows as needing a name. The plus adds someone.
 
 ![A meeting with its summary and the transcript beside it](docs/images/meeting.png)
 
-![Notes with two pictures under them](docs/images/notes-pictures.png)
+![Your notes beside the summary, with two pasted pictures](docs/images/notes-pictures.png)
 
 ## Compare notes with others
 
-1. Open the meeting's **Combined summary** tab and paste the notes someone else took.
+1. Open the meeting's **Combined summary** tab, choose **Add notes** and paste the notes someone else
+   took, or open them from a Markdown or text file.
 2. Choose **Compare and combine**. You get one combined summary and a list of differences.
 3. Under **Differences**, pick which version is right where the notes disagree. The recording's own
    words are shown beside each one when there is a recording.
 4. Choose **Update combined summary with your choices**.
 
-**Compare notes** in the New meeting menu does the same without a recording, for two or more sets of
+**Compare notes** in the **New meeting** menu does the same without a recording, for two or more sets of
 pasted notes.
 
 ![The combined summary of a meeting](docs/images/combined-summary.png)
@@ -104,7 +110,7 @@ make the column wider or narrower.
 
 A decision log follows a meeting series, such as a weekly meeting with the same customer.
 
-1. On a meeting's **Decisions** tab, put the meeting in a series.
+1. Put the meeting in a series with **Series** under its title, then open its **Decisions** tab.
 2. For each decision line, choose whether it is new, changes an earlier decision, or drops one.
    Nothing goes into the log until you confirm it.
 3. **Decision log** in the side menu shows each decision of the series as it stands now. Open one to
@@ -118,35 +124,49 @@ A decision log follows a meeting series, such as a weekly meeting with the same 
 in the print dialog for a PDF). The file holds only the decisions, their dates and the series name,
 plus who decided if you tick that. It never holds anything from a transcript.
 
-![The decision log of a meeting series, one decision open with its history](docs/images/decision-log.png)
+![The decision log of a meeting series](docs/images/decision-log.png)
+
+## Standup log
+
+Make a series a standup in the **Series** menu (a new series with "standup" or "daily" in its name
+is ticked for you). Its meetings get a **Standup** tab with each person's done, next and blockers.
+They go into the **Standup log** in the side menu by themselves when the meeting is processed;
+untick what was misheard on the Standup tab and choose **Update the log**. The log shows the series
+day by day, with the plans and blockers that keep coming back.
+
+## Code insights
+
+Under Settings > Code you can link folders with code. A meeting with a summary then gets a **Code** tab with the
+places in the code that match what was discussed. Nothing is sent anywhere until you press
+**Write code insights**, which sends those pieces of code and the summary to your engine.
 
 ## Search
 
 The search box at the top of the window (Ctrl+K) searches transcripts, summaries and notes in all
-meetings. A hit opens the meeting at that place. The filters for space, tag and date also apply to
-the search.
+meetings. A hit opens the meeting at that place.
 
 ## Share a meeting
 
-The meeting's **More** menu has:
+The meeting's ··· menu has:
 
 - **Copy**: pick the parts and copy them as one text, for pasting into a chat or a notes app. Your
   choice is remembered.
-- **Export contains**: what a file holds. Executive summary, Full summary or Combined summary.
-  Exported files never hold the transcript.
-- **Send to**: Markdown file, Word file, Print or PDF, Obsidian and Logseq. A file asks which folder
-  to save in. Obsidian and Logseq show once they are set up in Settings > Export, which lists the steps.
+- **Export**: choose what the file contains (executive summary, full summary or combined summary)
+  and where it goes: Markdown file, Word file, Print or PDF, Obsidian or Logseq. A file asks which
+  folder to save in. Obsidian and Logseq can be used once they are set up in Settings > Export, which
+  lists the steps. Exported files never hold the transcript.
 
 Settings > Export has the usual folder and can export many meetings at once.
 
-![The More menu with what an export contains and where it goes](docs/images/share-menu.png)
+![The ··· menu of a meeting, with Copy and Export](docs/images/share-menu.png)
 
 ## Keep things tidy
 
-- **Spaces** keep work and private meetings apart. The side menu shows one space at a time.
-- **Tags** group meetings across spaces.
-- **Archive** hides a meeting from the list without deleting it. Settings > Old meetings can archive
-  or delete old meetings by age; both rules are off until you turn them on.
+- **Tags** group meetings, for example work and private. Pick a tag in the side menu to see only
+  its meetings.
+- **Archive** in the ··· menu hides a meeting from the list without deleting it; choose
+  **Archived** in the **Recent** menu above the meeting list to see them. Settings > Old meetings
+  can archive or delete old meetings by age; both rules are off until you turn them on.
 - **Backup** in Settings copies your meetings, settings and audio to a folder you choose.
 
 ## Good to know
@@ -155,4 +175,5 @@ Settings > Export has the usual folder and can export many meetings at once.
 - **Label speakers** tells the other participants apart. It is optional, takes extra time and can
   mix people up.
 - Pictures in notes stay in the app for now. They are not part of exported files.
-- The audio is deleted 24 hours after it is transcribed unless you change that in Settings.
+- The audio is deleted 24 hours after it is transcribed unless you change that in Settings > Audio
+  retention.

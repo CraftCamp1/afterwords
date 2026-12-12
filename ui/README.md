@@ -69,6 +69,7 @@ reads only ISO dates from a typed deadline.
 | `npm run api:types` | Regenerates `src/api/schema.d.ts` from `../service/openapi.json` |
 | `npm run api:check` | Fails when `src/api/schema.d.ts` is older than `../service/openapi.json` |
 | `npm run screenshots` | Mock-mode screenshots of the main states at 1440x900, narrow widths 1280, 1100, 1000, 760 and 720, and the side panes at their limits, light and dark, into `screenshots/` (not committed) |
+| `npm run docs:images` | The pictures in `README.md` and `GUIDE.md`, from the mock data at 1280x800 (twice the pixels), light, into `../docs/images/` |
 
 After the API changes: run `uv run meetingnotes openapi --out openapi.json` in `../service`, then
 `npm run api:types` here, and fix what the type check reports.
@@ -77,7 +78,8 @@ After the API changes: run `uv run meetingnotes openapi --out openapi.json` in `
 folder that has it (`npm root -g` after `npm i -g playwright`). It uses the installed Microsoft Edge;
 set `PW_CHANNEL=chromium` to use a browser downloaded by Playwright instead. It serves on port 5179;
 set `SCREENSHOT_PORT` when that port is taken. A name filter takes only some shots, such as
-`npm run screenshots -- backup`.
+`npm run screenshots -- backup`. `npm run docs:images` works the same way, on port 5180; run it
+after a change to a screen the guide shows, and commit the pictures.
 
 ## Layout
 

@@ -63,7 +63,7 @@ export function DecisionLogPage({ seriesId, onSeries }: Props) {
           {series.isPending && <Loading label="Loading the decision log" />}
           {series.isError && <ErrorState title="The decision log could not be loaded" error={series.error} onRetry={() => void series.refetch()} />}
           {series.data && !shown && (
-            <p className={styles.muted}>No series yet. Put a meeting in a series on its Decisions tab.</p>
+            <p className={styles.muted}>No series yet. Put a meeting in a series with Series under its title.</p>
           )}
           {shown && <SeriesLog key={shown.id} shown={shown} all={all} onSeries={onSeries} view={view} onView={setView} />}
         </div>

@@ -31,7 +31,7 @@ export function StandupLogPage() {
           {log.isError && <ErrorState title="The standup log could not be loaded" error={log.error} onRetry={() => void log.refetch()} />}
           {log.data && !shown && (
             <p className={decisions.muted}>
-              No standup series yet. On a meeting's Decisions tab, put it in a series and make the series a standup.
+              No standup series yet. Put a meeting in a series with Series under its title, and make the series a standup.
             </p>
           )}
           {shown && (
