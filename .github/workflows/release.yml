@@ -1,17 +1,21 @@
 name: Release
 
-# Push a tag such as v0.1.0 on main. The installer is built here from the tagged code, with its
-# SHA-256 and a build provenance attestation, and lands in a draft release that the maintainer
-# reads and publishes.
+# Two ways to start it, both by the maintainer:
+# - push a tag such as v0.1.0 on main, or
+# - Actions > Release > Run workflow on main (also from the GitHub phone app). The version comes from
+#   ui/package.json, and the tag is made when the draft release is published.
+# The installer is built here from that code, with its SHA-256 and a build provenance attestation,
+# and lands in a draft release that the maintainer reads and publishes.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
@@ -26,10 +30,18 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check the tag against main, the versions and the changelog
+      - name: Check the version against main, the versions and the changelog
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::The tag is not on main"; exit 1; }
-          v="${GITHUB_REF_NAME#v}"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::This commit is not on main"; exit 1; }
+          if [ "$EVENT" = workflow_dispatch ]; then
+            v="$(node -p "require('./ui/package.json').version")"
+            if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then echo "::error::v$v is already tagged"; exit 1; fi
+          else
+            v="${GITHUB_REF_NAME#v}"
+          fi
+          echo "v$v" > tag.txt
           test "$(node -p "require('./ui/package.json').version")" = "$v" || { echo "::error::ui/package.json is not at $v"; exit 1; }
           test "$(node -p "require('./ui/src-tauri/tauri.conf.json').version")" = "$v" || { echo "::error::tauri.conf.json is not at $v"; exit 1; }
           grep -qx "version = \"$v\"" ui/src-tauri/Cargo.toml || { echo "::error::Cargo.toml is not at $v"; exit 1; }
@@ -68,6 +80,7 @@ jobs:
             packaging/out/installer/*-setup.exe
             packaging/out/installer/SHA256SUMS.txt
             notes.md
+            tag.txt
 
   # Only this job can write to the repository or get a signing token, and it runs nothing from the
   # checkout: the build's install scripts never see these permissions.
@@ -92,11 +105,15 @@ jobs:
         if: ${{ !github.event.repository.private }}
         with:
           subject-path: packaging/out/installer/*-setup.exe
+      # From a tag push the tag exists; from Run workflow the draft names the tag and its commit, and
+      # GitHub makes the tag when the draft is published.
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
         run: |
-          gh release create "$TAG" --draft --verify-tag --title "AfterWords ${TAG#v}" \
+          tag="$(cat tag.txt)"
+          if [ "$EVENT" = workflow_dispatch ]; then where=(--target "$GITHUB_SHA"); else where=(--verify-tag); fi
+          gh release create "$tag" --draft "${where[@]}" --title "AfterWords ${tag#v}" \
             --notes-file notes.md packaging/out/installer/*-setup.exe packaging/out/installer/SHA256SUMS.txt
