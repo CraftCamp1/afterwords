@@ -1,5 +1,9 @@
 # AfterWords
 
+[![CI](https://github.com/miapb/afterwords/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/miapb/afterwords/actions/workflows/ci.yml)
+[![Security](https://github.com/miapb/afterwords/actions/workflows/security.yml/badge.svg?branch=dev)](https://github.com/miapb/afterwords/actions/workflows/security.yml)
+[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
+
 A Windows desktop app that records a meeting, transcribes it on your PC and writes a summary with
 action items. You can also take notes without recording, compare your notes with the recording, ask
 questions about a meeting and search across all of them.
@@ -24,11 +28,40 @@ There is no Mac or Linux version.
 
 ## Install
 
-1. Run `AfterWords_<version>_x64-setup.exe`. It installs for your user only and needs no
-   administrator rights, and nothing else has to be installed first.
-2. The installer is not code signed, so Windows shows "Windows protected your PC" the first time.
-   Choose More info, then Run anyway. Only do this for a file you got from someone you trust.
-3. Start the app and choose a summary engine on the first screen. You can change it later in Settings.
+1. Download `AfterWords_<version>_x64-setup.exe` from the
+   [latest release](https://github.com/miapb/afterwords/releases/latest).
+2. Optional but recommended: check that the file is the one the release built (see below).
+3. Run the installer. It installs for your user only and needs no administrator rights, and nothing
+   else has to be installed first.
+4. The installer is not code signed, so Windows shows "Windows protected your PC" the first time.
+   Choose More info, then Run anyway. Only do this for a file you downloaded from the release page
+   above.
+5. Start the app and choose a summary engine on the first screen. You can change it later in Settings.
+   [GUIDE.md](GUIDE.md#before-the-first-meeting-a-summary-engine) has the steps for each engine.
+
+### Check the download
+
+Each release lists the installer's SHA-256 in `SHA256SUMS.txt`. In PowerShell, in the folder you
+downloaded to:
+
+```
+Get-FileHash .\AfterWords_0.1.0_x64-setup.exe -Algorithm SHA256
+```
+
+The `Hash` it prints must match the hash in `SHA256SUMS.txt` (upper or lower case does not matter).
+Or let PowerShell compare them, with both files in the same folder:
+
+```
+(Get-FileHash .\AfterWords_0.1.0_x64-setup.exe).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
+```
+
+It prints `True` when they match. The installer is built by GitHub Actions
+from the tagged code, and the build is attested, so with the [GitHub CLI](https://cli.github.com/), signed in with
+`gh auth login`, you can also check where it came from:
+
+```
+gh attestation verify .\AfterWords_0.1.0_x64-setup.exe --repo miapb/afterwords
+```
 
 ## Summary engines
 
@@ -82,6 +115,15 @@ done by hand.
 - There is no automatic update. A new version is a new installer.
 - Old meetings are kept until you delete them, unless you turn on the rules under Settings, Old
   meetings.
+
+## Help and contributing
+
+- Questions, bugs and ideas: [Issues](https://github.com/miapb/afterwords/issues). Please never paste
+  meeting content or keys there.
+- Security problems: privately, as [SECURITY.md](SECURITY.md) describes.
+- Code: [CONTRIBUTING.md](CONTRIBUTING.md). Everyone taking part follows the
+  [Code of Conduct](CODE_OF_CONDUCT.md).
+- What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## For developers
 

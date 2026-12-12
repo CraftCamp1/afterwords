@@ -15,6 +15,29 @@ invented sample meetings.
 
 ![The front page with the latest meetings and open action items](docs/images/front-page.png)
 
+## Before the first meeting: a summary engine
+
+The app transcribes on your PC by itself, but it needs a summary engine to write summaries and answer
+questions. The first screen asks you to choose one; you can change it later in Settings.
+
+**Claude with your own API key** (the quickest to set up, paid per use):
+
+1. Make an account in the Claude Console at [platform.claude.com](https://platform.claude.com).
+2. Under Billing, add credit. Use is charged from it, per meeting summarized.
+3. Under Limits, set a monthly spend limit, so a leaked key costs no more than that.
+4. Under API keys, create a key and copy it.
+5. In AfterWords, choose **Claude (API key)** and paste the key. It is kept in Windows Credential
+   Manager, and the app never shows it again.
+
+**Ollama on this PC** (free, and the text never leaves the PC, but slower and it needs a strong PC):
+
+1. Install Ollama from [ollama.com](https://ollama.com) and start it.
+2. In a terminal, pull a model, for example `ollama pull qwen3:14b`.
+3. In AfterWords, choose **Ollama on this PC** and type the model's name.
+
+**An OpenAI-compatible service**: choose it and enter the service's address, the model and, if it
+needs one, a key. The service's own pages say what to use.
+
 ## Record a meeting
 
 1. Choose **New recording** at the bottom of the window. Tell the others that you record.

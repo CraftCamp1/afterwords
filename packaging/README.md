@@ -57,6 +57,23 @@ The steps:
 
 The installer lands in `out\installer\` (git-ignored, like everything under `out\`).
 
+## Releases
+
+Public installers are built by GitHub Actions, not on a PC (`.github/workflows/release.yml`):
+
+1. On `dev`, set the new version in `ui/package.json`, `ui/src-tauri/tauri.conf.json` and
+   `ui/src-tauri/Cargo.toml`, and move the "Unreleased" notes in `CHANGELOG.md` under a heading for
+   it with the date, such as `## [0.2.0] - 2027-01-15`.
+2. Run the checks under "Before each shared build" below.
+3. Merge `dev` into `main`, tag that commit (`git tag v0.2.0`) and push the tag.
+4. The workflow checks that the tag is on `main` and matches the versions and the changelog, runs
+   `build.ps1` on a Windows runner, writes `SHA256SUMS.txt`, attests the installer's build provenance
+   and opens a draft release with the changelog section as its notes.
+5. Install the draft's installer on a clean PC, then publish the release.
+
+The Visual C++ runtime DLLs come from the Visual Studio on the runner image. A build on your own
+PC with `build.ps1` is for testing.
+
 ## Before each shared build
 
 Testers may send their logs, and each build ships third-party code and models. Run these before an

@@ -1,0 +1,66 @@
+# Contributing to AfterWords
+
+Thanks for taking the time. AfterWords is a small project with one maintainer, so replies can take a
+few days.
+
+## Ways to help
+
+- **Report a bug or ask for a feature** with the forms under Issues. Never paste meeting text,
+  recordings, transcripts or API keys into an issue: describe the steps instead.
+- **Report a security problem** privately, as `SECURITY.md` describes, not in an issue.
+- **Send a pull request.** For anything larger than a small fix, open an issue first, so we can agree
+  on the approach before you spend time on it.
+
+## Set up
+
+You need Windows 10 or 11, [uv](https://docs.astral.sh/uv/), Node 24, and for the desktop shell Rust
+(stable, MSVC) with Visual Studio's C++ tools. The parts and how to run them:
+
+| Part | Folder | Guide |
+| --- | --- | --- |
+| Local service (Python) | `service/` | `service/README.md` |
+| Interface and desktop shell (React, Tauri) | `ui/` | `ui/README.md` |
+| Windows installer | `packaging/` | `packaging/README.md` |
+
+`npm run dev:mock` in `ui/` runs the interface with sample data and no service, which is enough for
+most interface changes.
+
+## Checks
+
+Run what CI runs for the part you changed, before you open the pull request:
+
+```
+# ui/
+npm ci
+npm run typecheck
+npm run lint
+npx vitest run
+
+# ui/src-tauri/
+cargo check --locked --all-targets
+
+# service/
+uv sync --frozen --extra audio --extra transcribe --extra openvino --extra claude-api --extra secrets
+uv run --frozen ruff check src tests
+uv run --frozen pytest -q
+```
+
+Add or change tests with the code. If you change the service's API, update `service/openapi.json`
+and run `npm run api:types` in `ui/`.
+
+## Pull requests
+
+- Branch from `dev` and open the pull request against `dev`. `main` holds released versions.
+- Keep one change per pull request, and say what it changes for the person using the app.
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), for example
+  `fix(export): keep line breaks in notes`.
+- New dependencies need a reason in the pull request, and a licence that the installer may ship
+  (`THIRD_PARTY.md`; the build stops on GPL).
+- Test data must be invented. Never commit real meetings, recordings or keys; CI scans every push for
+  secrets with gitleaks.
+- Note a user-facing change under "Unreleased" in `CHANGELOG.md`.
+
+By sending a pull request you agree that your contribution is licensed under the Apache License 2.0,
+like the rest of the project (`LICENSE`).
+
+Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).

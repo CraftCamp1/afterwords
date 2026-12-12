@@ -6,11 +6,20 @@ Please report security problems privately: on the repository's **Security** tab,
 **Report a vulnerability**. Don't open an issue, and don't include meeting text, recordings or
 API keys in the report.
 
-Say what you found, the version, and how to reproduce it.
+Say what you found, the version, and how to reproduce it. You get a first answer within a week;
+the fix and the advisory are published together.
 
 ## Supported versions
 
-AfterWords has no stable release yet. Only the latest build gets fixes.
+Only the latest release gets fixes. A fix ships as a new release, so update by installing the newest
+installer from the [releases page](https://github.com/miapb/afterwords/releases).
+
+## Checking a download
+
+Installers are only published on this repository's releases page. Each one is built by GitHub Actions
+from the tagged code, with its SHA-256 in `SHA256SUMS.txt` and a build attestation; the README
+explains how to check both. The installer is not code signed yet. Don't run an AfterWords installer
+from anywhere else.
 
 ## How the app protects your data
 

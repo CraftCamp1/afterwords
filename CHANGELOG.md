@@ -1,0 +1,31 @@
+# Changelog
+
+What changed in each release of AfterWords, newest first. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/). The section for a version is used as its release notes.
+
+## [Unreleased]
+
+## [0.1.0]
+
+The first public release.
+
+### Added
+
+- Record a meeting from your microphone and the computer's audio, with no meeting bot. Pause, stop,
+  and a small recording window that stays on top while you work in other programs.
+- Transcription on your own PC with Whisper large-v3-turbo through OpenVINO, in English, Norwegian,
+  Swedish, Danish and German. Optional speaker labels, also on the PC.
+- Summaries with action items, decisions and open questions from your choice of engine: Claude with
+  your own API key, an OpenAI-compatible service, or Ollama on your PC.
+- Notes during or without a recording, with pictures pasted in.
+- Compare your notes with notes from others, and a combined summary that shows where they disagree.
+- Ask questions about a meeting, with answers that point to the transcript lines they build on.
+- Action items across meetings, a decision log per meeting series, tags, and search across all
+  meetings.
+- Share a meeting as Markdown, Word or PDF, or send it to Obsidian or Logseq. Backups, and rules for
+  deleting old meetings.
+- A per-user Windows installer that needs no administrator rights and nothing installed first.
+
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/miapb/afterwords/releases/tag/v0.1.0
