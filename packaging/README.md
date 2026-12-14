@@ -51,9 +51,16 @@ The steps:
 7. Compiles every `.py` file to `.pyc` (`compileall --invalidation-mode unchecked-hash`). The app
    starts Python with `-B`, so it uses these files and never writes into the install folder, and
    the uninstaller can remove everything it installed.
-8. Runs `npm run tauri:build` with `tauri.installer.json` merged in (NSIS, current-user install, the
+8. `pack_pure.py` moves a few pure-Python packages (the Claude library, httpx, httpcore, h11,
+   Starlette) into `site-packages\pure-packages.zip`, with their `.pyc` files beside the `.py` ones,
+   and adds a `.pth` file so Python imports from it. The Claude library alone is thousands of small
+   files, which the installer would otherwise write one by one. Their `.dist-info` folders stay on
+   disk. A package goes on that list only if it is plain Python and reads no files beside itself; the
+   build then imports each one and stops if it does not come from the zip.
+9. Runs `npm run tauri:build` with `tauri.installer.json` merged in (NSIS, current-user install, the
    runtime and the notices as resources, and `installer-hooks.nsh`). The Tauri CLI downloads the
-   NSIS tools itself on the first run.
+   NSIS tools itself on the first run. The hooks show one status line instead of every file name
+   while installing and uninstalling.
 
 The installer lands in `out\installer\` (git-ignored, like everything under `out\`).
 

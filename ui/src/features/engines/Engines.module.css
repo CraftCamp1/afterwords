@@ -78,6 +78,19 @@
   gap: var(--space-4);
 }
 
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.presetsLabel {
+  margin-right: var(--space-1);
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

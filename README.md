@@ -71,12 +71,13 @@ your notes, and the app shows where that text goes before it is sent.
 | Engine | Where the text goes | What you need |
 | --- | --- | --- |
 | Claude (API key) | Anthropic | Your own API key |
-| OpenAI-compatible service | The address you enter | Its address, a model and, if it needs one, a key |
+| OpenAI-compatible service, such as OpenAI, OpenRouter, Groq, Mistral or LM Studio | The address you enter, or the one a button fills in | Its address, a model and, if it needs one, a key |
 | Ollama on this PC | Stays on this PC | Ollama installed separately, and a model |
 
 Keys are kept in Windows Credential Manager, never in a file. With no Claude key saved, the app uses
 the key in the `ANTHROPIC_API_KEY` environment variable, if there is one (set it before starting the
-app). Set a monthly spend limit in the Anthropic Console, so a leaked key costs no more than that.
+app). Use a key made for AfterWords alone, with a monthly spend limit in the Anthropic Console, so a
+leaked key costs no more than that. Delete it there when you stop using the app.
 
 ## Before you record
 
@@ -97,7 +98,8 @@ app). Set a monthly spend limit in the Anthropic Console, so a leaked key costs 
 
 Uninstalling removes the app and leaves these in place. To remove them too, delete the `MeetingNotes`
 folder and the speech model folder (not the whole `huggingface` folder, which other programs may use),
-and remove the `MeetingNotes` entries in Credential Manager.
+and remove the `MeetingNotes` entries in Credential Manager. The folder and the entries keep the app's
+earlier working name, MeetingNotes, so meetings recorded before the rename stay where they were.
 
 Settings has a backup of your meetings, settings and audio. It does not include keys, and restoring is
 done by hand.

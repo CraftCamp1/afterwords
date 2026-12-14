@@ -163,6 +163,13 @@ Step 'Compiling the bytecode'
 Invoke-Checked $Python @('-I', '-B', '-m', 'compileall', '-q', '-j', '0', '--invalidation-mode', 'unchecked-hash',
   '-s', $Runtime, (Join-Path $Runtime 'Lib'))
 
+Step 'Packing pure-Python packages into one file'
+# Fewer files for the installer to write one by one. Each listed package was checked to be plain
+# Python that reads no files beside itself (packaging/pack_pure.py).
+$Packed = @('anthropic', 'httpx', 'httpcore', 'h11', 'starlette')
+Invoke-Checked $Python (@('-I', '-B', (Join-Path $PSScriptRoot 'pack_pure.py'), $Runtime) + $Packed)
+Write-Host "    $((Get-ChildItem $Runtime -Recurse -File).Count) files in the runtime"
+
 if ($SkipTauri) { return }
 
 Step 'Building the desktop app and the installer'

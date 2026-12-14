@@ -6,6 +6,13 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The installer writes far fewer files and shows one status line instead of every file name.
+- Buttons fill in the address of OpenAI, OpenRouter, Groq, Mistral or LM Studio for the
+  OpenAI-compatible engine.
+- The API key field says where the key is kept and where it is sent.
+
 ## [0.1.0]
 
 The first public release.

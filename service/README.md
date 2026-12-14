@@ -1,6 +1,6 @@
 # meetingnotes service
 
-The local service of the meeting notes app. It records a meeting as two audio tracks (your microphone
+The local service of AfterWords. It records a meeting as two audio tracks (your microphone
 and the computer audio), transcribes them on this PC with OpenVINO (or faster-whisper), merges them into one
 transcript and writes a summary with the chosen engine (Ollama on this PC, Claude with your
 own API key, or any OpenAI-compatible service). Everything is stored in one SQLite file. A command-line tool drives it today; the desktop app

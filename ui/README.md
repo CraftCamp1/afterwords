@@ -1,6 +1,6 @@
 # meetingnotes ui
 
-The interface of the meeting notes app: React, TypeScript (strict) and Vite. It talks only to the
+The interface of AfterWords: React, TypeScript (strict) and Vite. It talks only to the
 local service in `../service` over its HTTP API. It runs in a browser during development and as a
 desktop app in the Tauri shell in `src-tauri/` (see "Desktop app" below).
 
