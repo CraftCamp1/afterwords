@@ -135,6 +135,7 @@ function originOf(value: string): string {
 const problem = (status: number, detail: string) => HttpResponse.json({ detail }, { status })
 const json = (body: JsonBodyType, status = 200) => HttpResponse.json(body, { status })
 const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z')
+const DAY_MS = 24 * 60 * 60_000
 
 const HITS_PER_MEETING = 5
 
@@ -1079,7 +1080,20 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       automatic_keep: 5,
       retention_count: 0,
       retention_keep: 3,
+      every_days: b.everyDays,
+      next_due_at: nextBackupDue(b),
+      scheduled_keep: 4,
+      // As the service: there are meetings and no backup finished in the last 7 days.
+      remind:
+        !running &&
+        db.meetings.length > 0 &&
+        (!b.last || Date.now() - new Date(b.last.created_at).getTime() >= 7 * DAY_MS),
     }
+  }
+  const nextBackupDue = (b: typeof db.backup): string | null => {
+    if (b.everyDays === 0) return null
+    const due = b.last ? new Date(b.last.created_at).getTime() + b.everyDays * DAY_MS : Date.now()
+    return iso(new Date(Math.max(due, Date.now())))
   }
   const defaultSpace = () => (db.spaces.some((s) => s.key === db.settings.default_space) ? db.settings.default_space : (db.spaces[0]?.key ?? ''))
   const spaceFolder = (s: MockSpace) => s.export_dir || exportFolder()
@@ -3008,6 +3022,13 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const refused = folder ? backupRule(folder) : null
       if (refused) return problem(409, refused)
       db.backup.folder = folder
+      return json(backupStatus())
+    }),
+
+    http.put(url('/backup/schedule'), async ({ request }) => {
+      const everyDays = ((await request.json()) as { every_days: number }).every_days
+      if (everyDays !== 0 && everyDays !== 1 && everyDays !== 7) return problem(422, 'Choose 0, 1 or 7 days.')
+      db.backup.everyDays = everyDays
       return json(backupStatus())
     }),
 

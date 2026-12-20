@@ -2001,6 +2001,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backup/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Backup Schedule
+         * @description How often a full backup is made by itself to the chosen folder: every 7 days (the default),
+         *     every day, or never (0).
+         */
+        put: operations["setBackupSchedule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recording/start": {
         parameters: {
             query?: never;
@@ -2309,6 +2330,15 @@ export interface components {
              */
             progress: number;
         };
+        /** BackupScheduleChoice */
+        BackupScheduleChoice: {
+            /**
+             * Every Days
+             * @description 7: weekly; 1: daily; 0: no scheduled backups
+             * @enum {integer}
+             */
+            every_days: 0 | 1 | 7;
+        };
         /** BackupStatus */
         BackupStatus: {
             /**
@@ -2350,6 +2380,30 @@ export interface components {
              * @default 0
              */
             retention_keep: number;
+            /**
+             * Every Days
+             * @description Days between scheduled backups to the chosen folder; 0 is off
+             * @default 7
+             * @enum {integer}
+             */
+            every_days: 0 | 1 | 7;
+            /**
+             * Next Due At
+             * @description When the next scheduled backup is due (UTC); the current time when it is due now. Null when the schedule is off. It is made only while the app runs and no meeting records
+             */
+            next_due_at?: string | null;
+            /**
+             * Scheduled Keep
+             * @description How many scheduled backups stay in the folder; backups made by hand all stay
+             * @default 0
+             */
+            scheduled_keep: number;
+            /**
+             * Remind
+             * @description There are meetings and no full backup finished in the last 7 days: show a reminder
+             * @default false
+             */
+            remind: boolean;
         };
         /** BatchExportRequest */
         BatchExportRequest: {
@@ -11980,6 +12034,57 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    setBackupSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupScheduleChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

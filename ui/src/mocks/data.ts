@@ -40,6 +40,7 @@ export type Scenario =
   | 'nobackup'
   | 'backuprunning'
   | 'backupfailed'
+  | 'backupold'
   | 'newpc'
   | 'retention'
   | 'standup'
@@ -202,6 +203,7 @@ export interface MockBackup {
   automaticCount: number
   /** For trying a failed backup: the sentence the next run fails with. */
   failNext: string | null
+  everyDays: 0 | 1 | 7
 }
 
 const MIN = 60_000
@@ -1225,11 +1227,15 @@ function createBackup(scenario: Scenario, now: Date): MockBackup {
     runMs: 3000,
     automaticCount: never ? 0 : 2,
     failNext: null,
+    everyDays: 7,
   }
   if (scenario === 'backuprunning') {
     // Long enough to look at; started a while ago so the bar is part way.
     backup.runMs = 10 * 60_000
     backup.running = { startedAt: Date.now() - 4 * 60_000, bytesTotal: BACKUP_BYTES, filesTotal: 214 }
+  }
+  if (scenario === 'backupold') {
+    backup.last = backupRecord(MOCK_BACKUP_DIR, new Date(now.getTime() - 9 * 24 * HOUR))
   }
   if (scenario === 'backupfailed') {
     backup.lastFailure = {

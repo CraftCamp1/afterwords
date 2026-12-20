@@ -39,3 +39,27 @@ export function endText(after: BackupStatus): string {
   if (after.last_failure) return `The backup failed. ${after.last_failure.error}`
   return after.last ? `Backup finished: ${formatSize(after.last.bytes)}.` : 'The backup ended.'
 }
+
+export const SCHEDULE_OPTIONS = [
+  { value: '7', label: 'Every week' },
+  { value: '1', label: 'Every day' },
+  { value: '0', label: 'Off' },
+] as const
+
+/** When the next scheduled backup comes, for the hint under the schedule. */
+export function scheduleText(status: BackupStatus, now = new Date(), locale?: string): string {
+  if (status.every_days === 0 || !status.next_due_at) return 'Backups are made only when you press Back up now.'
+  if (status.folder === '') return 'Choose a backup folder to start the scheduled backups.'
+  const due = new Date(status.next_due_at)
+  const when = due.getTime() <= now.getTime() ? 'soon, while AfterWords is open' : formatDateTime(due, locale)
+  return `Next backup: ${when}. It does not start while a meeting records. The newest ${status.scheduled_keep} scheduled backups are kept; backups you make with Back up now are never removed.`
+}
+
+/** The reminder line: why the person should back up now. */
+export function reminderText(status: BackupStatus, now = new Date()): string {
+  if (!status.last) return 'Your meetings have never been backed up.'
+  const days = Math.floor((now.getTime() - new Date(status.last.created_at).getTime()) / 86_400_000)
+  return days >= 1
+    ? `Your meetings were last backed up ${days} ${days === 1 ? 'day' : 'days'} ago.`
+    : 'Your meetings have not been backed up recently.'
+}

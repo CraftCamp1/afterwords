@@ -14,6 +14,7 @@ const SCENARIOS: readonly Scenario[] = [
   'nobackup',
   'backuprunning',
   'backupfailed',
+  'backupold',
   'newpc',
   'retention',
   'standup',

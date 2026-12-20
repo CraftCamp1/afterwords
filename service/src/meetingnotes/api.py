@@ -31,6 +31,7 @@ from meetingnotes import api_models as m
 from meetingnotes import (
     audio_import,
     backup,
+    backup_scheduler,
     clips,
     coderepos,
     config,
@@ -159,6 +160,8 @@ class _State:
     stop_backfill: threading.Event = dataclasses.field(default_factory=threading.Event)
     retention: threading.Thread | None = None
     stop_retention: threading.Event = dataclasses.field(default_factory=threading.Event)
+    backup_schedule: threading.Thread | None = None
+    stop_backup_schedule: threading.Event = dataclasses.field(default_factory=threading.Event)
 
 
 @dataclass
@@ -313,6 +316,11 @@ def _code_matches(conn: sqlite3.Connection, meeting_id: int) -> m.CodeMatches:
             "topics": [topics[i] for i in sorted(topics)],
         }
     )
+
+
+def _utc_text(value: datetime) -> str:
+    """A time as the backup records hold it: UTC, to the second, with Z."""
+    return value.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def _record(model: type[RecordT], value: dict[str, Any] | None) -> RecordT | None:
@@ -485,11 +493,15 @@ def create_app(
     run_jobs: bool = True,
     worker: Worker | None = None,
     retention_schedule: bool | None = None,
+    backup_schedule: bool | None = None,
 ) -> FastAPI:
     """run_jobs starts the job worker as a child process; tests pass their own worker or run_jobs=False.
-    The daily retention run follows run_jobs unless retention_schedule says otherwise."""
+    The daily retention run and the scheduled backups follow run_jobs unless retention_schedule and
+    backup_schedule say otherwise."""
     if retention_schedule is None:
         retention_schedule = run_jobs
+    if backup_schedule is None:
+        backup_schedule = run_jobs
     if len(token) < MIN_TOKEN_CHARS:
         raise ValueError(f"token must be at least {MIN_TOKEN_CHARS} characters")
     origins = list(allowed_origins)
@@ -570,6 +582,15 @@ def create_app(
             scheduler = retention.Scheduler(_retention_run, state.stop_retention)
             state.retention = threading.Thread(target=scheduler.loop, name="retention", daemon=True)
             state.retention.start()
+        if backup_schedule:
+            backups = backup_scheduler.Scheduler(
+                scheduled_backup,
+                state.stop_backup_schedule.wait,
+                # A new folder or schedule is tried at the next look, not after the wait for a retry.
+                changed=lambda: (deps.settings.backup_dir, deps.settings.backup_every_days),
+            )
+            state.backup_schedule = threading.Thread(target=backups.loop, name="backup-schedule", daemon=True)
+            state.backup_schedule.start()
         if worker is not None or run_jobs:
             state.worker = worker or WorkerProcess(deps.data_dir, drop_env=(TOKEN_ENV,))
             state.worker.start()
@@ -594,10 +615,13 @@ def create_app(
                 state.retention.join(RETENTION_STOP_TIMEOUT_S)
             for thread in list(state.index_threads.values()):
                 thread.join(INDEX_STOP_TIMEOUT_S)
+            state.stop_backup_schedule.set()
             state.stop_backup.set()
             running = state.backup
             if running is not None and running.thread is not None:
                 running.thread.join(BACKUP_STOP_TIMEOUT_S)
+            if state.backup_schedule is not None:
+                state.backup_schedule.join(BACKUP_STOP_TIMEOUT_S)
             if state.worker is not None:
                 state.worker.stop()
             state.conn.close()
@@ -3058,12 +3082,20 @@ def create_app(
         failure = _record(m.BackupFailure, failure_record)
         if failure is not None and last is not None and failure.at < last.created_at:
             failure = None
+        now = datetime.now(UTC)
+        last_at = backup.parse_time(last.created_at) if last else None
+        next_at = backup.next_due(last_at, settings.backup_every_days, now)
         return m.BackupStatus(
             folder=settings.backup_dir,
             folder_problem=problem,
             running=running,
             last=last,
             last_failure=failure,
+            every_days=cast(m.BackupEveryDays, settings.backup_every_days),
+            next_due_at=_utc_text(next_at) if next_at else None,
+            scheduled_keep=backup.SCHEDULED_KEEP,
+            remind=current is None
+            and backup.needs_reminder(last_at, backup.has_meetings(deps.data_dir), now),
             automatic_folder=str(safety.auto_folder(deps.data_dir)),
             automatic_count=len(safety.list_auto_backups(deps.data_dir)),
             automatic_keep=safety.AUTO_KEEP,
@@ -3127,6 +3159,48 @@ def create_app(
             pass  # the run remembers its failure in last-backup.json
         finally:
             state.backup = None
+
+    @app.put("/backup/schedule", operation_id="setBackupSchedule", tags=["backup"], responses={
+        503: _PROBLEM,
+    })
+    def set_backup_schedule(body: m.BackupScheduleChoice) -> m.BackupStatus:
+        """How often a full backup is made by itself to the chosen folder: every 7 days (the default),
+        every day, or never (0)."""
+        save_settings({"backup_every_days": body.every_days})
+        return backup_status()
+
+    def scheduled_backup() -> backup_scheduler.Outcome:
+        """One look of the schedule, in its own thread: makes the backup there when one is due."""
+        settings = deps.settings
+        if settings.backup_every_days <= 0 or not settings.backup_dir:
+            return "off"
+        last_at = backup.last_backup_at(deps.data_dir)
+        if not backup.is_due(last_at, settings.backup_every_days, datetime.now(UTC)):
+            return "not_due"
+        if state.session is not None:
+            return "busy"  # never started while recording: tried again at the next look
+        with state.backup_starting:
+            if state.backup is not None:
+                return "busy"
+            try:
+                target = backup.check_folder(settings.backup_dir, deps.data_dir, settings, space_folders())
+                plan = backup.make_plan(deps.data_dir)
+                run = backup.BackupRun(plan, deps.data_dir, target, trigger="scheduled")
+            except backup.BackupBusy:
+                return "busy"  # one from the command line: tried again at the next look
+            except backup.BackupRefused:
+                log.info("scheduled backup not started: the folder or the data cannot be used now")
+                return "refused"
+            current = _Backup(run=run, started_at=backup.utc_now_text(), thread=threading.current_thread())
+            state.backup = current
+        log.info("scheduled backup started: %d files, %d bytes", plan.file_count, plan.total_bytes)
+        try:
+            run.run(stop=state.stop_backup)
+        except backup.BackupError:
+            return "failed"  # remembered in last-backup.json, shown in Settings
+        finally:
+            state.backup = None
+        return "done"
 
     # Recording
 

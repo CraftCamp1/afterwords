@@ -101,8 +101,8 @@ folder and the speech model folder (not the whole `huggingface` folder, which ot
 and remove the `MeetingNotes` entries in Credential Manager. The folder and the entries keep the app's
 earlier working name, MeetingNotes, so meetings recorded before the rename stay where they were.
 
-Settings has a backup of your meetings, settings and audio. It does not include keys, and restoring is
-done by hand.
+Settings has a backup of your meetings, settings and audio, made every week by itself once you choose a
+folder, and whenever you press Back up now. It does not include keys, and restoring is done by hand.
 
 ## Limits
 

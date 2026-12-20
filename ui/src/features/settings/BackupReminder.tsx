@@ -1,0 +1,85 @@
+import { use, useId, useState } from 'react'
+import { errorText } from '../../api/errors'
+import { useBackup, useStartBackup } from '../../api/queries'
+import { OpenSettingsContext } from '../../app/openSettings'
+import { Button } from '../../components/Button'
+import { reminderText } from '../../lib/backup'
+import styles from './BackupReminder.module.css'
+
+export const REMINDER_SNOOZE_KEY = 'meetingnotes.backupReminderSnoozedUntil'
+const SNOOZE_MS = 24 * 60 * 60_000
+
+function readSnooze(): number {
+  try {
+    return Number(window.localStorage.getItem(REMINDER_SNOOZE_KEY)) || 0
+  } catch {
+    return 0
+  }
+}
+
+/** Shown when there are meetings and no full backup finished in the last 7 days. */
+export function BackupReminder() {
+  const status = useBackup()
+  const start = useStartBackup()
+  const openSettings = use(OpenSettingsContext)
+  const titleId = useId()
+  const [snoozedUntil, setSnoozedUntil] = useState(readSnooze)
+  const [message, setMessage] = useState('')
+  const data = status.data
+  // Compared with the time of the last fetch, which comes every few minutes: the reminder returns by itself.
+  const shown = data != null && data.remind && !data.running && status.dataUpdatedAt >= snoozedUntil
+
+  const snooze = () => {
+    const until = Date.now() + SNOOZE_MS
+    setSnoozedUntil(until)
+    try {
+      window.localStorage.setItem(REMINDER_SNOOZE_KEY, String(until))
+    } catch {
+      // Kept for this session only.
+    }
+    setMessage('The backup reminder comes back tomorrow.')
+  }
+
+  const backUp = () => {
+    if (start.isPending) return
+    start.mutate(undefined, {
+      onSuccess: () => setMessage('Backup started. Settings show how far it is.'),
+    })
+  }
+
+  return (
+    <>
+      {shown && (
+        <section className={styles.reminder} aria-labelledby={titleId}>
+          <p id={titleId} className={styles.title}>
+            Back up your meetings
+          </p>
+          <p className={styles.text}>{reminderText(data)}</p>
+          <div className={styles.actions}>
+            {data.folder !== '' && data.folder_problem == null ? (
+              <Button size="sm" aria-disabled={start.isPending} onClick={backUp}>
+                Back up now
+              </Button>
+            ) : (
+              <Button size="sm" onClick={() => openSettings('backup')}>
+                {data.folder === '' ? 'Choose a backup folder' : 'Open backup settings'}
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={snooze}>
+              Remind me tomorrow
+            </Button>
+          </div>
+          {start.isError && (
+            <p className={styles.text} role="alert">
+              {errorText(start.error)}
+            </p>
+          )}
+          {data.folder !== '' && data.folder_problem && <p className={styles.text}>{data.folder_problem}</p>}
+        </section>
+      )}
+      <p className="visually-hidden" role="status">
+        {message}
+      </p>
+    </>
+  )
+}
