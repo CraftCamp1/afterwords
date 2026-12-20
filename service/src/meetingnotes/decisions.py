@@ -372,7 +372,6 @@ def _add(
 ) -> Version:
     if decision_id is None and kind != "agreed":
         raise DecisionError("say which decision was changed or dropped")
-    now = store.now_iso()
     conn.execute("BEGIN IMMEDIATE")
     try:
         done = conn.execute(
@@ -382,33 +381,98 @@ def _add(
         ).fetchone()
         if done is not None:
             raise DecisionError("this line is in the log already")
-        if decision_id is None:
-            number = conn.execute(
-                "SELECT COALESCE(MAX(number), 0) + 1 FROM decisions WHERE series_id = ?", (series_id,)
-            ).fetchone()[0]
-            decision_id = conn.execute(
-                "INSERT INTO decisions (series_id, number, title, status, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (series_id, number, text.title_of(body), kind, now, now),
-            ).lastrowid
-        else:
-            row = conn.execute("SELECT series_id FROM decisions WHERE id = ?", (decision_id,)).fetchone()
-            if row is None or row["series_id"] != series_id:
-                raise DecisionError("that decision is not in this series")
-        version_id = conn.execute(
-            "INSERT INTO decision_versions"
-            " (decision_id, meeting_id, kind, text, person, decided_on, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (decision_id, meeting_id, kind, body, person, decided_on, now),
-        ).lastrowid
-        _refresh(conn, decision_id, now)
-        if candidate_key and meeting_id is not None:
-            _mark(conn, meeting_id, candidate_key, "recorded", version_id)
+        version_id = _insert(
+            conn, series_id, decided_on, kind, body, person, decision_id, meeting_id, candidate_key
+        )
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
         raise
     return _versions(conn, "v.id = ?", (version_id,), "v.id")[0]
+
+
+def _insert(
+    conn: sqlite3.Connection,
+    series_id: int,
+    decided_on: str,
+    kind: Kind,
+    body: str,
+    person: str | None,
+    decision_id: int | None,
+    meeting_id: int | None,
+    candidate_key: str | None,
+) -> int:
+    now = store.now_iso()
+    if decision_id is None:
+        number = conn.execute(
+            "SELECT COALESCE(MAX(number), 0) + 1 FROM decisions WHERE series_id = ?", (series_id,)
+        ).fetchone()[0]
+        decision_id = conn.execute(
+            "INSERT INTO decisions (series_id, number, title, status, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (series_id, number, text.title_of(body), kind, now, now),
+        ).lastrowid
+    else:
+        row = conn.execute("SELECT series_id FROM decisions WHERE id = ?", (decision_id,)).fetchone()
+        if row is None or row["series_id"] != series_id:
+            raise DecisionError("that decision is not in this series")
+    version_id = conn.execute(
+        "INSERT INTO decision_versions"
+        " (decision_id, meeting_id, kind, text, person, decided_on, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (decision_id, meeting_id, kind, body, person, decided_on, now),
+    ).lastrowid
+    _refresh(conn, decision_id, now)
+    if candidate_key and meeting_id is not None:
+        _mark(conn, meeting_id, candidate_key, "recorded", version_id)
+    return version_id
+
+
+def log_found_if_new(conn: sqlite3.Connection, meeting_id: int) -> int:
+    """Logs the meeting's new decisions and marks the ones said before, when nobody has said anything
+    about its lines yet, so a redo keeps the person's choices. Changed and dropped stay for the person
+    to confirm. Returns how many lines were settled."""
+    meeting = store.get_meeting(conn, meeting_id)
+    if meeting.series_id is None:
+        return 0
+    decided_on = meeting_date(meeting.started_at).isoformat()
+    settled = 0
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        # Read inside the write lock, so a choice or decision saved meanwhile is never overwritten.
+        touched = conn.execute(
+            "SELECT 1 FROM decision_candidates WHERE meeting_id = ?"
+            " UNION ALL SELECT 1 FROM decision_versions WHERE meeting_id = ?",
+            (meeting_id, meeting_id),
+        ).fetchone()
+        if touched is None:
+            lines = text.extract(_source_text(conn, meeting_id))[: text.MAX_JUDGED]
+            standing = {decision_id for decision_id, _, _ in _standing(conn, meeting)}
+            judged = _judgements(conn, meeting_id)
+            for line in lines:
+                kind, about = judged.get(line.key, (None, None))
+                # With nothing in the log yet, every line is new without asking the engine.
+                if kind == "new" or (kind is None and not standing):
+                    _insert(
+                        conn,
+                        meeting.series_id,
+                        decided_on,
+                        "agreed",
+                        line.text,
+                        None,
+                        None,
+                        meeting_id,
+                        line.key,
+                    )
+                    settled += 1
+                elif kind == "same" and about in standing:
+                    _mark(conn, meeting_id, line.key, "same", None)
+                    settled += 1
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    return settled
 
 
 def _refresh(conn: sqlite3.Connection, decision_id: int, now: str) -> None:

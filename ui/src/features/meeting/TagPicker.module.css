@@ -58,23 +58,41 @@
   opacity: 1;
 }
 
+/* Same pill as the series and participants triggers beside it. */
+.addPill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--field);
+  color: var(--text);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 .add {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border: 0;
   border-radius: 50%;
-  background: transparent;
-  color: var(--muted);
+  background: var(--field);
+  color: var(--text);
 }
 
+.addPill:hover,
+.addPill[aria-expanded='true'],
 .add:hover,
 .add[aria-expanded='true'] {
   background: var(--hover);
-  color: var(--text);
 }
 
 .form {

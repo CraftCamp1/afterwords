@@ -12,6 +12,9 @@ What changed in each release of AfterWords, newest first. The format follows
 - Buttons fill in the address of OpenAI, OpenRouter, Groq, Mistral or LM Studio for the
   OpenAI-compatible engine.
 - The API key field says where the key is kept and where it is sent.
+- New decisions in a series meeting go into the decision log by themselves, and repeats are
+  marked. Changed and dropped decisions still wait for you to confirm.
+- "Add tags" is a pill, like the series and participants pills beside it.
 
 ## [0.1.0]
 

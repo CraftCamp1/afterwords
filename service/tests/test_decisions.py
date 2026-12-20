@@ -467,3 +467,37 @@ def test_an_engine_outside_this_pc_only_sees_decisions_from_meetings_it_already_
             assert [r[0] for r in kinds] == ["changed"]
         finally:
             conn.close()
+
+
+def test_new_decisions_are_logged_and_repeats_marked_but_changes_wait_for_the_person(deps):
+    with client_for(deps) as client:
+        first, second, (delivery, weekly) = judged_log(client, deps)
+        conn = deps.connect()
+        try:
+            decisions.judge(conn, second, FakeEngine(reply="1: changed 1\n2: same 2\n3: new"))
+            assert decisions.log_found_if_new(conn, second) == 2
+            found = client.get(f"/meetings/{second}/decisions").json()["found"]
+            assert [f["outcome"] for f in found] == [None, "same", "recorded"]
+            log = client.get(f"/series/{store.get_meeting(conn, second).series_id}/decisions").json()
+            assert len(log) == 3 and log[-1]["versions"][0]["meeting_title"] == "Customer sync"
+            # A redo keeps what is there, and what the person settled since.
+            decisions.set_aside(conn, second, found[0]["key"], "ignored")
+            assert decisions.log_found_if_new(conn, second) == 0
+            assert len(client.get(f"/series/{log[0]['series_id']}/decisions").json()) == 3
+        finally:
+            conn.close()
+
+
+def test_with_an_empty_log_every_line_of_the_first_meeting_is_logged(deps):
+    with client_for(deps) as client:
+        meeting = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00")
+        series = client.post("/series", json={"name": "Customer X"}).json()["id"]
+        conn = deps.connect()
+        try:
+            assert decisions.log_found_if_new(conn, meeting) == 0
+            client.put(f"/meetings/{meeting}/series", json={"series_id": series})
+            assert decisions.log_found_if_new(conn, meeting) == 2
+            titles = [d["title"] for d in client.get(f"/series/{series}/decisions").json()]
+            assert len(titles) == 2
+        finally:
+            conn.close()
