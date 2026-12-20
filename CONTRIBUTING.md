@@ -51,6 +51,12 @@ and run `npm run api:types` in `ui/`.
 ## Pull requests
 
 - Branch from `dev` and open the pull request against `dev`. `main` holds released versions.
+- Name the branch `<type>/<short-name>`: the type is the Conventional Commits type of the change,
+  and the short name is a few lowercase words joined by hyphens, for example `fix/flaky-decisions-test`
+  or `feat/meeting-tags`. Add the issue number when there is one: `fix/16-auto-update`.
+  Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`.
+  Branches made by tools keep their own names (`dependabot/...`, `claude/...`).
+- The branch is deleted when its pull request is merged, so start each change from a fresh `dev`.
 - Keep one change per pull request, and say what it changes for the person using the app.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), for example
   `fix(export): keep line breaks in notes`.
