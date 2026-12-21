@@ -14500,6 +14500,22 @@
           "system_active": {
             "type": "boolean",
             "title": "System Active"
+          },
+          "save_problem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "disk_full",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Problem",
+            "description": "Why the audio is not being saved right now; null when it is. The recorder keeps trying"
           }
         },
         "type": "object",
@@ -14509,7 +14525,8 @@
           "state",
           "elapsed_ms",
           "mic_active",
-          "system_active"
+          "system_active",
+          "save_problem"
         ],
         "title": "RecordingStatus"
       },

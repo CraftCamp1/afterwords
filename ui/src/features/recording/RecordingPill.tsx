@@ -7,7 +7,7 @@ import { Icon } from '../../components/Icon'
 import { APP_NAME } from '../../lib/appName'
 import { cx } from '../../lib/cx'
 import { barScales, noSignalText } from '../../lib/levels'
-import { recordedTracks } from '../../lib/status'
+import { recordedTracks, saveProblemText } from '../../lib/status'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { formatClock, formatTime } from '../../lib/format'
 import styles from './RecordingPill.module.css'
@@ -117,7 +117,8 @@ function LiveControls({ recording, reducedMotion }: { recording: RecordingStatus
   const error = pause.error ?? resume.error ?? stop.error
   const clock = formatClock(recording.elapsed_ms)
   const levels = useRecordingLevels(!paused, reducedMotion ? LEVELS_REDUCED_MS : LEVELS_MS)
-  const hint = error ? null : noSignalText(levels)
+  const unsaved = error ? null : saveProblemText(recording.save_problem)
+  const hint = error || unsaved ? null : noSignalText(levels)
   return (
     <>
       <div className={cx(styles.content, styles.live)}>
@@ -148,6 +149,11 @@ function LiveControls({ recording, reducedMotion }: { recording: RecordingStatus
       {error && (
         <p className={styles.error} role="alert">
           {errorText(error)}
+        </p>
+      )}
+      {unsaved && (
+        <p className={styles.error} role="alert">
+          {unsaved.full}
         </p>
       )}
       <div className={styles.hintRegion} aria-live="polite">

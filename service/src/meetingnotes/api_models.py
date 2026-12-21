@@ -820,6 +820,9 @@ class RecordingStatus(BaseModel):
     elapsed_ms: int
     mic_active: bool
     system_active: bool
+    save_problem: Literal["disk_full", "other"] | None = Field(
+        description="Why the audio is not being saved right now; null when it is. The recorder keeps trying"
+    )
 
 
 class SourceLevel(BaseModel):
