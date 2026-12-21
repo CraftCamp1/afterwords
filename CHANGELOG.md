@@ -6,6 +6,8 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-21
+
 ### Added
 
 - Backups run by themselves every week to the backup folder you chose, or every day if you prefer.
@@ -48,5 +50,6 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/miapb/afterwords/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/miapb/afterwords/releases/tag/v0.1.0
