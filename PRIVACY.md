@@ -30,7 +30,8 @@ lost or stolen PC does not expose your meetings.
 | Pieces of code from folders you linked, and the summary | The summary engine you chose | Only when you press "Write code insights" |
 | A request for the speech model files | Hugging Face | Once, the first time a meeting is transcribed |
 | A request for the speaker model files | GitHub | Once, the first time you use "Label speakers" |
-| Pages you export, and backups (which include the audio) | The folder or Logseq graph you chose, which may be a shared or synced drive | When you export or back up |
+| A request for the latest version number, and the installer when you choose Restart and update | GitHub | Once a day while the app runs, and when you press Check for updates |
+| Pages you export, and backups (which include the audio) | The folder or Logseq graph you chose, which may be a shared or synced drive | When you export or back up, and by itself on the backup schedule (weekly unless you change it) |
 
 The app never sends sound to a service. With an engine on this PC, such as Ollama, the text is not sent
 anywhere either.

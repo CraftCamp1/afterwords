@@ -1,14 +1,14 @@
 import { useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
-import { useBackup, useSetBackupFolder, useStartBackup } from '../../api/queries'
+import { useBackup, useSetBackupFolder, useSetBackupSchedule, useStartBackup } from '../../api/queries'
 import type { BackupStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { ProgressBar } from '../../components/ProgressBar'
 import { ErrorState, Loading } from '../../components/States'
-import { endText, lastBackupText, progressText, skippedText } from '../../lib/backup'
+import { SCHEDULE_OPTIONS, endText, lastBackupText, progressText, scheduleText, skippedText } from '../../lib/backup'
 import { cleanFolder } from '../../lib/code'
 import { ChooseFolder } from './ChooseFolder'
-import { TextField } from './fields'
+import { SelectField, TextField } from './fields'
 import styles from './SettingsPage.module.css'
 
 export function BackupSettings() {
@@ -20,7 +20,8 @@ export function BackupSettings() {
         Backup
       </h2>
       <p className={styles.sectionText}>
-        Copies the database, settings and audio to a new folder inside the one you choose.
+        Copies the database, settings and audio to a new folder inside the one you choose, on a schedule and when
+        you press Back up now.
       </p>
       {status.isPending && <Loading label="Loading the backup status" />}
       {status.isError && <ErrorState error={status.error} onRetry={() => void status.refetch()} />}
@@ -31,6 +32,7 @@ export function BackupSettings() {
 
 function Backup({ status, onRemoved }: { status: BackupStatus; onRemoved: () => void }) {
   const setFolder = useSetBackupFolder()
+  const setSchedule = useSetBackupSchedule()
   const start = useStartBackup()
   // null while the field is not being edited: it then follows the saved folder.
   const [draft, setDraft] = useState<string | null>(null)
@@ -108,6 +110,18 @@ function Backup({ status, onRemoved }: { status: BackupStatus; onRemoved: () => 
         )}
         {!setFolder.isError && status.folder !== '' && status.folder_problem && (
           <p className={styles.warning}>{status.folder_problem}</p>
+        )}
+        <SelectField
+          label="Back up automatically"
+          hint={scheduleText(status)}
+          value={String(status.every_days)}
+          options={SCHEDULE_OPTIONS}
+          onChange={(v) => setSchedule.mutate(Number(v) as 0 | 1 | 7)}
+        />
+        {setSchedule.isError && (
+          <p className={styles.error} role="alert">
+            {errorText(setSchedule.error)}
+          </p>
         )}
       </div>
 

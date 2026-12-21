@@ -18,6 +18,9 @@
     "allow-restart-service",
     "allow-notes-flushed",
     "allow-pick-folder",
-    "allow-pick-audio-file"
+    "allow-pick-audio-file",
+    "allow-check-for-update",
+    "allow-pending-update",
+    "allow-install-update"
   ]
 }

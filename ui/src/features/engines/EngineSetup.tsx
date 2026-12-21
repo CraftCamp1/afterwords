@@ -39,6 +39,15 @@ const EXPLAIN: Partial<Record<EngineName, string>> = {
 
 type FieldName = keyof EnginePatch | 'ollama_url'
 
+// Services that answer like OpenAI's API; picking one fills in the address and the name.
+const PRESETS = [
+  { name: 'OpenAI', url: 'https://api.openai.com/v1' },
+  { name: 'OpenRouter', url: 'https://openrouter.ai/api/v1' },
+  { name: 'Groq', url: 'https://api.groq.com/openai/v1' },
+  { name: 'Mistral', url: 'https://api.mistral.ai/v1' },
+  { name: 'LM Studio', url: 'http://localhost:1234/v1' },
+] as const
+
 /** The fields, key and test of one engine; the same in Settings and in the first-run setup. */
 export function EngineSetup({ status }: { status: EngineStatus }) {
   // One polite live line per engine. A field error already shows under its field, so it is only read out.
@@ -93,6 +102,10 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
     return saveEngine('context_tokens', number)
   }
 
+  const fillPreset = async (preset: (typeof PRESETS)[number]) => {
+    if (await saveEngine('base_url', preset.url)) await saveEngine('display_name', preset.name)
+  }
+
   const runTest = async () => {
     setTesting(true)
     announce('Testing. This can take up to 30 seconds.')
@@ -137,12 +150,26 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
       {EXPLAIN[status.name] && <p className={styles.status}>{EXPLAIN[status.name]}</p>}
       {status.name === 'openai' ? (
         <>
+          <div className={styles.presets} role="group" aria-label="Fill in a service">
+            <span className={styles.presetsLabel}>Fill in for</span>
+            {PRESETS.map((p) => (
+              <Button
+                key={p.name}
+                size="sm"
+                variant="secondary"
+                aria-pressed={status.base_url === p.url}
+                onClick={() => void fillPreset(p)}
+              >
+                {p.name === 'LM Studio' ? 'LM Studio (this PC)' : p.name}
+              </Button>
+            ))}
+          </div>
           <div className={styles.grid}>
             {field('base_url', {
               label: 'Address',
               hint: status.key_set
-                ? 'Such as https://llm.example.test/v1. A new address needs its key again.'
-                : 'Such as https://llm.example.test/v1. Plain http only on this PC.',
+                ? 'Filled in by the buttons above, or any address that answers like OpenAI. A new address needs its key again.'
+                : 'Filled in by the buttons above, or any address that answers like OpenAI. Plain http only on this PC.',
               saved: status.base_url ?? '',
               placeholder: 'https://',
               onSave: (v) => saveEngine('base_url', v),

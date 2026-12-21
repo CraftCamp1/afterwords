@@ -166,7 +166,7 @@ function SeriesLog({ shown, all, onSeries, view, onView }: SeriesLogProps) {
       {log.isPending && <Loading label="Loading the decisions" />}
       {log.isError && <ErrorState title="The decisions could not be loaded" error={log.error} onRetry={() => void log.refetch()} />}
       {log.data && decisions.length === 0 && (
-        <p className={styles.muted}>Nothing in the log yet. Add a decision here, or on a meeting&apos;s Decisions tab.</p>
+        <p className={styles.muted}>Nothing in the log yet. New meetings in this series add their decisions when they are processed. You can also add one here, or from a meeting&apos;s Decisions tab.</p>
       )}
       {decisions.length > 0 &&
         (view === 'decision' ? (

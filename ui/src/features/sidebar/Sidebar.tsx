@@ -14,7 +14,9 @@ import type { HitFocus } from '../../lib/search'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
 import { MeetingList } from '../meetings/MeetingList'
 import { SearchResults } from '../search/SearchResults'
+import { BackupReminder } from '../settings/BackupReminder'
 import { SettingsNav } from '../settings/SettingsNav'
+import { UpdateReady } from '../updates/UpdateReady'
 import { StartMeeting } from './NewMeeting'
 import { SideTags } from './SideTags'
 import styles from './Sidebar.module.css'
@@ -226,6 +228,9 @@ export function Sidebar(props: Props) {
           before={<div className={styles.rule} />}
         />
       )}
+
+      <UpdateReady />
+      <BackupReminder />
 
       <button
         type="button"

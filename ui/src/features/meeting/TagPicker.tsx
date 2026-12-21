@@ -9,7 +9,6 @@ import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
 import { tagColor } from '../../lib/tagColor'
 import controls from '../../styles/controls.module.css'
-import bar from './MeetingTopBar.module.css'
 import styles from './TagPicker.module.css'
 
 /** The meeting's tags as pills, with a plus button that opens a popover to find, tick or create tags. */
@@ -43,14 +42,14 @@ export function TagPicker({ meeting }: { meeting: Meeting }) {
       <button
         ref={trigger}
         type="button"
-        className={cx(tagged ? styles.add : bar.ghost, 'press')}
+        className={cx(tagged ? styles.add : styles.addPill, 'press')}
         aria-label={tagged ? `Tags: ${meeting.tags.map((t) => t.name).join(', ')}` : 'Add tags'}
         title={tagged ? 'Change tags' : undefined}
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => setOpen(!open)}
       >
-        <Icon name="plus" size={14} />
+        <Icon name="plus" size={12} />
         {!tagged && <span>Add tags</span>}
       </button>
       {open && (

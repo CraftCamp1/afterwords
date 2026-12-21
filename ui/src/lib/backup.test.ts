@@ -1,5 +1,5 @@
 import type { BackupStatus } from '../api/types'
-import { endText, formatSize, progressText, skippedText } from './backup'
+import { endText, formatSize, progressText, reminderText, scheduleText, skippedText } from './backup'
 
 const status = (patch: Partial<BackupStatus> = {}): BackupStatus => ({
   folder: 'D:\\Backups',
@@ -12,6 +12,10 @@ const status = (patch: Partial<BackupStatus> = {}): BackupStatus => ({
   automatic_keep: 5,
   retention_count: 0,
   retention_keep: 3,
+  every_days: 7,
+  next_due_at: null,
+  scheduled_keep: 4,
+  remind: false,
   ...patch,
 })
 
@@ -63,5 +67,35 @@ describe('endText', () => {
     expect(endText(status({ last }))).toBe('Backup finished: 3.0 GB.')
     const failed = status({ last, last_failure: { at: '2026-12-02T10:00:00Z', error: 'The disk is full.' } })
     expect(endText(failed)).toBe('The backup failed. The disk is full.')
+  })
+})
+
+describe('scheduleText', () => {
+  const now = new Date('2026-12-20T12:00:00Z')
+  it('says when the next backup comes', () => {
+    const text = scheduleText(status({ next_due_at: '2026-12-24T10:00:00Z' }), now, 'en-GB')
+    expect(text).toMatch(/^Next backup: 24 Dec 2026, \d\d:00\./)
+    expect(text).toContain('The newest 4 scheduled backups are kept')
+  })
+  it('says soon when one is due now', () => {
+    expect(scheduleText(status({ next_due_at: '2026-12-20T12:00:00Z' }), now)).toMatch(
+      /^Next backup: soon, while AfterWords is open\./,
+    )
+  })
+  it('asks for a folder first, and says when the schedule is off', () => {
+    expect(scheduleText(status({ folder: '', next_due_at: '2026-12-20T12:00:00Z' }), now)).toBe(
+      'Choose a backup folder to start the scheduled backups.',
+    )
+    expect(scheduleText(status({ every_days: 0 }), now)).toBe('Backups are made only when you press Back up now.')
+  })
+})
+
+describe('reminderText', () => {
+  const now = new Date('2026-12-20T12:00:00Z')
+  it('counts the days since the last backup', () => {
+    expect(reminderText(status({ last: { ...last, created_at: '2026-12-11T09:00:00Z' } }), now)).toBe(
+      'Your meetings were last backed up 9 days ago.',
+    )
+    expect(reminderText(status(), now)).toBe('Your meetings have never been backed up.')
   })
 })

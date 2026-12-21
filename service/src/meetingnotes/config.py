@@ -20,6 +20,8 @@ ENV_DATA_DIR = "MEETINGNOTES_DATA_DIR"
 TRANSCRIBERS = ("openvino", "faster-whisper")
 LOGSEQ_CONTENTS = ("executive", "summary", "all")
 SPEAKER_BACKENDS = ("sherpa-onnx", "pyannote")
+# The choices for backup_every_days: off, daily, weekly.
+BACKUP_EVERY_DAYS = (0, 1, 7)
 # Bounds of the retention settings, in days.
 RETENTION_MIN_DAYS = 7
 RETENTION_MAX_DAYS = 3650
@@ -112,6 +114,8 @@ class Settings:
     logseq_content: str = "summary"
     # Where "Back up now" writes; a network share is allowed here, unlike the export folders.
     backup_dir: str = ""
+    # Days between scheduled full backups to backup_dir: 7 (weekly, the default), 1 (daily) or 0 (off).
+    backup_every_days: int = 7
 
     @classmethod
     def load(cls, directory: Path | None = None) -> "Settings":
@@ -176,6 +180,15 @@ def _choice(options: tuple[str, ...]) -> Callable[[Any], Any]:
             return _INVALID
         value = value.strip().lower()
         return value if value in options else _INVALID
+
+    return check
+
+
+def _one_of(options: tuple[int, ...]) -> Callable[[Any], Any]:
+    def check(value: Any) -> Any:
+        if isinstance(value, bool) or not isinstance(value, int) or value not in options:
+            return _INVALID
+        return value
 
     return check
 
@@ -292,6 +305,7 @@ _CHECKS: dict[str, Callable[[Any], Any]] = {
     "obsidian_vault_dir": _folder,
     "logseq_content": _choice(LOGSEQ_CONTENTS),
     "backup_dir": _any_folder,
+    "backup_every_days": _one_of(BACKUP_EVERY_DAYS),
 }
 
 

@@ -1567,12 +1567,17 @@ BackupFolder = Annotated[
     str, StringConstraints(strip_whitespace=True, max_length=1000), AfterValidator(_absolute_folder)
 ]
 BackupPhase = Literal["database", "files", "finishing"]
+BackupEveryDays = Literal[0, 1, 7]
 
 
 class BackupFolderChoice(Request):
     folder: BackupFolder = Field(
         description="A full path; a folder on another drive or a network share is allowed. Empty forgets it"
     )
+
+
+class BackupScheduleChoice(Request):
+    every_days: BackupEveryDays = Field(description="7: weekly; 1: daily; 0: no scheduled backups")
 
 
 class BackupRunning(BaseModel):
@@ -1615,6 +1620,21 @@ class BackupStatus(BaseModel):
         " not counted in automatic_count",
     )
     retention_keep: int = Field(default=0, description="How many of those copies are kept")
+    every_days: BackupEveryDays = Field(
+        default=7, description="Days between scheduled backups to the chosen folder; 0 is off"
+    )
+    next_due_at: str | None = Field(
+        default=None,
+        description="When the next scheduled backup is due (UTC); the current time when it is due now."
+        " Null when the schedule is off. It is made only while the app runs and no meeting records",
+    )
+    scheduled_keep: int = Field(
+        default=0, description="How many scheduled backups stay in the folder; backups made by hand all stay"
+    )
+    remind: bool = Field(
+        default=False,
+        description="There are meetings and no full backup finished in the last 7 days: show a reminder",
+    )
 
 
 # Action items

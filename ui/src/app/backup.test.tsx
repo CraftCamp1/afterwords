@@ -16,13 +16,17 @@ afterEach(() => {
   localStorage.clear()
 })
 
-function renderSettings(scenario: Scenario, prepare?: (db: ReturnType<typeof createMockServer>['db']) => void) {
+function renderSettings(
+  scenario: Scenario,
+  prepare?: (db: ReturnType<typeof createMockServer>['db']) => void,
+  hash = '#/settings/backup',
+) {
   const { server, db } = createMockServer(scenario)
   db.backup.runMs = 600
   prepare?.(db)
   server.listen({ onUnhandledFrame: 'error' })
   resetClient()
-  window.location.hash = '#/settings/backup'
+  window.location.hash = hash
   const client = createQueryClient()
   const view = render(
     <Providers client={client}>
@@ -160,5 +164,55 @@ describe('backup in settings', () => {
     expect(await within(s).findByRole('progressbar', { name: 'Backup progress' })).toBeInTheDocument()
     expect(within(s).getByRole('button', { name: 'Backing up…' })).toHaveAttribute('aria-disabled', 'true')
     expect(within(s).getByRole('status')).toBeEmptyDOMElement()
+  })
+})
+
+describe('scheduled backups', () => {
+  it('are weekly by default and can be set to daily or off', async () => {
+    const { db, user } = renderSettings('default')
+    const s = await section()
+    const schedule = await within(s).findByRole('combobox', { name: 'Back up automatically' })
+    expect(schedule).toHaveValue('7')
+    expect(within(s).getByText(/^Next backup: /)).toHaveTextContent('backups you make with Back up now are never removed')
+    await user.selectOptions(schedule, '1')
+    await waitFor(() => expect(db.backup.everyDays).toBe(1))
+    await user.selectOptions(schedule, '0')
+    expect(await within(s).findByText('Backups are made only when you press Back up now.')).toBeInTheDocument()
+    expect(db.backup.everyDays).toBe(0)
+  })
+})
+
+describe('backup reminder', () => {
+  const reminder = () => screen.findByRole('region', { name: 'Back up your meetings' })
+
+  it('shows after 7 days without a backup and starts one', async () => {
+    const { db, user } = renderSettings('backupold', undefined, '')
+    const r = await reminder()
+    expect(within(r).getByText('Your meetings were last backed up 9 days ago.')).toBeInTheDocument()
+    await user.click(within(r).getByRole('button', { name: 'Back up now' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Back up your meetings' })).not.toBeInTheDocument())
+    expect(db.backup.running).not.toBeNull()
+  })
+
+  it('can wait until tomorrow', async () => {
+    const { user } = renderSettings('backupold', undefined, '')
+    const r = await reminder()
+    await user.click(within(r).getByRole('button', { name: 'Remind me tomorrow' }))
+    expect(screen.queryByRole('region', { name: 'Back up your meetings' })).not.toBeInTheDocument()
+    expect(Number(localStorage.getItem('meetingnotes.backupReminderSnoozedUntil'))).toBeGreaterThan(Date.now())
+  })
+
+  it('asks for a folder when none is chosen', async () => {
+    const { user } = renderSettings('nobackup', undefined, '')
+    const r = await reminder()
+    expect(within(r).getByText('Your meetings have never been backed up.')).toBeInTheDocument()
+    await user.click(within(r).getByRole('button', { name: 'Choose a backup folder' }))
+    expect(await section()).toBeInTheDocument()
+  })
+
+  it('stays away after a recent backup', async () => {
+    const { client } = renderSettings('default', undefined, '')
+    await waitFor(() => expect(client.getQueryData(['backup'])).toBeDefined())
+    expect(screen.queryByRole('region', { name: 'Back up your meetings' })).not.toBeInTheDocument()
   })
 })

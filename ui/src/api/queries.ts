@@ -379,12 +379,16 @@ export function useActionItems(query: ActionItemsQuery, enabled = true) {
   })
 }
 
+/** How often the backup status is fetched when no backup runs: a scheduled backup can start by itself,
+ * and the reminder can become due while the app stays open. */
+export const BACKUP_IDLE_POLL_MS = 15 * 60_000
+
 /** The backup folder, a running backup and the last result; polled while a backup runs. */
 export function useBackup() {
   return useQuery({
     queryKey: keys.backup,
     queryFn: () => api((c) => c.GET('/backup')),
-    refetchInterval: (query) => (query.state.data?.running ? POLL_MS : false),
+    refetchInterval: (query) => (query.state.data?.running ? POLL_MS : BACKUP_IDLE_POLL_MS),
   })
 }
 
@@ -1130,6 +1134,15 @@ export function useSetBackupFolder() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (folder: string) => api((c) => c.PUT('/backup/folder', { body: { folder } })),
+    onSuccess: (status) => queryClient.setQueryData<BackupStatus>(keys.backup, status),
+  })
+}
+
+export function useSetBackupSchedule() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (everyDays: 0 | 1 | 7) =>
+      api((c) => c.PUT('/backup/schedule', { body: { every_days: everyDays } })),
     onSuccess: (status) => queryClient.setQueryData<BackupStatus>(keys.backup, status),
   })
 }

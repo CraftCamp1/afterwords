@@ -267,9 +267,10 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     log.info("meeting %d summarized with %s (%d chars)", meeting_id, engine.name, len(body))
     try:
         judged = decisions.judge(ctx.conn, meeting_id, engine)
-        log.info("meeting %d: %d decision lines judged against the log", meeting_id, judged)
+        logged = decisions.log_found_if_new(ctx.conn, meeting_id)
+        log.info("meeting %d: %d decision lines judged, %d settled in the log", meeting_id, judged, logged)
     except Exception as exc:
-        # Only suggestions: without them the lines are matched by their words, as before.
+        # The summary stands; the lines wait in the meeting for the person to settle.
         if ctx.conn.in_transaction:
             ctx.conn.execute("ROLLBACK")
         log.warning("meeting %d: decisions not judged: %s", meeting_id, type(exc).__name__)

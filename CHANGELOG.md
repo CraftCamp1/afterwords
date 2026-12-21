@@ -6,6 +6,29 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-21
+
+### Added
+
+- Backups run by themselves every week to the backup folder you chose, or every day if you prefer.
+  The newest four scheduled backups are kept; backups you make with Back up now are never removed.
+  A scheduled backup does not start while a meeting records.
+- A reminder in the side menu when no backup has been made for 7 days.
+- AfterWords updates itself from GitHub releases. It looks once a day and shows "Update ready" in the
+  side menu; nothing is installed until you choose Restart and update. Settings > Updates can look
+  right away. Updates are signed, and an installer with a wrong signature is refused. If you have
+  0.1.0, install this version by hand once; later versions arrive by themselves.
+
+### Changed
+
+- The installer writes far fewer files and shows one status line instead of every file name.
+- Buttons fill in the address of OpenAI, OpenRouter, Groq, Mistral or LM Studio for the
+  OpenAI-compatible engine.
+- The API key field says where the key is kept and where it is sent.
+- New decisions in a series meeting go into the decision log by themselves, and repeats are
+  marked. Changed and dropped decisions still wait for you to confirm.
+- "Add tags" is a pill, like the series and participants pills beside it.
+
 ## [0.1.0]
 
 The first public release.
@@ -27,5 +50,6 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/miapb/afterwords/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/miapb/afterwords/releases/tag/v0.1.0

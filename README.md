@@ -45,14 +45,14 @@ Each release lists the installer's SHA-256 in `SHA256SUMS.txt`. In PowerShell, i
 downloaded to:
 
 ```
-Get-FileHash .\AfterWords_0.1.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\AfterWords_0.1.1_x64-setup.exe -Algorithm SHA256
 ```
 
 The `Hash` it prints must match the hash in `SHA256SUMS.txt` (upper or lower case does not matter).
 Or let PowerShell compare them, with both files in the same folder:
 
 ```
-(Get-FileHash .\AfterWords_0.1.0_x64-setup.exe).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
+(Get-FileHash .\AfterWords_0.1.1_x64-setup.exe).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
 ```
 
 It prints `True` when they match. The installer is built by GitHub Actions
@@ -60,7 +60,7 @@ from the tagged code, and the build is attested, so with the [GitHub CLI](https:
 `gh auth login`, you can also check where it came from:
 
 ```
-gh attestation verify .\AfterWords_0.1.0_x64-setup.exe --repo miapb/afterwords
+gh attestation verify .\AfterWords_0.1.1_x64-setup.exe --repo miapb/afterwords
 ```
 
 ## Summary engines
@@ -71,12 +71,13 @@ your notes, and the app shows where that text goes before it is sent.
 | Engine | Where the text goes | What you need |
 | --- | --- | --- |
 | Claude (API key) | Anthropic | Your own API key |
-| OpenAI-compatible service | The address you enter | Its address, a model and, if it needs one, a key |
+| OpenAI-compatible service, such as OpenAI, OpenRouter, Groq, Mistral or LM Studio | The address you enter, or the one a button fills in | Its address, a model and, if it needs one, a key |
 | Ollama on this PC | Stays on this PC | Ollama installed separately, and a model |
 
 Keys are kept in Windows Credential Manager, never in a file. With no Claude key saved, the app uses
 the key in the `ANTHROPIC_API_KEY` environment variable, if there is one (set it before starting the
-app). Set a monthly spend limit in the Anthropic Console, so a leaked key costs no more than that.
+app). Use a key made for AfterWords alone, with a monthly spend limit in the Anthropic Console, so a
+leaked key costs no more than that. Delete it there when you stop using the app.
 
 ## Before you record
 
@@ -97,10 +98,11 @@ app). Set a monthly spend limit in the Anthropic Console, so a leaked key costs 
 
 Uninstalling removes the app and leaves these in place. To remove them too, delete the `MeetingNotes`
 folder and the speech model folder (not the whole `huggingface` folder, which other programs may use),
-and remove the `MeetingNotes` entries in Credential Manager.
+and remove the `MeetingNotes` entries in Credential Manager. The folder and the entries keep the app's
+earlier working name, MeetingNotes, so meetings recorded before the rename stay where they were.
 
-Settings has a backup of your meetings, settings and audio. It does not include keys, and restoring is
-done by hand.
+Settings has a backup of your meetings, settings and audio, made every week by itself once you choose a
+folder, and whenever you press Back up now. It does not include keys, and restoring is done by hand.
 
 ## Limits
 
