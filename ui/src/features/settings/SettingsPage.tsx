@@ -9,6 +9,7 @@ import { speechDeviceOptions } from '../../lib/speechDevices'
 import type { ThemePreference } from '../../lib/theme'
 import { RecordingNotice } from '../recording/RecordingNotice'
 import { SidebarButton } from '../sidebar/Sidebar'
+import { UpdateSettings } from '../updates/UpdateSettings'
 import { BackupSettings } from './BackupSettings'
 import { CodeSettings } from './CodeSettings'
 import { EnginesSettings } from './EnginesSettings'
@@ -97,6 +98,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
   if (id === 'old-meetings' && hasRetention(settings)) return <RetentionSettings settings={settings} />
   if (id === 'old-meetings') return <Section id="retention" settings={settings} theme={theme} />
   if (id === 'backup') return <BackupSettings />
+  if (id === 'updates') return <UpdateSettings />
   if (id === 'export') return <ExportSettings settings={settings} />
   if (id === 'recording')
     return (

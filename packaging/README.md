@@ -74,9 +74,39 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
 2. Run the checks under "Before each shared build" below.
 3. Merge `dev` into `main`, tag that commit (`git tag v0.2.0`) and push the tag.
 4. The workflow checks that the tag is on `main` and matches the versions and the changelog, runs
-   `build.ps1` on a Windows runner, writes `SHA256SUMS.txt`, attests the installer's build provenance
-   and opens a draft release with the changelog section as its notes.
-5. Install the draft's installer on a clean PC, then publish the release.
+   `build.ps1` on a Windows runner, writes `SHA256SUMS.txt`, attests the installer's build provenance,
+   signs the installer with the updater key, writes `latest.json` and opens a draft release with the
+   changelog section as its notes.
+5. Install the draft's installer on a clean PC, then publish the release. Publish it as a normal
+   release, not a pre-release: installed apps read `latest.json` from the latest release, and GitHub
+   leaves pre-releases out of that.
+6. Check the attestation: `gh attestation verify AfterWords_0.2.0_x64-setup.exe --repo miapb/afterwords`.
+
+### The updater key
+
+Installed apps update themselves (Settings > Updates, and a look once a day) and only run an
+installer whose signature matches the public key in `ui/src-tauri/tauri.conf.json`
+(`plugins.updater.pubkey`). This key is separate from Windows code signing and costs nothing. Make it
+once, on your own PC:
+
+```
+cd ui
+npx tauri signer generate -w "$HOME/.tauri/afterwords-updater.key"
+```
+
+Choose a password when asked. Then:
+
+- Put the public key (the text in `afterwords-updater.key.pub`) in `plugins.updater.pubkey` in
+  `tauri.conf.json` and commit it. It is public on purpose.
+- Add two repository secrets (Settings > Secrets and variables > Actions):
+  `TAURI_SIGNING_PRIVATE_KEY` with the content of `afterwords-updater.key`, and
+  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` with its password.
+- Keep a copy of the private key and the password in your password manager. Never commit them. If the
+  key is lost, installed apps can no longer update and everyone must install the next version by hand.
+
+The release workflow stops while the public key is the placeholder or the secret is missing, and it
+checks each signature against the public key before the draft is made. Only the `sign` job sees the
+private key: it has no write permission and runs no code from the repository.
 
 The Visual C++ runtime DLLs come from the Visual Studio on the runner image. A build on your own
 PC with `build.ps1` is for testing.
@@ -119,6 +149,12 @@ person cancelled, which stops the installer). The folder is first renamed to `ru
 in it is still in use, the rename fails and the installer stops without deleting anything. The hook
 uses Tauri's `CheckIfAppIsRunning` macro, which is internal to Tauri's NSIS template; check the hook
 when Tauri is upgraded.
+
+An update from inside the app runs the same installer without questions (passive mode). Before it
+starts, the app does what Quit does: it saves typed notes, asks before stopping a recording or queued
+work, and stops its service cleanly. In passive mode Tauri's check ends a process that is still running
+without asking, so the service must already be stopped by then; `update_and_restart` in
+`ui/src-tauri/src/lib.rs` makes sure of that.
 
 ## What stays after uninstalling
 

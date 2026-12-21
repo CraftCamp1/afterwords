@@ -52,6 +52,13 @@ pub struct Tray {
 }
 
 impl Tray {
+    /// Hidden before the app ends past Tauri's own exit, so no icon is left in the notification area.
+    pub fn set_visible(&self, visible: bool) {
+        if let Err(e) = self.icon.set_visible(visible) {
+            log::warn!("tray icon not shown or hidden: {e}");
+        }
+    }
+
     pub fn apply(&self, next: View) {
         let mut shown = self.shown.lock().unwrap_or_else(|p| p.into_inner());
         if *shown == Some(next) {

@@ -12,6 +12,10 @@ What changed in each release of AfterWords, newest first. The format follows
   The newest four scheduled backups are kept; backups you make with Back up now are never removed.
   A scheduled backup does not start while a meeting records.
 - A reminder in the side menu when no backup has been made for 7 days.
+- AfterWords updates itself from GitHub releases. It looks once a day and shows "Update ready" in the
+  side menu; nothing is installed until you choose Restart and update. Settings > Updates can look
+  right away. Updates are signed, and an installer with a wrong signature is refused. If you have
+  0.1.0, install this version by hand once; later versions arrive by themselves.
 
 ### Changed
 

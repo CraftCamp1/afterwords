@@ -34,7 +34,13 @@ export const SETTINGS_GROUPS: { title: string; items: { id: string; label: strin
     ],
   },
   { title: 'Sharing', items: [{ id: 'export', label: 'Export' }] },
-  { title: 'App', items: [{ id: 'appearance', label: 'Appearance' }] },
+  {
+    title: 'App',
+    items: [
+      { id: 'appearance', label: 'Appearance' },
+      { id: 'updates', label: 'Updates' },
+    ],
+  },
 ]
 
 export const SETTINGS_SECTION_IDS = SETTINGS_GROUPS.flatMap((group) => group.items.map((item) => item.id))
