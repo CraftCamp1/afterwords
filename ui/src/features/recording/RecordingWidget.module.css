@@ -63,7 +63,7 @@
 }
 
 .text {
-  max-width: 150px;
+  max-width: 162px;
   overflow: hidden;
   font-size: var(--fs-label);
   white-space: nowrap;

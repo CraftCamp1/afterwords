@@ -1,18 +1,20 @@
 /* Design tokens, the only place with colour values. Cobalt is action, selection and "yours", amber is
    "needs a look" (overdue, a blocker, a change), red is "recording now". Counts are neutral. */
 :root {
-  --font-ui: 'Instrument Sans', system-ui, sans-serif;
+  --font-ui: 'Instrument Sans Variable', system-ui, sans-serif;
 
-  --fs-meta: 13px;
-  --fs-label: 13px;
-  --fs-meta-lg: 13px;
-  --fs-ui: 14px;
-  --fs-body: 16px;
-  --fs-live: 16px;
+  --fs-meta: 14px;
+  --fs-label: 14px;
+  --fs-meta-lg: 14px;
+  --fs-ui: 15px;
+  --fs-body: 17px;
+  --fs-live: 17px;
   --fs-section: 19px;
   --fs-part: 22px;
   --fs-title: 38px;
-  --fs-reading: 15px;
+  --fs-reading: 17px;
+  /* A little heavier than regular: the font looks thin at these sizes. */
+  --fw-text: 450;
   --tracking-title: -0.025em;
   --lh-ui: 1.45;
   --lh-body: 1.6;
