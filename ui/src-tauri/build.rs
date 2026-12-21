@@ -8,6 +8,9 @@ fn main() {
         "pick_folder",
         "pick_audio_file",
         "open_main",
+        "check_for_update",
+        "pending_update",
+        "install_update",
     ]);
     if let Err(e) = tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest)) {
         panic!("tauri build step failed: {e:#}");

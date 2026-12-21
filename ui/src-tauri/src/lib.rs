@@ -7,6 +7,7 @@ mod service;
 mod service_log;
 mod token;
 mod tray;
+mod update;
 mod watch;
 mod widget;
 
@@ -46,6 +47,8 @@ struct Shell {
     flush_reply: Mutex<Option<(u64, Sender<bool>)>>,
     flush_seq: AtomicU64,
     quitting: AtomicBool,
+    /// An update is being downloaded; the app goes on as usual meanwhile.
+    updating: AtomicBool,
     recording_busy: AtomicBool,
     /// As last heard from the service.
     recording: AtomicBool,
@@ -105,6 +108,30 @@ fn open_main(app: AppHandle) {
     show_main(&app);
 }
 
+/// Looks for a newer release on GitHub now.
+#[tauri::command]
+async fn check_for_update(app: AppHandle) -> Result<update::UpdateInfo, String> {
+    // A development build is never replaced by a release.
+    if cfg!(debug_assertions) {
+        return Err("A development build does not update itself.".to_string());
+    }
+    update::check(&app).await
+}
+
+/// The update the last look found, which the page shows when it opens after that look.
+#[tauri::command]
+fn pending_update(updates: State<'_, update::Updates>) -> Option<update::UpdateInfo> {
+    update::pending(&updates)
+        .as_ref()
+        .map(update::UpdateInfo::of)
+}
+
+/// Downloads the update, closes the app as Quit does, and starts the installer.
+#[tauri::command]
+fn install_update(app: AppHandle) {
+    thread::spawn(move || update_and_restart(&app));
+}
+
 #[tauri::command]
 fn notes_flushed(shell: State<'_, Shell>, id: u64, ok: bool) {
     let mut waiting = shell.flush_reply.lock().unwrap_or_else(|p| p.into_inner());
@@ -132,6 +159,9 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         // The plugin also swaps window.alert and window.confirm for async versions the page has no permission for.
         .plugin(tauri_plugin_dialog::init())
+        // Only for the shell's own commands below: no capability gives the page the plugin's commands.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Updates::default())
         .invoke_handler(tauri::generate_handler![
             connection,
             service_status,
@@ -139,7 +169,10 @@ pub fn run() {
             notes_flushed,
             pick_folder,
             pick_audio_file,
-            open_main
+            open_main,
+            check_for_update,
+            pending_update,
+            install_update
         ])
         .setup(|app| {
             install_panic_hook();
@@ -246,6 +279,7 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         flush_reply: Mutex::new(None),
         flush_seq: AtomicU64::new(0),
         quitting: AtomicBool::new(false),
+        updating: AtomicBool::new(false),
         recording_busy: AtomicBool::new(false),
         recording: AtomicBool::new(false),
         widget_at: Mutex::new(None),
@@ -257,7 +291,83 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     service.start();
     let handle = app.clone();
     thread::spawn(move || watch_loop(handle));
+    // A development build is never replaced by a release.
+    if !cfg!(debug_assertions) {
+        let handle = app.clone();
+        thread::spawn(move || update_loop(handle));
+    }
     Ok(())
+}
+
+fn update_loop(app: AppHandle) {
+    thread::sleep(update::FIRST_CHECK_AFTER);
+    loop {
+        // A failed look is logged; the next one is tomorrow.
+        if let Ok(info) = tauri::async_runtime::block_on(update::check(&app)) {
+            update::announce(&app, &info, |title, body| notify(&app, title, body));
+        }
+        thread::sleep(update::CHECK_EVERY);
+    }
+}
+
+fn update_and_restart(app: &AppHandle) {
+    let Some(shell) = app.try_state::<Shell>() else {
+        return;
+    };
+    let Some(pending) = update::pending(&app.state::<update::Updates>()) else {
+        dialog::error(
+            app,
+            "No update is waiting. Look for updates again in Settings.",
+        );
+        return;
+    };
+    if shell.updating.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let give_up = |message: Option<&str>| {
+        busy(app, None);
+        shell.quitting.store(false, Ordering::SeqCst);
+        shell.updating.store(false, Ordering::SeqCst);
+        if let Some(message) = message {
+            dialog::error(app, message);
+        }
+    };
+    // Downloaded first, while the app goes on as usual, so a failed download never leaves it closed.
+    log::info!("downloading update {}", pending.version);
+    let bytes = match tauri::async_runtime::block_on(update::download(&pending)) {
+        Ok(bytes) => bytes,
+        Err(message) => return give_up(Some(&message)),
+    };
+    // From here on as Quit in the tray menu.
+    if shell.quitting.swap(true, Ordering::SeqCst) {
+        shell.updating.store(false, Ordering::SeqCst);
+        return;
+    }
+    if !try_quit(app, &shell) {
+        log::info!("update cancelled");
+        return give_up(None);
+    }
+    log::info!("installing update {}", pending.version);
+    busy(app, Some("Installing the update…"));
+    // As Quit: the service ends on its own, so the installer never has to stop it.
+    shell.service.stop(service::STOP_WAIT);
+    // The installer ends the app with process::exit, past Tauri's own exit.
+    let tray = app.try_state::<tray::Tray>();
+    if let Some(tray) = &tray {
+        tray.set_visible(false);
+    }
+    log::logger().flush();
+    match update::install(&pending, &bytes) {
+        // Reached only where the installer does not end the app itself (not on Windows).
+        Ok(()) => app.restart(),
+        Err(message) => {
+            if let Some(tray) = &tray {
+                tray.set_visible(true);
+            }
+            shell.service.start();
+            give_up(Some(&message));
+        }
+    }
 }
 
 fn build_window(app: &AppHandle) -> tauri::Result<()> {

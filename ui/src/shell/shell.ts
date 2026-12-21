@@ -58,3 +58,23 @@ export function answerFlushRequests(): Promise<UnlistenFn> {
       .catch(() => undefined)
   })
 }
+
+export type UpdateInfo =
+  | { state: 'up_to_date'; current: string }
+  | { state: 'available'; current: string; version: string; notes: string | null }
+
+/** Only the installed desktop app updates itself; a browser tab has nothing to update. */
+export const canUpdate = isTauri
+
+/** Asks GitHub for the latest release now; rejects with a sentence when GitHub cannot be reached. */
+export const checkForUpdate = () => invoke<UpdateInfo>('check_for_update')
+
+/** The update the shell's daily look found, or null. */
+export const pendingUpdate = () => invoke<UpdateInfo | null>('pending_update')
+
+/** Downloads the update, then closes the app as Quit does (asking first when needed) and installs it. */
+export const installUpdate = () => invoke<undefined>('install_update')
+
+export function onUpdateAvailable(handler: (info: UpdateInfo) => void): Promise<UnlistenFn> {
+  return listen<UpdateInfo>('update-available', (event) => handler(event.payload))
+}

@@ -171,6 +171,8 @@ Settings > Export has the usual folder and can export many meetings at once.
   folder is chosen, a backup is made by itself every week while the app is open (you can pick every
   day or off), and the newest four of those are kept. If no backup has been made for 7 days, the side
   menu reminds you.
+- **Updates:** AfterWords looks for a new version once a day. When one is ready, the side menu says
+  **Update ready**; choose **Restart and update** when it suits you. Settings > Updates can look now.
 
 ## Good to know
 
