@@ -3,6 +3,6 @@
   "description": "The Tauri CLI that signs a release for the updater, pinned by hash for the release workflow's sign job.",
   "private": true,
   "dependencies": {
-    "@tauri-apps/cli": "2.13.0"
+    "@tauri-apps/cli": "2.13.1"
   }
 }
