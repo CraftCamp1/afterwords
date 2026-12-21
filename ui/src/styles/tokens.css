@@ -7,12 +7,12 @@
   --fs-label: 14px;
   --fs-meta-lg: 14px;
   --fs-ui: 15px;
-  --fs-body: 17px;
-  --fs-live: 17px;
+  --fs-body: 16px;
+  --fs-live: 16px;
   --fs-section: 19px;
   --fs-part: 22px;
   --fs-title: 38px;
-  --fs-reading: 17px;
+  --fs-reading: 16px;
   /* A little heavier than regular: the font looks thin at these sizes. */
   --fw-text: 450;
   --tracking-title: -0.025em;
