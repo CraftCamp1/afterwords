@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from meetingnotes.core.code_index import LANGUAGES, Symbol, identifier_words
+from meetingnotes.core.markdown_links import replace_links
 
 TopicKind = Literal["action", "decision", "question", "topic", "identifier", "file", "term"]
 
@@ -79,7 +80,6 @@ BULLET = re.compile(r"^\s*(?:[-*+•]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$")
 _LEAD = re.compile(r"^\s*\*\*([^*]{1,80})\*\*\s*:?\s*(.*)$")
 _OWNER_SPLIT = re.compile(r"\s+[-–—|]\s+")
 _CODE_SPAN = re.compile(r"`([^`\n]{1,120})`")
-_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 _QUOTED = re.compile(r"\"([^\"\n]{2,60})\"|“([^”\n]{2,60})”|«([^»\n]{2,60})»|„([^“”\n]{2,60})[“”]")
 _FILE_NAME = re.compile(r"(?<![\w/.])(?:[\w.-]+/)*[\w-]+\.(?P<ext>[A-Za-z]{1,10})\b")
 _SNAKE = re.compile(r"\b[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+\b")
@@ -248,7 +248,7 @@ def _paragraph_lead(line: str) -> str:
 
 def plain_text(text: str) -> str:
     # Emphasis marks go; the underscores inside snake_case names stay.
-    text = _LINK.sub(r"\1", text)
+    text = replace_links(text, lambda label, _: label)
     text = re.sub(r"\*\*|__|`|(?<!\w)[*_](?=\S)|(?<=\S)[*_](?!\w)", "", text)
     return " ".join(text.split())
 
