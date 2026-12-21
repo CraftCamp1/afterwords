@@ -31,7 +31,6 @@ _DUE_LABEL = re.compile(r"^(?:deadline|due|due date|frist|tidsfrist)\s*:\s*", re
 _TABLE_ROW = re.compile(r"^\s*\|(.*)\|\s*$")
 _TABLE_RULE = re.compile(r"^[\s|:-]+$")
 _OTHER_BREAKS = re.compile(r"\r(?!\n)|[\v\f\x1c-\x1e\x85\u2028\u2029]")
-_NAME_NOTE = re.compile(r"\s*\([^)]*\)\s*$")
 _LABEL_HASHES = re.compile(r"^\s*#+\s*|\s*#+\s*$")
 _LABEL_NUMBER = re.compile(r"^\d+[.)]\s*")
 # A group label that names a time, a reason or a sentence is not an owner.
@@ -134,9 +133,19 @@ def extract(summary_markdown: str, day: date) -> Extraction:
     return Extraction(items, whole)
 
 
+def _without_note(text: str) -> str:
+    """The text without a note in brackets at its end: "Friday (tentative)" is "Friday"."""
+    end = text.rstrip()
+    if not end.endswith(")"):
+        return text
+    # From the first "(" after the ")" before, found without a regex, which is slow on many "(".
+    start = end.find("(", end.rfind(")", 0, -1) + 1)
+    return text if start == -1 else end[:start].rstrip()
+
+
 def is_action_heading(name: str) -> bool:
     """An action items heading, also with a note in brackets: "Action items (task - owner - deadline)"."""
-    return section_kind(name) == "action" or section_kind(_NAME_NOTE.sub("", name).strip()) == "action"
+    return section_kind(name) == "action" or section_kind(_without_note(name).strip()) == "action"
 
 
 def _ends_section(line, level: int) -> bool:
@@ -407,7 +416,7 @@ def parse_due(text: str | None, day: date) -> Due:
     if not text:
         return Due(None)
     # "Friday (tentative)" is Friday.
-    value = _simple(_NAME_NOTE.sub("", text) or text)
+    value = _simple(_without_note(text) or text)
     while (stripped := _PREFIX.sub("", value)) != value:
         value = stripped
     value = _LEADING_WEEKDAY.sub("", value)
