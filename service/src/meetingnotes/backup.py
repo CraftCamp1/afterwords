@@ -4,6 +4,10 @@ Each run writes a new folder inside the chosen one. It is built under a hidden n
 and renamed when complete, so an interrupted run is never taken for a whole backup; such a leftover is
 removed at the start of the next run. backup.json lists every file with its size and SHA-256.
 
+The schedule (backup_scheduler) makes the same backups with trigger "scheduled". After each one, the older
+scheduled backups this install made are removed, so that the latest SCHEDULED_KEEP stay; a backup made by
+hand, by another PC or holding files the app did not write is never removed.
+
 Left out on purpose: the automatic database copies (backups/), compiled and downloaded models
 (openvino-cache, speaker-models, models), lock files and scratch files, the audio of a meeting still being
 recorded, and the keys, which stay in the Windows Credential Manager. Logs hold sizes, counts and our
@@ -20,7 +24,7 @@ import threading
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from importlib import metadata
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -44,6 +48,13 @@ FOLDER_PREFIX = "AfterWords backup "
 TEMP_PREFIX = ".MeetingNotes unfinished "
 LOCK_NAME = "backup.lock"
 MANIFEST_FORMAT = 1
+TRIGGERS = ("manual", "scheduled")
+# Scheduled backups kept in the chosen folder; older ones are removed after a new one finished.
+SCHEDULED_KEEP = 4
+# The app reminds the person when no full backup has finished for this long.
+REMIND_AFTER = timedelta(days=7)
+# A backup due this close to its time is made now: a check that comes a little early still counts.
+DUE_SLACK = timedelta(hours=1)
 CHUNK_BYTES = 1024 * 1024
 # Room left over on the target besides the backup itself.
 SPACE_MARGIN_BYTES = 64 * 1024 * 1024
@@ -60,6 +71,10 @@ class BackupError(Exception):
 
 class BackupRefused(BackupError):
     """Nothing was written."""
+
+
+class BackupBusy(BackupRefused):
+    """Another backup holds the lock: started here, from the command line or by the schedule."""
 
 
 class BackupFailed(BackupError):
@@ -288,19 +303,32 @@ class BackupRun:
         data_dir: Path,
         target: Path,
         now: Callable[[], datetime] = lambda: datetime.now().astimezone(),
+        *,
+        trigger: str = "manual",
     ) -> None:
+        if trigger not in TRIGGERS:
+            raise ValueError(f"unknown trigger {trigger!r}")
         self.plan = plan
+        self.trigger = trigger
         self.target = target
         self.data_dir = data_dir
         self.progress = Progress(bytes_total=plan.total_bytes, files_total=plan.file_count)
         self._lock = FileLock(data_dir / LOCK_NAME)
         if not self._lock.acquire():
-            raise BackupRefused("A backup is already running.")
+            raise BackupBusy("A backup is already running.")
         try:
             removed = remove_unfinished(target, data_dir)
             if removed:
                 log.info("%d unfinished backup folders from earlier runs removed", removed)
-            _check_space(target, plan.total_bytes)
+            try:
+                _check_space(target, plan.total_bytes)
+            except BackupRefused:
+                # A full disk must not stop the schedule for good: make room from its own oldest
+                # backups, keeping one fewer, and look again. A backup made by hand never does this.
+                if trigger != "scheduled" or not prune_scheduled(target, data_dir, SCHEDULED_KEEP - 1):
+                    raise
+                log.info("older scheduled backups removed to make room")
+                _check_space(target, plan.total_bytes)
             self.started = now()
             self.temp = target / f"{TEMP_PREFIX}{self.started:%Y%m%d%H%M%S}-{os.urandom(3).hex()}"
             try:
@@ -339,6 +367,14 @@ class BackupRun:
                 _remember(self.data_dir, failure=failure_record(message))
                 raise BackupFailed(message) from None
             _remember(self.data_dir, last=success_record(result))
+            if self.trigger == "scheduled":
+                try:
+                    removed = prune_scheduled(self.target, self.data_dir, SCHEDULED_KEEP, keep=result.folder)
+                except OSError as exc:
+                    removed = 0
+                    log.warning("older scheduled backups not removed: %s", type(exc).__name__)
+                if removed:
+                    log.info("%d older scheduled backups removed", removed)
             return result
         finally:
             self._lock.release()
@@ -356,6 +392,8 @@ class BackupRun:
                 "format": MANIFEST_FORMAT,
                 "app": "meetingnotes",
                 "app_version": app_version(),
+                "trigger": self.trigger,
+                "owner": owner_key(self.data_dir),
                 "schema_version": schema_version,
                 "created_at": created_at,
                 "file_count": len(entries),
@@ -400,8 +438,9 @@ def run_backup(
     *,
     on_progress: Callable[[Progress], None] | None = None,
     stop: threading.Event | None = None,
+    trigger: str = "manual",
 ) -> Result:
-    return BackupRun(plan, data_dir, target).run(on_progress, stop)
+    return BackupRun(plan, data_dir, target, trigger=trigger).run(on_progress, stop)
 
 
 def _copy_all(
@@ -761,3 +800,129 @@ def _remember(
         log.warning("last backup result not saved: %s", type(exc).__name__)
     finally:
         _unlink_quietly(scratch)
+
+
+# The schedule and the reminder
+
+
+def parse_time(text: object) -> datetime | None:
+    """A time as last-backup.json holds it (ISO 8601, UTC with Z); None when it is missing or out of shape."""
+    if not isinstance(text, str):
+        return None
+    try:
+        value = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+def last_backup_at(data_dir: Path) -> datetime | None:
+    """When the last full backup that finished was taken, made by hand or by the schedule."""
+    last, _ = read_records(data_dir)
+    return parse_time(last.get("created_at")) if last else None
+
+
+def is_due(last: datetime | None, every_days: int, now: datetime) -> bool:
+    """Whether the schedule should make a backup now. A last backup that lies more than a day ahead of
+    the clock is taken as a sign of a wrong clock, so the backup is made rather than put off for good."""
+    if every_days <= 0:
+        return False
+    if last is None or last - now > timedelta(days=1):
+        return True
+    return now - last >= timedelta(days=every_days) - DUE_SLACK
+
+
+def next_due(last: datetime | None, every_days: int, now: datetime) -> datetime | None:
+    """When the schedule makes the next backup; now when one is due already, None when it is off."""
+    if every_days <= 0:
+        return None
+    if is_due(last, every_days, now):
+        return now
+    assert last is not None
+    return last + timedelta(days=every_days)
+
+
+def needs_reminder(last: datetime | None, has_meetings: bool, now: datetime) -> bool:
+    """Remind the person when there are meetings and no full backup finished in the last REMIND_AFTER."""
+    if not has_meetings:
+        return False
+    return last is None or now - last >= REMIND_AFTER or last - now > timedelta(days=1)
+
+
+def has_meetings(data_dir: Path) -> bool:
+    """Whether the database holds any meeting, read without upgrading or creating it."""
+    database = data_dir / DB_NAME
+    if not _regular_file(database):
+        return False
+    try:
+        conn = sqlite3.connect(f"{database.absolute().as_uri()}?mode=ro", uri=True)
+        try:
+            return conn.execute("SELECT 1 FROM meetings LIMIT 1").fetchone() is not None
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        # Unreadable: a reminder to back up does no harm then.
+        return True
+
+
+def prune_scheduled(
+    target: Path,
+    data_dir: Path,
+    keep_count: int,
+    *,
+    keep: Path | None = None,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> int:
+    """Remove the scheduled backups this install made in target, except the newest keep_count and keep.
+    One dated more than a day ahead of the clock (made while the clock was wrong) counts as the oldest,
+    so that it cannot push out the real ones.
+    A folder is removed only when its backup.json says scheduled and names this install, and it holds
+    nothing but the files listed there: a backup made by hand, by another PC, or with files someone
+    added stays. Call it while holding the backup lock."""
+    owner = owner_key(data_dir)
+    found: list[tuple[datetime, Path]] = []
+    for entry in _scan(Path(_long(target))):
+        if not entry.name.startswith(FOLDER_PREFIX) or not _real_dir(entry):
+            continue
+        folder = Path(entry.path)
+        created = _scheduled_backup_time(folder, owner)
+        if created is not None:
+            found.append((created, folder))
+    latest = now() + timedelta(days=1)
+    oldest = datetime.min.replace(tzinfo=UTC)
+    found.sort(key=lambda item: item[0] if item[0] <= latest else oldest, reverse=True)
+    keep_key = _key(keep) if keep is not None else None
+    removed = 0
+    for _, folder in found[keep_count:]:
+        if _key(folder) == keep_key:
+            continue
+        if _remove_tree_quietly(folder):
+            removed += 1
+    return removed
+
+
+def _scheduled_backup_time(folder: Path, owner: str) -> datetime | None:
+    """When a scheduled backup of this install was taken; None for any folder that must stay."""
+    manifest_path = folder / MANIFEST_NAME
+    try:
+        if is_link(manifest_path):
+            return None
+        manifest = json.loads(manifest_path.read_bytes())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(manifest, dict):
+        return None
+    if manifest.get("trigger") != "scheduled" or manifest.get("owner") != owner:
+        return None
+    created = parse_time(manifest.get("created_at"))
+    files = manifest.get("files")
+    if created is None or not isinstance(files, list):
+        return None
+    listed = {item.get("path") for item in files if isinstance(item, dict)}
+    try:
+        found, links = _files_under(folder)
+    except OSError:
+        return None
+    if links or any(rel not in listed and rel != MANIFEST_NAME for rel in found):
+        return None
+    return created

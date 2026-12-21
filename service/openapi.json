@@ -9319,6 +9319,68 @@
         }
       }
     },
+    "/backup/schedule": {
+      "put": {
+        "tags": [
+          "backup"
+        ],
+        "summary": "Set Backup Schedule",
+        "description": "How often a full backup is made by itself to the chosen folder: every 7 days (the default),\nevery day, or never (0).",
+        "operationId": "setBackupSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupScheduleChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/recording/start": {
       "post": {
         "tags": [
@@ -10092,6 +10154,26 @@
         ],
         "title": "BackupRunning"
       },
+      "BackupScheduleChoice": {
+        "properties": {
+          "every_days": {
+            "type": "integer",
+            "enum": [
+              0,
+              1,
+              7
+            ],
+            "title": "Every Days",
+            "description": "7: weekly; 1: daily; 0: no scheduled backups"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "every_days"
+        ],
+        "title": "BackupScheduleChoice"
+      },
       "BackupStatus": {
         "properties": {
           "folder": {
@@ -10168,6 +10250,41 @@
             "title": "Retention Keep",
             "description": "How many of those copies are kept",
             "default": 0
+          },
+          "every_days": {
+            "type": "integer",
+            "enum": [
+              0,
+              1,
+              7
+            ],
+            "title": "Every Days",
+            "description": "Days between scheduled backups to the chosen folder; 0 is off",
+            "default": 7
+          },
+          "next_due_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Due At",
+            "description": "When the next scheduled backup is due (UTC); the current time when it is due now. Null when the schedule is off. It is made only while the app runs and no meeting records"
+          },
+          "scheduled_keep": {
+            "type": "integer",
+            "title": "Scheduled Keep",
+            "description": "How many scheduled backups stay in the folder; backups made by hand all stay",
+            "default": 0
+          },
+          "remind": {
+            "type": "boolean",
+            "title": "Remind",
+            "description": "There are meetings and no full backup finished in the last 7 days: show a reminder",
+            "default": false
           }
         },
         "type": "object",

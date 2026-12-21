@@ -6,6 +6,13 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Backups run by themselves every week to the backup folder you chose, or every day if you prefer.
+  The newest four scheduled backups are kept; backups you make with Back up now are never removed.
+  A scheduled backup does not start while a meeting records.
+- A reminder in the side menu when no backup has been made for 7 days.
+
 ### Changed
 
 - The installer writes far fewer files and shows one status line instead of every file name.
