@@ -11,6 +11,7 @@ from typing import Any
 
 from meetingnotes import priority, runtime, store
 from meetingnotes.config import Settings, data_dir
+from meetingnotes.core import titles
 from meetingnotes.db.connection import connect
 from meetingnotes.jobqueue import JobRunner, fixed_destination
 from meetingnotes.locks import FileLock
@@ -282,7 +283,7 @@ class RecordingSession:
             mic, system = deps.open_sources()
             meeting = store.create_meeting(
                 conn,
-                title=title or default_title(),
+                title=title or titles.default_title(datetime.now()),
                 space=space or store.space_or_first(conn, deps.settings.default_space),
                 engine=engine or deps.settings.default_engine,
                 label_speakers=(
@@ -338,10 +339,6 @@ class RecordingSession:
         self._lock.release()
         log.info("meeting %d stopped after %d ms, job %d queued", meeting.id, meeting.duration_ms, job.id)
         return meeting, job
-
-
-def default_title() -> str:
-    return f"Meeting {datetime.now():%Y-%m-%d %H:%M}"
 
 
 def recover(deps: Deps, conn: sqlite3.Connection) -> list[int]:

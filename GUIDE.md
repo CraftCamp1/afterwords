@@ -47,7 +47,8 @@ needs one, a key. The service's own pages say what to use.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
    with Ctrl+V to keep a picture with them.
 3. Stop the recording. The app transcribes it on your PC and then asks your summary engine for a
-   summary. The status line shows which step it is on.
+   summary. The status line shows which step it is on. A recording you have not named gets a title
+   from its summary; click the title to change it.
 
 The first recording downloads the speech model once (about 830 MB). **New meeting** also offers
 **Notes only**, a meeting without a recording, and **From an audio file**.

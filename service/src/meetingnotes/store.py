@@ -240,6 +240,12 @@ def move_meetings_to_engine(conn: sqlite3.Connection, old: str, new: str) -> int
     return cursor.rowcount
 
 
+def replace_title(conn: sqlite3.Connection, meeting_id: int, old: str, new: str) -> bool:
+    """False when the title is no longer the old one, as when the person changed it meanwhile."""
+    cursor = conn.execute("UPDATE meetings SET title = ? WHERE id = ? AND title = ?", (new, meeting_id, old))
+    return cursor.rowcount == 1
+
+
 def update_meeting(conn: sqlite3.Connection, meeting_id: int, **fields) -> Meeting:
     unknown = set(fields) - _MEETING_FIELDS
     if unknown:
