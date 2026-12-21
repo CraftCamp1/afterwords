@@ -1,6 +1,5 @@
 import { useId, useState } from 'react'
 import { Button } from '../../components/Button'
-import type { ExportContents } from '../../lib/exportContents'
 import styles from './ExportForm.module.css'
 
 export interface ExportChoice<T extends string> {
@@ -11,19 +10,17 @@ export interface ExportChoice<T extends string> {
   hint?: string
 }
 
-const TARGET_KEY = 'meetingnotes.exportTarget'
-
-function readTarget(): string | null {
+function readTarget(key: string): string | null {
   try {
-    return window.localStorage.getItem(TARGET_KEY)
+    return window.localStorage.getItem(key)
   } catch {
     return null
   }
 }
 
-function saveTarget(target: string) {
+function saveTarget(key: string, target: string) {
   try {
-    window.localStorage.setItem(TARGET_KEY, target)
+    window.localStorage.setItem(key, target)
   } catch {
     // The choice then lasts until the app closes.
   }
@@ -33,18 +30,20 @@ function usable<T extends string>(choices: ExportChoice<T>[], wanted: string | n
   return choices.find((c) => c.value === wanted && !c.disabled)?.value ?? choices.find((c) => !c.disabled)?.value ?? null
 }
 
-interface Props {
-  contents: ExportContents
-  contentChoices: ExportChoice<ExportContents>[]
+interface Props<C extends string> {
+  contents: C
+  contentChoices: ExportChoice<C>[]
   targets: ExportChoice<string>[]
-  onExport: (contents: ExportContents, target: string) => void
+  /** Where the last target is kept; each kind of export has its own. */
+  targetKey?: string
+  onExport: (contents: C, target: string) => void
   onCancel: () => void
 }
 
 /** What goes out and where to, in one place, with the last choices kept. */
-export function ExportForm({ contents: initial, contentChoices, targets, onExport, onCancel }: Props) {
-  const [wantedContents, setContents] = useState<ExportContents>(initial)
-  const [wantedTarget, setTarget] = useState(readTarget)
+export function ExportForm<C extends string>({ contents: initial, contentChoices, targets, targetKey = 'meetingnotes.exportTarget', onExport, onCancel }: Props<C>) {
+  const [wantedContents, setContents] = useState<C>(initial)
+  const [wantedTarget, setTarget] = useState(() => readTarget(targetKey))
   // Worked out on each render, as the folder checks can arrive or change while the form is open.
   const contents = usable(contentChoices, wantedContents)
   const target = usable(targets, wantedTarget)
@@ -56,11 +55,11 @@ export function ExportForm({ contents: initial, contentChoices, targets, onExpor
       onSubmit={(event) => {
         event.preventDefault()
         if (contents == null || target == null) return
-        saveTarget(target)
+        saveTarget(targetKey, target)
         onExport(contents, target)
       }}
     >
-      <Choices legend="Contains" name="contents" choices={contentChoices} value={contents} onChange={(v) => setContents(v as ExportContents)} />
+      <Choices legend="Contains" name="contents" choices={contentChoices} value={contents} onChange={(v) => setContents(v as C)} />
       <Choices legend="To" name="target" choices={targets} value={target} onChange={setTarget} />
       <div className={styles.actions}>
         <Button size="sm" variant="ghost" onClick={onCancel}>

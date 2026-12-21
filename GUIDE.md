@@ -122,7 +122,7 @@ A decision log follows a meeting series, such as a weekly meeting with the same 
 
 **Export** on that page writes the log as a Word or Markdown file, or prints it (choose "Save as PDF"
 in the print dialog for a PDF). The file holds only the decisions, their dates and the series name,
-plus who decided if you tick that. It never holds anything from a transcript.
+plus who decided if you choose that. Your choices are remembered. It never holds anything from a transcript.
 
 ![The decision log of a meeting series](docs/images/decision-log.png)
 

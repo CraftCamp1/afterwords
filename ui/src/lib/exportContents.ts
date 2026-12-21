@@ -34,3 +34,30 @@ export function exportParts(contents: ExportContents, has: { summary: boolean; c
   if (has.summary) return [contents === 'executive' ? 'executive' : 'summary']
   return has.combined ? ['combined'] : ['notes', 'other_notes']
 }
+
+/** What an exported decision log holds besides the decisions and their dates. */
+export type LogContents = 'decisions' | 'people'
+
+export const LOG_CONTENTS: { value: LogContents; label: string }[] = [
+  { value: 'decisions', label: 'Decisions only' },
+  { value: 'people', label: 'Decisions and who decided' },
+]
+
+const LOG_KEY = 'meetingnotes.logExportContents'
+
+export function readLogContents(): LogContents {
+  try {
+    const stored = window.localStorage.getItem(LOG_KEY)
+    return LOG_CONTENTS.find((c) => c.value === stored)?.value ?? 'decisions'
+  } catch {
+    return 'decisions'
+  }
+}
+
+export function saveLogContents(contents: LogContents) {
+  try {
+    window.localStorage.setItem(LOG_KEY, contents)
+  } catch {
+    // The choice then lasts until the app closes.
+  }
+}
