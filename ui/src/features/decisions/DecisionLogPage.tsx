@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
 import {
   useDecisionLogText,
@@ -13,13 +13,17 @@ import type { Decision, DecisionKind, DecisionVersion, Series } from '../../api/
 import { Button } from '../../components/Button'
 import button from '../../components/Button.module.css'
 import { Dialog } from '../../components/Dialog'
+import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
 import { Menu, type MenuItem } from '../../components/Menu'
+import { Popover } from '../../components/Popover'
 import { ErrorState, Loading } from '../../components/States'
 import { cx } from '../../lib/cx'
 import { parseDayKey } from '../../lib/dates'
+import { LOG_CONTENTS, readLogContents, saveLogContents, type LogContents } from '../../lib/exportContents'
 import { chooseSaveFolder } from '../../lib/saveFolder'
 import controls from '../../styles/controls.module.css'
+import { ExportForm } from '../meeting/ExportForm'
 import { PrintSheet } from '../meeting/PrintSheet'
 import { SidebarButton } from '../sidebar/Sidebar'
 import styles from './Decisions.module.css'
@@ -136,7 +140,7 @@ function SeriesLog({ shown, all, onSeries, view, onView }: SeriesLogProps) {
               </button>
             ))}
           </div>
-          <ExportMenu seriesId={shown.id} />
+          <ExportLog seriesId={shown.id} />
           <Button variant="primary" disabled={adding} onClick={() => setAdding(true)}>
             <Icon name="plus" size={14} /> Add decision
           </Button>
@@ -418,44 +422,73 @@ function Day({ day, versions, newest, first, later, actions }: DayProps) {
   )
 }
 
+const LOG_TARGETS = [
+  { value: 'markdown', label: 'Markdown file' },
+  { value: 'word', label: 'Word file' },
+  { value: 'print', label: 'Print or PDF' },
+]
+
 /** Writes one document for people without the app, or prints it; nothing is sent anywhere. */
-function ExportMenu({ seriesId }: { seriesId: number }) {
+function ExportLog({ seriesId }: { seriesId: number }) {
   const exportLog = useExportDecisionLog(seriesId)
   const logText = useDecisionLogText(seriesId)
   const folders = useExportFolders()
-  const [showPeople, setShowPeople] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [contents, setContents] = useState(readLogContents)
   const [printing, setPrinting] = useState<{ id: number; text: string } | null>(null)
   const printed = useCallback(() => setPrinting(null), [])
+  const anchor = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const busy = exportLog.isPending || logText.isPending
   const error = exportLog.error ?? logText.error
-  const save = (format: 'word' | 'markdown') => {
+  const close = () => {
+    setOpen(false)
+    trigger.current?.focus()
+  }
+  const run = (chosen: LogContents, target: string) => {
+    const showPeople = chosen === 'people'
+    // Only the latest export's answer shows, not an error from the one before it.
+    exportLog.reset()
+    logText.reset()
+    if (target === 'print') {
+      logText.mutate(showPeople, { onSuccess: (r) => setPrinting((now) => ({ id: (now?.id ?? 0) + 1, text: r.text })) })
+      return
+    }
     void chooseSaveFolder(folders.data?.export_dir).then((folder) => {
-      if (folder !== null) exportLog.mutate({ format, showPeople, folder })
+      if (folder !== null) exportLog.mutate({ format: target === 'word' ? 'word' : 'markdown', showPeople, folder })
     })
   }
-  const print = () =>
-    logText.mutate(showPeople, { onSuccess: (r) => setPrinting((now) => ({ id: (now?.id ?? 0) + 1, text: r.text })) })
-  const items: MenuItem[] = [
-    {
-      key: 'people',
-      group: 'Export contains',
-      label: 'Who decided',
-      checked: showPeople,
-      onSelect: () => setShowPeople(!showPeople),
-    },
-    { key: 'markdown', group: 'Export to', label: 'Markdown file', disabled: busy, onSelect: () => save('markdown') },
-    { key: 'word', group: 'Export to', label: 'Word file', disabled: busy, onSelect: () => save('word') },
-    { key: 'print', group: 'Export to', label: 'Print or PDF', disabled: busy, onSelect: print },
-  ]
   return (
     <div className={styles.exportMenu}>
-      <Menu
-        align="end"
-        label="Export"
-        buttonClassName={`${button.button} ${button.secondary}`}
-        button="Export"
-        items={items}
-      />
+      <div className={floating.anchor} ref={anchor}>
+        <button
+          ref={trigger}
+          type="button"
+          className={`${button.button} ${button.secondary}`}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          Export
+        </button>
+        {open && (
+          <Popover label="Export" anchor={anchor} trigger={trigger} align="end" onClose={() => setOpen(false)}>
+            <ExportForm
+              contents={contents}
+              contentChoices={LOG_CONTENTS}
+              targets={LOG_TARGETS.map((t) => ({ ...t, disabled: busy }))}
+              targetKey="meetingnotes.logExportTarget"
+              onCancel={close}
+              onExport={(chosen, target) => {
+                close()
+                setContents(chosen)
+                saveLogContents(chosen)
+                run(chosen, target)
+              }}
+            />
+          </Popover>
+        )}
+      </div>
       <p className={styles.saved} role="status">
         {exportLog.data ? `Saved: ${exportLog.data.path}` : ''}
       </p>

@@ -6,6 +6,11 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Export on the Decision log page opens the same dialog as a meeting's Export, and remembers what you
+  chose last.
+
 ## [0.1.1] - 2026-12-21
 
 ### Added

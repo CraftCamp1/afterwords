@@ -106,7 +106,9 @@ Choose a password when asked. Then:
 
 The release workflow stops while the public key is the placeholder or the secret is missing, and it
 checks each signature against the public key before the draft is made. Only the `sign` job sees the
-private key: it has no write permission and runs no code from the repository.
+private key: it has no write permission, and from the repository it takes only `signer/`, whose
+lockfile pins the Tauri CLI by hash. When you change the Tauri CLI in `ui/`, set the same version in
+`signer/package.json` and run `npm install --package-lock-only` there; CI fails when they differ.
 
 The Visual C++ runtime DLLs come from the Visual Studio on the runner image. A build on your own
 PC with `build.ps1` is for testing.

@@ -90,35 +90,47 @@ jobs:
             tag.txt
             updater-pubkey.txt
 
-  # The updater signature is made here: this job has the signing key and nothing else, no write
-  # permission and no checkout, and it checks the signature against the app's public key.
+  # The updater signature is made here: this job has the signing key and nothing else, and no write
+  # permission. From the repository it takes only packaging/signer, the lockfile that pins the Tauri
+  # CLI by hash. That comes from the commit, not from the build job's files, because the build runs
+  # third-party install scripts that could change it. The signature is checked against the app's
+  # public key.
   sign:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions: {}
+    permissions:
+      contents: read
     steps:
+      # First, because a checkout empties the folder.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/signer
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
       - name: Check the checksums
         working-directory: packaging/out/installer
         run: sha256sum -c SHA256SUMS.txt
+      # Before the step that has the key, and without install scripts.
+      - name: Install the Tauri CLI from its lockfile
+        working-directory: packaging/signer
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Sign the installer for the updater
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           test -n "$TAURI_SIGNING_PRIVATE_KEY" || { echo "::error::The TAURI_SIGNING_PRIVATE_KEY secret is missing"; exit 1; }
-          # The same CLI version as ui/package.json, without install scripts.
-          npm install --ignore-scripts --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/tauri" @tauri-apps/cli@2.13.0
           shopt -s nullglob
           exes=(packaging/out/installer/*-setup.exe)
           [ "${#exes[@]}" -eq 1 ] || { echo "::error::Expected one installer, found ${#exes[@]}"; exit 1; }
           # The version goes into the signature, so a changed latest.json cannot offer an older installer
           # under a newer number (the app sets requireSignedVersion).
           tag="$(cat tag.txt)"
-          "$RUNNER_TEMP/tauri/node_modules/.bin/tauri" signer sign --app-version "${tag#v}" "${exes[0]}"
+          packaging/signer/node_modules/.bin/tauri signer sign --app-version "${tag#v}" "${exes[0]}"
           test -s "${exes[0]}.sig"
       - name: Check the signature with the app's public key
         run: |
