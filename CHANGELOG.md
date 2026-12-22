@@ -19,6 +19,17 @@ What changed in each release of AfterWords, newest first. The format follows
 - A link to a part of a meeting no longer hides the part's heading under the tabs.
 - Voice control finds buttons by the text on them, such as the tags in the side menu, and small
   buttons and checkboxes are easier to hit.
+- When the PC sleeps during a recording, the time it slept is left out. It used to be written as silence
+  when the PC woke, which could be gigabytes after a night.
+- After a crash during a recording, one damaged sound track no longer costs the whole meeting: the other
+  one is processed. A recording of more than 12 hours can be recovered too.
+- A crash at the moment a recording stops can no longer leave a meeting that waits forever.
+- Audio is not deleted while speaker labels still have to be made from it.
+
+### Security
+
+- Exported files show a picture address or HTML in a summary, a transcript or other people's notes as
+  text, so opening the file in Obsidian or another editor does not contact a website.
 
 ## [0.1.2] - 2026-12-22
 

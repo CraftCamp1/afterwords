@@ -40,6 +40,10 @@ NO_SIGNAL_S: dict[Track, float] = {"mic": 5.0, "system": 15.0}
 # Computer audio counts as a call once it has carried this much sound: a notification is far less.
 CALL_SOUND_S = 60.0
 
+# The clock counts while the PC sleeps. A gap this long between two polls is sleep, not sound, and is
+# cut as a pause is: padding it would write hours of silence at once.
+ASLEEP_S = 60.0
+
 # With less free space than this, a failed write is put down to a full disk: the audio library does
 # not pass on the reason.
 DISK_FULL_BYTES = 1024 * 1024
@@ -232,6 +236,7 @@ class Recorder:
         self._state: State = "idle"
         self._banked_s = 0.0
         self._since: float | None = None
+        self._polled_at = 0.0
         self._lock = threading.RLock()
         self._halt = threading.Event()
         self._thread: threading.Thread | None = None
@@ -252,7 +257,7 @@ class Recorder:
             for track in self._tracks:
                 self._open(track, now)
                 track.meter = (0.0, now, now)
-            self._since = now
+            self._since = self._polled_at = now
             self._state = "recording"
         if self._poll_interval is not None:
             self._thread = threading.Thread(target=self._run, name="recorder", daemon=True)
@@ -275,7 +280,7 @@ class Recorder:
             self._drain(now)
             for track in self._tracks:
                 track.meter = (0.0, now, now)
-            self._since = now
+            self._since = self._polled_at = now
             self._state = "recording"
 
     def stop(self) -> RecordingResult:
@@ -375,6 +380,7 @@ class Recorder:
         return round(self._elapsed_s(now) * TARGET_RATE)
 
     def _poll(self, now: float) -> None:
+        self._skip_sleep(now)
         target = self._target(now)
         failure: Exception | None = None
         for track in self._tracks:
@@ -402,6 +408,14 @@ class Recorder:
                 track.starved = True
                 failure = exc
         self._note_save(self._save_problem_kind() if failure else None, failure)
+
+    def _skip_sleep(self, now: float) -> None:
+        gap = now - self._polled_at
+        self._polled_at = now
+        if gap < ASLEEP_S or self._since is None:
+            return
+        self._since += gap
+        log.info("no poll for %.0f s, the PC was likely asleep: left out of the recording", gap)
 
     def _pad_tracks(self, frames: int) -> bool:
         """False when a track could not be saved; the other one still is."""

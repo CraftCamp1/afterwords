@@ -47,7 +47,10 @@ _WJ = "⁠"
 WORD_JOINER = _WJ
 _PROPERTY = re.compile(r"^(\s*\S*?):(?=:)")
 _DRAWER = re.compile(r"^(\s*):(?=[\w-]+:\s*$)")
-_INLINE = re.compile(r"\{(?=\{)|\((?=\()|<(?=[A-Za-z/!?])")
+_INLINE = re.compile(r"\{(?=\{)|\((?=\()|<(?=[A-Za-z/!?])|!(?=\[)")
+# Pictures and HTML tags, which an editor fetches from the internet as soon as the file is opened.
+# An address in angle brackets, such as <https://example.com>, is only a link and stays.
+_ACTIVE = re.compile(r"!(?=\[)|<(?=[/!?]|[A-Za-z][A-Za-z0-9-]*(?:[\s/>]|$))", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -202,31 +205,38 @@ def _headings(lines: list[str]) -> Iterator[re.Match[str]]:
 # Markdown and the LLM block
 
 
+def inert(text: str) -> str:
+    """Text a model or someone else wrote, without anything that loads or runs when the file is opened
+    in Obsidian or another editor: a picture's address could carry meeting text to its server."""
+    return _ACTIVE.sub(lambda m: m.group(0) + _WJ, text)
+
+
 def render_markdown(meeting: MeetingExport, parts: Iterable[str] | None = None) -> str:
     meta = [f"- Date: {_when(meeting)}"]
     tags = [one_line(t) for t in meeting.tags if one_line(t)]
     if tags:
         meta.append(f"- Tags: {', '.join(tags)}")
-    blocks = [f"# {one_line(meeting.title) or 'Meeting'}", "\n".join(meta)]
+    # The title can come from the summary, so it is no safer than that.
+    blocks = [f"# {inert(one_line(meeting.title)) or 'Meeting'}", "\n".join(meta)]
     included = included_parts(meeting, parts)
     # A summary or combined notes alone is the document: its own headings follow the title.
     if included in (("summary",), ("combined",)):
         text = meeting.summary if included == ("summary",) else meeting.combined
-        return "\n\n".join([*blocks, _shift_headings(text or "", 2)]) + "\n"
+        return "\n\n".join([*blocks, _shift_headings(inert(text or ""), 2)]) + "\n"
     for part in included:
         blocks.append(f"## {PART_TITLES[part]}")
         if part == "summary":
-            blocks.append(_shift_headings(meeting.summary or "", 3))
+            blocks.append(_shift_headings(inert(meeting.summary or ""), 3))
         elif part == "combined":
-            blocks.append(_shift_headings(meeting.combined or "", 3))
+            blocks.append(_shift_headings(inert(meeting.combined or ""), 3))
         elif part == "notes":
             blocks.append(_shift_headings(meeting.notes, 3))
         elif part == "other_notes":
             for author, text in _other_notes(meeting):
-                blocks.append(f"### {author}")
-                blocks.append(_shift_headings(text, 4))
+                blocks.append(f"### {inert(author)}")
+                blocks.append(_shift_headings(inert(text), 4))
         else:
-            blocks.append("\n".join(f"- {line}" for line in transcript_lines(meeting.transcript)))
+            blocks.append("\n".join(f"- {inert(line)}" for line in transcript_lines(meeting.transcript)))
     return "\n\n".join(blocks) + "\n"
 
 
