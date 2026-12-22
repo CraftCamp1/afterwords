@@ -66,7 +66,7 @@ export function MeetingList({ meetings, archivedCount, onShowArchived, filters, 
   }
 
   return (
-    <section className={styles.list} aria-labelledby="list-title">
+    <section className={styles.list} data-side-list aria-labelledby="list-title">
       <h1 id="list-title" className="visually-hidden">
         {title}
       </h1>

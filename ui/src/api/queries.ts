@@ -88,6 +88,7 @@ export const keys = {
   restore: (folder: string) => ['restore', folder] as const,
   health: ['health'] as const,
   actionItems: (query?: ActionItemsQuery) => (query ? (['actionItems', query] as const) : (['actionItems'] as const)),
+  people: ['people'] as const,
   retention: ['retention'] as const,
   retentionPreview: (archiveDays: number | null, deleteDays: number | null) =>
     ['retentionPreview', archiveDays, deleteDays] as const,
@@ -98,7 +99,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'export', 'pictures', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'retention', 'retentionPreview']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'export', 'pictures', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'people', 'retention', 'retentionPreview']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -381,6 +382,11 @@ export function useActionItems(query: ActionItemsQuery, enabled = true) {
     placeholderData: (previous) => previous,
     enabled,
   })
+}
+
+/** Everyone named as a participant, with the meetings they were in. */
+export function usePeople() {
+  return useQuery({ queryKey: keys.people, queryFn: () => api((c) => c.GET('/people')) })
 }
 
 /** How often the backup status is fetched when no backup runs: a scheduled backup can start by itself,
@@ -918,6 +924,7 @@ export function useAddSpeaker(id: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.transcript(id) })
       void queryClient.invalidateQueries({ queryKey: keys.meeting(id) })
+      void queryClient.invalidateQueries({ queryKey: keys.people })
     },
   })
 }

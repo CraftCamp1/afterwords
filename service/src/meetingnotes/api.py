@@ -807,7 +807,12 @@ def create_app(
         session = state.session
         if session is None:
             return _not_recording()
-        return m.RecordingStatus(active=True, meeting_id=session.meeting_id, **asdict(session.status()))
+        return m.RecordingStatus(
+            active=True,
+            meeting_id=session.meeting_id,
+            low_space_min=session.low_space_min,
+            **asdict(session.status()),
+        )
 
     def worker_alive() -> bool:
         return state.worker is not None and state.worker.is_alive()
@@ -1559,6 +1564,12 @@ def create_app(
             include_archived=include_archived or meeting_id is not None,
         )
         return [_action_item(i) for i in found]
+
+    @app.get("/people", operation_id="listPeople", tags=["action items"])
+    async def list_people() -> list[m.KnownPerson]:
+        """Everyone named as a participant of a meeting, to pick an owner from: those of the latest
+        meeting first. Voices without a name are left out."""
+        return [m.KnownPerson(**asdict(p)) for p in store.list_people(conn())]
 
     @app.post(
         "/meetings/{meeting_id}/action-items",

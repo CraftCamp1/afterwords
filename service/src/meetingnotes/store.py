@@ -29,6 +29,7 @@ from meetingnotes.models import (
     Comparison,
     ExportRecord,
     Job,
+    KnownPerson,
     LogseqPageRecord,
     Meeting,
     MentionedLabel,
@@ -528,13 +529,44 @@ def _aliases(conn: sqlite3.Connection, meeting_id: int) -> dict[str, str]:
     return {r["label"]: r["name"] for r in rows}
 
 
+def own_name(conn: sqlite3.Connection) -> str | None:
+    """The user's name as given in the latest meeting where they have one."""
+    row = conn.execute(
+        "SELECT p.display_name FROM speakers p JOIN meetings g ON g.id = p.meeting_id"
+        " WHERE p.is_me = 1 AND p.display_name IS NOT NULL ORDER BY g.started_at DESC, g.id DESC LIMIT 1"
+    ).fetchone()
+    return row["display_name"] if row else None
+
+
+def list_people(conn: sqlite3.Connection) -> list[KnownPerson]:
+    """Everyone named as a participant, once each whatever the case, those of the latest meeting first.
+    The user counts under their latest name in meetings where they have none; voices without a name are
+    left out, since "Speaker 1" is someone else in each meeting."""
+    own = own_name(conn) or ME_LABEL
+    rows = conn.execute(
+        "SELECT p.display_name, p.is_me, g.id, g.title, g.started_at FROM speakers p"
+        " JOIN meetings g ON g.id = p.meeting_id WHERE p.is_me = 1 OR p.display_name IS NOT NULL"
+        " ORDER BY g.started_at DESC, g.id DESC, p.is_me DESC, p.id"
+    )
+    people: dict[str, KnownPerson] = {}
+    for row in rows:
+        name = (row["display_name"] or own).strip()
+        person = people.setdefault(
+            name.casefold(), KnownPerson(name, False, [], row["title"], row["started_at"])
+        )
+        person.is_me = person.is_me or bool(row["is_me"])
+        if row["id"] not in person.meeting_ids:
+            person.meeting_ids.append(row["id"])
+    return list(people.values())
+
+
 def speaker_names(conn: sqlite3.Connection, meeting_id: int) -> SpeakerNames:
     """What to show for the "Speaker N" labels in the meeting's summary, action items and other texts."""
     speakers = list_speakers(conn, meeting_id)
     # A speaker the meeting has now comes before an old label of the same number.
     names = _aliases(conn, meeting_id) | {s.label: s.display_name or s.label for s in speakers}
     me = next((s.display_name for s in speakers if s.is_me and s.display_name), None)
-    return SpeakerNames(names, me)
+    return SpeakerNames(names, me or own_name(conn))
 
 
 def mentioned_labels(conn: sqlite3.Connection, meeting_id: int) -> list[MentionedLabel]:
@@ -2092,10 +2124,9 @@ def _action_items(conn: sqlite3.Connection, rows: Iterable[sqlite3.Row]) -> list
     for row in rows:
         meeting_id = row["meeting_id"]
         if meeting_id not in known:
-            people = {
-                s.display_name.strip().casefold() for s in list_speakers(conn, meeting_id) if s.display_name
-            }
-            known[meeting_id] = speaker_names(conn, meeting_id), people
+            names = speaker_names(conn, meeting_id)
+            shown = [names.me if s.is_me else s.display_name for s in list_speakers(conn, meeting_id)]
+            known[meeting_id] = names, {name.strip().casefold() for name in shown if name}
         items.append(_action_item(row, *known[meeting_id]))
     return items
 

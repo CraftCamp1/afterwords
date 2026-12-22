@@ -85,6 +85,23 @@
   height: 34px;
 }
 
+/* New meeting, and New recording as wide as it. */
+.startBlock {
+  display: grid;
+  gap: 8px;
+}
+
+.startBlock > :not(.startRow) {
+  margin: 0 -4px;
+}
+
+.away {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
 .startRow {
   display: flex;
   align-items: center;
@@ -122,7 +139,9 @@
 
 .tags {
   display: flex;
-  flex: none;
+  /* In a low window the tags and the list give way together. */
+  flex: 0 1 auto;
+  min-height: 30px;
   flex-direction: column;
   gap: 2px;
   margin: -8px -4px;
@@ -133,6 +152,7 @@
 }
 
 .tagsFold {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -159,10 +179,21 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-height: 0;
   max-height: 30vh;
   margin: -4px;
   padding: 4px;
   overflow-y: auto;
+}
+
+/* Dragged to a height: the rows fill it. */
+.tagsSized {
+  overflow: hidden;
+}
+
+.tagsSized .tagRows {
+  flex: 1;
+  max-height: none;
 }
 
 .tagRow {
@@ -212,6 +243,7 @@
 }
 
 .tagsMore {
+  flex: none;
   align-self: flex-start;
   height: 26px;
   padding: 0 12px;
@@ -278,6 +310,34 @@
   margin: -4px 0;
   border: 0;
   background: var(--divider);
+}
+
+/* The line over the tags can be dragged: the list above gives or takes the room. */
+.split {
+  position: relative;
+}
+
+/* With the pointer over the side menu, a short grip shows which edges can be dragged. */
+.sidebar [role='separator']::before {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 14px) auto auto 2px;
+  width: 4px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  background: var(--muted);
+  opacity: 0;
+  transition: opacity var(--hover-time) ease;
+}
+
+.split [role='separator']::before {
+  inset: calc(50% - 2px) auto auto calc(50% - 14px);
+  width: 28px;
+  height: 4px;
+}
+
+.sidebar:hover [role='separator']::before {
+  opacity: 0.45;
 }
 
 /* Settings: the way back stands where the app's name does otherwise. */
@@ -349,6 +409,13 @@
   color: var(--text);
   font-size: var(--fs-label);
   white-space: nowrap;
+}
+
+/* In line with the text around it; its fill hangs past it like the other rows. */
+.titleButton {
+  margin-left: -8px;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .spaceButton:hover {

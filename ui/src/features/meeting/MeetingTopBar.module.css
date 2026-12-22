@@ -2,6 +2,9 @@
    text of the first menu (after its 10 px padding) on the title's left edge. */
 .bar {
   container: topbar / inline-size;
+  /* What opens from it lies over the page. */
+  position: relative;
+  z-index: 2;
   display: flex;
   flex: none;
   align-items: center;

@@ -45,7 +45,7 @@ npm run dev:mock
 Runs the app on invented sample data through a mock service worker (MSW), with no service needed.
 Changes are kept until the page reloads. Mock mode is for the dev server only: `vite build --mode mock`
 stops with an error, so the mocks can never ship. Other data sets: `?scenario=recording` (a recording in
-progress), `?scenario=nosignal` (a recording whose microphone gives no sound), `?scenario=empty` (no meetings, setup done), `?scenario=firstrun` (a new install: the first-run
+progress), `?scenario=nosignal` (a recording whose microphone gives no sound), `?scenario=lowdisk` (a recording started on an almost full disk), `?scenario=empty` (no meetings, setup done), `?scenario=firstrun` (a new install: the first-run
 setup), `?scenario=localgeneral` (the general engine pointed at a server on this PC), `?scenario=nomic`
 (no microphone found), and for Settings > Backup `?scenario=nobackup` (no folder chosen, never backed up),
 `?scenario=backuprunning` (a backup part way), `?scenario=backupfailed` (the last run failed) and
@@ -109,6 +109,11 @@ way first, then the list, and both come back when the window grows. The widths a
 `meetingnotes.paneWidths` (`src/lib/paneWidths.ts` sets them as `--sidebar-width` and `--drawer-width`
 on the app's root). Where the list or the drawer lies over the page, it has no handle and its default
 width.
+
+The line over the tags in the side menu is dragged up and down the same way (Up and Down with the
+keyboard), which moves room between the meetings and the tags. The meetings keep at least 120 px; close to
+the heading the tags fold away, and Enter or a double-click goes back to the height that fits. The height
+is kept in `meetingnotes.tagsHeight` (`src/lib/tagsHeight.ts`).
 
 ## Engines
 
@@ -432,7 +437,9 @@ Windows shows notifications as coming from PowerShell.
 The sources are in `src-tauri/icons-src/`: `app.svg`, `app-small.svg` (drawn on a 16 px grid and used
 up to 32 px, where the full drawing would blur) and `recording.svg` (the tray while recording).
 `node scripts/icons.mjs` draws every file in `src-tauri/icons/` from them, with Playwright on
-`NODE_PATH` as for the screenshots. The favicon in `index.html` is `app-small.svg` as a data address.
+`NODE_PATH` as for the screenshots (`PW_CHANNEL=chromium` where Edge is not installed). In `icon.ico` only
+the 256 px picture is PNG; the smaller ones must stay bitmaps, or Chrome shows the downloaded installer
+with a general icon. The favicon in `index.html` is `app-small.svg` as a data address.
 
 ## Notes on the shell seams
 

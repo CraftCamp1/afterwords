@@ -20,19 +20,14 @@
     background-color 280ms var(--ease-out);
 }
 
-/* Not ready to record: no strong fill, so it does not ask to be clicked. */
+/* The service is out of reach: no strong fill, so it does not look like a live recording. */
 .quiet {
   background: var(--field);
   color: var(--muted);
 }
 
-.quiet .start,
 .quiet .muted {
   color: var(--muted);
-}
-
-.narrow {
-  width: 172px;
 }
 
 .mid {
@@ -45,17 +40,6 @@
 
 .wide {
   width: 360px;
-}
-
-/* First run: the pill points at itself once. */
-.hello {
-  animation: hello 900ms var(--ease-out) 400ms;
-}
-
-@keyframes hello {
-  40% {
-    transform: scale(1.05);
-  }
 }
 
 .content {
@@ -86,10 +70,6 @@
     animation: fade 160ms ease both;
   }
 
-  .hello {
-    animation: none;
-  }
-
   .content {
     animation: fade 160ms ease both;
   }
@@ -99,30 +79,6 @@
   from {
     opacity: 0;
   }
-}
-
-.start {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  background: transparent;
-  color: var(--on-accent);
-  font-size: var(--fs-ui);
-  font-weight: 500;
-}
-
-/* The pill clips its content, so a full-size button shows its focus ring on the pill. */
-.start:focus-visible {
-  outline: none;
-}
-
-.pill:has(.start:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 /* Inside the pill an accent ring would not show. */
@@ -281,6 +237,10 @@
   position: absolute;
   bottom: 62px;
   left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   transform: translateX(-50%);
 }
 
@@ -294,6 +254,27 @@
   background: var(--bg);
   color: var(--muted);
   font-size: var(--fs-label);
+}
+
+/* A thing to act on, unlike the quiet hint. */
+.warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+
+.dismiss {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
 }
 
 /* Follows the pointer while a pane is resized. */

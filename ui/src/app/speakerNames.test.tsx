@@ -104,15 +104,21 @@ describe('speaker names', () => {
 })
 
 describe('the Code tab', () => {
-  it('can be turned off under Advanced in the settings, which keeps the folders', async () => {
+  it('is off until it is turned on under Advanced in the settings', async () => {
     const { user, db } = renderApp('#/settings/code')
     const advanced = await screen.findByRole('group', { name: 'Advanced' })
     expect(within(advanced).getByRole('button', { name: 'Code' })).toBeInTheDocument()
-    await user.click(await screen.findByRole('checkbox', { name: 'Show the Code tab on meetings' }))
-    await waitFor(() => expect(db.settings.show_code_tab).toBe(false))
+    const show = await screen.findByRole('checkbox', { name: 'Show the Code tab on meetings' })
+    expect(show).not.toBeChecked()
     expect(db.repos.length).toBeGreaterThan(0)
     window.location.hash = '#/meetings/1'
     expect(await screen.findByRole('tab', { name: /^Decisions/ })).toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Code' })).not.toBeInTheDocument()
+
+    window.location.hash = '#/settings/code'
+    await user.click(await screen.findByRole('checkbox', { name: 'Show the Code tab on meetings' }))
+    await waitFor(() => expect(db.settings.code_tab).toBe(true))
+    window.location.hash = '#/meetings/1'
+    expect(await screen.findByRole('tab', { name: 'Code' })).toBeInTheDocument()
   })
 })

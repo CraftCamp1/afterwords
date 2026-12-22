@@ -1,4 +1,5 @@
 import { useId, useState, type InputHTMLAttributes } from 'react'
+import type { PersonChoice } from '../lib/actionItems'
 import { cx } from '../lib/cx'
 import styles from './NameCombobox.module.css'
 
@@ -6,8 +7,9 @@ type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChang
 
 interface Props extends InputProps {
   value: string
-  /** The names to pick from. All are listed until something is typed; any other name can be typed too. */
-  names: readonly string[]
+  /** The people to pick from. Those from other meetings are listed only once something is typed; any
+   * other name can be typed too. */
+  people: readonly PersonChoice[]
   /** Whether value was typed since the field opened, so only the names that hold it are listed. */
   typed: boolean
   onType: (value: string) => void
@@ -18,13 +20,15 @@ interface Props extends InputProps {
 }
 
 /** A text field with a list of names under it. The browser's own list hides every name but the current one. */
-export function NameCombobox({ value, names, typed, onType, onPick, onCancel, wrapperClassName, ...input }: Props) {
+export function NameCombobox({ value, people, typed, onType, onPick, onCancel, wrapperClassName, ...input }: Props) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
   const listId = useId()
   const wanted = value.trim().toLocaleLowerCase()
-  const shown = typed ? names.filter((n) => n.toLocaleLowerCase().includes(wanted)) : names
+  const searching = typed && wanted !== ''
+  const shown = people.filter((p) => (searching ? p.name.toLocaleLowerCase().includes(wanted) : !p.from))
   const listed = open && shown.length > 0
+  const hinted = open && !searching && people.some((p) => p.from)
   const current = listed ? shown[active] : undefined
 
   const show = () => {
@@ -52,6 +56,7 @@ export function NameCombobox({ value, names, typed, onType, onPick, onCancel, wr
         aria-expanded={listed}
         aria-controls={listed ? listId : undefined}
         aria-autocomplete="list"
+        aria-describedby={hinted ? `${listId}-hint` : input['aria-describedby']}
         aria-activedescendant={current === undefined ? undefined : `${listId}-${String(active)}`}
         autoComplete="off"
         value={value}
@@ -70,8 +75,8 @@ export function NameCombobox({ value, names, typed, onType, onPick, onCancel, wr
             move(e.key === 'ArrowDown' ? 1 : -1)
           } else if (e.key === 'Enter' && current !== undefined) {
             e.preventDefault()
-            pick(current)
-          } else if (e.key === 'Escape' && listed) {
+            pick(current.name)
+          } else if (e.key === 'Escape' && (listed || hinted)) {
             e.preventDefault()
             e.stopPropagation()
             setOpen(false)
@@ -79,24 +84,33 @@ export function NameCombobox({ value, names, typed, onType, onPick, onCancel, wr
           } else input.onKeyDown?.(e)
         }}
       />
-      {listed && (
-        <ul id={listId} role="listbox" aria-label="People" className={styles.list}>
-          {shown.map((name, i) => (
-            <li
-              key={name}
-              id={`${listId}-${String(i)}`}
-              role="option"
-              aria-selected={name.toLocaleLowerCase() === wanted}
-              ref={i === active ? scrollIntoView : undefined}
-              className={cx(styles.option, i === active && styles.active)}
-              // The field keeps the focus, so leaving it does not save what was typed before the pick.
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => pick(name)}
-            >
-              {name}
-            </li>
-          ))}
-        </ul>
+      {(listed || hinted) && (
+        // The field keeps the focus, so leaving it does not save what was typed before the pick.
+        <div className={styles.panel} onMouseDown={(e) => e.preventDefault()}>
+          {listed && (
+            <ul id={listId} role="listbox" aria-label="People" className={styles.list}>
+              {shown.map(({ name, from }, i) => (
+                <li
+                  key={name}
+                  id={`${listId}-${String(i)}`}
+                  role="option"
+                  aria-selected={name.toLocaleLowerCase() === wanted}
+                  ref={i === active ? scrollIntoView : undefined}
+                  className={cx(styles.option, i === active && styles.active)}
+                  onClick={() => pick(name)}
+                >
+                  {name}
+                  {from && <span className={styles.from}> {from}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {hinted && (
+            <p id={`${listId}-hint`} className={styles.hint}>
+              Type to find others
+            </p>
+          )}
+        </div>
       )}
     </span>
   )

@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon'
 import { Menu, type MenuItem } from '../../components/Menu'
 import { NameCombobox } from '../../components/NameCombobox'
 import { Popover } from '../../components/Popover'
-import { dueHint, formatDay, isOverdue, ownerOf, setDate } from '../../lib/actionItems'
+import { dueHint, formatDay, isOverdue, ownerOf, setDate, type PersonChoice } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import controls from '../../styles/controls.module.css'
 import bar from '../meeting/MeetingTopBar.module.css'
@@ -25,7 +25,7 @@ interface RowProps {
   /** The meeting's title and date as a link back, on the page across meetings. */
   showMeeting: boolean
   /** People to pick from when the owner is changed. */
-  owners: readonly string[]
+  people: readonly PersonChoice[]
   onTick: (done: boolean) => void
   onSave: (patch: ActionItemPatch) => Promise<unknown>
   onDelete: () => Promise<unknown>
@@ -35,7 +35,7 @@ interface RowProps {
 
 const menuId = (id: number) => `action-item-more-${id}`
 
-export function ActionItemRow({ item, done, today, showMeeting, owners, onTick, onSave, onDelete, focusInstead }: RowProps) {
+export function ActionItemRow({ item, done, today, showMeeting, people, onTick, onSave, onDelete, focusInstead }: RowProps) {
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -112,7 +112,7 @@ export function ActionItemRow({ item, done, today, showMeeting, owners, onTick, 
         )}
       </div>
       <div className={styles.fields}>
-        <OwnerField item={item} owners={owners} onSave={(owner) => save({ owner })} />
+        <OwnerField item={item} people={people} onSave={(owner) => save({ owner })} />
         <DateField item={item} done={done} today={today} onSave={(day) => save({ due_text: day }).then(refocus)} />
         {showMeeting && (
           <a
@@ -232,7 +232,7 @@ function TaskEditor({ task, onSave, onDone }: { task: string; onSave: (task: str
 }
 
 /** The person on the row itself: type or pick a name; Enter or leaving the field saves, Escape puts it back. */
-function OwnerField({ item, owners, onSave }: { item: ActionItem; owners: readonly string[]; onSave: (owner: string | null) => Promise<unknown> }) {
+function OwnerField({ item, people, onSave }: { item: ActionItem; people: readonly PersonChoice[]; onSave: (owner: string | null) => Promise<unknown> }) {
   const saved = ownerOf(item)
   const [draft, setDraft] = useState<string | null>(null)
 
@@ -253,7 +253,7 @@ function OwnerField({ item, owners, onSave }: { item: ActionItem; owners: readon
       wrapperClassName={styles.ownerCell}
       className={styles.owner}
       value={draft ?? saved}
-      names={owners}
+      people={people}
       typed={draft !== null}
       maxLength={MAX_FIELD_CHARS}
       placeholder="Add person"
@@ -329,14 +329,14 @@ function meetingDate(startedAt: string): string {
 interface FormProps {
   title: string
   /** People to pick the owner from. */
-  owners: readonly string[]
+  people: readonly PersonChoice[]
   submitLabel: string
   onSave: (input: ActionItemCreate) => Promise<unknown>
   onDone: () => void
 }
 
 /** A new item's task, owner and day; Escape or Cancel adds nothing. */
-export function ItemForm({ title, owners, submitLabel, onSave, onDone }: FormProps) {
+export function ItemForm({ title, people, submitLabel, onSave, onDone }: FormProps) {
   const [task, setTask] = useState('')
   const [owner, setOwner] = useState('')
   const [ownerTyped, setOwnerTyped] = useState(false)
@@ -396,7 +396,7 @@ export function ItemForm({ title, owners, submitLabel, onSave, onDone }: FormPro
             id={`${id}-owner`}
             className={controls.input}
             value={owner}
-            names={owners}
+            people={people}
             typed={ownerTyped}
             maxLength={MAX_FIELD_CHARS}
             onType={(name) => {

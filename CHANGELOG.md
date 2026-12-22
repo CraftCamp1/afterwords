@@ -8,15 +8,46 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ### Added
 
+- Action items can be filtered by meeting, together with the owner.
 - Settings > Backup can restore a backup or one of the app's own copies of your meetings. Everything is
   checked before anything changes, and what you had is kept for 30 days, so a restore can be undone.
 - When the file that holds your meetings is damaged or gone, AfterWords says so and offers the copies it
   has, instead of not starting.
 - AfterWords copies its database once a day when something changed, and keeps the newest five copies.
   They hold no audio and are on the same drive, so they do not replace a backup.
+- When the disk is almost full, starting a recording says about how many minutes fit. It still records.
+
+### Changed
+
+- New recording is in the side menu, under New meeting, and no longer lies over the page. When the side
+  menu is hidden, it is at the top of the window. The bar with Pause and Stop still floats over the
+  page while you record.
+- The meetings in the side menu are easier to tell apart: each day is a clear heading, and a meeting is
+  one line with its time, its title and a dot for each tag.
+- The line between the meetings and the tags in the side menu can be dragged, to give either more room.
+  A small grip shows where the side menu can be dragged, also its width.
+- The backup reminder has an x that hides it until tomorrow.
+- The owner list of an action item holds the people of its own meeting. People from other meetings are
+  found by typing, with the meeting they come from under the name. "Speaker 1" and other voices without
+  a name are no longer offered, and are one choice, "Unnamed speakers", in the owner filter.
+- Your own name, given in one meeting, is also used in the meetings where you are still called "me".
+- The Code tab on meetings is off until you turn it on under Settings > Advanced > Code, also when you
+  had it before. Linked folders are kept.
+- A participant in the transcript panel takes one line, and so do "Speakers labelled" and
+  "Remove labels".
+
+### Removed
+
+- The link to all action items on a meeting's Action items tab. Action items is still in the side menu.
 
 ### Fixed
 
+- The downloaded installer has the AfterWords icon in Chrome's list of downloads, instead of a general one.
+- The time of a meeting is written the same way in lists as on the meeting page.
+- The length of the latest meeting on the front page no longer breaks between the number and its unit.
+- A link to a part of a meeting no longer hides the part's heading under the tabs.
+- Voice control finds buttons by the text on them, such as the tags in the side menu, and small
+  buttons and checkboxes are easier to hit.
 - Audio of a meeting that the database does not know, for example after a backup was put back by hand,
   is set aside for 30 days instead of deleted at the start.
 - When the PC sleeps during a recording, the time it slept is left out. It used to be written as silence

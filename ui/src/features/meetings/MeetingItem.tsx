@@ -1,8 +1,9 @@
 import type { Job, Meeting } from '../../api/types'
 import { ProgressBar } from '../../components/ProgressBar'
 import { cx } from '../../lib/cx'
-import { formatTime, tagText } from '../../lib/format'
+import { formatTime } from '../../lib/format'
 import { meetingState, workingText, type MeetingState } from '../../lib/status'
+import { tagColor } from '../../lib/tagColor'
 import styles from './MeetingItem.module.css'
 
 interface Props {
@@ -16,9 +17,11 @@ interface Props {
   onFocus: () => void
 }
 
+const MAX_DOTS = 3
+
 export function MeetingItem({ meeting, liveJob, paused, selected, tabStop, onSelect, onFocus }: Props) {
   const state = meetingState(meeting, liveJob)
-  const tags = tagText(meeting.tags)
+  const tags = meeting.tags.map((t) => t.name).join(', ')
   return (
     <button
       type="button"
@@ -29,13 +32,21 @@ export function MeetingItem({ meeting, liveJob, paused, selected, tabStop, onSel
       onClick={onSelect}
       onFocus={onFocus}
     >
-      <span className={styles.title}>{meeting.title}</span>
-      <span className={cx(styles.meta, 'num')}>
-        <span>{formatTime(new Date(meeting.started_at))}</span>
-        {!meeting.recorded && <span>No recording</span>}
-        {tags && <span className={styles.tags}>{tags}</span>}
+      {/* The title is read out first; the style puts the time before it. */}
+      <span className={styles.title}>{meeting.title}</span>{' '}
+      <span className={cx(styles.time, 'num')}>{formatTime(new Date(meeting.started_at))}</span>{' '}
+      {tags && (
+        <span className={styles.tags} title={tags}>
+          {meeting.tags.slice(0, MAX_DOTS).map((tag) => (
+            <span key={tag.id} className={styles.tagDot} style={{ background: tagColor(tag) }} aria-hidden="true" />
+          ))}
+          <span className="visually-hidden">{tags}</span>
+        </span>
+      )}{' '}
+      <span className={styles.below}>
+        {!meeting.recorded && <span className={styles.status}>No recording</span>}
+        <Status state={state} paused={paused} />
       </span>
-      <Status state={state} paused={paused} />
     </button>
   )
 }

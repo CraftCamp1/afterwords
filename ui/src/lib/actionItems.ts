@@ -1,5 +1,4 @@
-import type { ActionItem, LineRange, Speaker } from '../api/types'
-import { nameOf, speakersInOrder } from './speakers'
+import type { ActionItem, KnownPerson, LineRange } from '../api/types'
 
 export type DueGroup = 'overdue' | 'week' | 'later' | 'none'
 export type StateFilter = 'open' | 'done' | 'all'
@@ -14,6 +13,8 @@ export const GROUP_TITLES: Record<DueGroup | 'done', string> = {
 
 /** "No owner" in the owner filter; an owner can never be empty, so it cannot clash. */
 export const NO_OWNER = ''
+/** "Unnamed speakers" in the owner filter; owners are trimmed, so it cannot clash either. */
+export const UNNAMED_VOICES = ' unnamed'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -84,12 +85,15 @@ export function filterItems(
   state: StateFilter,
   owner: string | null,
   doneAs: ReadonlyMap<number, boolean> = new Map(),
+  meetingId: number | null = null,
 ): ActionItem[] {
   return items.filter((item) => {
     const done = doneAs.get(item.id) ?? item.done
     if (state === 'open' && done) return false
     if (state === 'done' && !done) return false
+    if (meetingId !== null && item.meeting_id !== meetingId) return false
     if (owner === null) return true
+    if (owner === UNNAMED_VOICES) return isUnnamedVoice(ownerOf(item))
     return owner === NO_OWNER ? !ownerOf(item) : ownerKey(ownerOf(item)) === ownerKey(owner)
   })
 }
@@ -111,21 +115,71 @@ export const ownerOf = (item: Pick<ActionItem, 'owner' | 'edited' | 'source'> & 
 
 const ownerKey = (owner: string) => owner.trim().toLocaleLowerCase()
 
-/** The owners named on the items, once each whatever the case, sorted. */
+/** The people named on the items, once each whatever the case, sorted. */
 export function ownersOf(items: readonly ActionItem[]): string[] {
   const found = new Map<string, string>()
   for (const item of items) {
     const name = ownerOf(item)
-    if (name && !found.has(ownerKey(name))) found.set(ownerKey(name), name)
+    if (name && !isUnnamedVoice(name) && !found.has(ownerKey(name))) found.set(ownerKey(name), name)
   }
   return [...found.values()].sort((a, b) => a.localeCompare(b))
 }
 
-/** Who an item of a meeting can be given to: everyone in the meeting, then others who have items in it. */
-export function peopleToPick(speakers: readonly Speaker[], items: readonly ActionItem[]): string[] {
-  const names = speakersInOrder(speakers.filter((s) => s.label !== 'others')).map(nameOf)
-  const known = new Set(names.map(ownerKey))
-  return [...names, ...ownersOf(items).filter((name) => !known.has(ownerKey(name)))]
+const UNNAMED = /^(?:speaker \d+(?!\w)|(?:others|andre)$)/i
+
+/** An owner that is a voice nobody has named: "Speaker 1" is someone else in each meeting. */
+export const isUnnamedVoice = (owner: string) => UNNAMED.test(owner.trim())
+
+export interface PersonChoice {
+  name: string
+  /** For someone from another meeting: the latest one they were in. */
+  from?: string
+}
+
+/** A meeting's title and day, to tell meetings of the same name apart. */
+export function meetingLabel(title: string, startedAt: string, today = new Date(), locale?: string): string {
+  const day = new Date(startedAt)
+  const year = day.getFullYear() === today.getFullYear() ? undefined : 'numeric'
+  return `${title}, ${new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year }).format(day)}`
+}
+
+/**
+ * Gives, for a meeting, who its items can be given to: everyone named in the meeting or on its items,
+ * the user first, then the people of other meetings, each with where they come from.
+ */
+export function peoplePicker(people: readonly KnownPerson[], items: readonly ActionItem[]): (meetingId: number) => PersonChoice[] {
+  const everyone = new Map<string, { name: string; isMe: boolean; from: string; meetings: Set<number> }>()
+  // Both newest first, so the first meeting met is someone's latest.
+  for (const p of people) {
+    if (isUnnamedVoice(p.name)) continue
+    const from = meetingLabel(p.last_meeting_title, p.last_meeting_started_at)
+    everyone.set(ownerKey(p.name), { name: p.name, isMe: p.is_me, from, meetings: new Set(p.meeting_ids) })
+  }
+  for (const item of [...items].sort((a, b) => b.meeting_started_at.localeCompare(a.meeting_started_at))) {
+    const name = ownerOf(item)
+    if (!name || isUnnamedVoice(name)) continue
+    const known = everyone.get(ownerKey(name))
+    if (known) known.meetings.add(item.meeting_id)
+    else everyone.set(ownerKey(name), { name, isMe: false, from: meetingLabel(item.meeting_title, item.meeting_started_at), meetings: new Set([item.meeting_id]) })
+  }
+  const sorted = [...everyone.values()].sort((a, b) => Number(b.isMe) - Number(a.isMe) || a.name.localeCompare(b.name))
+  return (meetingId) => [
+    ...sorted.filter((p) => p.meetings.has(meetingId)).map(({ name }) => ({ name })),
+    ...sorted.filter((p) => !p.meetings.has(meetingId)).map(({ name, from }) => ({ name, from })),
+  ]
+}
+
+export interface MeetingChoice {
+  id: number
+  label: string
+}
+
+/** The meetings the items come from, latest first. */
+export function meetingsOf(items: readonly ActionItem[], today?: Date): MeetingChoice[] {
+  const found = new Map(items.map((i) => [i.meeting_id, i]))
+  return [...found.values()]
+    .sort((a, b) => b.meeting_started_at.localeCompare(a.meeting_started_at) || b.meeting_id - a.meeting_id)
+    .map((i) => ({ id: i.meeting_id, label: meetingLabel(i.meeting_title, i.meeting_started_at, today) }))
 }
 
 export function openCount(items: readonly ActionItem[] | undefined): number {

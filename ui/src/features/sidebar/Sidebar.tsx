@@ -33,6 +33,10 @@ interface Props {
   /** Null while a recording cannot be started. */
   onRecord: (() => void) | null
   onImport: () => void
+  /** Starts a recording with one click; null on pages without it. */
+  recordButton: ReactNode
+  /** The divider that resizes the side menu; null where it is an overlay. */
+  handle: ReactNode
   meetingsOpen: boolean
   onOpenMeetings: () => void
   filters: Filters
@@ -100,7 +104,7 @@ export function Sidebar(props: Props) {
         { key: 'archived', label: 'Archived', checked: filters.archived, onSelect: () => onFiltersChange({ ...filters, archived: true }) },
       ]
     : []
-  const shownLabel = filters.archived ? 'Archived' : 'Recent'
+  const shownLabel = !searching ? listTitle : filters.archived ? 'Archived' : 'Recent'
 
   const frame = {
     id: SIDEBAR_ID,
@@ -129,6 +133,7 @@ export function Sidebar(props: Props) {
           absent={archiving ? [] : ['old-meetings']}
           onOpen={props.onSettingsSection}
         />
+        {props.handle}
       </nav>
     )
 
@@ -137,25 +142,28 @@ export function Sidebar(props: Props) {
       {/* The desktop window says the name in its top bar. */}
       {!isTauri() && <span className={styles.brand}>{APP_NAME}</span>}
 
-      <div className={styles.startRow}>
-        <StartMeeting
-          onRecord={props.onRecord}
-          onImport={props.onImport}
-          onCreated={(id) => props.onOpen(id)}
-          onCompare={(id) => props.onOpen(id, { tab: 'others', line: null })}
-        />
-        {props.onFold && (
-          <button
-            id={SIDEBAR_FOLD_ID}
-            type="button"
-            className={cx(styles.foldButton, 'press')}
-            aria-label="Hide the side menu"
-            title="Hide the side menu"
-            onClick={props.onFold}
-          >
-            <Icon name="sidebar" size={18} />
-          </button>
-        )}
+      <div className={styles.startBlock}>
+        <div className={styles.startRow}>
+          <StartMeeting
+            onRecord={props.onRecord}
+            onImport={props.onImport}
+            onCreated={(id) => props.onOpen(id)}
+            onCompare={(id) => props.onOpen(id, { tab: 'others', line: null })}
+          />
+          {props.onFold && (
+            <button
+              id={SIDEBAR_FOLD_ID}
+              type="button"
+              className={cx(styles.foldButton, 'press')}
+              aria-label="Hide the side menu"
+              title="Hide the side menu"
+              onClick={props.onFold}
+            >
+              <Icon name="sidebar" size={18} />
+            </button>
+          )}
+        </div>
+        {props.recordButton}
       </div>
 
       {props.search}
@@ -177,13 +185,14 @@ export function Sidebar(props: Props) {
       <div className={styles.rule} />
 
       <div className={styles.listHead}>
-        <span className={styles.listTitle}>{listTitle}</span>
+        {/* With a choice of lists the title is the button, so it is not said twice. */}
+        {(searching || shownItems.length === 0) && <span className={styles.listTitle}>{listTitle}</span>}
         {shownItems.length > 0 && (
           <Menu
-            align="end"
+            align={searching ? 'end' : 'start'}
             label="Meetings shown"
             buttonLabel={`Meetings shown: ${shownLabel}`}
-            buttonClassName={styles.spaceButton}
+            buttonClassName={cx(styles.spaceButton, !searching && styles.titleButton)}
             button={
               <>
                 <span>{shownLabel}</span>
@@ -225,7 +234,7 @@ export function Sidebar(props: Props) {
           counts={tagCounts}
           activeId={filters.tagId}
           onPick={(tagId) => onFiltersChange({ ...filters, tagId })}
-          before={<div className={styles.rule} />}
+          searching={searching}
         />
       )}
 
@@ -242,6 +251,7 @@ export function Sidebar(props: Props) {
           Settings
         </span>
       </button>
+      {props.handle}
     </nav>
   )
 }
@@ -301,20 +311,23 @@ function StandupLogEntry({ open, onOpen }: { open: boolean; onOpen: () => void }
 }
 
 export function SidebarButton() {
-  const { open, away, show } = use(SidebarToggleContext)
+  const { open, away, show, record } = use(SidebarToggleContext)
   // The desktop window shows its menu button in the title bar instead.
   if (!away || isTauri()) return null
   return (
-    <button
-      id={SIDEBAR_SHOW_ID}
-      type="button"
-      className={cx(styles.showButton, 'press')}
-      aria-label="Show meetings"
-      aria-expanded={open}
-      aria-controls={away === 'overlay' ? SIDEBAR_ID : undefined}
-      onClick={show}
-    >
-      <Icon name="sidebar" size={17} />
-    </button>
+    <span className={styles.away}>
+      <button
+        id={SIDEBAR_SHOW_ID}
+        type="button"
+        className={cx(styles.showButton, 'press')}
+        aria-label="Show meetings"
+        aria-expanded={open}
+        aria-controls={away === 'overlay' ? SIDEBAR_ID : undefined}
+        onClick={show}
+      >
+        <Icon name="sidebar" size={17} />
+      </button>
+      {record}
+    </span>
   )
 }

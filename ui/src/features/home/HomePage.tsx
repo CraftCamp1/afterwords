@@ -22,7 +22,8 @@ function heroText(m: Meeting, open: number, overdue: number, found: number): str
   const when = [
     started.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }),
     formatTime(started),
-    formatLength(m.duration_ms),
+    // Kept on one line, so a break never parts the number from its unit.
+    formatLength(m.duration_ms).replaceAll(' ', '\u00a0'),
   ].filter(Boolean).join(', ')
   const parts = [
     found > 0 ? `${String(found)} ${found === 1 ? 'decision' : 'decisions'} found` : null,
@@ -75,17 +76,15 @@ export function HomePage({ query }: Props) {
             <a
               className={styles.hero}
               href={`#/meetings/${String(latest.id)}`}
-              aria-labelledby="home-latest-label home-latest-title"
-              aria-describedby="home-latest-text"
             >
               <span className={styles.heroWave} aria-hidden="true">
                 {WAVE.map((h, i) => (
                   <span key={i} style={{ height: `${String(h)}%` }} />
                 ))}
               </span>
-              <span id="home-latest-label" className={styles.heroLabel}>{latest.status === 'recording' ? 'Recording now' : 'Latest meeting'}</span>
-              <span id="home-latest-title" className={styles.heroTitle}>{latest.title}</span>
-              <span id="home-latest-text" className={cx(styles.heroText, 'num')}>{heroText(latest, openIn(latest.id), overdueIn(latest.id), foundIn(latest.id))}</span>
+              <span className={styles.heroLabel}>{latest.status === 'recording' ? 'Recording now' : 'Latest meeting'}</span>
+              <span className={styles.heroTitle}>{latest.title}</span>
+              <span className={cx(styles.heroText, 'num')}>{heroText(latest, openIn(latest.id), overdueIn(latest.id), foundIn(latest.id))}</span>
               <span className={styles.heroButton}>Open meeting</span>
             </a>
           )}
