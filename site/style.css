@@ -9,8 +9,8 @@
 :root {
   color-scheme: light dark;
   --bg: light-dark(#ffffff, #17181d);
-  --quiet: light-dark(#f1f2f5, #0f1013);
-  --text: light-dark(#121318, #f4f4f6);
+  --quiet: light-dark(#f4f4f5, #0f1013);
+  --text: light-dark(#0b0c0f, #f4f4f6);
   --muted: light-dark(#5e6270, #a0a3ad);
   --line: light-dark(#d9dce3, #33363f);
   --accent: light-dark(#1f47ff, #3a5bff);
@@ -45,7 +45,7 @@ img { display: block; width: 100%; height: auto; }
 .button {
   display: inline-block;
   padding: 15px 28px;
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--accent);
   color: #fff;
   font-size: 18px;
