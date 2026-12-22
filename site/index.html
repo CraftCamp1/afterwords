@@ -18,24 +18,28 @@
     <link rel="stylesheet" href="style.css" />
     <script src="release.js" defer></script>
     <script src="speech.js" type="module"></script>
+    <script src="steps.js" type="module"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to the content</a>
 
-    <header class="wrap top">
-      <a class="name" href="./">
-        <svg viewBox="4 6 25 20" aria-hidden="true">
-          <g class="sound"><rect x="5" y="13" width="2" height="6" rx="1" /><rect x="9" y="10" width="2" height="12" rx="1" /><rect x="13" y="7" width="2" height="18" rx="1" /><rect x="17" y="11" width="2" height="10" rx="1" /></g>
-          <g fill="currentColor"><rect x="21" y="11" width="7" height="2" rx="1" /><rect x="21" y="15" width="7" height="2" rx="1" opacity=".75" /><rect x="21" y="19" width="5" height="2" rx="1" opacity=".5" /></g>
-        </svg>
-        AfterWords
-      </a>
-      <nav aria-label="Main">
-        <a href="#start">Get started</a>
-        <a href="#privacy">Privacy</a>
-        <a href="#questions">Questions</a>
-        <a href="https://github.com/miapb/afterwords">Source</a>
-      </nav>
+    <header class="top">
+      <div class="wrap">
+        <a class="name" href="./">
+          <svg viewBox="4 6 25 20" aria-hidden="true">
+            <g class="sound"><rect x="5" y="13" width="2" height="6" rx="1" /><rect x="9" y="10" width="2" height="12" rx="1" /><rect x="13" y="7" width="2" height="18" rx="1" /><rect x="17" y="11" width="2" height="10" rx="1" /></g>
+            <g fill="currentColor"><rect x="21" y="11" width="7" height="2" rx="1" /><rect x="21" y="15" width="7" height="2" rx="1" opacity=".75" /><rect x="21" y="19" width="5" height="2" rx="1" opacity=".5" /></g>
+          </svg>
+          AfterWords
+        </a>
+        <nav aria-label="Main">
+          <a href="#start">Get started</a>
+          <a href="#privacy">Privacy</a>
+          <a href="#questions">Questions</a>
+          <a href="https://github.com/miapb/afterwords">Source</a>
+        </nav>
+        <a class="button" data-download href="https://github.com/miapb/afterwords/releases/latest">Download</a>
+      </div>
     </header>
 
     <main id="main">
@@ -46,7 +50,7 @@
             AfterWords records your meeting, transcribes it on your own PC and writes a summary with the
             decisions and action items. No bot joins the call.
           </p>
-          <a class="button" data-download href="https://github.com/miapb/afterwords/releases/latest">Download for Windows</a>
+          <a class="button" data-download href="https://github.com/miapb/afterwords/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1 1h6.5v6.5H1zM8.5 1H15v6.5H8.5zM1 8.5h6.5V15H1zM8.5 8.5H15V15H8.5z" /></svg> Download for Windows</a>
           <p class="meta"><span data-release hidden></span> Free and open source, for 64‑bit Windows 10 and 11.</p>
         </div>
       </section>
@@ -85,47 +89,55 @@
         </picture>
       </figure>
 
-      <section class="wrap feature">
-        <div>
-          <h2>“Didn’t we decide this already?”</h2>
-        <p>
-          Meetings that belong together share a decision log. New decisions go in by themselves. When a later
-          meeting changes or drops one, you confirm it, and the log keeps what was agreed before, when, and in
-          which meeting. Export it to Word, Markdown or PDF for people who weren’t there.
-        </p>
-        </div>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="images/decision-log-dark.webp" />
-          <img src="images/decision-log-light.webp" width="1776" height="1244" loading="lazy" alt="A decision log. The release ships in March is marked as changed once, with its history: agreed for February in November, changed in December. Another decision is dropped, and a third still stands." />
-        </picture>
-      </section>
+      <!-- On a wide screen steps.js keeps this in place and changes the picture while you scroll. -->
+      <section class="steps">
+        <h2 class="wrap">Useful long after the meeting</h2>
+        <div class="track">
+          <div class="wrap stage">
+          <article class="feature">
+            <div>
+              <h3>“Didn’t we decide this already?”</h3>
+              <p>
+                Meetings that belong together share a decision log. New decisions go in by themselves. When a later
+                meeting changes or drops one, you confirm it, and the log keeps what was agreed before, when, and in
+                which meeting. Export it to Word, Markdown or PDF for people who weren’t there.
+              </p>
+            </div>
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="images/decision-log-dark.webp" />
+              <img src="images/decision-log-light.webp" width="1776" height="1244" loading="lazy" alt="A decision log. The release ships in March is marked as changed once, with its history: agreed for February in November, changed in December. Another decision is dropped, and a third still stands." />
+            </picture>
+          </article>
 
-      <section class="wrap feature flip">
-        <div>
-          <h2>One list of what people said they would do</h2>
-          <p>
-            Action items from every meeting land on one page, with who took them and when they are due. Tick
-            them off, change them, or add your own.
-          </p>
-        </div>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="images/action-items-dark.webp" />
-          <img src="images/action-items-light.webp" width="1976" height="1240" loading="lazy" alt="The Action items page, with tasks grouped as overdue, later and no date." />
-        </picture>
-      </section>
+          <article class="feature flip">
+            <div>
+              <h3>One list of what people said they would do</h3>
+              <p>
+                Action items from every meeting land on one page, with who took them and when they are due. Tick
+                them off, change them, or add your own.
+              </p>
+            </div>
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="images/action-items-dark.webp" />
+              <img src="images/action-items-light.webp" width="1976" height="1240" loading="lazy" alt="The Action items page, with tasks grouped as overdue, later and no date." />
+            </picture>
+          </article>
 
-      <section class="wrap feature">
-        <div>
-          <h2>Two people took notes, and they disagree</h2>
-          <p>
-            Paste in a colleague's notes and AfterWords shows where they differ from yours, with what was said
-            in the recording. You choose what is right, and get one combined summary.
-          </p>
+          <article class="feature">
+            <div>
+              <h3>Two people took notes, and they disagree</h3>
+              <p>
+                Paste in a colleague's notes and AfterWords shows where they differ from yours, with what was said
+                in the recording. You choose what is right, and get one combined summary.
+              </p>
+            </div>
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="images/differences-dark.webp" />
+              <img src="images/differences-light.webp" width="1432" height="892" loading="lazy" alt="The Differences tab: you wrote six weeks, a colleague wrote four weeks, and the recording supports four." />
+            </picture>
+          </article>
+          </div>
         </div>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="images/differences-dark.webp" />
-          <img src="images/differences-light.webp" width="1432" height="892" loading="lazy" alt="The Differences tab: you wrote six weeks, a colleague wrote four weeks, and the recording supports four." />
-        </picture>
       </section>
 
       <section class="wrap also">
@@ -205,7 +217,7 @@
           <li>
             <h3>Download and open the installer</h3>
             <p>It takes about 450 MB, installs for your user only and needs no administrator rights.</p>
-            <a class="button" data-download href="https://github.com/miapb/afterwords/releases/latest">Download for Windows</a>
+            <a class="button" data-download href="https://github.com/miapb/afterwords/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1 1h6.5v6.5H1zM8.5 1H15v6.5H8.5zM1 8.5h6.5V15H1zM8.5 8.5H15V15H8.5z" /></svg> Download for Windows</a>
           </li>
           <li>
             <h3>Get past the Windows warning</h3>
@@ -316,6 +328,12 @@
             <p>One person. It is a new app, and the <a href="https://github.com/miapb/afterwords">source code</a> is open, so anyone can check what it does. Found a problem? <a href="https://github.com/miapb/afterwords/issues">Report it</a>, but never paste meeting text or keys there.</p>
           </details>
         </div>
+      </section>
+
+      <section class="wrap last">
+        <h2>Try it in your next meeting</h2>
+        <a class="button" data-download href="https://github.com/miapb/afterwords/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1 1h6.5v6.5H1zM8.5 1H15v6.5H8.5zM1 8.5h6.5V15H1zM8.5 8.5H15V15H8.5z" /></svg> Download for Windows</a>
+        <p class="meta">Free and open source, for 64‑bit Windows 10 and 11.</p>
       </section>
     </main>
 
