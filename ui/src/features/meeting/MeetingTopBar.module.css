@@ -36,6 +36,20 @@
   background: var(--bg);
 }
 
+/* Too narrow for the tabs and the buttons side by side: the tabs get the whole row, the buttons the next. */
+@container meeting (max-width: 620px) {
+  .tabRow {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    border-bottom: 0;
+  }
+
+  .tabRow > [data-tabs] {
+    flex-basis: 100%;
+    border-bottom: 1px solid var(--hair);
+  }
+}
+
 .right {
   display: flex;
   flex: none;
@@ -54,7 +68,7 @@
   height: 32px;
   padding: 0 8px 0 10px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   background: transparent;
   color: var(--muted);
   font-size: var(--fs-label);
@@ -132,7 +146,7 @@
   padding: 0 14px 0 12px;
   font-size: var(--fs-label);
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   background: transparent;
   color: var(--muted);
   font-weight: 500;
@@ -145,8 +159,8 @@
 
 .transcriptOn,
 .transcriptOn:hover {
-  background: var(--accent-tint);
-  color: var(--accent-text);
+  background: var(--on-bg);
+  color: var(--on-text);
 }
 
 .iconButton {
@@ -156,7 +170,7 @@
   width: 32px;
   height: 32px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   background: transparent;
   color: var(--muted);
 }

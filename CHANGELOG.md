@@ -6,6 +6,46 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-22
+
+### Added
+
+- A recording you have not named gets a title from its summary. A title you typed is never changed.
+
+### Changed
+
+- Summaries start with what came out of the meeting, then give the details of every topic in short
+  bullets, and mark words that look wrong as unclear. The engine now also gets the meeting's title,
+  date and length, so "by Friday" can become a date. A summary template you edited is not changed;
+  Reset to default in Settings gives the new one.
+- Export on the Decision log page opens the same dialog as a meeting's Export, and remembers what you
+  chose last.
+- The Differences tab is a plain list: each disagreement shows what the recording says first, then one
+  row per answer to choose from.
+- Text is larger and a little heavier, most of all in summaries, notes and other reading text.
+- Choosing who has an action item lists everyone in the meeting, not only the name it has now.
+- Code is under Advanced in the settings, with a switch that hides the Code tab on meetings.
+- Light mode is white, black and blue: no grey side menu, black for what is switched on and for the
+  recording bar, and no orange. In both light and dark mode, a small red dot marks what is overdue or
+  failed, and tags show their colour as a dot.
+- Buttons, fields, menu rows and list items all have the same corners.
+
+### Fixed
+
+- A name given to a speaker shows everywhere at once: in the summary, action items, decisions, answers
+  and exports, also when they were written before the speaker had a name. When two speakers are made
+  one, the old "Speaker 9" becomes that person too.
+- A "Speaker 9" left over from speakers made one in an earlier version can be given to the right person
+  under Participants.
+- Labelling the speakers again never gives a new voice a number that the summary uses for someone else.
+- The names of a meeting's tabs are no longer covered or cut off when the page is narrow.
+- A recording goes on when saving the audio fails for a moment, for example because the disk is full.
+  Before, it stopped without saying so while the clock kept running. The recording bar and the small
+  recording window now say when the audio is not being saved, and Stop keeps what was saved.
+- The panel beside a meeting being recorded is called Transcript, not Live transcript: the text is
+  written after you stop.
+- A very long line of brackets in notes or a summary no longer slows the app down.
+
 ## [0.1.1] - 2026-12-21
 
 ### Added
@@ -50,6 +90,7 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/miapb/afterwords/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/miapb/afterwords/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/miapb/afterwords/releases/tag/v0.1.0

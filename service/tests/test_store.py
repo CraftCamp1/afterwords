@@ -1,9 +1,11 @@
+import hashlib
 import sqlite3
 from importlib import resources
 
 import pytest
 
 from meetingnotes import store
+from meetingnotes.core.prompts import DEFAULT_SUMMARY_TEMPLATE, EARLIER_SUMMARY_DEFAULTS
 from meetingnotes.db.connection import _split, connect, migrate
 from meetingnotes.models import Segment
 
@@ -386,7 +388,7 @@ INSERT INTO a VALUES (';')"""
 
 
 def test_database_is_at_the_latest_migration(conn):
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 26
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 27
     assert "engine" in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
 
 
@@ -488,3 +490,19 @@ def test_migration_16_moves_the_sign_in_engine_to_the_own_key_engine(tmp_path):
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute("UPDATE meetings SET engine = 'claude'")
     conn.close()
+
+
+def test_an_unedited_default_summary_of_an_earlier_version_gives_way_to_the_new_one(conn, monkeypatch):
+    old = "The default of an earlier version."
+    monkeypatch.setattr(store, "EARLIER_SUMMARY_DEFAULTS", {hashlib.sha256(old.encode()).hexdigest()})
+    template_id, _ = store.get_template(conn, "summary")
+
+    store.set_template_prompt(conn, template_id, old)
+    assert store.get_template(conn, "summary") == (template_id, DEFAULT_SUMMARY_TEMPLATE)
+
+    store.set_template_prompt(conn, template_id, old + " Mine.")
+    assert store.get_template(conn, "summary") == (template_id, old + " Mine.")
+
+
+def test_the_current_default_summary_is_not_listed_as_an_earlier_one():
+    assert hashlib.sha256(DEFAULT_SUMMARY_TEMPLATE.encode()).hexdigest() not in EARLIER_SUMMARY_DEFAULTS

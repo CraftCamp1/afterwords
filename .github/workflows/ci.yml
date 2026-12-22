@@ -24,6 +24,23 @@ jobs:
           persist-credentials: false
       - name: Check the workflows
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+      # The release's sign job installs the Tauri CLI from packaging/signer; it must be the CLI that
+      # ui/ builds with, down to the hash, and must install.
+      - name: Check the signer's Tauri CLI
+        run: |
+          node -e '
+            const cli = (dir) => require("./" + dir + "/package-lock.json").packages
+            const signer = cli("packaging/signer"), ui = cli("ui")
+            const names = Object.keys(signer).filter((name) => name !== "")
+            const wrong = names.filter((name) => !signer[name].integrity || signer[name].integrity !== ui[name]?.integrity)
+            if (names.length === 0 || wrong.length > 0) {
+              console.log("::error::packaging/signer differs from ui/package-lock.json: " + (wrong.join(", ") || "it is empty"))
+              process.exit(1)
+            }
+          '
+          cd packaging/signer
+          npm ci --ignore-scripts --no-audit --no-fund
+          node_modules/.bin/tauri --version
 
   ui:
     runs-on: ubuntu-latest

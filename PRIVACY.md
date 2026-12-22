@@ -25,7 +25,8 @@ lost or stolen PC does not expose your meetings.
 
 | What | Goes to | When |
 | --- | --- | --- |
-| The transcript, your notes and notes you added from others, as text | The summary engine you chose | When a summary or a comparison is written |
+| The transcript, the meeting's title, date and length, your notes and notes you added from others, as text | The summary engine you chose | When a summary or a comparison is written |
+| The new summary, as text | The summary engine you chose | Right after it is written, to give a recording you have not named a title |
 | Your question, earlier questions and answers, your notes, the summary and the transcript (or parts of it), as text | The summary engine you chose | When you ask a question about a meeting |
 | Pieces of code from folders you linked, and the summary | The summary engine you chose | Only when you press "Write code insights" |
 | A request for the speech model files | Hugging Face | Once, the first time a meeting is transcribed |

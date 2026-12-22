@@ -7,7 +7,7 @@
   height: 28px;
   padding: 0 8px 0 12px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   background: var(--field);
   color: var(--text);
   font-size: var(--fs-label);
@@ -151,4 +151,38 @@
   flex-basis: 100%;
   margin: 0;
   color: var(--danger-text);
+}
+
+.mentioned {
+  margin-top: 8px;
+  padding: 10px 4px 4px;
+  border-top: 1px solid var(--divider);
+}
+
+.mentionedText {
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+
+.mentionedList {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mentionedRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mentionedSelect {
+  width: 170px;
+  min-height: 30px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: var(--fs-label);
 }

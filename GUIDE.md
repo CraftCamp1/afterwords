@@ -47,7 +47,8 @@ needs one, a key. The service's own pages say what to use.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
    with Ctrl+V to keep a picture with them.
 3. Stop the recording. The app transcribes it on your PC and then asks your summary engine for a
-   summary. The status line shows which step it is on.
+   summary. The status line shows which step it is on. A recording you have not named gets a title
+   from its summary; click the title to change it.
 
 The first recording downloads the speech model once (about 830 MB). **New meeting** also offers
 **Notes only**, a meeting without a recording, and **From an audio file**.
@@ -77,7 +78,9 @@ where you want it.
 template is edited in Settings > Templates; a change applies to the next summary.
 
 **Participants** under the title shows who took part. Open it to give each speaker a name; a speaker
-still called "Speaker 1" shows as needing a name. The plus adds someone.
+still called "Speaker 1" shows as needing a name. The plus adds someone. The name then shows in the
+summary, action items and decisions too. Give two speakers the same name to make them one. If the
+summary still says "Speaker 9" for someone who is not in the list, the list asks who it was.
 
 ![A meeting with its summary and the transcript beside it](docs/images/meeting.png)
 
@@ -111,8 +114,9 @@ make the column wider or narrower.
 A decision log follows a meeting series, such as a weekly meeting with the same customer.
 
 1. Put the meeting in a series with **Series** under its title, then open its **Decisions** tab.
-2. For each decision line, choose whether it is new, changes an earlier decision, or drops one.
-   Nothing goes into the log until you confirm it.
+2. New decisions go into the log by themselves when a meeting in a series is processed, and repeats
+   are marked. Lines that change or drop an earlier decision wait for you: confirm them on the
+   **Decisions** tab.
 3. **Decision log** in the side menu shows each decision of the series as it stands now. Open one to
    see its history: when it was agreed, changed or dropped, and in which meeting. **By meeting** shows
    the same log meeting by meeting, newest first.
@@ -122,7 +126,7 @@ A decision log follows a meeting series, such as a weekly meeting with the same 
 
 **Export** on that page writes the log as a Word or Markdown file, or prints it (choose "Save as PDF"
 in the print dialog for a PDF). The file holds only the decisions, their dates and the series name,
-plus who decided if you tick that. It never holds anything from a transcript.
+plus who decided if you choose that. Your choices are remembered. It never holds anything from a transcript.
 
 ![The decision log of a meeting series](docs/images/decision-log.png)
 
@@ -136,9 +140,10 @@ day by day, with the plans and blockers that keep coming back.
 
 ## Code insights
 
-Under Settings > Code you can link folders with code. A meeting with a summary then gets a **Code** tab with the
+Under Settings > Advanced > Code you can link folders with code. A meeting with a summary then gets a **Code** tab with the
 places in the code that match what was discussed. Nothing is sent anywhere until you press
-**Write code insights**, which sends those pieces of code and the summary to your engine.
+**Write code insights**, which sends those pieces of code and the summary to your engine. The same page has a
+switch that hides the tab.
 
 ## Search
 

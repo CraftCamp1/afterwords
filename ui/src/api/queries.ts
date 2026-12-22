@@ -885,11 +885,8 @@ export function useRemoveSpeaker(id: number) {
   return useMutation({
     mutationFn: (label: string) =>
       api((c) => c.DELETE('/meetings/{meeting_id}/speakers/{label}', { params: { path: { meeting_id: id, label } } })),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: keys.transcript(id) })
-      void queryClient.invalidateQueries({ queryKey: keys.meeting(id) })
-      void queryClient.invalidateQueries({ queryKey: ['search'] })
-    },
+    // The names stand in the summary, the action items and every other text of the meeting.
+    onSuccess: () => invalidateContent(queryClient),
   })
 }
 
@@ -927,11 +924,8 @@ export function useRenameSpeaker(id: number) {
           body: { display_name: displayName },
         }),
       ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: keys.transcript(id) })
-      void queryClient.invalidateQueries({ queryKey: keys.meeting(id) })
-      void queryClient.invalidateQueries({ queryKey: ['search'] })
-    },
+    // The names stand in the summary, the action items and every other text of the meeting.
+    onSuccess: () => invalidateContent(queryClient),
   })
 }
 

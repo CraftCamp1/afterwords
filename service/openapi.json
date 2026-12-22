@@ -3946,7 +3946,7 @@
           "transcript"
         ],
         "summary": "Rename Speaker",
-        "description": "Sets the display name shown for a speaker label in this meeting; null resets it. A name\nanother speaker of the meeting has makes the two one, and that one is returned; 409 when\nthat speaker is \"others\", or while the meeting is being processed.",
+        "description": "Sets the display name shown for a speaker label in this meeting; null resets it. A name\nanother speaker of the meeting has makes the two one, and that one is returned; 409 when\nthat speaker is \"others\", or while the meeting is being processed. A label from the meeting's\nmentioned_labels takes the name of someone in the meeting (409 for any other name) and is\nshown as that one from then on.",
         "operationId": "renameSpeaker",
         "parameters": [
           {
@@ -9765,7 +9765,13 @@
               }
             ],
             "title": "Owner",
-            "description": "As written; null when not stated"
+            "description": "As written, with a speaker's name in place of its label; null when not stated"
+          },
+          "owner_is_participant": {
+            "type": "boolean",
+            "title": "Owner Is Participant",
+            "description": "The owner is someone named among the meeting's participants. Always sent",
+            "default": false
           },
           "due_text": {
             "anyOf": [
@@ -13468,6 +13474,14 @@
             "type": "array",
             "title": "Speakers"
           },
+          "mentioned_labels": {
+            "items": {
+              "$ref": "#/components/schemas/MentionedLabel"
+            },
+            "type": "array",
+            "title": "Mentioned Labels",
+            "description": "Labels (\"Speaker 9\") in the latest summary and action items that are no speaker of the meeting any more. renameSpeaker says who one is. Always sent"
+          },
           "other_notes": {
             "items": {
               "$ref": "#/components/schemas/OtherNote"
@@ -13596,6 +13610,32 @@
           "logged"
         ],
         "title": "MeetingStandup"
+      },
+      "MentionedLabel": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Who it is now, once made one with someone; null when not known"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "name"
+        ],
+        "title": "MentionedLabel"
       },
       "NewMeeting": {
         "properties": {
@@ -14500,6 +14540,22 @@
           "system_active": {
             "type": "boolean",
             "title": "System Active"
+          },
+          "save_problem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "disk_full",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Problem",
+            "description": "Why the audio is not being saved right now; null when it is. The recorder keeps trying"
           }
         },
         "type": "object",
@@ -14509,7 +14565,8 @@
           "state",
           "elapsed_ms",
           "mic_active",
-          "system_active"
+          "system_active",
+          "save_problem"
         ],
         "title": "RecordingStatus"
       },
@@ -15308,6 +15365,11 @@
             "type": "integer",
             "title": "Speaker Labels Max Minutes"
           },
+          "show_code_tab": {
+            "type": "boolean",
+            "title": "Show Code Tab",
+            "description": "Show the Code tab on meetings while a code folder is linked"
+          },
           "speaker_backend": {
             "type": "string",
             "enum": [
@@ -15445,6 +15507,7 @@
           "default_engine",
           "label_speakers_default",
           "speaker_labels_max_minutes",
+          "show_code_tab",
           "speaker_backend",
           "audio_retention_hours",
           "stop_after_silence_min",
@@ -15494,6 +15557,10 @@
             "maximum": 600.0,
             "minimum": 1.0,
             "title": "Speaker Labels Max Minutes"
+          },
+          "show_code_tab": {
+            "type": "boolean",
+            "title": "Show Code Tab"
           },
           "speaker_backend": {
             "type": "string",

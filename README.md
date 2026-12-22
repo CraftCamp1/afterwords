@@ -45,14 +45,14 @@ Each release lists the installer's SHA-256 in `SHA256SUMS.txt`. In PowerShell, i
 downloaded to:
 
 ```
-Get-FileHash .\AfterWords_0.1.1_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\AfterWords_0.1.2_x64-setup.exe -Algorithm SHA256
 ```
 
 The `Hash` it prints must match the hash in `SHA256SUMS.txt` (upper or lower case does not matter).
 Or let PowerShell compare them, with both files in the same folder:
 
 ```
-(Get-FileHash .\AfterWords_0.1.1_x64-setup.exe).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
+(Get-FileHash .\AfterWords_0.1.2_x64-setup.exe).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
 ```
 
 It prints `True` when they match. The installer is built by GitHub Actions
@@ -60,7 +60,7 @@ from the tagged code, and the build is attested, so with the [GitHub CLI](https:
 `gh auth login`, you can also check where it came from:
 
 ```
-gh attestation verify .\AfterWords_0.1.1_x64-setup.exe --repo miapb/afterwords
+gh attestation verify .\AfterWords_0.1.2_x64-setup.exe --repo miapb/afterwords
 ```
 
 ## Summary engines
@@ -114,7 +114,8 @@ folder, and whenever you press Back up now. It does not include keys, and restor
   people up.
 - The first transcription needs an internet connection to download the speech model.
 - Some company PCs block installers that are not code signed.
-- There is no automatic update. A new version is a new installer.
+- The app looks for a new version once a day, but installs it only when you choose Restart and update.
+  Version 0.1.0 cannot do this: install a newer version by hand once.
 - Old meetings are kept until you delete them, unless you turn on the rules under Settings, Old
   meetings.
 

@@ -84,6 +84,19 @@ describe('level meters in the recording pill', () => {
   })
 })
 
+describe('a recording that cannot be saved', () => {
+  it('says so on the recording bar until it is saved again', async () => {
+    const { db } = renderApp('recording')
+    const recorder = await screen.findByRole('region', { name: 'Recorder: Microphone and computer audio' }, WAIT)
+    if (!db.recording) throw new Error('not recording')
+    db.recording.saveProblem = 'disk_full'
+    expect(await within(recorder).findByRole('alert', undefined, WAIT)).toHaveTextContent(/not being saved because the disk is full/)
+    expect(recorder).toHaveAccessibleName('Recorder: The recording is not being saved')
+    db.recording.saveProblem = undefined
+    await waitFor(() => expect(within(recorder).queryByRole('alert')).toBeNull(), WAIT)
+  })
+})
+
 describe('processing status', () => {
   it('shows the bar percent beside a measured step, and words only for a step without progress', async () => {
     const { db } = renderApp('default', '#/meetings/2')

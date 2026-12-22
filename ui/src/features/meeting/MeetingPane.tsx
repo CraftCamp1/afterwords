@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError, errorText } from '../../api/errors'
-import { useActionItems, useCodeMatches, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSeries, useSetup, useUpdateMeeting } from '../../api/queries'
+import { useActionItems, useCodeMatches, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSeries, useSettings, useSetup, useUpdateMeeting } from '../../api/queries'
 import type { EngineName, Job, MeetingDetail, MeetingsQuery, RecordingStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
@@ -198,9 +198,9 @@ function MeetingView({
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
   const [picked, setPicked] = useState<Part>(() => (focus && HIT_PARTS[focus.tab]) ?? (meeting.recorded ? 'summary' : 'actions'))
   const code = useCodeMatches(meeting.id, detail.summary != null).data
-  const linked = code != null && code.repo_count > 0
-  // With a folder linked the tab is always there, and says when nothing matched.
-  const codeTab = linked
+  // With a folder linked the tab is there, and says when nothing matched, unless it is off in Settings.
+  const showCodeTab = useSettings().data?.show_code_tab !== false
+  const codeTab = showCodeTab && code != null && code.repo_count > 0
   const standupSeries = useSeries().data?.some((s) => s.id === meeting.series_id && s.kind === 'standup') ?? false
   const part: Part =
     picked === 'summary' && !meeting.recorded
@@ -387,7 +387,7 @@ function MeetingView({
                   </div>
                 )}
                 <div className={styles.part} hidden={shown !== 'actions'}>
-                  <ActionItemsBlock meetingId={meeting.id} hasSummary={detail.summary != null} />
+                  <ActionItemsBlock meetingId={meeting.id} hasSummary={detail.summary != null} speakers={detail.speakers} />
                 </div>
                 <div className={styles.part} hidden={shown !== 'decisions'}>
                   {shown === 'decisions' && <DecisionsBlock meeting={meeting} />}

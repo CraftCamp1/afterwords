@@ -78,7 +78,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 14px;
-  margin: 10px 0 0;
+  margin: 16px 0 0;
   font-size: var(--fs-meta-lg);
   color: var(--muted);
   font-variant-numeric: tabular-nums;

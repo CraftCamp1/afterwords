@@ -85,8 +85,8 @@ export function Tabs<T extends string>({ label, tabs, selected, onSelect, panelI
   }
 
   return (
-    <div className={styles.fit}>
-      <div ref={list} className={styles.tabs} role="tablist" aria-label={label}>
+    <div className={styles.fit} data-tabs>
+      <div ref={list} className={cx(styles.tabs, more.left && styles.moreLeft, more.right && styles.moreRight)} role="tablist" aria-label={label}>
         {tabs.map((tab, index) => (
           <button
             key={tab.key}

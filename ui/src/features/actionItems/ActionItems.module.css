@@ -47,7 +47,7 @@
   height: 30px;
   padding: 0 12px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   background: transparent;
   color: var(--muted);
   font-size: var(--fs-label);
@@ -59,8 +59,8 @@
 
 .stateOn,
 .stateOn:hover {
-  background: var(--accent-tint);
-  color: var(--accent-text);
+  background: var(--on-bg);
+  color: var(--on-text);
   font-weight: 600;
 }
 
@@ -78,7 +78,7 @@
   min-height: 30px;
   padding-top: 0;
   padding-bottom: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   font-size: var(--fs-label);
 }
 
@@ -149,7 +149,7 @@
   margin-left: -12px;
   padding: 0 12px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -208,7 +208,7 @@
 }
 
 .columnDue {
-  width: var(--col-due, 104px);
+  width: var(--col-due, 120px);
 }
 
 .columnMeeting {
@@ -319,12 +319,15 @@
 .meetingLink {
   height: 30px;
   padding: 0 10px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-label);
+}
+
+.ownerCell {
+  flex: none;
+  width: var(--col-owner, 116px);
 }
 
 .owner {
-  flex: none;
-  width: var(--col-owner, 116px);
   border: 0;
   background: transparent;
   color: var(--text);
@@ -355,7 +358,7 @@
   align-items: center;
   gap: 6px;
   flex: none;
-  width: var(--col-due, 104px);
+  width: var(--col-due, 120px);
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -428,7 +431,7 @@
   width: 30px;
   height: 30px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   background: transparent;
   color: var(--muted);
 }
@@ -451,12 +454,12 @@
   }
 
   /* The chosen widths are for the columns, which are not shown here. */
-  .owner {
+  .ownerCell {
     width: 116px;
   }
 
   .date {
-    width: 104px;
+    width: 120px;
   }
 
   .meetingLink {

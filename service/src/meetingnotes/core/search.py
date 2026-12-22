@@ -4,6 +4,8 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from meetingnotes.core.markdown_links import replace_links
+
 MAX_QUERY_CHARS = 200
 MAX_TERMS = 12
 SNIPPET_CHARS = 180
@@ -11,7 +13,6 @@ SNIPPET_CHARS = 180
 # Letters and digits, as the unicode61 tokenizer splits them; "_" separates words there too.
 _WORD = re.compile(r"[^\W_]+")
 _QUOTED = re.compile(r'"([^"]*)"?')
-_LINK = re.compile(r"\[([^\]]*)\]\(([^)]*)\)")
 _LINE_MARK = re.compile(r"^\s*(?:#+|>|[-*+]|\d+[.)])\s+")
 _EMPHASIS = re.compile(r"[*`]+")
 
@@ -78,7 +79,7 @@ def plain_line(markdown: str, phrases: Sequence[tuple[str, ...]]) -> str:
 
 
 def _plain(line: str) -> str:
-    line = _LINK.sub(r"\1 (\2)", line)
+    line = replace_links(line, lambda label, target: f"{label} ({target})")
     line = _LINE_MARK.sub("", line)
     return " ".join(_EMPHASIS.sub("", line).split())
 

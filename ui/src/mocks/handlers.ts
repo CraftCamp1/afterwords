@@ -326,11 +326,45 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     return older as Settings
   }
 
-  const summaryOut = (s: Summary): Summary => ({ ...s, action_item_lines: actionItemLines(s.body_markdown) })
+  const summaryOut = (s: Summary): Summary => ({
+    ...s,
+    body_markdown: named(find(s.meeting_id), s.body_markdown),
+    action_item_lines: actionItemLines(s.body_markdown),
+  })
+
+  /** The "Speaker N" labels of a text with the names their speakers have now, as the service puts them in. */
+  const named = (m: MockMeeting | undefined, text: string) =>
+    text.replace(/\bSpeaker \d+\b/g, (label) => {
+      const speaker = m?.speakers.find((s) => s.label === label) ?? m?.speakers.find((s) => s.label === m.aliases?.[label])
+      return speaker ? (speaker.display_name ?? speaker.label) : label
+    })
+
+  const mentionedLabels = (m: MockMeeting) => {
+    const texts = [
+      db.summaries.filter((s) => s.meeting_id === m.id).at(-1)?.body_markdown ?? '',
+      ...db.actionItems.filter((i) => i.meeting_id === m.id).map((i) => `${i.task} | ${i.owner ?? ''}`),
+    ]
+    const labels = new Set(texts.flatMap((t) => t.match(/\bSpeaker \d+\b/g) ?? []))
+    return [...labels]
+      .filter((label) => !m.speakers.some((s) => s.label === label))
+      .sort()
+      .map((label) => ({ label, name: m.aliases?.[label] ? named(m, label) : null }))
+  }
 
   const actionItemOut = (item: MockActionItem): ActionItem | null => {
     const m = find(item.meeting_id)
-    return m ? { ...item, meeting_title: m.title, meeting_started_at: m.started_at, meeting_space: m.space } : null
+    if (!m) return null
+    const me = m.speakers.find((s) => s.is_me)?.display_name
+    const owner = item.owner && (me && /^(me|meg|jeg|i)$/i.test(item.owner) ? me : named(m, item.owner))
+    return {
+      ...item,
+      task: named(m, item.task),
+      owner,
+      owner_is_participant: m.speakers.some((s) => s.display_name != null && s.display_name === owner),
+      meeting_title: m.title,
+      meeting_started_at: m.started_at,
+      meeting_space: m.space,
+    }
   }
 
   const itemTextProblem = (body: Partial<ActionItemCreate>): Response | null => {
@@ -382,7 +416,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   const recordingStatus = (): RecordingStatus => {
     const rec = db.recording
     if (!rec) {
-      return { active: false, meeting_id: null, state: 'idle', elapsed_ms: 0, mic_active: false, system_active: false }
+      return { active: false, meeting_id: null, state: 'idle', elapsed_ms: 0, mic_active: false, system_active: false, save_problem: null }
     }
     const now = rec.pausedAt ?? Date.now()
     return {
@@ -392,6 +426,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       elapsed_ms: now - rec.startedAt - rec.pausedMs,
       mic_active: rec.state === 'recording',
       system_active: rec.state === 'recording' && !rec.systemSilent,
+      save_problem: rec.saveProblem ?? null,
     }
   }
 
@@ -1403,6 +1438,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         timings: [],
         total_seconds: 0,
         speakers: m.speakers,
+        mentioned_labels: mentionedLabels(m),
         other_notes: m.otherNotes,
         comparison: ((c) => (c ? comparisonOut(c) : null))(latestComparison(m.id)),
       }
@@ -1691,6 +1727,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         source: 'manual',
         summary_id: null,
         edited: false,
+        owner_is_participant: false,
         in_summary: false,
         created_at: now,
         updated_at: now,
@@ -1985,9 +2022,16 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.put(url('/meetings/:id/speakers/:label'), async ({ params, request }) => {
       const m = find(params.id)
       const speaker = m?.speakers.find((s) => s.label === params.label)
-      if (!m || !speaker) return problem(404, `meeting ${String(params.id)} has no such speaker`)
+      const mentioned = m && mentionedLabels(m).some((x) => x.label === params.label)
+      if (!m || (!speaker && !mentioned)) return problem(404, `meeting ${String(params.id)} has no such speaker`)
       const body = (await request.json()) as { display_name: string | null }
       const name = body.display_name?.trim() ? body.display_name.trim() : null
+      if (!speaker) {
+        const person = m.speakers.find((s) => s.label !== 'others' && (s.display_name ?? s.label) === name)
+        if (!person) return problem(409, 'choose someone who is in the meeting')
+        m.aliases = { ...m.aliases, [String(params.label)]: person.label }
+        return json(person)
+      }
       // Same rule as the service: a name another speaker has makes the two one.
       const other = name ? m.speakers.find((s) => s !== speaker && (s.display_name ?? s.label).toLowerCase() === name.toLowerCase()) : undefined
       if (!other) {
@@ -1998,6 +2042,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const [keep, gone] = speaker.is_me ? [speaker, other] : [other, speaker]
       for (const segment of m.segments) if (segment.speaker === gone.label) segment.speaker = keep.label
       m.speakers = m.speakers.filter((s) => s !== gone)
+      for (const [label, to] of Object.entries(m.aliases ?? {})) if (to === gone.label) m.aliases = { ...m.aliases, [label]: keep.label }
+      m.aliases = { ...m.aliases, [gone.label]: keep.label }
       keep.display_name = name
       keep.added = keep.added && !m.segments.some((s) => s.speaker === keep.label)
       return json(keep)

@@ -760,7 +760,9 @@ export interface paths {
          * Rename Speaker
          * @description Sets the display name shown for a speaker label in this meeting; null resets it. A name
          *     another speaker of the meeting has makes the two one, and that one is returned; 409 when
-         *     that speaker is "others", or while the meeting is being processed.
+         *     that speaker is "others", or while the meeting is being processed. A label from the meeting's
+         *     mentioned_labels takes the name of someone in the meeting (409 for any other name) and is
+         *     shown as that one from then on.
          */
         put: operations["renameSpeaker"];
         post?: never;
@@ -2162,9 +2164,15 @@ export interface components {
             task: string;
             /**
              * Owner
-             * @description As written; null when not stated
+             * @description As written, with a speaker's name in place of its label; null when not stated
              */
             owner: string | null;
+            /**
+             * Owner Is Participant
+             * @description The owner is someone named among the meeting's participants. Always sent
+             * @default false
+             */
+            owner_is_participant: boolean;
             /**
              * Due Text
              * @description The deadline as written; null when not stated
@@ -3798,6 +3806,11 @@ export interface components {
             /** Speakers */
             speakers: components["schemas"]["Speaker"][];
             /**
+             * Mentioned Labels
+             * @description Labels ("Speaker 9") in the latest summary and action items that are no speaker of the meeting any more. renameSpeaker says who one is. Always sent
+             */
+            mentioned_labels?: components["schemas"]["MentionedLabel"][];
+            /**
              * Other Notes
              * @description Notes added from other people, oldest first. Always sent
              */
@@ -3858,6 +3871,16 @@ export interface components {
              * @description What this meeting added to the standup log
              */
             logged: components["schemas"]["StandupUpdate"][];
+        };
+        /** MentionedLabel */
+        MentionedLabel: {
+            /** Label */
+            label: string;
+            /**
+             * Name
+             * @description Who it is now, once made one with someone; null when not known
+             */
+            name: string | null;
         };
         /** NewMeeting */
         NewMeeting: {
@@ -4233,6 +4256,11 @@ export interface components {
             mic_active: boolean;
             /** System Active */
             system_active: boolean;
+            /**
+             * Save Problem
+             * @description Why the audio is not being saved right now; null when it is. The recorder keeps trying
+             */
+            save_problem: ("disk_full" | "other") | null;
         };
         /** RecordingStopped */
         RecordingStopped: {
@@ -4555,6 +4583,11 @@ export interface components {
             /** Speaker Labels Max Minutes */
             speaker_labels_max_minutes: number;
             /**
+             * Show Code Tab
+             * @description Show the Code tab on meetings while a code folder is linked
+             */
+            show_code_tab: boolean;
+            /**
              * Speaker Backend
              * @description sherpa-onnx: built in, no account (the default); pyannote: needs the speakers extra and a Hugging Face token
              * @enum {string}
@@ -4645,6 +4678,8 @@ export interface components {
             label_speakers_default?: boolean;
             /** Speaker Labels Max Minutes */
             speaker_labels_max_minutes?: number;
+            /** Show Code Tab */
+            show_code_tab?: boolean;
             /**
              * Speaker Backend
              * @enum {string}

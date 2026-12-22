@@ -461,14 +461,15 @@ def _record_until_stopped(session: RecordingSession, io: Io) -> None:
 
 
 def _status_key(status: RecorderStatus) -> tuple:
-    return status.state, status.mic_active, status.system_active
+    return status.state, status.mic_active, status.system_active, status.save_problem
 
 
 def status_line(status: RecorderStatus) -> str:
     label = "PAUSED" if status.state == "paused" else "RECORDING"
     mic = "on" if status.mic_active else "OFF"
     system = "on" if status.system_active else "OFF"
-    return f"[{label}] {format_timestamp(status.elapsed_ms)}  mic {mic}  computer audio {system}"
+    problem = {"disk_full": "  NOT SAVED: disk full", "other": "  NOT SAVED"}.get(status.save_problem, "")
+    return f"[{label}] {format_timestamp(status.elapsed_ms)}  mic {mic}  computer audio {system}{problem}"
 
 
 # import
@@ -683,7 +684,7 @@ def cmd_show(args: argparse.Namespace, io: Io) -> int:
         summary = store.latest_summary(conn, m.id)
         io.say()
         if summary:
-            io.say(summary.body_markdown)
+            io.say(store.speaker_names(conn, m.id).in_text(summary.body_markdown))
         else:
             io.say("No summary yet.")
         if args.transcript:

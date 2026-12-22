@@ -335,6 +335,11 @@ class Speaker(BaseModel):
     added: bool = Field(False, description="Added by hand, with no lines of their own in the transcript")
 
 
+class MentionedLabel(BaseModel):
+    label: str
+    name: str | None = Field(description="Who it is now, once made one with someone; null when not known")
+
+
 class SpeakerClip(BaseModel):
     wav_base64: str = Field(description="A few seconds of the speaker's voice, as a WAV file")
 
@@ -369,6 +374,11 @@ class MeetingDetail(BaseModel):
     timings: list[StepTiming]
     total_seconds: float
     speakers: list[Speaker]
+    mentioned_labels: list[MentionedLabel] = Field(
+        default_factory=list,
+        description='Labels ("Speaker 9") in the latest summary and action items that are no speaker of'
+        " the meeting any more. renameSpeaker says who one is. Always sent",
+    )
     other_notes: list[OtherNote] = Field(
         default_factory=list, description="Notes added from other people, oldest first. Always sent"
     )
@@ -820,6 +830,9 @@ class RecordingStatus(BaseModel):
     elapsed_ms: int
     mic_active: bool
     system_active: bool
+    save_problem: Literal["disk_full", "other"] | None = Field(
+        description="Why the audio is not being saved right now; null when it is. The recorder keeps trying"
+    )
 
 
 class SourceLevel(BaseModel):
@@ -939,6 +952,7 @@ class SettingsOut(BaseModel):
     default_engine: EngineName
     label_speakers_default: bool
     speaker_labels_max_minutes: int
+    show_code_tab: bool = Field(description="Show the Code tab on meetings while a code folder is linked")
     speaker_backend: SpeakerBackend = Field(
         description="sherpa-onnx: built in, no account (the default); pyannote: needs the speakers extra"
         " and a Hugging Face token"
@@ -984,6 +998,7 @@ class SettingsPatch(Request):
     default_engine: EngineName | MISSING = MISSING
     label_speakers_default: bool | MISSING = MISSING
     speaker_labels_max_minutes: Annotated[int, Field(ge=1, le=600)] | MISSING = MISSING
+    show_code_tab: bool | MISSING = MISSING
     speaker_backend: SpeakerBackend | MISSING = MISSING
     audio_retention_hours: Annotated[int, Field(ge=0, le=24)] | MISSING = MISSING
     stop_after_silence_min: SilenceMinutes | MISSING = MISSING
@@ -1660,7 +1675,12 @@ class ActionItem(BaseModel):
     meeting_space: SpaceName
     position: int = Field(description="Order within the meeting: the summary's order, then the rest")
     task: str
-    owner: str | None = Field(description="As written; null when not stated")
+    owner: str | None = Field(
+        description="As written, with a speaker's name in place of its label; null when not stated"
+    )
+    owner_is_participant: bool = Field(
+        default=False, description="The owner is someone named among the meeting's participants. Always sent"
+    )
     due_text: str | None = Field(description="The deadline as written; null when not stated")
     due_date: date | None = Field(
         description="The day due_text names, when that is clear; null for text such as \"soon\" or 3/4"
