@@ -37,6 +37,7 @@ function showInEnglish(english) {
     const node = walker.currentNode
     node.data = english[node.data] ?? node.data.replace(/^Drift(?=,)/, english.Drift)
   }
+  for (const input of globalThis.document.querySelectorAll('input')) if (english[input.value]) input.value = english[input.value]
 }
 
 const SHOTS = [
@@ -130,6 +131,7 @@ try {
       else await page.waitForLoadState('networkidle')
       await page.waitForTimeout(400)
       if (shot.act) await shot.act(page)
+      await page.mouse.move(1279, 799)
       await page.waitForTimeout(700)
       await page.evaluate(showInEnglish, ENGLISH)
       const png = await page.screenshot()
