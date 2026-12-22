@@ -12,6 +12,7 @@ from meetingnotes import app, backup, cli, restore, store
 from meetingnotes.config import Settings
 from meetingnotes.db import safety
 from meetingnotes.db.connection import known_version
+from meetingnotes.paths import plain
 from test_api import AUTH, TOKEN, client_for
 from test_backup import old_database
 
@@ -129,9 +130,9 @@ def test_a_backup_is_found_by_its_parent_or_its_own_folder(deps, target):
     add_meeting(deps, "Kept")
     folder = make_backup(deps, target)
     (target / "holiday pictures").mkdir()
-    assert [i.path for i in restore.list_items(deps.data_dir, target)] == [folder]
+    assert [plain(i.path) for i in restore.list_items(deps.data_dir, target)] == [str(folder)]
     renamed = folder.rename(target / "before the move")
-    assert [i.path for i in restore.list_items(deps.data_dir, renamed)] == [renamed]
+    assert [plain(i.path) for i in restore.list_items(deps.data_dir, renamed)] == [str(renamed)]
 
 
 @pytest.mark.parametrize(
