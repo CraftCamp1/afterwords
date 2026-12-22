@@ -22,7 +22,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Publishing a draft from Run workflow makes its tag, and that counts as a tag push. The release is
+  # there already then, so nothing is built again.
+  wanted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.look.outputs.build }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          build=true
+          if [ "$EVENT" = push ]; then
+            # Only finds published releases, not drafts.
+            if answer="$(gh api "repos/$GH_REPO/releases/tags/$GITHUB_REF_NAME" --jq .html_url 2>&1)"; then
+              echo "::notice::$GITHUB_REF_NAME is already published: $answer"
+              build=false
+            elif [[ "$answer" != *"HTTP 404"* ]]; then
+              echo "::error::Could not look for the release: $answer"
+              exit 1
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: wanted
+    if: ${{ needs.wanted.outputs.build == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 90
     defaults:
