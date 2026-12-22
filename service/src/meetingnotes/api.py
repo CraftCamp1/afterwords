@@ -819,7 +819,7 @@ def create_app(
         return m.Health(status="ok", recording=state.session is not None, worker=worker_alive())
 
     @app.get("/events/state", operation_id="getState", tags=["service"])
-    def live_state() -> m.StateSnapshot:
+    async def live_state() -> m.StateSnapshot:
         """Cheap snapshot to poll about once a second: recording, active jobs and the change counter."""
         active = store.active_jobs(conn())
         # The worker cannot say it is downloading; the models still missing while it labels or
@@ -2378,7 +2378,12 @@ def create_app(
             engine_status.is_local(deps.settings, old) and not engine_status.is_local(deps.settings, new)
         ):
             return
-        moved = store.move_meetings_to_engine(conn(), old, new)
+        # Its own connection: first-run setup calls this in a thread, and the shared one is the loop's.
+        own = deps.connect()
+        try:
+            moved = store.move_meetings_to_engine(own, old, new)
+        finally:
+            own.close()
         log.info("default engine changed: %d meetings follow", moved)
 
     settings_writing = threading.Lock()
@@ -2536,6 +2541,14 @@ def create_app(
         result = engine_status.run_test(deps.settings, name)
         return m.EngineTest.model_validate(asdict(result))
 
+    def has_meetings() -> bool:
+        # Its own connection: this runs in a thread, and the shared one belongs to the loop.
+        own = deps.connect()
+        try:
+            return store.has_meetings(own)
+        finally:
+            own.close()
+
     @app.get("/setup", operation_id="getSetup", tags=["settings"])
     def get_setup() -> m.SetupStatus:
         """First-run state: whether setup was finished, the default engine, and which engines are ready.
@@ -2544,7 +2557,7 @@ def create_app(
         statuses = engine_status.engine_statuses(deps.settings)
         engines = [m.EngineStatus.model_validate(asdict(s)) for s in statuses]
         return m.SetupStatus(
-            setup_done=deps.settings.setup_done or store.has_meetings(conn()),
+            setup_done=deps.settings.setup_done or has_meetings(),
             default_engine=cast(m.EngineName, deps.settings.default_engine),
             any_ready=any(e.usable for e in engines),
             engines=engines,
