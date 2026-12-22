@@ -16,6 +16,7 @@
     "allow-connection",
     "allow-service-status",
     "allow-restart-service",
+    "allow-restart-to-restore",
     "allow-notes-flushed",
     "allow-pick-folder",
     "allow-pick-audio-file",

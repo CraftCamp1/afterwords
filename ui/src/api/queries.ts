@@ -12,6 +12,7 @@ import type {
   ActionItemsQuery,
   AudioDevices,
   BackupStatus,
+  RestoreStatus,
   BatchExportRequest,
   CodeInsights,
   DecisionKind,
@@ -83,6 +84,9 @@ export const keys = {
   questions: (id: number) => ['questions', id] as const,
   codeInsights: (id: number) => ['codeInsights', id] as const,
   backup: ['backup'] as const,
+  restores: ['restore'] as const,
+  restore: (folder: string) => ['restore', folder] as const,
+  health: ['health'] as const,
   actionItems: (query?: ActionItemsQuery) => (query ? (['actionItems', query] as const) : (['actionItems'] as const)),
   retention: ['retention'] as const,
   retentionPreview: (archiveDays: number | null, deleteDays: number | null) =>
@@ -389,6 +393,22 @@ export function useBackup() {
     queryKey: keys.backup,
     queryFn: () => api((c) => c.GET('/backup')),
     refetchInterval: (query) => (query.state.data?.running ? POLL_MS : BACKUP_IDLE_POLL_MS),
+  })
+}
+
+/** Whether the service works, or could not open the database and only offers a restore. */
+export function useHealth() {
+  return useQuery({ queryKey: keys.health, queryFn: () => api((c) => c.GET('/health')), staleTime: Infinity })
+}
+
+export const RESTORE_POLL_MS = 500
+
+/** What can be restored, from `folder` or from the backup folder when it is empty; polled while a restore runs. */
+export function useRestore(folder: string) {
+  return useQuery({
+    queryKey: keys.restore(folder),
+    queryFn: () => api((c) => c.GET('/restore', { params: { query: { folder } } })),
+    refetchInterval: (query) => (query.state.data?.running ? RESTORE_POLL_MS : false),
   })
 }
 
@@ -1149,6 +1169,27 @@ export function useStartBackup() {
     onSuccess: (status) => queryClient.setQueryData<BackupStatus>(keys.backup, status),
   })
 }
+
+/** Each answer is the new status; a restore that runs starts the polling. */
+function useRestoreChange<V>(folder: string, change: (value: V) => Promise<RestoreStatus>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: change,
+    onSuccess: (status) => {
+      if (status.running) queryClient.setQueryData<RestoreStatus>(keys.restore(folder), status)
+      else void queryClient.invalidateQueries({ queryKey: keys.restores })
+    },
+  })
+}
+
+export const useStartRestore = (folder: string) =>
+  useRestoreChange(folder, (id: string) => api((c) => c.POST('/restore', { body: { id, folder } })))
+
+export const useStartEmpty = (folder: string) =>
+  useRestoreChange<undefined>(folder, () => api((c) => c.POST('/restore/empty')))
+
+export const useCancelRestore = (folder: string) =>
+  useRestoreChange<undefined>(folder, () => api((c) => c.DELETE('/restore')))
 
 export function useRecordingControls() {
   const queryClient = useQueryClient()

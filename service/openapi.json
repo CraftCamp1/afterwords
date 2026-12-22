@@ -9381,6 +9381,223 @@
         }
       }
     },
+    "/restore": {
+      "get": {
+        "tags": [
+          "backup"
+        ],
+        "summary": "Get Restore",
+        "description": "What can be restored: the full backups in folder (the chosen backup folder when it is left out;\na backup's own folder works too), the app's own copies of the database, and the data from before\nearlier restores. Also a running restore: poll about twice a second while one runs.",
+        "operationId": "getRestore",
+        "parameters": [
+          {
+            "name": "folder",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 1000,
+              "default": "",
+              "title": "Folder"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "backup"
+        ],
+        "summary": "Start Restore",
+        "description": "Check a backup and copy it next to the current data, which is not touched yet. When running\nsays ready, start the service again: it then sets the current data aside and puts the restored\ndata in place. 409 with a sentence when it cannot start: a recording, a backup or another restore\nruns, or there is not enough free space.",
+        "operationId": "startRestore",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRestore"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "backup"
+        ],
+        "summary": "Cancel Restore",
+        "description": "Stop a restore, also one that is ready. The current data stays as it is.",
+        "operationId": "cancelRestore",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/restore/empty": {
+      "post": {
+        "tags": [
+          "backup"
+        ],
+        "summary": "Start Empty",
+        "description": "Only when the database could not be opened: start without meetings after the next start of the\nservice. The damaged data is set aside and the settings stay.",
+        "operationId": "startEmpty",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/recording/start": {
       "post": {
         "tags": [
@@ -10290,6 +10507,24 @@
             "type": "boolean",
             "title": "Remind",
             "description": "There are meetings and no full backup finished in the last 7 days: show a reminder",
+            "default": false
+          },
+          "daily_count": {
+            "type": "integer",
+            "title": "Daily Count",
+            "description": "Copies of the database made once a day in the same folder; not counted in automatic_count",
+            "default": 0
+          },
+          "daily_keep": {
+            "type": "integer",
+            "title": "Daily Keep",
+            "description": "How many of those copies are kept",
+            "default": 0
+          },
+          "damaged": {
+            "type": "boolean",
+            "title": "Damaged",
+            "description": "The database was found damaged since the service started: offer a restore",
             "default": false
           }
         },
@@ -12628,8 +12863,12 @@
         "properties": {
           "status": {
             "type": "string",
-            "const": "ok",
-            "title": "Status"
+            "enum": [
+              "ok",
+              "recovery"
+            ],
+            "title": "Status",
+            "description": "recovery: the database cannot be opened, and only the restore routes, this one and getState answer"
           },
           "recording": {
             "type": "boolean",
@@ -12925,6 +13164,71 @@
           "skipped_recording"
         ],
         "title": "LastBackup"
+      },
+      "LastRestore": {
+        "properties": {
+          "restored_at": {
+            "type": "string",
+            "title": "Restored At"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "full",
+                  "daily",
+                  "upgrade",
+                  "retention",
+                  "set_aside"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind",
+            "description": "Null when the app was started without meetings"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At",
+            "description": "When the restored backup was made"
+          },
+          "delete_rule_off": {
+            "type": "boolean",
+            "title": "Delete Rule Off",
+            "description": "The rule that deletes old meetings was on and was turned off"
+          },
+          "undo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo Id",
+            "description": "The item that undoes it, while that is still kept"
+          }
+        },
+        "type": "object",
+        "required": [
+          "restored_at",
+          "kind",
+          "created_at",
+          "delete_rule_off",
+          "undo_id"
+        ],
+        "title": "LastRestore"
       },
       "LineRange": {
         "properties": {
@@ -14609,6 +14913,226 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RedoSummary"
+      },
+      "RestoreFailure": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error",
+            "description": "A plain sentence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "error"
+        ],
+        "title": "RestoreFailure"
+      },
+      "RestoreItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "For startRestore, with the same folder"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "full",
+              "daily",
+              "upgrade",
+              "retention",
+              "set_aside"
+            ],
+            "title": "Kind",
+            "description": "full: a backup in the folder; daily, upgrade, retention: the app's own copies of the database, made once a day, before an upgrade or before old meetings were deleted; set_aside: the data from before an earlier restore, which undoes it"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          },
+          "contents": {
+            "type": "string",
+            "enum": [
+              "everything",
+              "database"
+            ],
+            "title": "Contents",
+            "description": "everything: database, settings and audio; database: settings and audio stay"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem",
+            "description": "Why it cannot be restored, as a sentence"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At",
+            "description": "When the app deletes it by itself, for set_aside"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "Where it is"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "created_at",
+          "bytes",
+          "contents",
+          "problem",
+          "expires_at",
+          "path"
+        ],
+        "title": "RestoreItem"
+      },
+      "RestoreRunning": {
+        "properties": {
+          "phase": {
+            "type": "string",
+            "enum": [
+              "copying",
+              "checking",
+              "ready"
+            ],
+            "title": "Phase",
+            "description": "ready: everything is checked, and the service puts it in place when it starts again"
+          },
+          "bytes_done": {
+            "type": "integer",
+            "title": "Bytes Done"
+          },
+          "bytes_total": {
+            "type": "integer",
+            "title": "Bytes Total"
+          },
+          "progress": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Progress"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phase",
+          "bytes_done",
+          "bytes_total",
+          "progress"
+        ],
+        "title": "RestoreRunning"
+      },
+      "RestoreStatus": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "damaged",
+                  "missing"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why the database could not be opened; null in a service that works"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder",
+            "description": "The folder that was looked in for full backups; empty for none"
+          },
+          "folder_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Problem"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RestoreItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Newest first; empty while a restore runs"
+          },
+          "running": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RestoreRunning"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastRestore"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RestoreFailure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last restore that failed, when it came after the last one that finished"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "folder",
+          "folder_problem",
+          "items",
+          "running",
+          "last",
+          "last_failure"
+        ],
+        "title": "RestoreStatus"
       },
       "RetentionPreview": {
         "properties": {
@@ -16473,6 +16997,29 @@
         "additionalProperties": false,
         "type": "object",
         "title": "StartRecording"
+      },
+      "StartRestore": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "folder": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Folder",
+            "description": "As given to getRestore",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "StartRestore"
       },
       "StateSnapshot": {
         "properties": {

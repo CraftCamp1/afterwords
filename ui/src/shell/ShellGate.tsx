@@ -7,8 +7,10 @@ import { Loading } from '../components/States'
 import {
   answerFlushRequests,
   getServiceStatus,
+  isRestoring,
   onServiceStatus,
   onShellBusy,
+  reloadPage,
   restartService,
   type ServiceStatus,
 } from './shell'
@@ -30,6 +32,12 @@ export function ShellGate({ children }: { children: ReactNode }) {
     let active = true
     const apply = (next: ServiceStatus) => {
       if (!active) return
+      if (next.state === 'running' && isRestoring()) {
+        // Everything on the page is from before the restore. The old connection stays, so that a note
+        // still waiting to be saved cannot reach the restored data.
+        reloadPage()
+        return
+      }
       if (next.state === 'running') {
         // A restarted service has a new token.
         resetClient()
