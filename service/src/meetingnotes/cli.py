@@ -444,6 +444,9 @@ def cmd_record(args: argparse.Namespace, io: Io) -> int:
             io.fail(str(exc))
             return 1
         io.say(f"Meeting {session.meeting_id}: {session.meeting.title}")
+        if session.low_space_min is not None:
+            fits = f"Room for about {session.low_space_min} min of recording."
+            io.say(f"Warning: the disk is almost full. {fits}")
         io.say("Press Enter to stop. Type p and Enter to pause or resume.")
         interrupted = False
         try:

@@ -121,7 +121,8 @@ describe('the app against the mock service', () => {
     await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Meetings and settings' })).not.toBeInTheDocument())
     expect(localStorage.getItem('meetingnotes.sidebarFolded')).toBe('true')
     const show = screen.getByRole('button', { name: 'Show meetings' })
-    expect(show).toHaveFocus()
+    // Focus moves just after the button is drawn.
+    await waitFor(() => expect(show).toHaveFocus())
 
     await user.click(show)
     expect(screen.getByRole('navigation', { name: 'Meetings and settings' })).toBeInTheDocument()

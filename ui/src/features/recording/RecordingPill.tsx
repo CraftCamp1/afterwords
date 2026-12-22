@@ -7,7 +7,7 @@ import { Icon } from '../../components/Icon'
 import { APP_NAME } from '../../lib/appName'
 import { cx } from '../../lib/cx'
 import { barScales, noSignalText } from '../../lib/levels'
-import { recordedTracks, saveProblemText } from '../../lib/status'
+import { lowSpaceText, recordedTracks, saveProblemText } from '../../lib/status'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { formatClock, formatTime } from '../../lib/format'
 import { barFloats, isRecording, recorderKind, type RecorderKind } from './recorderKind'
@@ -54,7 +54,7 @@ export function RecordingPill({ live, onFocusLost }: { live: Live; onFocusLost: 
           className={cx(styles.pill, styles[width], !active && styles.quiet)}
         >
           {active ? (
-            <LiveControls key="live" recording={recording} reducedMotion={reducedMotion} />
+            <LiveControls key={`live-${String(recording.meeting_id)}`} recording={recording} reducedMotion={reducedMotion} />
           ) : (
             <div key="unknown" className={styles.content}>
               <span className={styles.muted} title={live.error ? errorText(live.error) : undefined}>
@@ -83,6 +83,8 @@ function LiveControls({ recording, reducedMotion }: { recording: RecordingStatus
   const clock = formatClock(recording.elapsed_ms)
   const levels = useRecordingLevels(!paused, reducedMotion ? LEVELS_REDUCED_MS : LEVELS_MS)
   const unsaved = error ? null : saveProblemText(recording.save_problem)
+  const [lowSpaceSeen, setLowSpaceSeen] = useState(false)
+  const lowSpace = error || unsaved || lowSpaceSeen ? null : lowSpaceText(recording.low_space_min)
   const hint = error || unsaved ? null : noSignalText(levels)
   return (
     <>
@@ -123,6 +125,14 @@ function LiveControls({ recording, reducedMotion }: { recording: RecordingStatus
       )}
       <div className={styles.hintRegion} aria-live="polite">
         {hint && <p className={styles.hint}>{hint}</p>}
+        {lowSpace && (
+          <p className={cx(styles.hint, styles.warning)}>
+            {lowSpace}
+            <button type="button" className={cx(styles.dismiss, 'press')} aria-label="Dismiss the disk warning" onClick={() => setLowSpaceSeen(true)}>
+              <Icon name="close" size={12} />
+            </button>
+          </p>
+        )}
       </div>
     </>
   )
