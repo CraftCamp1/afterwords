@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The page loads only its own files, and asks GitHub which release is the newest. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'" />
+    <title>AfterWords: meeting notes on your own PC</title>
+    <meta name="description" content="A free Windows app that records a meeting, transcribes it on your PC and writes a summary with decisions and action items." />
+    <meta property="og:title" content="AfterWords" />
+    <meta property="og:description" content="A free Windows app that records a meeting, transcribes it on your PC and writes a summary with decisions and action items." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://miapb.github.io/afterwords/" />
+    <meta property="og:image" content="https://miapb.github.io/afterwords/images/meeting-light.webp" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css" />
+    <script src="release.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the content</a>
+
+    <header class="wrap top">
+      <a class="name" href="./">
+        <svg viewBox="4 6 25 20" aria-hidden="true">
+          <g class="sound"><rect x="5" y="13" width="2" height="6" rx="1" /><rect x="9" y="10" width="2" height="12" rx="1" /><rect x="13" y="7" width="2" height="18" rx="1" /><rect x="17" y="11" width="2" height="10" rx="1" /></g>
+          <g fill="currentColor"><rect x="21" y="11" width="7" height="2" rx="1" /><rect x="21" y="15" width="7" height="2" rx="1" opacity=".75" /><rect x="21" y="19" width="5" height="2" rx="1" opacity=".5" /></g>
+        </svg>
+        AfterWords
+      </a>
+      <nav aria-label="Main">
+        <a href="#install">Install</a>
+        <a href="https://github.com/miapb/afterwords/blob/main/GUIDE.md">Guide</a>
+        <a href="https://github.com/miapb/afterwords">Source code</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="wrap hero">
+        <h1><span>Talk in the meeting.</span> <span>Read the notes after.</span></h1>
+        <div class="offer">
+          <p class="lead">
+            AfterWords records your meeting, transcribes it on your own PC and writes a summary with the
+            decisions and action items. No bot joins the call.
+          </p>
+          <a class="button" data-download href="https://github.com/miapb/afterwords/releases/latest">Download for Windows</a>
+          <p class="meta"><span data-release hidden></span> Free and open source. Windows 10 or 11, 64-bit.</p>
+        </div>
+      </section>
+
+      <div class="strip" role="img" aria-label="The sound of a meeting turns into written decisions, such as: the export dialog moves to the next release.">
+        <svg class="wave" viewBox="0 0 962 160" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+          <rect x="3" y="62" width="6" height="37" rx="3" style="--i:0"/><rect x="16" y="56" width="6" height="49" rx="3" style="--i:1"/><rect x="29" y="42" width="6" height="76" rx="3" style="--i:2"/><rect x="42" y="47" width="6" height="66" rx="3" style="--i:3"/>
+          <rect x="55" y="41" width="6" height="79" rx="3" style="--i:4"/><rect x="68" y="34" width="6" height="93" rx="3" style="--i:5"/><rect x="81" y="44" width="6" height="72" rx="3" style="--i:6"/><rect x="94" y="30" width="6" height="101" rx="3" style="--i:7"/>
+          <rect x="107" y="24" width="6" height="112" rx="3" style="--i:8"/><rect x="120" y="19" width="6" height="123" rx="3" style="--i:9"/><rect x="133" y="47" width="6" height="67" rx="3" style="--i:10"/><rect x="146" y="42" width="6" height="76" rx="3" style="--i:11"/>
+          <rect x="159" y="53" width="6" height="54" rx="3" style="--i:12"/><rect x="172" y="39" width="6" height="82" rx="3" style="--i:13"/><rect x="185" y="50" width="6" height="60" rx="3" style="--i:14"/><rect x="198" y="68" width="6" height="25" rx="3" style="--i:15"/>
+          <rect x="211" y="44" width="6" height="73" rx="3" style="--i:16"/><rect x="224" y="35" width="6" height="91" rx="3" style="--i:17"/><rect x="237" y="36" width="6" height="88" rx="3" style="--i:18"/><rect x="250" y="32" width="6" height="96" rx="3" style="--i:19"/>
+          <rect x="263" y="45" width="6" height="71" rx="3" style="--i:20"/><rect x="276" y="49" width="6" height="63" rx="3" style="--i:21"/><rect x="289" y="29" width="6" height="102" rx="3" style="--i:22"/><rect x="302" y="48" width="6" height="65" rx="3" style="--i:23"/>
+          <rect x="315" y="45" width="6" height="70" rx="3" style="--i:24"/><rect x="328" y="46" width="6" height="68" rx="3" style="--i:25"/><rect x="341" y="56" width="6" height="48" rx="3" style="--i:26"/><rect x="354" y="49" width="6" height="63" rx="3" style="--i:27"/>
+          <rect x="367" y="54" width="6" height="53" rx="3" style="--i:28"/><rect x="380" y="51" width="6" height="58" rx="3" style="--i:29"/><rect x="393" y="61" width="6" height="39" rx="3" style="--i:30"/><rect x="406" y="55" width="6" height="50" rx="3" style="--i:31"/>
+          <rect x="419" y="55" width="6" height="50" rx="3" style="--i:32"/><rect x="432" y="51" width="6" height="58" rx="3" style="--i:33"/><rect x="445" y="55" width="6" height="50" rx="3" style="--i:34"/><rect x="458" y="59" width="6" height="42" rx="3" style="--i:35"/>
+          <rect x="471" y="48" width="6" height="64" rx="3" style="--i:36"/><rect x="484" y="51" width="6" height="58" rx="3" style="--i:37"/><rect x="497" y="56" width="6" height="48" rx="3" style="--i:38"/><rect x="510" y="55" width="6" height="50" rx="3" style="--i:39"/>
+          <rect x="523" y="60" width="6" height="40" rx="3" style="--i:40"/><rect x="536" y="61" width="6" height="39" rx="3" style="--i:41"/><rect x="549" y="60" width="6" height="41" rx="3" style="--i:42"/><rect x="562" y="64" width="6" height="32" rx="3" style="--i:43"/>
+          <rect x="575" y="54" width="6" height="52" rx="3" style="--i:44"/><rect x="588" y="62" width="6" height="36" rx="3" style="--i:45"/><rect x="601" y="51" width="6" height="59" rx="3" style="--i:46"/><rect x="614" y="55" width="6" height="51" rx="3" style="--i:47"/>
+          <rect x="627" y="36" width="6" height="88" rx="3" style="--i:48"/><rect x="640" y="33" width="6" height="94" rx="3" style="--i:49"/><rect x="653" y="54" width="6" height="52" rx="3" style="--i:50"/><rect x="666" y="45" width="6" height="70" rx="3" style="--i:51"/>
+          <rect x="679" y="18" width="6" height="125" rx="3" style="--i:52"/><rect x="692" y="33" width="6" height="95" rx="3" style="--i:53"/><rect x="705" y="14" width="6" height="132" rx="3" style="--i:54"/><rect x="718" y="37" width="6" height="86" rx="3" style="--i:55"/>
+          <rect x="731" y="51" width="6" height="58" rx="3" style="--i:56"/><rect x="744" y="38" width="6" height="84" rx="3" style="--i:57"/><rect x="757" y="41" width="6" height="78" rx="3" style="--i:58"/><rect x="770" y="59" width="6" height="42" rx="3" style="--i:59"/>
+          <rect x="783" y="66" width="6" height="28" rx="3" style="--i:60"/><rect x="796" y="56" width="6" height="48" rx="3" style="--i:61"/><rect x="809" y="34" width="6" height="93" rx="3" style="--i:62"/><rect x="822" y="32" width="6" height="97" rx="3" style="--i:63"/>
+          <rect x="835" y="48" width="6" height="65" rx="3" style="--i:64"/><rect x="848" y="40" width="6" height="80" rx="3" style="--i:65"/><rect x="861" y="44" width="6" height="72" rx="3" style="--i:66"/><rect x="874" y="46" width="6" height="69" rx="3" style="--i:67"/>
+          <rect x="887" y="18" width="6" height="124" rx="3" style="--i:68"/><rect x="900" y="44" width="6" height="72" rx="3" style="--i:69"/><rect x="913" y="34" width="6" height="92" rx="3" style="--i:70"/><rect x="926" y="43" width="6" height="75" rx="3" style="--i:71"/>
+          <rect x="939" y="54" width="6" height="52" rx="3" style="--i:72"/><rect x="952" y="47" width="6" height="67" rx="3" style="--i:73"/>
+        </svg>
+        <div class="words" aria-hidden="true">
+          <p>The export dialog moves to the next release.</p>
+          <p>The note migration runs in week 1.</p>
+          <p>Still open: do we need a dry run?</p>
+        </div>
+      </div>
+
+      <figure class="wrap shot">
+        <picture>
+          <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/meeting-phone-dark.webp" width="1480" height="1720" />
+          <source media="(max-width: 700px)" srcset="images/meeting-phone-light.webp" width="1480" height="1720" />
+          <source media="(prefers-color-scheme: dark)" srcset="images/meeting-dark.webp" />
+          <img src="images/meeting-light.webp" width="2360" height="1520" alt="A meeting in AfterWords: the summary with its decisions and open questions, and the transcript beside it." />
+        </picture>
+        <figcaption>The meetings in these pictures are invented.</figcaption>
+      </figure>
+
+      <section class="wrap feature">
+        <div>
+          <h2>One list of what people said they would do</h2>
+          <p>
+            Action items from every meeting land on one page, with who took them and when they are due. Tick
+            them off, change them, or add your own.
+          </p>
+        </div>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="images/action-items-dark.webp" />
+          <img src="images/action-items-light.webp" width="1976" height="1240" loading="lazy" alt="The Action items page, with tasks grouped as overdue, later and no date." />
+        </picture>
+      </section>
+
+      <section class="wrap feature flip">
+        <div>
+          <h2>Two people took notes, and they disagree</h2>
+          <p>
+            Paste in a colleague's notes and AfterWords shows where they differ from yours, with what was said
+            in the recording. You choose what is right, and get one combined summary.
+          </p>
+        </div>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="images/differences-dark.webp" />
+          <img src="images/differences-light.webp" width="1432" height="1124" loading="lazy" alt="The Differences tab: you wrote six weeks, a colleague wrote four weeks, and the recording supports four." />
+        </picture>
+      </section>
+
+      <section class="wrap also">
+        <h2>It also does this</h2>
+        <ul>
+          <li>Transcribes English, Norwegian, Swedish, Danish and German.</li>
+          <li>Answers questions about a meeting, and points to the lines the answer builds on.</li>
+          <li>Keeps a decision log for meetings that repeat.</li>
+          <li>Searches across all your meetings.</li>
+          <li>Exports to Word, PDF, Markdown, Obsidian and Logseq.</li>
+          <li>Works for plain notes too, without a recording.</li>
+        </ul>
+      </section>
+
+      <section class="privacy" id="privacy">
+        <div class="wrap">
+          <h2>The sound never leaves your PC. The text might.</h2>
+          <p class="lead">
+            There is no AfterWords server, no account and no usage reporting. A summary is written by an engine
+            you choose, and most engines run online.
+          </p>
+          <div class="pair">
+            <div>
+              <h3>Stays on your PC</h3>
+              <ul>
+                <li>The recording, which is deleted 24 hours after it is transcribed unless you change that</li>
+                <li>Turning speech into text</li>
+                <li>Your notes, transcripts, summaries and search</li>
+                <li>Your engine key, in Windows Credential Manager</li>
+              </ul>
+            </div>
+            <div>
+              <h3>Goes out</h3>
+              <ul>
+                <li>The transcript and your notes, as text, to the engine you chose. With Ollama they stay on your PC.</li>
+                <li>Pieces of code from folders you linked, to the same engine, only when you ask for code insights</li>
+                <li>Exports and backups, to the folder you picked</li>
+                <li>Downloads of the speech models, the first time you need them</li>
+                <li>A daily check with GitHub for a new version</li>
+              </ul>
+            </div>
+          </div>
+          <p>
+            The files on your PC are not encrypted by the app, so turn on device encryption in Windows.
+            <a href="https://github.com/miapb/afterwords/blob/main/PRIVACY.md">Read everything that leaves your PC, and when</a>.
+          </p>
+        </div>
+      </section>
+
+      <section class="wrap install" id="install">
+        <h2>Install it</h2>
+        <ol>
+          <li>
+            <h3>Download and open the installer</h3>
+            <p>
+              It installs for your user only, without administrator rights. The app takes about 450 MB, and the
+              speech model another 830 MB the first time you record.
+            </p>
+            <a class="button" data-download href="https://github.com/miapb/afterwords/releases/latest">Download for Windows</a>
+          </li>
+          <li>
+            <h3>Get past the Windows warning</h3>
+            <p>
+              Windows will probably say “Windows protected your PC”. That is because the installer is
+              not code signed yet. Choose <b>More info</b>, then <b>Run anyway</b>. Only do this for a file
+              you got from this page or from the project on GitHub. Some company PCs block it completely.
+            </p>
+            <details>
+              <summary>Check that the file is the real one</summary>
+              <p>In PowerShell, in the folder you downloaded to, run:</p>
+              <pre tabindex="0"><code>Get-FileHash .\AfterWords_*_x64-setup.exe -Algorithm SHA256</code></pre>
+              <p>
+                The hash should match the one in <code>SHA256SUMS.txt</code> on the
+                <a href="https://github.com/miapb/afterwords/releases/latest">release page</a>.
+              </p>
+            </details>
+          </li>
+          <li>
+            <h3>Choose what writes your summaries</h3>
+            <p>The app asks the first time you open it. You can change it later in Settings.</p>
+            <dl>
+              <div>
+                <dt>Claude</dt>
+                <dd>The quickest to set up. You need your own API key and pay Anthropic for what you use.</dd>
+              </div>
+              <div>
+                <dt>OpenAI, Mistral and similar</dt>
+                <dd>Any service that works like OpenAI's. Most need a key.</dd>
+              </div>
+              <div>
+                <dt>Ollama</dt>
+                <dd>Free, and the text stays on your PC. It is slower and needs a strong PC.</dd>
+              </div>
+            </dl>
+          </li>
+          <li>
+            <h3>Tell people before you record</h3>
+            <p>
+              AfterWords has a sentence you can paste into the invitation or the chat. For work meetings, check
+              what your employer allows first.
+            </p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="wrap also">
+        <h2>Before you rely on it</h2>
+        <ul>
+          <li>AfterWords is new, and one person makes it. Turn on backups in Settings.</li>
+          <li>Transcripts have mistakes, most often in names and when people talk at once. Read a summary before you send it on.</li>
+          <li>Speed depends on your PC. It is fastest with Intel graphics and has not been tried on other hardware.</li>
+          <li>There is no Mac or Linux version.</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <p>AfterWords is free under the Apache 2.0 licence.</p>
+      <nav aria-label="More">
+        <a href="https://github.com/miapb/afterwords/releases">All versions</a>
+        <a href="https://github.com/miapb/afterwords/issues">Report a problem</a>
+        <a href="https://github.com/miapb/afterwords/blob/main/PRIVACY.md">Privacy</a>
+        <a href="https://github.com/miapb/afterwords/blob/main/SECURITY.md">Security</a>
+      </nav>
+    </footer>
+  </body>
+</html>

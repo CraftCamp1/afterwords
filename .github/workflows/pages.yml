@@ -1,0 +1,38 @@
+name: Download page
+
+# Puts site/ on GitHub Pages: https://miapb.github.io/afterwords/
+# It runs only when the maintainer starts it (Actions > Download page > Run workflow), so merging a
+# change to site/ never puts it online by itself. Before the first run, choose "GitHub Actions" as the
+# source under Settings > Pages.
+#
+# A new release needs no run: the page asks GitHub for the newest installer when it is opened.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

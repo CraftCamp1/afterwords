@@ -20,6 +20,7 @@
     "api:check": "openapi-typescript ../service/openapi.json -o src/api/schema.d.ts --check",
     "screenshots": "node scripts/screenshots.mjs",
     "docs:images": "node scripts/docs-images.mjs",
+    "site:images": "node scripts/site-images.mjs",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"

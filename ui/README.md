@@ -70,6 +70,7 @@ reads only ISO dates from a typed deadline.
 | `npm run api:check` | Fails when `src/api/schema.d.ts` is older than `../service/openapi.json` |
 | `npm run screenshots` | Mock-mode screenshots of the main states at 1440x900, narrow widths 1280, 1100, 1000, 760 and 720, and the side panes at their limits, light and dark, into `screenshots/` (not committed) |
 | `npm run docs:images` | The pictures in `README.md` and `GUIDE.md`, from the mock data at 1280x800 (twice the pixels), light, into `../docs/images/` |
+| `npm run site:images` | The pictures on the download page (`../site`), from the mock data, light and dark, into `../site/images/`. Needs Playwright in the same way |
 
 After the API changes: run `uv run meetingnotes openapi --out openapi.json` in `../service`, then
 `npm run api:types` here, and fix what the type check reports.
