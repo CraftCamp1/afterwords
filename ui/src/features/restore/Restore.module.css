@@ -1,0 +1,86 @@
+.list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.text {
+  display: grid;
+  min-width: 0;
+}
+
+.when {
+  font-size: var(--fs-ui);
+}
+
+.what {
+  color: var(--muted);
+  font-size: var(--fs-label);
+  overflow-wrap: anywhere;
+}
+
+.dialog {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.dialog p {
+  margin: 0;
+}
+
+.error {
+  color: var(--danger-text);
+}
+
+.screen {
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  box-sizing: border-box;
+  height: 100%;
+  padding: var(--space-6) var(--space-5);
+  overflow-y: auto;
+}
+
+.card {
+  display: grid;
+  gap: var(--space-4);
+  width: min(60ch, 100%);
+}
+
+.card p {
+  margin: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.subTitle {
+  margin: 0;
+  font-size: var(--fs-ui);
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

@@ -6,6 +6,31 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Settings > Backup can restore a backup or one of the app's own copies of your meetings. Everything is
+  checked before anything changes, and what you had is kept for 30 days, so a restore can be undone.
+- When the file that holds your meetings is damaged or gone, AfterWords says so and offers the copies it
+  has, instead of not starting.
+- AfterWords copies its database once a day when something changed, and keeps the newest five copies.
+  They hold no audio and are on the same drive, so they do not replace a backup.
+
+### Fixed
+
+- Audio of a meeting that the database does not know, for example after a backup was put back by hand,
+  is set aside for 30 days instead of deleted at the start.
+- When the PC sleeps during a recording, the time it slept is left out. It used to be written as silence
+  when the PC woke, which could be gigabytes after a night.
+- After a crash during a recording, one damaged sound track no longer costs the whole meeting: the other
+  one is processed. A recording of more than 12 hours can be recovered too.
+- A crash at the moment a recording stops can no longer leave a meeting that waits forever.
+- Audio is not deleted while speaker labels still have to be made from it.
+
+### Security
+
+- Exported files show a picture address or HTML in a summary, a transcript or other people's notes as
+  text, so opening the file in Obsidian or another editor does not contact a website.
+
 ## [0.1.2] - 2026-12-22
 
 ### Added

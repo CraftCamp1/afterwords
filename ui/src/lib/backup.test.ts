@@ -16,6 +16,9 @@ const status = (patch: Partial<BackupStatus> = {}): BackupStatus => ({
   next_due_at: null,
   scheduled_keep: 4,
   remind: false,
+  daily_count: 0,
+  daily_keep: 5,
+  damaged: false,
   ...patch,
 })
 

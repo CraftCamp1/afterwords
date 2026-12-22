@@ -53,7 +53,7 @@ describe('backup in settings', () => {
     expect(await within(s).findByText('Never backed up.')).toBeInTheDocument()
     expect(within(s).getByText('Choose a folder for backups first.')).toBeInTheDocument()
     expect(backUpNow(s)).toHaveAttribute('aria-disabled', 'true')
-    expect(within(s).getByText(/Before each upgrade the database is also copied to/)).toHaveTextContent(
+    expect(within(s).getByText(/AfterWords also copies its database/)).toHaveTextContent(
       'C:\\Users\\you\\AppData\\Local\\MeetingNotes\\backups',
     )
   })

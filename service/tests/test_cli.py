@@ -415,6 +415,8 @@ def test_import_that_cannot_copy_keeps_files_that_are_not_tracks(deps, tmp_path,
     folder = deps.audio_dir_for(1)
     folder.mkdir(parents=True)
     (folder / "keep.txt").write_text("x")
+    # The start would move this folder aside, since no meeting has it; this is about the import itself.
+    monkeypatch.setattr(cli.restore, "set_aside_unknown_audio", lambda *args: 0)
     failing_copy(monkeypatch, fail_on=2)
     assert run(deps, "import", mic, system)[0] == 1
     assert sorted(p.name for p in folder.iterdir()) == ["keep.txt"]
@@ -437,7 +439,8 @@ def test_import_whose_partial_files_cannot_be_removed_stays_as_a_failed_meeting(
 
 def test_commands_that_open_the_database_delete_due_audio_first(deps):
     conn = deps.connect()
-    meeting, _ = queue_wav_meeting(deps, conn)
+    meeting, job = queue_wav_meeting(deps, conn)
+    store.update_job(conn, job.id, state="done")
     store.update_meeting(conn, meeting.id, audio_delete_after="2026-01-01T00:00:00+00:00")
     conn.close()
     assert run(deps, "list")[0] == 0

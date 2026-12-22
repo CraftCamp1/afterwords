@@ -1,6 +1,7 @@
 import io
 import json
 import logging
+import threading
 import time
 
 import pytest
@@ -507,3 +508,19 @@ def test_dev_origin_accepts_a_loopback_dev_server(origin):
 def test_dev_origin_refuses_anything_else(origin):
     with pytest.raises(ValueError):
         api.check_dev_origin(origin)
+
+
+def test_the_live_state_uses_the_shared_connection_on_the_loop_only(deps, monkeypatch):
+    threads = {}
+    for name in ("active_jobs", "create_notes_meeting"):
+        real = getattr(store, name)
+
+        def noted(*args, name=name, real=real, **kwargs):
+            threads[name] = threading.get_ident()
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(store, name, noted)
+    with client_for(deps) as client:
+        assert client.get("/events/state").status_code == 200
+        assert client.post("/meetings", json={"title": "x"}).status_code == 201
+    assert threads["active_jobs"] == threads["create_notes_meeting"]

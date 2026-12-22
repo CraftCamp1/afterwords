@@ -48,7 +48,9 @@ stops with an error, so the mocks can never ship. Other data sets: `?scenario=re
 progress), `?scenario=nosignal` (a recording whose microphone gives no sound), `?scenario=empty` (no meetings, setup done), `?scenario=firstrun` (a new install: the first-run
 setup), `?scenario=localgeneral` (the general engine pointed at a server on this PC), `?scenario=nomic`
 (no microphone found), and for Settings > Backup `?scenario=nobackup` (no folder chosen, never backed up),
-`?scenario=backuprunning` (a backup part way) and `?scenario=backupfailed` (the last run failed), and
+`?scenario=backuprunning` (a backup part way), `?scenario=backupfailed` (the last run failed) and
+`?scenario=restored` (a restore that can be undone), `?scenario=damaged` (the recovery screen) and
+`?scenario=nocopies` (the same with nothing to restore), and
 `?scenario=newpc` (the default data on a PC without the speech model: meeting 2 is downloading it), `?scenario=retention` (the archive rule on, two archived meetings, 20 and 21, a kept one, 22, and one old enough to delete, 23), for example
 `http://127.0.0.1:5173/?scenario=recording#/meetings/9`. The default data has questions on three
 meetings: a short answered thread (meeting 1), one being answered (meeting 6, it never finishes) and
@@ -256,10 +258,16 @@ matches show as before, with no button and no section. See Code insights in `../
 Settings > Backup keeps the folder backups go into (a full path, saved on blur and checked by the
 service), Back up now with a progress bar counted in bytes, and the last backup: when, its own folder
 and size, or "Never backed up.". A failed run shows its sentence under the last good backup. A quiet
-line says where the automatic copies made before each upgrade are kept. While a backup runs, the
+line says where the automatic copies, made once a day and before each upgrade, are kept. While a backup runs, the
 status is polled once a second; the button stays focusable and says Backing up…. A hidden live region
-announces only the start and the end. There is no restore in the app: see Backup and restore in
-`../service/README.md`.
+announces only the start and the end.
+
+Restore, below it, lists what the service can restore and can look in another folder without changing
+the backup folder. `RestoreDialog` asks, saves notes that are still being typed, shows the progress and
+calls the shell command `restart_to_restore`; when the service runs again the page loads anew, so nothing
+from before the restore is saved into the restored data. In a browser tab the service has to be started
+again by hand. `RecoveryGate` shows the recovery screen in place of the app when `GET /health` says
+`recovery`. See Backup and restore in `../service/README.md`.
 
 ## Old meetings
 
@@ -405,7 +413,7 @@ Windows shows notifications as coming from PowerShell.
   ready or failed; they hold the meeting title only. The shell polls the service for these itself, so
   they also come while the window is hidden.
 - **Security.** The page can call only the shell's four commands (`connection`, `service_status`,
-  `restart_service`, `notes_flushed`) and listen to its events: no shell, file system, HTTP, dialog or
+  `restart_service`, `restart_to_restore`, `notes_flushed`) and listen to its events: no shell, file system, HTTP, dialog or
   notification API. Navigation away from the app and new windows are blocked. No remote content,
   updater or telemetry; devtools are off in release builds, and a release build clears
   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` and

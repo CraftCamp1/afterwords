@@ -33,6 +33,8 @@ from meetingnotes.ports import Diarizer, Progress, SummaryEngine, TrackTranscrip
 log = logging.getLogger(__name__)
 
 TRACK_FILES: dict[Track, str] = {"mic": "mic.wav", "system": "system.wav"}
+# A track that could not be repaired after a crash, set aside so the other one is still processed.
+DAMAGED_SUFFIX = ".damaged"
 
 
 def utc_now() -> datetime:
@@ -613,12 +615,14 @@ def code_insights(ctx: PipelineContext, meeting_id: int, on_progress: Progress) 
 
 
 def delete_audio(audio_dir: str | None) -> int:
-    """Delete only the two track files, then the folder if it is empty. Returns files deleted."""
+    """Delete only the two track files, also those set aside as damaged, then the folder if it is empty.
+    Returns files deleted."""
     deleted = 0
-    for path in track_paths(audio_dir).values():
-        if path.is_file():
-            path.unlink(missing_ok=True)
-            deleted += 1
+    for track in track_paths(audio_dir).values():
+        for path in (track, track.with_name(track.name + DAMAGED_SUFFIX)):
+            if path.is_file():
+                path.unlink(missing_ok=True)
+                deleted += 1
     if audio_dir:
         try:
             Path(audio_dir).rmdir()

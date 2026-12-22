@@ -856,7 +856,10 @@ class RecordingStopped(BaseModel):
 
 
 class Health(BaseModel):
-    status: Literal["ok"]
+    status: Literal["ok", "recovery"] = Field(
+        description="recovery: the database cannot be opened, and only the restore routes, this one and"
+        " getState answer"
+    )
     recording: bool
     worker: bool
 
@@ -1650,6 +1653,79 @@ class BackupStatus(BaseModel):
         default=False,
         description="There are meetings and no full backup finished in the last 7 days: show a reminder",
     )
+    daily_count: int = Field(
+        default=0,
+        description="Copies of the database made once a day in the same folder; not counted in"
+        " automatic_count",
+    )
+    daily_keep: int = Field(default=0, description="How many of those copies are kept")
+    damaged: bool = Field(
+        default=False,
+        description="The database was found damaged since the service started: offer a restore",
+    )
+
+
+# Restore
+
+RestoreKind = Literal["full", "daily", "upgrade", "retention", "set_aside"]
+
+
+class RestoreItem(BaseModel):
+    id: str = Field(description="For startRestore, with the same folder")
+    kind: RestoreKind = Field(
+        description="full: a backup in the folder; daily, upgrade, retention: the app's own copies of the"
+        " database, made once a day, before an upgrade or before old meetings were deleted; set_aside:"
+        " the data from before an earlier restore, which undoes it"
+    )
+    created_at: str
+    bytes: int
+    contents: Literal["everything", "database"] = Field(
+        description="everything: database, settings and audio; database: settings and audio stay"
+    )
+    problem: str | None = Field(description="Why it cannot be restored, as a sentence")
+    expires_at: str | None = Field(description="When the app deletes it by itself, for set_aside")
+    path: str = Field(description="Where it is")
+
+
+class RestoreRunning(BaseModel):
+    phase: Literal["copying", "checking", "ready"] = Field(
+        description="ready: everything is checked, and the service puts it in place when it starts again"
+    )
+    bytes_done: int
+    bytes_total: int
+    progress: float = Field(ge=0, le=1)
+
+
+class LastRestore(BaseModel):
+    restored_at: str
+    kind: RestoreKind | None = Field(description="Null when the app was started without meetings")
+    created_at: str | None = Field(description="When the restored backup was made")
+    delete_rule_off: bool = Field(description="The rule that deletes old meetings was on and was turned off")
+    undo_id: str | None = Field(description="The item that undoes it, while that is still kept")
+
+
+class RestoreFailure(BaseModel):
+    at: str
+    error: str = Field(description="A plain sentence")
+
+
+class RestoreStatus(BaseModel):
+    reason: Literal["damaged", "missing"] | None = Field(
+        description="Why the database could not be opened; null in a service that works"
+    )
+    folder: str = Field(description="The folder that was looked in for full backups; empty for none")
+    folder_problem: str | None
+    items: list[RestoreItem] = Field(description="Newest first; empty while a restore runs")
+    running: RestoreRunning | None
+    last: LastRestore | None
+    last_failure: RestoreFailure | None = Field(
+        description="The last restore that failed, when it came after the last one that finished"
+    )
+
+
+class StartRestore(Request):
+    id: str = Field(min_length=1, max_length=300)
+    folder: BackupFolder = Field(default="", description="As given to getRestore")
 
 
 # Action items

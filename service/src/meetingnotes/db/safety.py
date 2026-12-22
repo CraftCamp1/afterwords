@@ -1,5 +1,5 @@
-"""The copy of the database written before an upgrade or a retention run that deletes, and the
-refusal to open a newer database.
+"""The copy of the database written once a day, before an upgrade and before a retention run that
+deletes, and the refusal to open a newer database.
 
 Copies go through SQLite's online backup API, so they are consistent while other processes write."""
 import errno
@@ -21,6 +21,9 @@ AUTO_PREFIX = "meetingnotes"
 # copies made before an upgrade.
 RETENTION_PREFIX = "meetingnotes.retention"
 RETENTION_KEEP = 3
+# Copies made once a day when something changed (see daily_copy).
+DAILY_PREFIX = "meetingnotes.daily"
+DAILY_KEEP = 5
 
 
 def _copy_name(prefix: str) -> re.Pattern[str]:
@@ -31,7 +34,7 @@ AUTO_NAME = _copy_name(AUTO_PREFIX)
 RETENTION_NAME = _copy_name(RETENTION_PREFIX)
 # A scratch copy left by a process that died while writing; younger ones may still be written.
 _SCRATCH_NAME = re.compile(
-    r"^meetingnotes(?:\.retention)?\.v\d+\.\d{8}T\d{6}Z(?:-\d+)?\.db\.[0-9a-f]{8}\.tmp$"
+    r"^meetingnotes(?:\.retention|\.daily)?\.v\d+\.\d{8}T\d{6}Z(?:-\d+)?\.db\.[0-9a-f]{8}\.tmp$"
 )
 STALE_SCRATCH_S = 3600.0
 # Windows: ERROR_HANDLE_DISK_FULL and ERROR_DISK_FULL.
@@ -77,6 +80,29 @@ def reason(exc: BaseException) -> str:
     if isinstance(exc, FileNotFoundError):
         return "the folder is gone"
     return f"an error occurred ({type(exc).__name__})"
+
+
+def is_damage(exc: BaseException | None) -> bool:
+    """Whether SQLite found the database file itself broken, not just busy, missing or full."""
+    code = getattr(exc, "sqlite_errorcode", None)
+    # The low byte is the primary code; the rest says where it was found.
+    return code is not None and code & 0xFF in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+
+
+def database_damaged(path: Path) -> bool:
+    """Whether the database file fails SQLite's quick check. False when it is sound, and when that
+    cannot be told (it is missing or locked)."""
+    if not path.is_file():
+        return False
+    try:
+        # mode=rw: opening never creates the file, and a write-ahead log beside it is read too.
+        conn = sqlite3.connect(f"{path.absolute().as_uri()}?mode=rw", uri=True)
+        try:
+            return conn.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok"
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        return is_damage(exc)
 
 
 def _disk_full(exc: BaseException) -> bool:
@@ -130,7 +156,9 @@ def back_up_before_upgrade(db_path: Path, version: int) -> Path:
     """Writes and checks backups/meetingnotes.v<version>.<UTC time>.db next to the database, then keeps
     the newest AUTO_KEEP. UpgradeBackupError when the copy cannot be written or does not check out."""
     try:
-        return safety_copy(db_path, version, purpose="the upgrade")
+        made = safety_copy(db_path, version, purpose="the upgrade")
+        assert made is not None  # only unless_same_as gives None
+        return made
     except SafetyCopyError as exc:
         raise UpgradeBackupError(
             f"The app was not started: before upgrading the database it makes a safety copy, and that"
@@ -143,10 +171,17 @@ class SafetyCopyError(RuntimeError):
 
 
 def safety_copy(
-    db_path: Path, version: int, *, purpose: str, prefix: str = AUTO_PREFIX, keep: int = AUTO_KEEP
-) -> Path:
+    db_path: Path,
+    version: int,
+    *,
+    purpose: str,
+    prefix: str = AUTO_PREFIX,
+    keep: int = AUTO_KEEP,
+    unless_same_as: Path | None = None,
+) -> Path | None:
     """The checked copy in the backups folder; the newest `keep` copies with this prefix are kept, and
-    the new copy is never pruned. SafetyCopyError when it cannot be written or does not check out."""
+    the new copy is never pruned. None when it holds the same as unless_same_as: it is not kept then.
+    SafetyCopyError when it cannot be written or does not check out."""
     folder = auto_folder(db_path.parent)
     scratch: Path | None = None
     try:
@@ -156,17 +191,43 @@ def safety_copy(
         scratch = target.with_name(f"{target.name}.{os.urandom(4).hex()}.tmp")
         copy_database(db_path, scratch)
         check_copy(scratch, version)
+        if unless_same_as is not None and same_content(scratch, unless_same_as):
+            return None
         os.replace(scratch, target)
         scratch = None
     except (OSError, sqlite3.Error, CopyCheckError) as exc:
-        log.error("database copy before %s failed: %s", purpose, type(exc).__name__)
+        log.error("database copy for %s failed: %s", purpose, type(exc).__name__)
         raise SafetyCopyError(reason(exc)) from None
     finally:
         if scratch is not None:
             _unlink_quietly(scratch)
-    log.info("database version %d copied to %s before %s", version, target.name, purpose)
+    log.info("database version %d copied to %s for %s", version, target.name, purpose)
     prune(folder, keep, spare=target, prefix=prefix)
     return target
+
+
+# What SQLite changes in the header without a change of the content: the journal mode, the change
+# counter, and the version that wrote it last.
+_HEADER_NOISE = ((18, 20), (24, 28), (92, 100))
+
+
+def same_content(a: Path, b: Path) -> bool:
+    """Whether two copies of the database hold the same pages. False when one cannot be read."""
+    try:
+        if a.stat().st_size != b.stat().st_size:
+            return False
+        with open(a, "rb") as fa, open(b, "rb") as fb:
+            first_a, first_b = bytearray(fa.read(100)), bytearray(fb.read(100))
+            for start, end in _HEADER_NOISE:
+                first_a[start:end] = first_b[start:end] = b""
+            if first_a != first_b:
+                return False
+            while chunk := fa.read(1024 * 1024):
+                if chunk != fb.read(1024 * 1024):
+                    return False
+        return True
+    except OSError:
+        return False
 
 
 def _free_name(folder: Path, prefix: str, version: int, moment: datetime) -> Path:

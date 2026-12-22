@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
 import { Providers } from './app/Providers'
 import { RecordingWidget } from './features/recording/RecordingWidget'
+import { RecoveryGate } from './features/restore/RecoveryGate'
 import { ShellGate } from './shell/ShellGate'
 import { WIDGET_WINDOW } from './shell/shell'
 import { TitleBar } from './shell/TitleBar'
@@ -32,12 +33,16 @@ async function main() {
             <TitleBar />
             <div className={frame.body}>
               <ShellGate>
-                <App />
+                <RecoveryGate>
+                  <App />
+                </RecoveryGate>
               </ShellGate>
             </div>
           </div>
         ) : (
-          <App />
+          <RecoveryGate>
+            <App />
+          </RecoveryGate>
         )}
       </Providers>
     </StrictMode>,
