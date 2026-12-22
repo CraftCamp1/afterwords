@@ -267,7 +267,6 @@ code { font: 0.9em/1.5 Consolas, ui-monospace, monospace; }
 .questions { margin-block: clamp(96px, 13vw, 184px); }
 
 .next { padding-left: 72px; }
-.next p { margin-top: 10px; }
 
 .guide { display: grid; grid-template-columns: 220px minmax(0, 820px); gap: 0 72px; padding-block: clamp(32px, 4vw, 60px) clamp(96px, 13vw, 184px); }
 .guide .intro { grid-column: 2; }
