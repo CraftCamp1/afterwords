@@ -149,6 +149,7 @@ export interface MockDb {
     systemSilent?: boolean
     /** A microphone that is open but gives no sound, such as one muted on the headset. */
     micSilent?: boolean
+    saveProblem?: 'disk_full' | 'other'
   } | null
   nextId: number
   /** Files the mock export wrote, by meeting and target, so a re-export says it replaced one. */

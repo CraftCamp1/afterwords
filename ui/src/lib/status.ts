@@ -203,12 +203,27 @@ export function liveLink(input: { heardAt: number | null; failing: boolean; star
   return failing || now - heardAt > STALE_AFTER_MS ? 'stale' : 'fresh'
 }
 
+/** What to say while the recorder cannot save the audio, short enough for the recording window too. */
+export function saveProblemText(problem: RecordingStatus['save_problem']): { short: string; full: string } | null {
+  if (!problem) return null
+  return problem === 'disk_full'
+    ? {
+        short: 'Not saving: disk full',
+        full: 'The recording is not being saved because the disk is full. Free up some space and it goes on by itself.',
+      }
+    : {
+        short: 'Not saving',
+        full: 'The recording is not being saved. The app keeps trying. Stop to keep what was saved so far.',
+      }
+}
+
 /** Which tracks a running recording takes in; `missing` when one of them is silent. */
-export function recordedTracks(status: Pick<RecordingStatus, 'mic_active' | 'system_active'>): {
+export function recordedTracks(status: Pick<RecordingStatus, 'mic_active' | 'system_active' | 'save_problem'>): {
   text: string
   missing: boolean
 } {
   const { mic_active: mic, system_active: system } = status
+  if (status.save_problem) return { text: 'The recording is not being saved', missing: true }
   if (mic && system) return { text: 'Microphone and computer audio', missing: false }
   if (mic) return { text: 'Microphone only: computer audio is not being recorded', missing: true }
   if (system) return { text: 'Computer audio only: the microphone is not being recorded', missing: true }

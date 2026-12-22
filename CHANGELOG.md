@@ -22,6 +22,11 @@ What changed in each release of AfterWords, newest first. The format follows
 ### Fixed
 
 - The names of a meeting's tabs are no longer covered or cut off when the page is narrow.
+- A recording goes on when saving the audio fails for a moment, for example because the disk is full.
+  Before, it stopped without saying so while the clock kept running. The recording bar and the small
+  recording window now say when the audio is not being saved, and Stop keeps what was saved.
+- The panel beside a meeting being recorded is called Transcript, not Live transcript: the text is
+  written after you stop.
 - A very long line of brackets in notes or a summary no longer slows the app down.
 
 ## [0.1.1] - 2026-12-21

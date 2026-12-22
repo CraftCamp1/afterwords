@@ -114,7 +114,8 @@ folder, and whenever you press Back up now. It does not include keys, and restor
   people up.
 - The first transcription needs an internet connection to download the speech model.
 - Some company PCs block installers that are not code signed.
-- There is no automatic update. A new version is a new installer.
+- The app looks for a new version once a day, but installs it only when you choose Restart and update.
+  Version 0.1.0 cannot do this: install a newer version by hand once.
 - Old meetings are kept until you delete them, unless you turn on the rules under Settings, Old
   meetings.
 

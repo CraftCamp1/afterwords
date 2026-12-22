@@ -6,6 +6,7 @@ same moment in mic.wav and system.wav.
 """
 import logging
 import math
+import shutil
 import threading
 import time
 from collections.abc import Callable
@@ -39,7 +40,12 @@ NO_SIGNAL_S: dict[Track, float] = {"mic": 5.0, "system": 15.0}
 # Computer audio counts as a call once it has carried this much sound: a notification is far less.
 CALL_SOUND_S = 60.0
 
+# With less free space than this, a failed write is put down to a full disk: the audio library does
+# not pass on the reason.
+DISK_FULL_BYTES = 1024 * 1024
+
 State = Literal["idle", "recording", "paused", "stopped"]
+SaveProblem = Literal["disk_full", "other"]
 
 
 class DeviceLost(Exception):
@@ -72,6 +78,8 @@ class RecorderStatus:
     elapsed_ms: int
     mic_active: bool
     system_active: bool
+    # Why the audio is not being saved right now; None when it is.
+    save_problem: SaveProblem | None = None
 
 
 @dataclass(frozen=True)
@@ -176,7 +184,12 @@ class TrackWriter:
 
     def _append(self, data: np.ndarray) -> int:
         if len(data):
-            self._file.write(np.clip(data, -1.0, 1.0))
+            try:
+                self._file.write(np.clip(data, -1.0, 1.0))
+            except Exception:
+                # A full disk can take part of a block: go back, so the next write lands on a whole sample.
+                self._file.seek(self.frames)
+                raise
             self.frames += len(data)
         return len(data)
 
@@ -223,6 +236,7 @@ class Recorder:
         self._halt = threading.Event()
         self._thread: threading.Thread | None = None
         self._slack = int(SLACK_S * TARGET_RATE)
+        self._save_problem: SaveProblem | None = None
 
     def start(self) -> None:
         with self._lock:
@@ -252,9 +266,7 @@ class Recorder:
             self._banked_s = self._elapsed_s(now)
             self._since = None
             self._state = "paused"
-            target = self._target(now)
-            for track in self._tracks:
-                track.writer.pad_to(target)
+            self._pad_tracks(self._target(now))
 
     def resume(self) -> None:
         with self._lock:
@@ -283,8 +295,9 @@ class Recorder:
             # Equal length: the clock target, or the longer track if one ran ahead within the slack.
             final = max(self._target(now), mic.writer.frames, system.writer.frames)
             try:
-                for track in self._tracks:
-                    track.writer.pad_to(final)
+                if not self._pad_tracks(final):
+                    # What was saved is kept: a full disk must not make the recording impossible to stop.
+                    final = max(mic.writer.frames, system.writer.frames)
             finally:
                 self._close_writers()
                 for track in self._tracks:
@@ -302,6 +315,7 @@ class Recorder:
                 elapsed_ms=round(self._elapsed_s(self._clock()) * 1000),
                 mic_active=live and mic.active,
                 system_active=live and system.active,
+                save_problem=self._save_problem if live else None,
             )
 
     def levels(self) -> RecorderLevels | None:
@@ -345,9 +359,9 @@ class Recorder:
         while not self._halt.wait(self._poll_interval):
             try:
                 self.step()
-            except Exception:
-                log.exception("recorder poll failed; files are finished at stop")
-                return
+            except Exception as exc:
+                # Never the end of the recording: the next poll tries again.
+                self._note_save("other", exc)
 
     def _require(self, action: str, *states: State) -> None:
         if self._state not in states:
@@ -362,6 +376,7 @@ class Recorder:
 
     def _poll(self, now: float) -> None:
         target = self._target(now)
+        failure: Exception | None = None
         for track in self._tracks:
             if not track.active and now >= track.retry_at:
                 self._open(track, now)
@@ -372,14 +387,46 @@ class Recorder:
                 except Exception as exc:
                     # A meter must never stop the poll: that would end the recording.
                     log.debug("%s level failed: %s", track.name, type(exc).__name__)
-                if block is not None and len(block):
-                    # After a quiet spell the first block is the newest audio, so it ends at the clock.
-                    end_at = target if track.starved else None
-                    track.writer.write(block, track.rate, end_at=end_at, limit=target + self._slack)
-                    track.starved = False
-                else:
-                    track.starved = True
-            track.writer.pad_to(target - self._slack if track.active else target)
+            try:
+                if track.active:
+                    if block is not None and len(block):
+                        # After a quiet spell the first block is the newest audio, so it ends at the clock.
+                        end_at = target if track.starved else None
+                        track.writer.write(block, track.rate, end_at=end_at, limit=target + self._slack)
+                        track.starved = False
+                    else:
+                        track.starved = True
+                track.writer.pad_to(target - self._slack if track.active else target)
+            except Exception as exc:
+                # The next poll tries again. The gap becomes silence, so later sound keeps its time.
+                track.starved = True
+                failure = exc
+        self._note_save(self._save_problem_kind() if failure else None, failure)
+
+    def _pad_tracks(self, frames: int) -> bool:
+        """False when a track could not be saved; the other one still is."""
+        failure: Exception | None = None
+        for track in self._tracks:
+            try:
+                track.writer.pad_to(frames)
+            except Exception as exc:
+                failure = exc
+        self._note_save(self._save_problem_kind() if failure else None, failure)
+        return failure is None
+
+    def _save_problem_kind(self) -> SaveProblem:
+        try:
+            return "disk_full" if shutil.disk_usage(self.out_dir).free < DISK_FULL_BYTES else "other"
+        except OSError:
+            return "other"
+
+    def _note_save(self, problem: SaveProblem | None, exc: Exception | None = None) -> None:
+        # Logged once per spell: a poll runs 20 times a second.
+        if problem is not None and self._save_problem is None:
+            log.error("recording is not being saved (%s, %s), retrying", problem, type(exc).__name__)
+        elif problem is None and self._save_problem is not None:
+            log.info("recording is being saved again")
+        self._save_problem = problem
 
     def _measure(self, track: _Track, block: np.ndarray | None, now: float) -> None:
         level, at, heard = track.meter
