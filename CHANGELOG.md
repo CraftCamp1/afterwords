@@ -14,6 +14,8 @@ What changed in each release of AfterWords, newest first. The format follows
 
 - Export on the Decision log page opens the same dialog as a meeting's Export, and remembers what you
   chose last.
+- The Differences tab is a plain list: each disagreement shows what the recording says first, then one
+  row per answer to choose from.
 - Text is larger and a little heavier, most of all in summaries, notes and other reading text.
 - Light mode is white, black and blue: no grey side menu, black for what is switched on and for the
   recording bar, and no orange. In both light and dark mode, a small red dot marks what is overdue or
