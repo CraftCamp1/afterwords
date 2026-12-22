@@ -68,9 +68,10 @@ The installer lands in `out\installer\` (git-ignored, like everything under `out
 
 Public installers are built by GitHub Actions, not on a PC (`.github/workflows/release.yml`):
 
-1. On `dev`, set the new version in `ui/package.json`, `ui/src-tauri/tauri.conf.json` and
-   `ui/src-tauri/Cargo.toml`, and move the "Unreleased" notes in `CHANGELOG.md` under a heading for
-   it with the date, such as `## [0.2.0] - 2027-01-15`.
+1. On `dev`, set the new version in `ui/package.json`, `ui/package-lock.json`,
+   `ui/src-tauri/tauri.conf.json`, `ui/src-tauri/Cargo.toml` and `ui/src-tauri/Cargo.lock` (the
+   `meetingnotes-shell` package; the build stops if it was missed), and move the "Unreleased" notes in
+   `CHANGELOG.md` under a heading for it with the date, such as `## [0.2.0] - 2027-01-15`.
 2. Run the checks under "Before each shared build" below.
 3. Merge `dev` into `main`, tag that commit (`git tag v0.2.0`) and push the tag.
 4. The workflow checks that the tag is on `main` and matches the versions and the changelog, runs

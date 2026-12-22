@@ -30,7 +30,8 @@ What changed in each release of AfterWords, newest first. The format follows
 - The owner list of an action item holds the people of its own meeting. People from other meetings are
   found by typing, with the meeting they come from under the name. "Speaker 1" and other voices without
   a name are no longer offered, and are one choice, "Unnamed speakers", in the owner filter.
-- Your own name, given in one meeting, is also used in the meetings where you are still called "me".
+- Your own name, given in one meeting, is also shown as the owner of your action items in the
+  meetings where you are still called "me".
 - The Code tab on meetings is off until you turn it on under Settings > Advanced > Code, also when you
   had it before. Linked folders are kept.
 - A participant in the transcript panel takes one line, and so do "Speakers labelled" and
