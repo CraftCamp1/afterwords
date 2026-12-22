@@ -6,6 +6,7 @@ import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
 import { Menu, type MenuItem } from '../../components/Menu'
+import { NameCombobox } from '../../components/NameCombobox'
 import { Popover } from '../../components/Popover'
 import { dueHint, formatDay, isOverdue, ownerOf, setDate } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
@@ -234,14 +235,13 @@ function TaskEditor({ task, onSave, onDone }: { task: string; onSave: (task: str
 function OwnerField({ item, owners, onSave }: { item: ActionItem; owners: readonly string[]; onSave: (owner: string | null) => Promise<unknown> }) {
   const saved = ownerOf(item)
   const [draft, setDraft] = useState<string | null>(null)
-  const listId = useId()
 
-  const commit = () => {
-    const next = draft?.trim() ?? saved
-    if (draft === null || next === saved) {
+  const save = (next: string) => {
+    if (next === saved) {
       setDraft(null)
       return
     }
+    setDraft(next)
     onSave(next || null).then(
       () => setDraft(null),
       () => setDraft(null),
@@ -249,30 +249,29 @@ function OwnerField({ item, owners, onSave }: { item: ActionItem; owners: readon
   }
 
   return (
-    <>
-      <input
-        className={styles.owner}
-        value={draft ?? saved}
-        list={listId}
-        maxLength={MAX_FIELD_CHARS}
-        placeholder="Add person"
-        aria-label={`Person for: ${item.task}`}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur()
-          else if (e.key === 'Escape' && draft !== null) {
-            e.stopPropagation()
-            setDraft(null)
-          }
-        }}
-      />
-      <datalist id={listId}>
-        {owners.map((o) => (
-          <option key={o} value={o} />
-        ))}
-      </datalist>
-    </>
+    <NameCombobox
+      wrapperClassName={styles.ownerCell}
+      className={styles.owner}
+      value={draft ?? saved}
+      names={owners}
+      typed={draft !== null}
+      maxLength={MAX_FIELD_CHARS}
+      placeholder="Add person"
+      aria-label={`Person for: ${item.task}`}
+      onType={setDraft}
+      onPick={save}
+      onCancel={() => setDraft(null)}
+      onBlur={() => {
+        if (draft !== null) save(draft.trim())
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+        else if (e.key === 'Escape' && draft !== null) {
+          e.stopPropagation()
+          setDraft(null)
+        }
+      }}
+    />
   )
 }
 
@@ -329,15 +328,18 @@ function meetingDate(startedAt: string): string {
 
 interface FormProps {
   title: string
+  /** People to pick the owner from. */
+  owners: readonly string[]
   submitLabel: string
   onSave: (input: ActionItemCreate) => Promise<unknown>
   onDone: () => void
 }
 
 /** A new item's task, owner and day; Escape or Cancel adds nothing. */
-export function ItemForm({ title, submitLabel, onSave, onDone }: FormProps) {
+export function ItemForm({ title, owners, submitLabel, onSave, onDone }: FormProps) {
   const [task, setTask] = useState('')
   const [owner, setOwner] = useState('')
+  const [ownerTyped, setOwnerTyped] = useState(false)
   const [due, setDue] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -390,7 +392,22 @@ export function ItemForm({ title, submitLabel, onSave, onDone }: FormProps) {
           <label htmlFor={`${id}-owner`} className={styles.formLabel}>
             Owner
           </label>
-          <input id={`${id}-owner`} className={controls.input} value={owner} maxLength={MAX_FIELD_CHARS} onChange={(e) => setOwner(e.target.value)} />
+          <NameCombobox
+            id={`${id}-owner`}
+            className={controls.input}
+            value={owner}
+            names={owners}
+            typed={ownerTyped}
+            maxLength={MAX_FIELD_CHARS}
+            onType={(name) => {
+              setOwner(name)
+              setOwnerTyped(true)
+            }}
+            onPick={(name) => {
+              setOwner(name)
+              setOwnerTyped(false)
+            }}
+          />
         </div>
         <div className={styles.formField}>
           <label htmlFor={`${id}-due`} className={styles.formLabel}>

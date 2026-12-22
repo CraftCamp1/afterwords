@@ -1,7 +1,8 @@
 """The decision log in the database: meeting series, decisions and their versions."""
 
 import sqlite3
-from dataclasses import dataclass, field
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from meetingnotes import store
@@ -155,7 +156,23 @@ def set_meeting_series(conn: sqlite3.Connection, meeting_id: int, series_id: int
 
 
 def _versions(conn: sqlite3.Connection, where: str, args: tuple, order: str) -> list[Version]:
-    return [Version(**dict(r)) for r in conn.execute(f"{_VERSION} WHERE {where} ORDER BY {order}", args)]
+    """With the speakers' names put in, each from the version's own meeting."""
+    found = [Version(**dict(r)) for r in conn.execute(f"{_VERSION} WHERE {where} ORDER BY {order}", args)]
+    names = {i: store.speaker_names(conn, i) for i in {v.meeting_id for v in found} if i is not None}
+
+    def named(v: Version) -> Version:
+        if v.meeting_id is None:
+            return v
+        n = names[v.meeting_id]
+        return replace(v, text=n.in_text(v.text), person=n.person(v.person) if v.person else v.person)
+
+    return [named(v) for v in found]
+
+
+def _named_title(conn: sqlite3.Connection, title: str, versions: list[Version]) -> str:
+    """A decision is named after its first version, so that meeting's speakers are the ones in it."""
+    first = versions[-1].meeting_id if versions else None
+    return title if first is None else store.speaker_names(conn, first).in_text(title)
 
 
 def series_decisions(conn: sqlite3.Connection, series_id: int) -> list[Decision]:
@@ -173,7 +190,26 @@ def series_decisions(conn: sqlite3.Connection, series_id: int) -> list[Decision]
         "SELECT id, series_id, number, title, status FROM decisions WHERE series_id = ? ORDER BY number",
         (series_id,),
     )
-    return [Decision(**dict(r), versions=versions.get(r["id"], [])) for r in rows]
+    return [
+        Decision(
+            **dict(r) | {"title": _named_title(conn, r["title"], versions.get(r["id"], []))},
+            versions=versions.get(r["id"], []),
+        )
+        for r in rows
+    ]
+
+
+def _lines(
+    conn: sqlite3.Connection, meeting_id: int, known: Iterable[str] = ()
+) -> list[text.Candidate]:
+    """The decision lines in the meeting's text, with the speakers' names put in. A line whose key is in
+    known but for a speaker named since, or a name edited in, gets that key, so it is the same line."""
+    names = store.speaker_names(conn, meeting_id)
+    stored = {names.key(k): k for k in known}
+    return [
+        text.Candidate(stored.get(names.key(c.key), c.key), names.in_text(c.text))
+        for c in text.extract(_source_text(conn, meeting_id))
+    ]
 
 
 def _source_text(conn: sqlite3.Connection, meeting_id: int) -> str:
@@ -189,22 +225,24 @@ def meeting_decisions(conn: sqlite3.Connection, meeting_id: int) -> MeetingDecis
     meeting = store.get_meeting(conn, meeting_id)
     recorded = _versions(conn, "v.meeting_id = ?", (meeting_id,), "v.id")
     outcomes = _outcomes(conn, meeting_id)
+    lines = _lines(conn, meeting_id, outcomes)
     if meeting.series_id is None:
         # Shown so they are not forgotten; they go in a log once the meeting has a series.
         found = [
             Found(c.key, c.text, None, outcomes.get(c.key))
-            for c in text.extract(_source_text(conn, meeting_id))
+            for c in lines
         ]
         return MeetingDecisions(None, found, recorded)
     standing = _standing(conn, meeting)
-    judged = _judgements(conn, meeting_id)
+    names = store.speaker_names(conn, meeting_id)
+    judged = {names.key(k): v for k, v in _judgements(conn, meeting_id).items()}
     still = {decision_id for decision_id, _, _ in standing}
     pairs = [(decision_id, body) for decision_id, body, _ in standing]
 
     def suggestion(c: text.Candidate) -> text.Suggestion | None:
         if c.key in outcomes:
             return None
-        kind, about = judged.get(c.key, (None, None))
+        kind, about = judged.get(names.key(c.key), (None, None))
         if kind == "new":
             return None
         if kind is not None and about in still:
@@ -213,7 +251,7 @@ def meeting_decisions(conn: sqlite3.Connection, meeting_id: int) -> MeetingDecis
 
     found = [
         Found(c.key, c.text, suggestion(c), outcomes.get(c.key))
-        for c in text.extract(_source_text(conn, meeting_id))
+        for c in lines
     ]
     return MeetingDecisions(meeting.series_id, found, recorded)
 
@@ -258,7 +296,7 @@ def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> i
     as suggestions. An engine outside this PC only sees decisions whose meetings already left this PC.
     Returns how many lines got an answer."""
     meeting = store.get_meeting(conn, meeting_id)
-    lines = text.extract(_source_text(conn, meeting_id))[: text.MAX_JUDGED]
+    lines = _lines(conn, meeting_id)[: text.MAX_JUDGED]
     standing = _standing(conn, meeting)
 
     def allowed(versions: list[Version]) -> bool:
@@ -309,7 +347,7 @@ def pending(conn: sqlite3.Connection) -> list[Pending]:
     found: list[Pending] = []
     for row in rows:
         outcomes = _outcomes(conn, row["id"])
-        count = sum(1 for c in text.extract(_source_text(conn, row["id"])) if c.key not in outcomes)
+        count = sum(1 for c in _lines(conn, row["id"], outcomes) if c.key not in outcomes)
         if count:
             found.append(Pending(*row, count))
     return found

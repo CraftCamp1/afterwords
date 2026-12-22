@@ -1,8 +1,9 @@
 import { useRef, useState, type SubmitEvent } from 'react'
 import { ApiError, errorText } from '../../api/errors'
-import { useAddCodeRepo, useCodeRepos, useIndexCodeRepo, useRemoveCodeRepo } from '../../api/queries'
-import type { CodeRepo } from '../../api/types'
+import { useAddCodeRepo, useCodeRepos, useIndexCodeRepo, useRemoveCodeRepo, useUpdateSettings } from '../../api/queries'
+import type { CodeRepo, Settings } from '../../api/types'
 import { Button } from '../../components/Button'
+import { Checkbox } from '../../components/Checkbox'
 import { Field } from '../../components/Field'
 import floating from '../../components/Floating.module.css'
 import { Popover } from '../../components/Popover'
@@ -16,8 +17,9 @@ import bar from '../meeting/MeetingTopBar.module.css'
 import { ChooseFolder } from './ChooseFolder'
 import styles from './SettingsPage.module.css'
 
-export function CodeSettings() {
+export function CodeSettings({ settings }: { settings: Settings }) {
   const repos = useCodeRepos()
+  const update = useUpdateSettings()
   const heading = useRef<HTMLHeadingElement>(null)
   const [message, setMessage] = useState('')
 
@@ -42,6 +44,18 @@ export function CodeSettings() {
       <p className={styles.sectionText}>
         Repo folders, matched against your meetings. The index stays on this PC.
       </p>
+      <Checkbox
+        label="Show the Code tab on meetings"
+        hint="Shown while a folder is linked. Turning it off keeps the folders."
+        checked={settings.show_code_tab}
+        disabled={update.isPending}
+        onChange={(show_code_tab) => update.mutate({ show_code_tab })}
+      />
+      {update.isError && (
+        <p className={styles.warning} role="alert">
+          {errorText(update.error)}
+        </p>
+      )}
       {repos.isPending && <Loading label="Loading the linked folders" />}
       {repos.isError && <ErrorState error={repos.error} onRetry={() => void repos.refetch()} />}
       {repos.data && repos.data.length > 0 && (

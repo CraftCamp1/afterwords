@@ -43,6 +43,8 @@ class Settings:
     default_space: str = "personal"
     default_engine: str = "claude_api"
     label_speakers_default: bool = False
+    # The Code tab on meetings; it only shows while a code folder is linked.
+    show_code_tab: bool = True
     # Longer computer audio is not labelled (the meeting is still processed), to bound the CPU time.
     speaker_labels_max_minutes: int = 180
     # "sherpa-onnx" needs no account; "pyannote" needs the speakers extra and a Hugging Face token.

@@ -1,4 +1,5 @@
-import type { ActionItem, LineRange } from '../api/types'
+import type { ActionItem, LineRange, Speaker } from '../api/types'
+import { nameOf, speakersInOrder } from './speakers'
 
 export type DueGroup = 'overdue' | 'week' | 'later' | 'none'
 export type StateFilter = 'open' | 'done' | 'all'
@@ -100,11 +101,11 @@ const NAME = /^\p{Lu}[\p{L}.-]*(?: \p{Lu}[\p{L}.-]*){0,2}$/u
 
 /**
  * The item's owner as a name alone. What a summary wrote counts only when it looks like a name, so
- * "Kari took the lead" is no owner; what a person typed is kept as it is.
+ * "Kari took the lead" is no owner; what a person typed, or named a participant, is kept as it is.
  */
-export const ownerOf = (item: Pick<ActionItem, 'owner' | 'edited' | 'source'>) => {
+export const ownerOf = (item: Pick<ActionItem, 'owner' | 'edited' | 'source'> & Partial<Pick<ActionItem, 'owner_is_participant'>>) => {
   const name = item.owner?.trim() ?? ''
-  if (item.edited || item.source === 'manual') return name
+  if (item.edited || item.source === 'manual' || item.owner_is_participant) return name
   return LABEL.test(name) || (NAME.test(name) && !UNCLEAR.test(name)) ? name : ''
 }
 
@@ -118,6 +119,13 @@ export function ownersOf(items: readonly ActionItem[]): string[] {
     if (name && !found.has(ownerKey(name))) found.set(ownerKey(name), name)
   }
   return [...found.values()].sort((a, b) => a.localeCompare(b))
+}
+
+/** Who an item of a meeting can be given to: everyone in the meeting, then others who have items in it. */
+export function peopleToPick(speakers: readonly Speaker[], items: readonly ActionItem[]): string[] {
+  const names = speakersInOrder(speakers.filter((s) => s.label !== 'others')).map(nameOf)
+  const known = new Set(names.map(ownerKey))
+  return [...names, ...ownersOf(items).filter((name) => !known.has(ownerKey(name)))]
 }
 
 export function openCount(items: readonly ActionItem[] | undefined): number {

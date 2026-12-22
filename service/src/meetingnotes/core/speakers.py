@@ -1,7 +1,7 @@
 """Which speaker said each transcript segment, from the speaker turns found in the same audio."""
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from meetingnotes.models import ME_LABEL, OTHERS_LABEL, Segment
 from meetingnotes.ports import SpeakerTurn
@@ -95,14 +95,18 @@ def fill_gaps(found: Sequence[str | None]) -> list[str | None]:
 
 
 def final_labels(
-    previous: Sequence[str | None], found: Sequence[str | None], weights: Sequence[int]
+    previous: Sequence[str | None],
+    found: Sequence[str | None],
+    weights: Sequence[int],
+    reserved: Collection[str] = (),
 ) -> list[str | None]:
     """Stored labels for newly found speakers, per segment.
 
     A found speaker who said most of what an earlier "Speaker N" said keeps that label, so a rename
     stays with the same voice when a meeting is labelled again. Each earlier label goes to one found
     speaker at most. The others get "Speaker N" numbers no earlier label used, in order of first
-    appearance, so no one inherits another person's name.
+    appearance, so no one inherits another person's name. reserved holds more labels not to give out:
+    those a summary still speaks of.
     """
     if not len(previous) == len(found) == len(weights):
         raise ValueError("previous, found and weights must have the same length")
@@ -118,7 +122,7 @@ def final_labels(
             mapping[new] = old
             used.add(old)
 
-    taken = {label for label in previous if label is not None} | used
+    taken = {label for label in previous if label is not None} | used | set(reserved)
     number = 0
     for new in found:
         if new is None or new in mapping:

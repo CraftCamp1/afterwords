@@ -3,7 +3,7 @@
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from meetingnotes import store
 from meetingnotes.core import standup
@@ -82,7 +82,10 @@ def find(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> in
 
 
 def _updates(conn: sqlite3.Connection, sql: str, meeting_id: int) -> list[Update]:
-    return [Update(r[0], r[1], r[2]) for r in conn.execute(sql, (meeting_id,))]
+    names = store.speaker_names(conn, meeting_id)
+    return [
+        Update(names.person(r[0]), r[1], names.in_text(r[2])) for r in conn.execute(sql, (meeting_id,))
+    ]
 
 
 def meeting_standup(conn: sqlite3.Connection, meeting_id: int) -> MeetingStandup:
@@ -145,9 +148,12 @@ def standup_log(conn: sqlite3.Connection) -> list[SeriesLog]:
             " WHERE m.series_id = ? ORDER BY e.said_on, e.id",
             (series_id,),
         ).fetchall()
+        names = {i: store.speaker_names(conn, i) for i in {row["meeting_id"] for row in rows}}
         entries: list[Entry] = []
         for row in rows:
             entry = Entry(*row)
+            speakers = names[entry.meeting_id]
+            entry = replace(entry, person=speakers.person(entry.person), text=speakers.in_text(entry.text))
             # What was finished is not a repeat worth flagging; plans and blockers are.
             if entry.part != "done":
                 days = {

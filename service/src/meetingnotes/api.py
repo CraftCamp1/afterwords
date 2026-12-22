@@ -54,6 +54,7 @@ from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
 from meetingnotes.core.merge import format_transcript
+from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.standup import Update
 from meetingnotes.db import safety
 from meetingnotes.engines import keys as engine_keys
@@ -253,9 +254,13 @@ def _meetings(conn: sqlite3.Connection, found: list[models.Meeting]) -> list[m.M
 HITS_PER_MEETING = 5
 
 
-def _hit(hit: models.SearchHit, phrases: list[tuple[str, ...]]) -> m.SearchHit:
+def _hit(
+    hit: models.SearchHit, phrases: list[tuple[str, ...]], names: SpeakerNames
+) -> m.SearchHit:
     transcript = hit.source == "transcript"
-    text = hit.text if transcript else search_text.plain_line(hit.text, phrases)
+    # Transcript lines and what people wrote are shown as they are.
+    body = names.in_text(hit.text) if hit.source in ("summary", "combined") else hit.text
+    text = body if transcript else search_text.plain_line(body, phrases)
     return m.SearchHit(
         source=hit.source,
         snippet=[m.SnippetPart(text=p.text, match=p.match) for p in search_text.snippet(text, phrases)],
@@ -291,10 +296,12 @@ def _code_repo(repo: models.Repo) -> m.CodeRepo:
 def _code_matches(conn: sqlite3.Connection, meeting_id: int) -> m.CodeMatches:
     meeting = store.get_meeting(conn, meeting_id)
     run = store.get_code_match_run(conn, meeting_id)
+    names = store.speaker_names(conn, meeting_id)
     topics: dict[int, dict[str, Any]] = {}
     for x in store.get_code_matches(conn, meeting_id) if run else []:
         topic = topics.setdefault(
-            x.topic_index, {"index": x.topic_index, "text": x.topic, "kind": x.topic_kind, "matches": []}
+            x.topic_index, {"index": x.topic_index, "text": names.in_text(x.topic), "kind": x.topic_kind,
+             "matches": []}
         )
         topic["matches"].append(
             {
@@ -349,7 +356,11 @@ def _summary(conn: sqlite3.Connection, summary: models.Summary) -> m.Summary:
     taken = store.action_items_taken_from(conn, summary.meeting_id) == summary.id
     lines = action_items.whole_sections(summary.body_markdown) if taken else []
     return m.Summary.model_validate(
-        asdict(summary) | {"action_item_lines": [{"start": a, "end": b} for a, b in lines]}
+        asdict(summary)
+        | {
+            "body_markdown": store.speaker_names(conn, summary.meeting_id).in_text(summary.body_markdown),
+            "action_item_lines": [{"start": a, "end": b} for a, b in lines],
+        }
     )
 
 
@@ -380,10 +391,12 @@ def _questions(
     # Checked again on reading: a transcript made again since has other line ids.
     found = store.segments_by_id(conn, meeting_id, [ref for q in questions for ref in q.citations])
     jobs = {q.job_id: store.get_job(conn, q.job_id) for q in questions if q.job_id is not None}
+    names = store.speaker_names(conn, meeting_id)
     return [
         m.Question.model_validate(
             asdict(q)
             | {
+                "answer_markdown": q.answer_markdown and names.in_text(q.answer_markdown),
                 "job_state": job.state
                 if q.state == "pending" and (job := jobs.get(q.job_id)) and job.state in ("queued", "running")
                 else None,
@@ -408,10 +421,12 @@ def _code_insights(
     latest = store.latest_summary(conn, meeting_id)
     latest_id = latest.id if latest else None
     jobs = {i.job_id: store.get_job(conn, i.job_id) for i in insights if i.job_id is not None}
+    names = store.speaker_names(conn, meeting_id)
     return [
         m.CodeInsight.model_validate(
             asdict(i)
             | {
+                "body_markdown": i.body_markdown and names.in_text(i.body_markdown),
                 "job_state": job.state
                 if i.state == "pending" and (job := jobs.get(i.job_id)) and job.state in ("queued", "running")
                 else None,
@@ -430,6 +445,7 @@ def _comparison(conn: sqlite3.Connection, c: models.Comparison) -> m.Comparison:
     refs = [ref for d in data["disagreements"] for ref in d["transcript"]["lines"]]
     # Checked again on reading: a transcript made again since has other line ids.
     found = store.segments_by_id(conn, c.meeting_id, refs)
+    named = store.speaker_names(conn, c.meeting_id).in_text
 
     def evidence(given: dict) -> m.TranscriptEvidence:
         lines = [
@@ -439,7 +455,8 @@ def _comparison(conn: sqlite3.Connection, c: models.Comparison) -> m.Comparison:
         ]
         supports = sources.get(given["supports"]) if lines else None
         status = "no_transcript" if not used else "supports" if supports else "not_settled"
-        return m.TranscriptEvidence(status=status, supports=supports, lines=lines, comment=given["comment"])
+        comment = named(given["comment"])
+        return m.TranscriptEvidence(status=status, supports=supports, lines=lines, comment=comment)
 
     choices = store.comparison_choices(conn, c.id)
     suggestions = store.comparison_suggestions(conn, c)
@@ -454,24 +471,27 @@ def _comparison(conn: sqlite3.Connection, c: models.Comparison) -> m.Comparison:
         | {
             "sources": list(sources.values()),
             "shared": [
-                {"text": p["text"], "sources": [sources[s] for s in p["sources"]]} for p in data["shared"]
+                {"text": named(p["text"]), "sources": [sources[s] for s in p["sources"]]}
+                for p in data["shared"]
             ],
             "only_in_one": [
-                {"text": p["text"], "source": sources[p["sources"][0]]} for p in data["only_in_one"]
+                {"text": named(p["text"]), "source": sources[p["sources"][0]]} for p in data["only_in_one"]
             ],
             "disagreements": [
                 {
                     "index": i,
-                    "topic": d["topic"],
-                    "claims": [{"source": sources[x["source"]], "text": x["text"]} for x in d["claims"]],
+                    "topic": named(d["topic"]),
+                    "claims": [
+                        {"source": sources[x["source"]], "text": named(x["text"])} for x in d["claims"]
+                    ],
                     "transcript": evidence(d["transcript"]),
                     "choice": _choice(choices[i]) if i in choices else None,
                     "suggested": suggestions[i],
                 }
                 for i, d in enumerate(data["disagreements"])
             ],
-            "body_markdown": c.body_markdown,
-            "generated_markdown": c.generated_markdown,
+            "body_markdown": named(c.body_markdown),
+            "generated_markdown": named(c.generated_markdown),
             "open_choices": sum(1 for i in range(len(suggestions)) if i not in choices),
             "suggested_open": sum(1 for i, s in enumerate(suggestions) if s is not None and i not in choices),
             "apply_choices_reason": reason,
@@ -800,6 +820,9 @@ def create_app(
             timings=[m.StepTiming(step=step, seconds=seconds) for step, seconds in timings],
             total_seconds=sum(seconds for _, seconds in timings),
             speakers=_speakers(conn(), meeting_id),
+            mentioned_labels=[
+                m.MentionedLabel.model_validate(asdict(x)) for x in store.mentioned_labels(conn(), meeting_id)
+            ],
             other_notes=[_other_note(n) for n in store.list_other_notes(conn(), meeting_id)],
             comparison=_comparison(conn(), comparison) if comparison else None,
         )
@@ -1539,12 +1562,17 @@ def create_app(
             log.warning("search failed: %s", type(exc).__name__)
             raise HTTPException(503, "the search could not be run") from None
         terms = search_text.terms(phrases)
+
+        def named_hits(hits: list[models.SearchHit]) -> list[m.SearchHit]:
+            names = store.speaker_names(conn(), hits[0].meeting_id) if hits else SpeakerNames()
+            return [_hit(h, phrases, names) for h in hits]
+
         listed = _meetings(conn(), [meeting for meeting, _, _ in page.meetings])
         end = body.offset + len(listed)
         return m.SearchResults(
             terms=terms,
             meetings=[
-                m.SearchMeeting(meeting=out, hits=[_hit(h, phrases) for h in hits], hit_count=count)
+                m.SearchMeeting(meeting=out, hits=named_hits(hits), hit_count=count)
                 for out, (_, count, hits) in zip(listed, page.meetings, strict=True)
             ],
             total=page.total,
@@ -1764,7 +1792,9 @@ def create_app(
     async def rename_speaker(meeting_id: m.DbId, label: str, body: m.SpeakerRename) -> m.Speaker:
         """Sets the display name shown for a speaker label in this meeting; null resets it. A name
         another speaker of the meeting has makes the two one, and that one is returned; 409 when
-        that speaker is "others", or while the meeting is being processed."""
+        that speaker is "others", or while the meeting is being processed. A label from the meeting's
+        mentioned_labels takes the name of someone in the meeting (409 for any other name) and is
+        shown as that one from then on."""
         meeting_or_404(meeting_id)
         latest = store.latest_job(conn(), meeting_id)
         busy = latest is not None and latest.state in ("queued", "running")

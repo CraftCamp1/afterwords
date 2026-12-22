@@ -2,7 +2,8 @@ import { useId, useRef, useState } from 'react'
 import { useActionItemActions, useActionItems } from '../../api/queries'
 import { Button } from '../../components/Button'
 import { ErrorState } from '../../components/States'
-import { ownersOf } from '../../lib/actionItems'
+import type { Speaker } from '../../api/types'
+import { peopleToPick } from '../../lib/actionItems'
 import { useToday } from '../../lib/useToday'
 import { ActionItemRow, ItemForm } from './ActionItemRow'
 import styles from './ActionItems.module.css'
@@ -12,10 +13,11 @@ import { useTicks } from './useTicks'
 interface Props {
   meetingId: number
   hasSummary: boolean
+  speakers: readonly Speaker[]
 }
 
 /** The meeting's action items with their ticks, under the summary; items can be added by hand here. */
-export function ActionItemsBlock({ meetingId, hasSummary }: Props) {
+export function ActionItemsBlock({ meetingId, hasSummary, speakers }: Props) {
   const items = useActionItems({ meeting_id: meetingId })
   const { add, update, remove } = useActionItemActions()
   const ticks = useTicks(String(meetingId))
@@ -25,7 +27,7 @@ export function ActionItemsBlock({ meetingId, hasSummary }: Props) {
   const headingId = useId()
   const addButton = useRef<HTMLButtonElement>(null)
   const list = [...(items.data ?? [])].sort((a, b) => a.position - b.position || a.id - b.id)
-  const owners = ownersOf(list)
+  const owners = peopleToPick(speakers, list)
   const sized = useRef<HTMLElement>(null)
   const columns = useColumnSizing(sized)
 
@@ -92,6 +94,7 @@ export function ActionItemsBlock({ meetingId, hasSummary }: Props) {
       {adding ? (
         <ItemForm
           title="Add an action item"
+          owners={owners}
           submitLabel="Add"
           onSave={(body) =>
             add.mutateAsync({ meetingId, body }).then(() => setAnnouncement('Action item added.'))

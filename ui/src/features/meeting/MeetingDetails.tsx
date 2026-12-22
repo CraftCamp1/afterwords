@@ -24,7 +24,7 @@ export function MeetingDetails({ detail }: { detail: MeetingDetail }) {
       <div className={styles.row}>
         <dt className={styles.label}>Participants</dt>
         <dd className={styles.value}>
-          <Participants meetingId={meeting.id} speakers={speakers} />
+          <Participants meetingId={meeting.id} speakers={speakers} mentioned={detail.mentioned_labels} />
         </dd>
       </div>
     </dl>
