@@ -437,7 +437,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   const recordingStatus = (): RecordingStatus => {
     const rec = db.recording
     if (!rec) {
-      return { active: false, meeting_id: null, state: 'idle', elapsed_ms: 0, mic_active: false, system_active: false, save_problem: null }
+      return { active: false, meeting_id: null, state: 'idle', elapsed_ms: 0, mic_active: false, system_active: false, save_problem: null, low_space_min: null }
     }
     const now = rec.pausedAt ?? Date.now()
     return {
@@ -448,6 +448,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       mic_active: rec.state === 'recording',
       system_active: rec.state === 'recording' && !rec.systemSilent,
       save_problem: rec.saveProblem ?? null,
+      low_space_min: rec.lowSpaceMin ?? null,
     }
   }
 

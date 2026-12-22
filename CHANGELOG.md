@@ -15,6 +15,7 @@ What changed in each release of AfterWords, newest first. The format follows
   has, instead of not starting.
 - AfterWords copies its database once a day when something changed, and keeps the newest five copies.
   They hold no audio and are on the same drive, so they do not replace a backup.
+- When the disk is almost full, starting a recording says about how many minutes fit. It still records.
 
 ### Changed
 

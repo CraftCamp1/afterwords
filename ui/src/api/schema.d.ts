@@ -4402,6 +4402,11 @@ export interface components {
              * @description Why the audio is not being saved right now; null when it is. The recorder keeps trying
              */
             save_problem: ("disk_full" | "other") | null;
+            /**
+             * Low Space Min
+             * @description Set when the disk was low on space as this recording started: about how many minutes fit from its start. null when a long meeting fits
+             */
+            low_space_min?: number | null;
         };
         /** RecordingStopped */
         RecordingStopped: {

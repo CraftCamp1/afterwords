@@ -1,6 +1,7 @@
 import io
 import json
 import logging
+import shutil
 import threading
 import time
 
@@ -10,6 +11,7 @@ from fastapi.testclient import TestClient
 from fakes import SECRET_SPEECH, SECRET_SUMMARY, FakeEngine, ThreadWorker, make_deps, queue_wav_meeting
 from meetingnotes import api, app, store
 from meetingnotes.app import AudioUnavailableError
+from meetingnotes.recorder import room
 
 TOKEN = "test-token-0123456789abcdef"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -271,7 +273,7 @@ def test_recording_start_pause_resume_stop_is_processed_by_the_worker(deps):
         assert stopped["meeting"]["duration_ms"] is not None
         assert client.get("/recording/status").json() == {
             "active": False, "meeting_id": None, "state": "idle", "elapsed_ms": 0,
-            "mic_active": False, "system_active": False, "save_problem": None,
+            "mic_active": False, "system_active": False, "save_problem": None, "low_space_min": None,
         }
         assert client.post("/recording/stop").status_code == 409
         assert client.post("/recording/pause").status_code == 409
@@ -279,6 +281,19 @@ def test_recording_start_pause_resume_stop_is_processed_by_the_worker(deps):
         body = wait_for_status(client, meeting_id, "done")
         assert body["meeting"]["title"] == "Daily" and body["meeting"]["space"] == "work"
         assert body["summary"]["body_markdown"] == SECRET_SUMMARY
+
+
+def test_recording_on_an_almost_full_disk_starts_and_says_how_much_fits(deps, monkeypatch):
+    usage = shutil._ntuple_diskusage(10, 10, 42 * room.BYTES_PER_MIN)
+    monkeypatch.setattr(room.shutil, "disk_usage", lambda path: usage)
+    with client_for(deps) as client:
+        started = client.post("/recording/start")
+        assert started.status_code == 200
+        assert started.json()["active"] is True and started.json()["low_space_min"] == 40
+        # The app and the tray read it from the live state, whoever started the recording.
+        assert client.get("/events/state").json()["recording"]["low_space_min"] == 40
+        client.post("/recording/stop")
+        assert client.get("/recording/status").json()["low_space_min"] is None
 
 
 def test_recording_start_validates_the_body(deps):

@@ -19,6 +19,7 @@ from meetingnotes.models import Job, Meeting
 from meetingnotes.pipeline import PipelineContext, cleanup, delete_audio
 from meetingnotes.ports import Diarizer, ModelPresence, Progress, SpeakerTurn, SummaryEngine, Transcriber
 from meetingnotes.recorder import AudioSource, Recorder, RecorderLevels, RecorderStatus, RecordingResult
+from meetingnotes.recorder.room import low_space_min
 from meetingnotes.recovery import recover_recordings
 from meetingnotes.transcribe import TranscriberUnavailableError
 
@@ -303,6 +304,10 @@ class RecordingSession:
             raise
         self._result: RecordingResult | None = None
         log.info("meeting %d recording", meeting.id)
+        # Looked at once the recorder runs, so it can neither hold up nor stop the start.
+        self.low_space_min = low_space_min(audio_dir)
+        if self.low_space_min is not None:
+            log.warning("low disk space: about %d min of recording fit", self.low_space_min)
 
     @property
     def meeting_id(self) -> int:

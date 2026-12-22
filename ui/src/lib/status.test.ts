@@ -1,5 +1,5 @@
 import type { Job, Meeting } from '../api/types'
-import { compareRun, downloadedText, liveJobsByMeeting, liveLink, meetingState, overallProgress, recordedTracks, STALE_AFTER_MS, workingText } from './status'
+import { compareRun, downloadedText, liveJobsByMeeting, liveLink, lowSpaceText, meetingState, overallProgress, recordedTracks, STALE_AFTER_MS, workingText } from './status'
 
 const job = (partial: Partial<Job> = {}): Job => ({
   id: 1,
@@ -231,6 +231,16 @@ describe('liveLink', () => {
     expect(liveLink({ heardAt, failing: false, startedAt, now: heardAt + 1000 })).toBe('fresh')
     expect(liveLink({ heardAt, failing: true, startedAt, now: heardAt + 1000 })).toBe('stale')
     expect(liveLink({ heardAt, failing: false, startedAt, now: heardAt + STALE_AFTER_MS + 1 })).toBe('stale')
+  })
+})
+
+describe('lowSpaceText', () => {
+  it('says how much fitted at the start, and nothing when there was room', () => {
+    expect(lowSpaceText(null)).toBeNull()
+    expect(lowSpaceText(undefined)).toBeNull()
+    expect(lowSpaceText(40)).toBe('The disk is almost full. It had room for about 40 minutes when this recording started.')
+    expect(lowSpaceText(1)).toContain('about 1 minute when')
+    expect(lowSpaceText(0)).toContain('less than a minute')
   })
 })
 
