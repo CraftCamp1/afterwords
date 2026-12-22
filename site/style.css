@@ -72,8 +72,8 @@ h1 span { display: inline-block; }
 .offer .lead { flex: 0 0 100%; padding-right: max(0px, 100% - 66ch); }
 
 /* The logo, drawn large, on the logo's own grid: --u is one unit of its drawing. A whole sound
-   wave talks. Its first four bars settle as the logo's bars, the rest shrink to dots that become the
-   three lines, and each line opens into what was said and then into the notes. */
+   wave talks. Its first four bars settle as the logo's bars, the rest shrink to dots that gather as
+   the three lines, and each line runs along and opens into what was said and then into the notes. */
 .logo { container-type: inline-size; }
 .mark { position: relative; --u: min(100cqw / 43, 27px, max(18px, 2.75vh)); display: flex; align-items: center; gap: calc(2 * var(--u)); height: calc(18 * var(--u)); }
 .bars { display: flex; flex: none; align-items: center; gap: calc(2 * var(--u)); height: 100%; }
@@ -85,24 +85,24 @@ h1 span { display: inline-block; }
 /* As many bars as fit on the row. The others land on a second row, which is cut off. */
 .wave { position: absolute; inset: 0 0 0 calc(16 * var(--u)); display: grid; grid-template: 100% / repeat(auto-fill, calc(2 * var(--u))); grid-auto-rows: 100%; column-gap: calc(2 * var(--u)); align-items: center; overflow: hidden; }
 .wave i { height: calc(2 * var(--u)); border-radius: var(--u); background: var(--wave); opacity: 0; }
-.wave i:nth-child(1) { --a: 13; --b: 5; --c: 16; --row: -1; }
-.wave i:nth-child(2) { --a: 6; --b: 14; --c: 9; --row: 1; }
-.wave i:nth-child(3) { --a: 16; --b: 8; --c: 12; --row: 0; }
-.wave i:nth-child(4) { --a: 9; --b: 17; --c: 5; --row: -1; }
-.wave i:nth-child(5) { --a: 14; --b: 6; --c: 13; --row: 1; }
-.wave i:nth-child(6) { --a: 5; --b: 12; --c: 17; --row: 0; }
-.wave i:nth-child(7) { --a: 11; --b: 4; --c: 8; --row: -1; }
-.wave i:nth-child(8) { --a: 15; --b: 9; --c: 14; --row: 0; }
-.wave i:nth-child(9) { --a: 7; --b: 15; --c: 6; --row: -1; }
-.wave i:nth-child(10) { --a: 12; --b: 5; --c: 10; --row: 0; }
-.wave i:nth-child(11) { --a: 4; --b: 10; --c: 15; --row: -1; }
-.wave i:nth-child(12) { --a: 9; --b: 13; --c: 7; --row: 0; }
+.wave i:nth-child(1) { --a: 13; --b: 5; --c: 16; --row: -1; --x: 0; }
+.wave i:nth-child(2) { --a: 6; --b: 14; --c: 9; --row: 1; --x: -4; }
+.wave i:nth-child(3) { --a: 16; --b: 8; --c: 12; --row: 0; --x: -8; }
+.wave i:nth-child(4) { --a: 9; --b: 17; --c: 5; --row: -1; --x: -9.5; }
+.wave i:nth-child(5) { --a: 14; --b: 6; --c: 13; --row: 1; --x: -13; }
+.wave i:nth-child(6) { --a: 5; --b: 12; --c: 17; --row: 0; --x: -17.5; }
+.wave i:nth-child(7) { --a: 11; --b: 4; --c: 8; --row: -1; --x: -19; }
+.wave i:nth-child(8) { --a: 15; --b: 9; --c: 14; --row: 0; --x: -23; }
+.wave i:nth-child(9) { --a: 7; --b: 15; --c: 6; --row: 1; --x: -30.5; }
+.wave i:nth-child(10) { --a: 12; --b: 5; --c: 10; --row: -1; --x: -31; }
+.wave i:nth-child(11) { --a: 4; --b: 10; --c: 15; --row: 0; --x: -35; }
+.wave i:nth-child(12) { --a: 9; --b: 13; --c: 7; --row: 1; --x: -41; }
 .lines { flex: 1; display: grid; gap: calc(2 * var(--u)); font-size: min(2.3 * var(--u), (100cqw - 16 * var(--u)) / 14.8); font-weight: 600; letter-spacing: -0.025em; }
 .lines p { white-space: nowrap; display: grid; grid-template-rows: 100%; align-items: center; height: calc(2 * var(--u)); line-height: 1.15; }
 .lines p > * { grid-area: 1 / 1; }
-.lines p > i { height: 100%; border-radius: var(--u); background: var(--text); clip-path: inset(0 100% 0 0); }
-.lines p:nth-child(2) > i { opacity: 0.75; }
-.lines p:nth-child(3) > i { opacity: 0.5; width: 71%; }
+.lines p > i { --len: 7; height: 100%; border-radius: var(--u); background: var(--text); clip-path: inset(0 100% 0 0); }
+.lines p:nth-child(2) > i { background: color-mix(in srgb, var(--text) 75%, var(--bg)); }
+.lines p:nth-child(3) > i { background: color-mix(in srgb, var(--text) 50%, var(--bg)); --len: 5; }
 .lines b { color: var(--link); font-weight: 600; }
 .said { clip-path: inset(-20% 100% -20% 0); }
 .logo button { display: block; min-height: 44px; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 15px; cursor: pointer; }
@@ -134,17 +134,17 @@ h1 span { display: inline-block; }
   5%, 12.5% { height: calc(var(--b) * var(--u)); }
   7.5%, 15% { height: calc(var(--c) * var(--u)); }
   19% { background: var(--wave); transform: none; }
-  24% { height: calc(2 * var(--u)); background: var(--text); transform: translateY(calc(var(--row) * 4 * var(--u))); opacity: calc(0.75 - var(--row) * 0.25); }
-  28% { opacity: calc(0.75 - var(--row) * 0.25); }
-  30%, 95.99% { height: calc(2 * var(--u)); background: var(--text); transform: translateY(calc(var(--row) * 4 * var(--u))); opacity: 0; }
+  24% { height: calc(2 * var(--u)); background: color-mix(in srgb, var(--text) calc(75% - var(--row) * 25%), var(--bg)); transform: translate(calc(var(--x) * var(--u)), calc(var(--row) * 4 * var(--u))); opacity: 1; }
+  28% { opacity: 1; }
+  30%, 95.99% { height: calc(2 * var(--u)); background: color-mix(in srgb, var(--text) calc(75% - var(--row) * 25%), var(--bg)); transform: translate(calc(var(--x) * var(--u)), calc(var(--row) * 4 * var(--u))); opacity: 0; }
   96% { height: calc(2 * var(--u)); background: var(--wave); transform: none; opacity: 0; }
 }
 @keyframes line {
   0%, 23.88% { clip-path: inset(0 100% 0 0 round 99px); }
-  30%, 35.25% { clip-path: inset(0 0 0 0 round 99px); }
+  30%, 35.25% { clip-path: inset(0 calc(100% - var(--len) * var(--u)) 0 0 round 99px); }
   39.63%, 52.75% { clip-path: inset(0 0 0 100% round 99px); }
   52.76% { clip-path: inset(0 100% 0 0 round 99px); }
-  56.25%, 58.88% { clip-path: inset(0 0 0 0 round 99px); }
+  56.25%, 58.88% { clip-path: inset(0 calc(100% - var(--len) * var(--u)) 0 0 round 99px); }
   63.25%, 91.25% { clip-path: inset(0 0 0 100% round 99px); }
   95.62%, 100% { clip-path: inset(0 100% 0 100% round 99px); }
 }
