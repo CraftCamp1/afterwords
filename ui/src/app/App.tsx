@@ -1,5 +1,6 @@
 import { isTauri } from '@tauri-apps/api/core'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { useDevices, useLiveState, useMeeting, useMeetings, useRecordingControls, useSettings, useSetup, useTags } from '../api/queries'
 import { ResizeHandle } from '../components/ResizeHandle'
 import { ActionItemsPage } from '../features/actionItems/ActionItemsPage'
@@ -13,7 +14,9 @@ import { MeetingPane } from '../features/meeting/MeetingPane'
 import { TranscriptDrawer } from '../features/meeting/TranscriptDrawer'
 import { DRAWER_OVERLAY_QUERY } from '../features/meeting/transcriptToggle'
 import { usePendingDeletes, usePendingDeletesState } from '../features/meeting/pendingDeletesContext'
+import { RecordButton } from '../features/recording/RecordButton'
 import { RecordingPill } from '../features/recording/RecordingPill'
+import { barFloats } from '../features/recording/recorderKind'
 import { ImportAudioDialog } from '../features/recording/ImportAudioDialog'
 import { SettingsPage } from '../features/settings/SettingsPage'
 import { SearchBox } from '../features/sidebar/SearchBox'
@@ -21,11 +24,13 @@ import { SEARCH_INPUT_ID } from '../features/sidebar/searchFocus'
 import { Sidebar } from '../features/sidebar/Sidebar'
 import {
   publishBarToggle,
+  readBarSlot,
   SIDEBAR_FOLD_ID,
   SIDEBAR_FOLDED_KEY,
   SIDEBAR_OVERLAY_QUERY,
   SIDEBAR_SHOW_ID,
   SidebarToggleContext,
+  subscribeBarSlot,
   TITLEBAR_SIDEBAR_ID,
 } from '../features/sidebar/sidebarToggle'
 import { filtersToQuery, NO_FILTERS, withoutMissingTag, type Filters } from '../lib/filters'
@@ -252,7 +257,7 @@ export function App() {
   }
   // The setup screen stays calm; a recording that runs anyway keeps its controls.
   const recorderShown = !showSetup || recording?.active === true
-  // As the recorder's own button: only with the service in touch, a microphone, and nothing recording.
+  // As New recording itself: only with the service in touch, a microphone, and nothing recording.
   const canRecord =
     recorderShown && live.link === 'fresh' && micAvailable !== false && !startRecorder.isPending && !(recording?.active === true && recording.state !== 'stopped')
   const startRecording = () => {
@@ -288,6 +293,21 @@ export function App() {
     setSidebarOpen(false)
     navigate(settingsRoute(section))
   }
+  const recordButton = (place: 'side' | 'bar') =>
+    recorderShown && route.view !== 'settings' ? (
+      <RecordButton
+        live={live}
+        place={place}
+        onStart={startRecording}
+        starting={startRecorder.isPending}
+        startError={startRecorder.error}
+        onDismissError={startRecorder.reset}
+        onOpenSettings={openSettings}
+      />
+    ) : null
+  const menuAway = sidebarOverlay ? !sidebarOpen : folded
+  const barRecord = menuAway ? recordButton('bar') : null
+  const barSlot = useSyncExternalStore(subscribeBarSlot, readBarSlot)
 
   const changeFilters = (next: Filters) => {
     setFilters(next)
@@ -304,7 +324,8 @@ export function App() {
 
   return (
     <OpenSettingsContext value={openSettings}>
-      <SidebarToggleContext value={sidebarToggle}>
+      <SidebarToggleContext value={{ ...sidebarToggle, record: barRecord }}>
+        {barSlot && barRecord && createPortal(barRecord, barSlot)}
         <div ref={appRef} className={styles.app}>
           {!folded && (
             <Sidebar
@@ -314,6 +335,20 @@ export function App() {
               onFold={sidebarOverlay || inBar ? null : () => fold(true, SIDEBAR_SHOW_ID)}
               onRecord={canRecord ? startRecording : null}
               onImport={startImport}
+              recordButton={menuAway ? null : recordButton('side')}
+              handle={
+                !sidebarOverlay && !leaving ? (
+                  <ResizeHandle
+                    label="Resize meeting list"
+                    growsTo="right"
+                    {...paneBounds.sidebar}
+                    initial={PANE_LIMITS.sidebar.initial}
+                    className={styles.sidebarHandle}
+                    onPreview={(width) => previewPane('sidebar', width)}
+                    onCommit={(width) => commitPane('sidebar', width)}
+                  />
+                ) : null
+              }
               meetingsOpen={route.view === 'meetings'}
               onOpenMeetings={openMeetings}
               filters={filters}
@@ -345,21 +380,10 @@ export function App() {
               onOpen={openMeeting}
             />
           )}
-          {!sidebarOverlay && !folded && !leaving && (
-            <ResizeHandle
-              label="Resize meeting list"
-              growsTo="right"
-              {...paneBounds.sidebar}
-              initial={PANE_LIMITS.sidebar.initial}
-              className={styles.sidebarHandle}
-              onPreview={(width) => previewPane('sidebar', width)}
-              onCommit={(width) => commitPane('sidebar', width)}
-            />
-          )}
           {sidebarOpen && <div className={styles.backdrop} aria-hidden="true" onClick={() => setSidebarOpen(false)} />}
           <main
             id={MAIN_ID}
-            className={cx(styles.main, drawerBeside && styles.drawerBeside)}
+            className={cx(styles.main, drawerBeside && styles.drawerBeside, barFloats(live) && styles.withBar)}
             tabIndex={-1}
             inert={sidebarOpen}
           >
@@ -427,16 +451,7 @@ export function App() {
                 />
               )}
             </div>
-            {recorderShown && (
-              <RecordingPill
-                live={live}
-                firstRun={firstRun}
-                onOpenSettings={openSettings}
-                onStart={startRecording}
-                starting={startRecorder.isPending}
-                startError={startRecorder.error}
-              />
-            )}
+            {recorderShown && <RecordingPill live={live} onFocusLost={focusMain} />}
             <ImportAudioDialog
               file={importFile}
               onClose={() => setImportFile(null)}

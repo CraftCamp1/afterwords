@@ -13,6 +13,11 @@
   line-height: 1;
 }
 
+/* Drawn here, not written in the page: a button's spoken name should hold the text on it, not these. */
+.avatar::before {
+  content: attr(data-letter);
+}
+
 .unnamedAvatar {
   background: var(--field);
   color: var(--muted);

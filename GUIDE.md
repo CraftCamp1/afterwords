@@ -6,8 +6,8 @@ invented sample meetings.
 
 ## The window
 
-- **Side menu** on the left: New meeting, Meetings, Action items, the list of recent meetings, tags,
-  and Settings at the bottom. Decision log joins it once you have a meeting series, and Standup log
+- **Side menu** on the left: New meeting, New recording, Meetings, Action items, the list of recent
+  meetings, tags, and Settings at the bottom. Decision log joins it once you have a meeting series, and Standup log
   once a series is a standup. The button beside New meeting hides the menu.
 - **Front page**: shown when no meeting is open. It has your latest meeting, earlier meetings,
   decisions to go through and your open action items.
@@ -41,7 +41,8 @@ needs one, a key. The service's own pages say what to use.
 
 ## Record a meeting
 
-1. Choose **New recording** at the bottom of the window, or **New meeting**, then **Record now**.
+1. Choose **New recording** in the side menu. When the side menu is hidden, the button is at the top of
+   the window. **New meeting**, then **Record now** does the same.
    Tell the others that you record: Settings > Recording has a sentence to copy into the invitation
    or the chat, and so does **Copy recording notice** in a recorded meeting's ··· menu.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot

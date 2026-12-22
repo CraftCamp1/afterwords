@@ -16,8 +16,19 @@ What changed in each release of AfterWords, newest first. The format follows
   They hold no audio and are on the same drive, so they do not replace a backup.
 - When the disk is almost full, starting a recording says about how many minutes fit. It still records.
 
+### Changed
+
+- New recording is in the side menu, under New meeting, and no longer lies over the page. When the side
+  menu is hidden, it is at the top of the window. The bar with Pause and Stop still floats over the
+  page while you record.
+
 ### Fixed
 
+- The time of a meeting is written the same way in lists as on the meeting page.
+- The length of the latest meeting on the front page no longer breaks between the number and its unit.
+- A link to a part of a meeting no longer hides the part's heading under the tabs.
+- Voice control finds buttons by the text on them, such as the tags in the side menu, and small
+  buttons and checkboxes are easier to hit.
 - Audio of a meeting that the database does not know, for example after a backup was put back by hand,
   is set aside for 30 days instead of deleted at the start.
 - When the PC sleeps during a recording, the time it slept is left out. It used to be written as silence

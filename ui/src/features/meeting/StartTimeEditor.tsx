@@ -2,6 +2,7 @@ import { useState, type SubmitEvent } from 'react'
 import { Button } from '../../components/Button'
 import { fromLocalInputValue, toLocalInputValue, toOffsetIso } from '../../lib/dates'
 import { formatDateTime } from '../../lib/format'
+import { cx } from '../../lib/cx'
 import controls from '../../styles/controls.module.css'
 import styles from './MeetingPane.module.css'
 
@@ -18,7 +19,7 @@ export function StartTimeEditor({ startedAt, onSave }: Props) {
     return (
       <button
         type="button"
-        className={styles.metaButton}
+        className={cx(styles.metaButton, controls.target)}
         onClick={() => setDraft(toLocalInputValue(started))}
         title="Change the start time"
       >

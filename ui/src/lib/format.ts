@@ -21,8 +21,9 @@ export function formatLength(ms: number | null | undefined): string {
   return `${Math.floor(minutes / 60)} h ${pad(minutes % 60)} min`
 }
 
+/** The time as the PC writes it, 12 or 24 hours, the same way as in formatDateTime. */
 export function formatTime(date: Date, locale?: string): string {
-  return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(date)
+  return new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(date)
 }
 
 export function formatDateTime(date: Date, locale?: string): string {

@@ -69,15 +69,16 @@ export function SideTags({ tags, counts, activeId, onPick, before }: Props) {
               key={tag.id}
               type="button"
               className={cx(styles.tagRow, tag.id === activeId && styles.tagRowOn, 'press')}
-              aria-label={`${tag.name}, ${count(tag)} ${count(tag) === 1 ? 'meeting' : 'meetings'}`}
               aria-pressed={tag.id === activeId}
               onClick={() => onPick(tag.id === activeId ? null : tag.id)}
             >
               <span className={styles.tagName}>
                 <span className={styles.tagDot} style={{ background: tagColor(tag) }} aria-hidden="true" />
                 <span className={styles.tagText}>{tag.name}</span>
+              </span>{' '}
+              <span className={styles.navCount}>
+                {count(tag)} <span className="visually-hidden">{count(tag) === 1 ? 'meeting' : 'meetings'}</span>
               </span>
-              <span className={styles.navCount}>{count(tag)}</span>
             </button>
           ))}
         </div>
