@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime
 
 from meetingnotes.core import action_items, compare
 from meetingnotes.core.code_index import Symbol
-from meetingnotes.core.prompts import DEFAULT_TEMPLATES
+from meetingnotes.core.prompts import DEFAULT_SUMMARY_TEMPLATE, DEFAULT_TEMPLATES, EARLIER_SUMMARY_DEFAULTS
 from meetingnotes.models import (
     ENGINE_NAMES,
     ME_LABEL,
@@ -770,6 +770,16 @@ def seed_templates(conn: sqlite3.Connection) -> None:
     conn.executemany(
         "INSERT OR IGNORE INTO templates (name, kind, prompt) VALUES (?, ?, ?)", DEFAULT_TEMPLATES
     )
+    name, kind, _ = DEFAULT_TEMPLATES[0]
+    stored = conn.execute(
+        "SELECT id, prompt FROM templates WHERE name = ? AND kind = ?", (name, kind)
+    ).fetchone()
+    if stored and hashlib.sha256(stored["prompt"].encode()).hexdigest() in EARLIER_SUMMARY_DEFAULTS:
+        # An earlier version's default that nobody edited.
+        conn.execute(
+            "UPDATE templates SET prompt = ? WHERE id = ? AND prompt = ?",
+            (DEFAULT_SUMMARY_TEMPLATE, stored["id"], stored["prompt"]),
+        )
 
 
 def get_template(conn: sqlite3.Connection, kind: str) -> tuple[int, str]:
