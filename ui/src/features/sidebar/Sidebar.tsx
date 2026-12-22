@@ -104,7 +104,7 @@ export function Sidebar(props: Props) {
         { key: 'archived', label: 'Archived', checked: filters.archived, onSelect: () => onFiltersChange({ ...filters, archived: true }) },
       ]
     : []
-  const shownLabel = filters.archived ? 'Archived' : 'Recent'
+  const shownLabel = !searching ? listTitle : filters.archived ? 'Archived' : 'Recent'
 
   const frame = {
     id: SIDEBAR_ID,
@@ -185,13 +185,14 @@ export function Sidebar(props: Props) {
       <div className={styles.rule} />
 
       <div className={styles.listHead}>
-        <span className={styles.listTitle}>{listTitle}</span>
+        {/* With a choice of lists the title is the button, so it is not said twice. */}
+        {(searching || shownItems.length === 0) && <span className={styles.listTitle}>{listTitle}</span>}
         {shownItems.length > 0 && (
           <Menu
-            align="end"
+            align={searching ? 'end' : 'start'}
             label="Meetings shown"
             buttonLabel={`Meetings shown: ${shownLabel}`}
-            buttonClassName={styles.spaceButton}
+            buttonClassName={cx(styles.spaceButton, !searching && styles.titleButton)}
             button={
               <>
                 <span>{shownLabel}</span>
@@ -233,7 +234,7 @@ export function Sidebar(props: Props) {
           counts={tagCounts}
           activeId={filters.tagId}
           onPick={(tagId) => onFiltersChange({ ...filters, tagId })}
-          before={<div className={styles.rule} />}
+          searching={searching}
         />
       )}
 

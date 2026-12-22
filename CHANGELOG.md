@@ -11,9 +11,19 @@ What changed in each release of AfterWords, newest first. The format follows
 - New recording is in the side menu, under New meeting, and no longer lies over the page. When the side
   menu is hidden, it is at the top of the window. The bar with Pause and Stop still floats over the
   page while you record.
+- The meetings in the side menu are easier to tell apart: each day is a clear heading, and a meeting is
+  one line with its time, its title and a dot for each tag.
+- The line between the meetings and the tags in the side menu can be dragged, to give either more room.
+  A small grip shows where the side menu can be dragged, also its width.
+- The backup reminder has an x that hides it until tomorrow.
+
+### Removed
+
+- The link to all action items on a meeting's Action items tab. Action items is still in the side menu.
 
 ### Fixed
 
+- The downloaded installer has the AfterWords icon in Chrome's list of downloads, instead of a general one.
 - The time of a meeting is written the same way in lists as on the meeting page.
 - The length of the latest meeting on the front page no longer breaks between the number and its unit.
 - A link to a part of a meeting no longer hides the part's heading under the tabs.

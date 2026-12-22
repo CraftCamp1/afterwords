@@ -37,9 +37,6 @@ export function ActionItemsBlock({ meetingId, hasSummary, speakers }: Props) {
         <h2 id={headingId} className={styles.sectionTitle} tabIndex={-1}>
           Action items
         </h2>
-        <a className={styles.allLink} href="#/action-items">
-          All action items
-        </a>
       </div>
       {items.isError && <ErrorState title="Action items could not be loaded" error={items.error} onRetry={() => void items.refetch()} />}
       {ticks.error && (

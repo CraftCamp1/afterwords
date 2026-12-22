@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import { PANE_WIDTHS_KEY } from '../lib/paneWidths'
@@ -228,5 +228,66 @@ describe('resizing the side panes', () => {
     expect(token(root(), '--sidebar-width')).toBe('300px')
     expect(sidebar).toHaveAttribute('aria-valuenow', '300')
     expect(saved()).toBeNull()
+  })
+})
+
+describe('resizing the tags in the side menu', () => {
+  const tags = () => screen.findByRole('region', { name: 'Tags' }, WAIT)
+  const fold = async () => within(await tags()).getByRole('button', { name: 'Tags' })
+  const rows = async () => within(await tags()).queryAllByRole('button', { pressed: false }).length
+
+  // jsdom lays nothing out: the tags are as tall as their style says, or 180, and the meetings get the rest of 480.
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      const own = document.querySelector<HTMLElement>('nav section[class*="tags"]')
+      const folded = own?.querySelector('h2 [aria-expanded="false"]') != null
+      const height = Number.parseInt(own?.style.height ?? '', 10) || (folded ? 30 : 180)
+      if (this === own) return height
+      return this.hasAttribute('data-side-list') ? 480 - height : 0
+    })
+  })
+
+  it('gives the tags the room that is dragged, keeps it, and goes back on double-click', async () => {
+    const { user } = renderApp()
+    const handle = await screen.findByRole('separator', { name: 'Resize tags' }, WAIT)
+    expect(handle).toHaveAttribute('aria-orientation', 'horizontal')
+    expect(handle).toHaveAttribute('aria-valuenow', '180')
+    expect(handle).toHaveAttribute('aria-valuemax', '360')
+    expect(await rows()).toBe(4)
+
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientY: 500 })
+    fireEvent.pointerMove(handle, { pointerId: 1, clientY: 440 })
+    fireEvent.pointerUp(handle, { pointerId: 1, clientY: 440 })
+    expect((await tags()).style.height).toBe('240px')
+    expect(await rows()).toBeGreaterThan(4)
+    expect(localStorage.getItem('meetingnotes.tagsHeight')).toBe('240')
+
+    await user.dblClick(handle)
+    expect((await tags()).style.height).toBe('')
+    expect(await rows()).toBe(4)
+  })
+
+  it('folds the tags when dragged down to their heading, and opens them again', async () => {
+    renderApp()
+    const handle = await screen.findByRole('separator', { name: 'Resize tags' }, WAIT)
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientY: 500 })
+    fireEvent.pointerMove(handle, { pointerId: 1, clientY: 800 })
+    fireEvent.pointerUp(handle, { pointerId: 1, clientY: 800 })
+    expect(await fold()).toHaveAttribute('aria-expanded', 'false')
+    expect((await tags()).style.height).toBe('')
+
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 2, clientY: 600 })
+    fireEvent.pointerMove(handle, { pointerId: 2, clientY: 500 })
+    fireEvent.pointerUp(handle, { pointerId: 2, clientY: 500 })
+    expect(await fold()).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('changes nothing on a click without a drag', async () => {
+    renderApp()
+    const handle = await screen.findByRole('separator', { name: 'Resize tags' }, WAIT)
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientY: 500 })
+    fireEvent.pointerUp(handle, { pointerId: 1, clientY: 500 })
+    expect((await tags()).style.height).toBe('')
+    expect(localStorage.getItem('meetingnotes.tagsHeight')).toBeNull()
   })
 })
