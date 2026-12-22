@@ -112,8 +112,9 @@ make the column wider or narrower.
 A decision log follows a meeting series, such as a weekly meeting with the same customer.
 
 1. Put the meeting in a series with **Series** under its title, then open its **Decisions** tab.
-2. For each decision line, choose whether it is new, changes an earlier decision, or drops one.
-   Nothing goes into the log until you confirm it.
+2. New decisions go into the log by themselves when a meeting in a series is processed, and repeats
+   are marked. Lines that change or drop an earlier decision wait for you: confirm them on the
+   **Decisions** tab.
 3. **Decision log** in the side menu shows each decision of the series as it stands now. Open one to
    see its history: when it was agreed, changed or dropped, and in which meeting. **By meeting** shows
    the same log meeting by meeting, newest first.

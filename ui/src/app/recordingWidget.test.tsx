@@ -52,6 +52,15 @@ describe('the recording widget', () => {
     expect(db.recording?.state).toBe('recording')
   })
 
+  it('says when the recording is not being saved, and can still stop it', async () => {
+    const { db } = renderWidget('recording')
+    await screen.findByLabelText(/^Elapsed/, undefined, WAIT)
+    if (!db.recording) throw new Error('not recording')
+    db.recording.saveProblem = 'disk_full'
+    expect(await screen.findByRole('alert', undefined, WAIT)).toHaveTextContent('Not saving: disk full')
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled()
+  })
+
   it('stops the recording', async () => {
     const { db, user } = renderWidget('recording')
     await screen.findByLabelText(/^Elapsed/, undefined, WAIT)
