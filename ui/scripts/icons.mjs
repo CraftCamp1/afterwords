@@ -17,7 +17,7 @@ const small = await readFile(`${src}app-small.svg`, 'utf8')
 const recording = await readFile(`${src}recording.svg`, 'utf8')
 const drawingFor = (size) => (size <= 16 ? small : size <= 48 ? medium : full)
 
-const browser = await chromium.launch({ channel: 'msedge' })
+const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'msedge' })
 const page = await browser.newPage()
 
 async function png(size, drawing = drawingFor(size)) {
@@ -31,10 +31,47 @@ const files = { '32x32.png': 32, '64x64.png': 64, '128x128.png': 128, '128x128@2
 for (const [name, size] of Object.entries(files)) await writeFile(dir + name, await png(size))
 await writeFile(`${dir}tray-recording.png`, await png(32, recording))
 
-// An .ico is a small table followed by the images; PNG data is allowed for every size.
-const sizes = [16, 24, 32, 48, 64, 256]
+// One size of an .ico as a bitmap: a header with twice the height, the pixels bottom up as BGRA, then a
+// mask of one bit per pixel that stays empty, because the pixels carry their own transparency.
+async function iconBitmap(size) {
+  const base64 = (await png(size)).toString('base64')
+  const rgba = await page.evaluate(async ([data, n]) => {
+    const img = new globalThis.Image()
+    img.src = 'data:image/png;base64,' + data
+    await img.decode()
+    const canvas = Object.assign(globalThis.document.createElement('canvas'), { width: n, height: n })
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(img, 0, 0)
+    return Array.from(ctx.getImageData(0, 0, n, n).data)
+  }, [base64, size])
+  const pixels = size * size * 4
+  const mask = Math.ceil(size / 32) * 4 * size
+  const out = Buffer.alloc(40 + pixels + mask)
+  out.writeUInt32LE(40, 0)
+  out.writeInt32LE(size, 4)
+  out.writeInt32LE(size * 2, 8)
+  out.writeUInt16LE(1, 12)
+  out.writeUInt16LE(32, 14)
+  out.writeUInt32LE(pixels + mask, 20)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4
+      const at = 40 + ((size - 1 - y) * size + x) * 4
+      out[at] = rgba[i + 2]
+      out[at + 1] = rgba[i + 1]
+      out[at + 2] = rgba[i]
+      out[at + 3] = rgba[i + 3]
+    }
+  }
+  return out
+}
+
+// An .ico is a small table followed by the images. Only the largest is PNG: Chrome reads a downloaded
+// installer's icon in a locked-down process, where the smaller sizes as PNG seem not to load, and it then
+// shows Windows' general icon. The sizes between are for screens set to 125, 150 and 200 %.
+const sizes = [16, 20, 24, 32, 40, 48, 64, 96, 256]
 const images = []
-for (const size of sizes) images.push(await png(size))
+for (const size of sizes) images.push(size === 256 ? await png(size) : await iconBitmap(size))
 const header = Buffer.alloc(6 + 16 * sizes.length)
 header.writeUInt16LE(1, 2)
 header.writeUInt16LE(sizes.length, 4)

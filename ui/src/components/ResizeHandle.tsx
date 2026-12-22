@@ -7,8 +7,8 @@ const BIG_STEP = 48
 
 interface Props {
   label: string
-  /** Which way the divider moves to make the pane wider. */
-  growsTo: 'left' | 'right'
+  /** Which way the divider moves to make the pane larger. */
+  growsTo: 'left' | 'right' | 'up'
   value: number
   min: number
   max: number
@@ -16,22 +16,26 @@ interface Props {
   className?: string
   onPreview: (width: number) => void
   onCommit: (width: number) => void
+  /** After a drag ended, whether it was kept or not. */
+  onStop?: () => void
 }
 
 interface Drag {
   pointerId: number
-  startX: number
+  start: number
   startWidth: number
   width: number
   frame: number
 }
 
-/** A vertical divider that resizes the pane beside it, by pointer or keyboard. */
-export function ResizeHandle({ label, growsTo, value, min, max, initial, className, onPreview, onCommit }: Props) {
+/** A divider that resizes the pane beside or under it, by pointer or keyboard. */
+export function ResizeHandle({ label, growsTo, value, min, max, initial, className, onPreview, onCommit, onStop }: Props) {
   const drag = useRef<Drag | null>(null)
   const [dragging, setDragging] = useState(false)
   const clamp = (width: number) => Math.round(Math.min(Math.max(width, min), max))
   const sign = growsTo === 'right' ? 1 : -1
+  const rows = growsTo === 'up'
+  const place = (event: PointerEvent) => (rows ? event.clientY : event.clientX)
 
   const stop = (commit: boolean) => {
     const current = drag.current
@@ -47,6 +51,7 @@ export function ResizeHandle({ label, growsTo, value, min, max, initial, classNa
     } else {
       onPreview(current.startWidth)
     }
+    onStop?.()
   }
 
   useEffect(
@@ -62,15 +67,15 @@ export function ResizeHandle({ label, growsTo, value, min, max, initial, classNa
     if (event.button !== 0 || drag.current) return
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
-    drag.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: value, width: value, frame: 0 }
-    document.documentElement.setAttribute('data-resizing', '')
+    drag.current = { pointerId: event.pointerId, start: place(event), startWidth: value, width: value, frame: 0 }
+    document.documentElement.setAttribute('data-resizing', rows ? 'rows' : '')
     setDragging(true)
   }
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const current = drag.current
     if (current?.pointerId !== event.pointerId) return
-    current.width = clamp(current.startWidth + sign * (event.clientX - current.startX))
+    current.width = clamp(current.startWidth + sign * (place(event) - current.start))
     if (current.frame) return
     current.frame = requestAnimationFrame(() => {
       current.frame = 0
@@ -82,8 +87,8 @@ export function ResizeHandle({ label, growsTo, value, min, max, initial, classNa
     if (event.altKey || event.ctrlKey || event.metaKey) return
     const step = event.shiftKey ? BIG_STEP : STEP
     let next: number
-    if (event.key === 'ArrowLeft') next = value - sign * step
-    else if (event.key === 'ArrowRight') next = value + sign * step
+    if (event.key === (rows ? 'ArrowUp' : 'ArrowLeft')) next = value - sign * step
+    else if (event.key === (rows ? 'ArrowDown' : 'ArrowRight')) next = value + sign * step
     else if (event.key === 'Home') next = min
     else if (event.key === 'End') next = max
     else if (event.key === 'Enter') next = initial
@@ -96,13 +101,13 @@ export function ResizeHandle({ label, growsTo, value, min, max, initial, classNa
   return (
     <div
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={rows ? 'horizontal' : 'vertical'}
       aria-label={label}
       aria-valuenow={value}
       aria-valuemin={min}
       aria-valuemax={max}
       tabIndex={0}
-      className={cx(styles.handle, className)}
+      className={cx(styles.handle, rows && styles.rows, className)}
       data-dragging={dragging || undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

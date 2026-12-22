@@ -108,6 +108,11 @@ way first, then the list, and both come back when the window grows. The widths a
 on the app's root). Where the list or the drawer lies over the page, it has no handle and its default
 width.
 
+The line over the tags in the side menu is dragged up and down the same way (Up and Down with the
+keyboard), which moves room between the meetings and the tags. The meetings keep at least 120 px; close to
+the heading the tags fold away, and Enter or a double-click goes back to the height that fits. The height
+is kept in `meetingnotes.tagsHeight` (`src/lib/tagsHeight.ts`).
+
 ## Engines
 
 Settings > Engines, the first section, has one card per summary engine from `GET /engines`: its name,
@@ -430,7 +435,9 @@ Windows shows notifications as coming from PowerShell.
 The sources are in `src-tauri/icons-src/`: `app.svg`, `app-small.svg` (drawn on a 16 px grid and used
 up to 32 px, where the full drawing would blur) and `recording.svg` (the tray while recording).
 `node scripts/icons.mjs` draws every file in `src-tauri/icons/` from them, with Playwright on
-`NODE_PATH` as for the screenshots. The favicon in `index.html` is `app-small.svg` as a data address.
+`NODE_PATH` as for the screenshots (`PW_CHANNEL=chromium` where Edge is not installed). In `icon.ico` only
+the 256 px picture is PNG; the smaller ones must stay bitmaps, or Chrome shows the downloaded installer
+with a general icon. The favicon in `index.html` is `app-small.svg` as a data address.
 
 ## Notes on the shell seams
 

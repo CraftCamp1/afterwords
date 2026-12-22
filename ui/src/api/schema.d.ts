@@ -528,6 +528,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List People
+         * @description Everyone named as a participant of a meeting, to pick an owner from: those of the latest
+         *     meeting first. Voices without a name are left out.
+         */
+        get: operations["listPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/{meeting_id}/action-items": {
         parameters: {
             query?: never;
@@ -3634,6 +3655,28 @@ export interface components {
              */
             applies_choices: boolean;
         };
+        /** KnownPerson */
+        KnownPerson: {
+            /**
+             * Name
+             * @description As named among the participants; the user is "me" until they have a name
+             */
+            name: string;
+            /** Is Me */
+            is_me: boolean;
+            /**
+             * Meeting Ids
+             * @description The meetings they were in, latest first
+             */
+            meeting_ids: number[];
+            /** Last Meeting Title */
+            last_meeting_title: string;
+            /**
+             * Last Meeting Started At
+             * Format: date-time
+             */
+            last_meeting_started_at: string;
+        };
         /** LastBackup */
         LastBackup: {
             /**
@@ -4774,10 +4817,10 @@ export interface components {
             /** Speaker Labels Max Minutes */
             speaker_labels_max_minutes: number;
             /**
-             * Show Code Tab
+             * Code Tab
              * @description Show the Code tab on meetings while a code folder is linked
              */
-            show_code_tab: boolean;
+            code_tab: boolean;
             /**
              * Speaker Backend
              * @description sherpa-onnx: built in, no account (the default); pyannote: needs the speakers extra and a Hugging Face token
@@ -4869,8 +4912,8 @@ export interface components {
             label_speakers_default?: boolean;
             /** Speaker Labels Max Minutes */
             speaker_labels_max_minutes?: number;
-            /** Show Code Tab */
-            show_code_tab?: boolean;
+            /** Code Tab */
+            code_tab?: boolean;
             /**
              * Speaker Backend
              * @enum {string}
@@ -7302,6 +7345,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActionItem"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    listPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnownPerson"][];
                 };
             };
             /** @description Unauthorized */

@@ -137,6 +137,10 @@ mark {
   user-select: none;
 }
 
+:root[data-resizing='rows'] {
+  cursor: row-resize;
+}
+
 /* Printing shows only the sheet a print action put in the page. */
 .print-sheet {
   display: none;

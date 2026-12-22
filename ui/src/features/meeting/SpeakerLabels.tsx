@@ -5,6 +5,7 @@ import type { Meeting } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Checkbox } from '../../components/Checkbox'
 import { Dialog } from '../../components/Dialog'
+import { cx } from '../../lib/cx'
 import { formatDateTime } from '../../lib/format'
 import { speakerDownloadNote } from '../../lib/speakers'
 import type { MeetingState } from '../../lib/status'
@@ -48,7 +49,7 @@ export function SpeakerLabels({ meeting, state }: { meeting: Meeting; state: Mee
   const processed = state.kind === 'done' || (state.kind === 'failed' && (state.redo || state.labels))
   const labelled = meeting.labels_state === 'done'
   return (
-    <div className={styles.block}>
+    <div className={cx(styles.block, labelled && styles.line)}>
       <p className={styles.state}>{stateText(meeting)}</p>
       {meeting.labels_reason && meeting.labels_state !== 'done' && (
         <p className={styles.reason}>{meeting.labels_reason}</p>

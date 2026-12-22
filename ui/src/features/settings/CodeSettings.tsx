@@ -47,9 +47,9 @@ export function CodeSettings({ settings }: { settings: Settings }) {
       <Checkbox
         label="Show the Code tab on meetings"
         hint="Shown while a folder is linked. Turning it off keeps the folders."
-        checked={settings.show_code_tab}
+        checked={settings.code_tab}
         disabled={update.isPending}
-        onChange={(show_code_tab) => update.mutate({ show_code_tab })}
+        onChange={(code_tab) => update.mutate({ code_tab })}
       />
       {update.isError && (
         <p className={styles.warning} role="alert">

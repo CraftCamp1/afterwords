@@ -1014,7 +1014,7 @@ export const DEFAULT_SETTINGS: Settings = {
   default_space: 'work',
   default_engine: 'claude_api',
   label_speakers_default: false,
-  show_code_tab: true,
+  code_tab: false,
   speaker_labels_max_minutes: 180,
   speaker_backend: 'sherpa-onnx',
   audio_retention_hours: 24,

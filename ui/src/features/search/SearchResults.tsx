@@ -55,7 +55,7 @@ export function SearchResults({ q, query, filtered, archiving = false, selectedI
   }
 
   return (
-    <section className={list.list} aria-label="Search">
+    <section className={list.list} data-side-list aria-label="Search">
       <p className={styles.count} aria-live="polite">
         {ready && (updating || (results.isFetching && total == null))
           ? 'Searching…'

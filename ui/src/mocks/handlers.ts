@@ -1,6 +1,7 @@
 import { http, HttpResponse, type JsonBodyType } from 'msw'
 import type {
   ActionItem,
+  KnownPerson,
   ActionItemCreate,
   ActionItemPatch,
   BackupStatus,
@@ -352,16 +353,35 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       .map((label) => ({ label, name: m.aliases?.[label] ? named(m, label) : null }))
   }
 
+  const newestFirst = () => [...db.meetings].sort((a, b) => b.started_at.localeCompare(a.started_at))
+  /** The user's name in the latest meeting where they have one. */
+  const ownName = () => newestFirst().flatMap((m) => m.speakers.filter((s) => s.is_me && s.display_name))[0]?.display_name ?? null
+
+  const knownPeople = (): KnownPerson[] => {
+    const people = new Map<string, KnownPerson>()
+    for (const m of newestFirst()) {
+      for (const s of m.speakers) {
+        const name = s.display_name ?? (s.is_me ? (ownName() ?? 'me') : null)
+        if (!name) continue
+        const person = people.get(name.toLowerCase()) ?? { name, is_me: false, meeting_ids: [], last_meeting_title: m.title, last_meeting_started_at: m.started_at }
+        person.is_me ||= s.is_me
+        if (!person.meeting_ids.includes(m.id)) person.meeting_ids.push(m.id)
+        people.set(name.toLowerCase(), person)
+      }
+    }
+    return [...people.values()]
+  }
+
   const actionItemOut = (item: MockActionItem): ActionItem | null => {
     const m = find(item.meeting_id)
     if (!m) return null
-    const me = m.speakers.find((s) => s.is_me)?.display_name
+    const me = m.speakers.find((s) => s.is_me)?.display_name ?? ownName()
     const owner = item.owner && (me && /^(me|meg|jeg|i)$/i.test(item.owner) ? me : named(m, item.owner))
     return {
       ...item,
       task: named(m, item.task),
       owner,
-      owner_is_participant: m.speakers.some((s) => s.display_name != null && s.display_name === owner),
+      owner_is_participant: m.speakers.some((s) => (s.is_me ? me : s.display_name) != null && (s.is_me ? me : s.display_name) === owner),
       meeting_title: m.title,
       meeting_started_at: m.started_at,
       meeting_space: m.space,
@@ -1737,6 +1757,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       bump()
       return new HttpResponse(null, { status: 204 })
     }),
+
+    http.get(url('/people'), () => json(knownPeople())),
 
     http.get(url('/action-items'), ({ request }) => {
       const params = new URL(request.url).searchParams

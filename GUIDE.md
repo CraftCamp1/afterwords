@@ -69,7 +69,7 @@ where you want it.
 | Combined summary | Your notes and notes from others, combined into one text. |
 | Decisions | The decisions found in the summary, to put in the decision log. |
 | Standup | For a standup series: each person's done, next and blockers, see "Standup log" below. |
-| Code | Shown when you have linked code folders, see "Code insights" below. |
+| Code | Off until you turn it on, see "Code insights" below. |
 | Differences | Where the notes disagree, once notes have been compared. |
 | Notes | Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large. |
 | Ask | Ask a question about this meeting. The answer points to the lines it builds on. |
@@ -108,6 +108,9 @@ the side menu, grouped as overdue, this week, later and no date. Tick one when i
 deadline and text can be edited, and you can add items by hand. Drag the edge of a column heading to
 make the column wider or narrower.
 
+The page can be filtered by owner and by meeting. The owner list of an item holds the people of its own
+meeting; type a name to find someone from another meeting, or to write a new one.
+
 ![The action items page](docs/images/action-items.png)
 
 ## Decision log
@@ -141,7 +144,8 @@ day by day, with the plans and blockers that keep coming back.
 
 ## Code insights
 
-Under Settings > Advanced > Code you can link folders with code. A meeting with a summary then gets a **Code** tab with the
+Under Settings > Advanced > Code you can link folders with code and turn on **Show the Code tab on
+meetings**, which is off at first. A meeting with a summary then gets a **Code** tab with the
 places in the code that match what was discussed. Nothing is sent anywhere until you press
 **Write code insights**, which sends those pieces of code and the summary to your engine. The same page has a
 switch that hides the tab.

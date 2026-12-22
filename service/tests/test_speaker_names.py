@@ -227,3 +227,44 @@ def test_labels_a_text_or_an_old_speaker_has_are_used(conn):
     # An old label goes with the one it was made one with.
     store.remove_speaker(conn, meeting_id, "Speaker 2")
     assert store.used_labels(conn, meeting_id) == {"Speaker 1", "Speaker 4", "Speaker 9"}
+
+
+def test_the_users_own_name_counts_in_meetings_where_they_have_none(conn):
+    unnamed = make(conn, "me", "Speaker 1")
+    assert [i.owner for i in store.list_action_items(conn, owner="me")] == ["me"]
+    named = make(conn, "me", summary="")
+    store.rename_speaker(conn, named, "me", "Mia")
+    (item,) = store.list_action_items(conn, owner="Mia")
+    assert (item.meeting_id, item.owner_is_participant) == (unnamed, True)
+    assert store.list_action_items(conn, owner="me") == []
+
+
+def test_people_are_the_named_participants_with_their_meetings(deps):
+    conn = deps.connect()
+    first = make(conn, "me", "Speaker 1", "Speaker 2", "others")
+    with client_for(deps) as client:
+
+        def people():
+            return [(p["name"], p["is_me"], p["meeting_ids"]) for p in client.get("/people").json()]
+
+        # Voices nobody named are not offered as people.
+        assert people() == [("me", True, [first])]
+
+        second = store.create_meeting(
+            conn, title="Forum", space="work", engine="ollama", started_at="2026-12-15T09:00:00+00:00"
+        ).id
+        store.replace_segments(
+            conn, second, [Segment(0, 900, "a", "mic", "me"), Segment(1000, 1900, "b", "system", "Speaker 1")]
+        )
+        store.rename_speaker(conn, second, "Speaker 1", "Kari")
+        store.rename_speaker(conn, second, "me", "Mia")
+        store.rename_speaker(conn, first, "Speaker 1", "kari")
+        store.add_speaker(conn, first, "Ola")
+        assert people() == [
+            ("Mia", True, [second, first]),
+            ("Kari", False, [second, first]),
+            ("Ola", False, [first]),
+        ]
+        kari = client.get("/people").json()[1]
+        assert kari["last_meeting_title"] == "Forum"
+        assert kari["last_meeting_started_at"].startswith("2026-12-15T09:00:00")
