@@ -70,7 +70,7 @@ export function ApplyChoices({ detail, comparison, liveJob, above = false }: Pro
         <Button
           ref={trigger}
           size="sm"
-          variant={ready ? 'primary' : 'accent'}
+          variant={ready ? 'primary' : 'secondary'}
           aria-disabled={blocked ? true : undefined}
           aria-describedby={reason && !working ? reasonId : undefined}
           onClick={() => {

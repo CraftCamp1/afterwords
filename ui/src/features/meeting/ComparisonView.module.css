@@ -122,8 +122,7 @@
   transform: none;
 }
 
-/* Disagreements: one section per topic, apart by space and one divider line; the claims to choose
-   from on the left, what the recording says on the right. */
+/* Disagreements: a flat list, one topic after another with a line between them. */
 .bar {
   display: flex;
   justify-content: flex-end;
@@ -144,8 +143,6 @@
 }
 
 .topics {
-  display: grid;
-  gap: var(--space-4);
   margin: var(--space-4) 0 0;
   padding: 0;
   list-style: none;
@@ -153,10 +150,9 @@
 
 .item {
   display: grid;
-  gap: 14px;
-  padding: 18px;
-  border: 1px solid var(--hair);
-  border-radius: var(--radius-row);
+  gap: var(--space-2);
+  padding: var(--space-5) 0;
+  border-top: 1px solid var(--hair);
 }
 
 .head {
@@ -182,33 +178,34 @@
 
 .claims {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* One answer per row; the hover fill hangs past the text, as the filters do. */
 .claim {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr);
-  gap: 4px 10px;
-  align-items: start;
-  padding: 14px 16px;
-  border: 2px solid var(--hair);
+  gap: 12px;
+  margin: 0 -10px;
+  padding: 8px 10px;
   border-radius: var(--radius-menu);
   cursor: pointer;
-  transition: border-color var(--hover-time) ease;
 }
 
-.claim:has(input:checked) {
-  border-color: var(--accent);
-  background: var(--surface-2);
+.claim:hover:has(input:enabled) {
+  background: var(--hover);
 }
 
-/* The radio lines up with the tag's middle. */
+.claimFixed {
+  grid-template-columns: minmax(0, 1fr);
+  cursor: default;
+}
+
+/* The radio lines up with the first line's middle. */
 .claim > input {
-  margin-top: 1px;
+  margin-top: calc((var(--fs-body) * var(--lh-body) - 20px) / 2);
 }
 
 .claim:has(input:disabled) {
@@ -217,56 +214,33 @@
 
 .claimBody {
   display: grid;
-  gap: 6px;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 0 var(--space-4);
 }
 
-.claimHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
+.who {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
 }
 
 .supported {
-  padding: 2px 9px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-tint);
-  color: var(--accent-text);
-  font-size: var(--fs-meta);
-  font-weight: 600;
-}
-
-.both {
-  grid-column: 1 / -1;
-  justify-self: start;
+  display: flex;
   align-items: center;
-  padding: 8px 16px 8px 12px;
-  border-width: 1px;
-  border-radius: var(--radius-pill);
-  font-size: var(--fs-ui);
-  font-weight: 600;
-}
-
-.both > input {
-  margin-top: 0;
+  gap: 6px;
+  font-size: var(--fs-label);
+  color: var(--ok-text);
 }
 
 .recording {
-  display: grid;
-  align-content: start;
-  justify-items: start;
-  gap: 8px;
+  font-size: var(--fs-label);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .recordingLabel {
-  font-size: var(--fs-meta);
   font-weight: 600;
-}
-
-.lines {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 .itemError {
@@ -277,39 +251,29 @@
   padding-top: var(--space-5);
 }
 
-/* A transcript line; 28 px to look like a tag, with a 32 px target. */
-.chipLine {
+/* A moment in the transcript, in the running text; the target is taller than the line. */
+.time {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  padding: 0 10px;
+  margin-right: 4px;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--accent-tint);
+  background: none;
   color: var(--accent-text);
-  font-size: var(--fs-label);
-  font-weight: 500;
+  font-weight: 600;
 }
 
-.chipLine::before {
+.time::before {
   content: '';
   position: absolute;
-  inset: -2px 0;
+  inset: -4px -3px;
 }
 
-.chipLine:hover {
-  background: var(--accent);
-  color: var(--on-accent);
+.time:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.comment {
-  font-size: var(--fs-meta-lg);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-/* Only in one: a card per person, as the disagreements; and in both */
+/* Only in one: a section per person, as the disagreements; and in both */
 .points {
   display: grid;
   gap: 6px;
@@ -387,18 +351,9 @@
   }
 }
 
-.state {
-  flex: none;
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--warm-tint);
-  color: var(--warm-text);
-  font-size: var(--fs-label);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.stateDone {
-  background: var(--ok-tint);
-  color: var(--ok-text);
+/* Narrow: the name above the text. */
+@container comparison (max-width: 460px) {
+  .claimBody {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

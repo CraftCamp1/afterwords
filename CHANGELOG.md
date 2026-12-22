@@ -14,6 +14,8 @@ What changed in each release of AfterWords, newest first. The format follows
 
 - Export on the Decision log page opens the same dialog as a meeting's Export, and remembers what you
   chose last.
+- The Differences tab is a plain list: each disagreement shows what the recording says first, then one
+  row per answer to choose from.
 - Text is larger and a little heavier, most of all in summaries, notes and other reading text.
 
 ### Fixed
