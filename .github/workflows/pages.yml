@@ -1,11 +1,13 @@
 name: Download page
 
-# Puts site/ on GitHub Pages: https://miapb.github.io/afterwords/
+# Puts site/ from main on GitHub Pages: https://miapb.github.io/afterwords/
 # It runs only when the maintainer starts it (Actions > Download page > Run workflow), so merging a
-# change to site/ never puts it online by itself. Before the first run, choose "GitHub Actions" as the
-# source under Settings > Pages.
+# change to site/ never puts it online by itself. It takes the page from main whichever branch it is
+# started on, so the guide and the privacy text describe the released app and not what is being built on
+# dev. Before the first run, choose "GitHub Actions" as the source under Settings > Pages.
 #
-# A new release needs no run: the page asks GitHub for the newest installer when it is opened.
+# The download button needs no run after a release: the page asks GitHub for the newest installer. Run it
+# to bring the guide and the pictures up to date.
 on:
   workflow_dispatch:
 
@@ -30,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           persist-credentials: false
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
