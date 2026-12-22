@@ -46,8 +46,10 @@ from meetingnotes.transcribe import AudioFormatError
 
 log = logging.getLogger(__name__)
 
-# Progress is written to the job row only when it moved this much, so a long step writes ~50 rows.
+# Progress is written to the job row at once when it moved this much.
 PROGRESS_WRITE_DELTA = 0.02
+# Smaller steps are written at most this often, so a slow download is seen to move.
+PROGRESS_WRITE_S = 1.0
 MAX_ERROR_CHARS = 300
 # A job that took the process down this often is given up, so it cannot block the queue for good.
 MAX_ATTEMPTS = 3
@@ -211,15 +213,20 @@ class JobRunner:
     def _run_step(self, job: Job, step: str, steps: tuple[str, ...], index: int) -> None:
         conn = self.ctx.conn
         self.check_priority()
-        last_written = 0.0
+        last_written, written_at = 0.0, float("-inf")
 
         def on_progress(p: float) -> None:
-            nonlocal last_written
+            nonlocal last_written, written_at
             p = min(max(p, 0.0), 1.0)
+            now = time.monotonic()
             # Only a reset to 0 may go back: labelling starts again after a model download.
-            if p - last_written >= PROGRESS_WRITE_DELTA or (p == 0.0 and last_written > 0.0):
+            if (
+                p - last_written >= PROGRESS_WRITE_DELTA
+                or (p > last_written and now - written_at >= PROGRESS_WRITE_S)
+                or (p == 0.0 and last_written > 0.0)
+            ):
                 store.update_job(conn, job.id, progress=p)
-                last_written = p
+                last_written, written_at = p, now
                 self.check_priority()
 
         started_at = iso(self.ctx.now())
