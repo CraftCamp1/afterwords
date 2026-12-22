@@ -13,9 +13,11 @@ from meetingnotes.core import ask as ask_notes
 from meetingnotes.core import code_insights as insights
 from meetingnotes.core import compare as compare_notes
 from meetingnotes.core import titles
+from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.speakers import assign_speakers, drop_minor_speakers, fill_gaps, final_labels
+from meetingnotes.core.summarize import describe_meeting
 from meetingnotes.core.summarize import summarize as summarize_segments
 from meetingnotes.models import (
     ASK_STEP,
@@ -256,7 +258,12 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     template_id, template = store.get_template(ctx.conn, "summary")
     notes = store.get_note(ctx.conn, meeting_id)
     engine = engine_for_job(ctx, job, meeting)
-    body = summarize_segments(engine, template, store.get_segments(ctx.conn, meeting_id), notes)
+    about = describe_meeting(
+        None if titles.is_default(meeting.title) else meeting.title,
+        meeting_date(meeting.started_at),
+        meeting.duration_ms,
+    )
+    body = summarize_segments(engine, template, store.get_segments(ctx.conn, meeting_id), notes, about)
     store.add_summary(
         ctx.conn,
         meeting_id,

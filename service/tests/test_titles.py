@@ -82,3 +82,11 @@ def test_a_failed_or_unusable_answer_keeps_the_title_and_the_summary(conn, tmp_p
 
     assert summarized(conn, tmp_path / "a", FakeEngine(reply=naming(fails))) == DEFAULT
     assert summarized(conn, tmp_path / "b", FakeEngine(reply=naming(lambda: "NONE"))) == DEFAULT
+
+
+def test_the_summary_is_told_the_title_only_when_the_person_gave_one(conn, tmp_path):
+    named, unnamed = FakeEngine(), FakeEngine()
+    summarized(conn, tmp_path / "a", named, title="Budget review")
+    summarized(conn, tmp_path / "b", unnamed)
+    assert "Title: Budget review\nDate: " in named.users[0]
+    assert "Title:" not in unnamed.users[0] and "<meeting>\nDate: " in unnamed.users[0]
