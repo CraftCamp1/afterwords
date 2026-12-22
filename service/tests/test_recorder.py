@@ -428,3 +428,34 @@ def test_an_unexpected_error_does_not_end_the_recording_thread(tmp_path, monkeyp
     rec.start()
     assert recovered.wait(5)
     rec.stop()
+
+
+def test_time_the_pc_slept_is_left_out_of_the_recording(tmp_path):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic, system)
+    clock.t += 8 * 3600
+    run(rec, clock, 1.0, mic, system)
+    result = rec.stop()
+    assert result.duration_ms == pytest.approx(2000, abs=100)
+    assert len(read(result.mic_path)) == len(read(result.system_path)) <= 2.1 * TARGET_RATE
+
+
+def test_a_stall_shorter_than_sleep_is_still_padded(tmp_path):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic, system)
+    clock.t += core.ASLEEP_S - 1
+    rec.step()
+    assert rec.stop().duration_ms == pytest.approx((core.ASLEEP_S) * 1000, abs=100)
+
+
+def test_a_long_pause_does_not_count_as_sleep_after_resuming(tmp_path):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic, system)
+    rec.pause()
+    clock.t += 3600
+    rec.resume()
+    run(rec, clock, 1.0, mic, system)
+    assert rec.stop().duration_ms == pytest.approx(2000, abs=100)

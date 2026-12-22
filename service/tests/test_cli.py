@@ -437,7 +437,8 @@ def test_import_whose_partial_files_cannot_be_removed_stays_as_a_failed_meeting(
 
 def test_commands_that_open_the_database_delete_due_audio_first(deps):
     conn = deps.connect()
-    meeting, _ = queue_wav_meeting(deps, conn)
+    meeting, job = queue_wav_meeting(deps, conn)
+    store.update_job(conn, job.id, state="done")
     store.update_meeting(conn, meeting.id, audio_delete_after="2026-01-01T00:00:00+00:00")
     conn.close()
     assert run(deps, "list")[0] == 0

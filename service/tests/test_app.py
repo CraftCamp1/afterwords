@@ -241,7 +241,8 @@ def test_run_worker_waits_while_another_process_holds_the_lock(deps):
 
 def test_delete_due_audio_removes_expired_tracks(deps):
     conn = deps.connect()
-    meeting, _ = queue_wav_meeting(deps, conn)
+    meeting, job = queue_wav_meeting(deps, conn)
+    store.update_job(conn, job.id, state="done")
     store.update_meeting(conn, meeting.id, audio_delete_after="2026-01-01T00:00:00+00:00")
     app.delete_due_audio(deps, conn)
     assert not deps.audio_dir_for(meeting.id).exists()
