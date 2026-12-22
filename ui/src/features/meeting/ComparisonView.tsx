@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { Fragment, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { errorText } from '../../api/errors'
 import { useComparisonChoices } from '../../api/queries'
 import type { Comparison, Disagreement, Job, MeetingDetail, NoteSource } from '../../api/types'
@@ -27,7 +27,7 @@ interface Props {
   headingRef: Ref<HTMLHeadingElement>
 }
 
-/** The comparison as its own view: disagreements side by side first, then what only one has, then the rest. */
+/** The comparison as its own view: disagreements first, then what only one has, then the rest. */
 export function ComparisonView({ detail, liveJob, version, onOpenLine, headingRef }: Props) {
   const { shown, older, olderQuery } = version
   const headingId = useId()
@@ -295,7 +295,7 @@ interface DisagreementsProps {
   choosing: ResultProps['choosing']
 }
 
-/** One section per topic: the claims to choose from on the left, what the recording says on the right. */
+/** One section per topic: what the recording says, then the claims to choose from. */
 function Disagreements({ comparison, shown, rank, onOpenLine, meetingRecorded, choosing }: DisagreementsProps) {
   const [problem, setProblem] = useState<{ index: number | null; text: string } | null>(null)
   const choices = useComparisonChoices(comparison.meeting_id, comparison.id, (change, e) =>
@@ -378,7 +378,6 @@ function ChoicesBar({ comparison, onAccept, onClear }: { comparison: Comparison;
         {anySuggested && (
           <Button
             size="sm"
-            variant={suggested > 0 ? 'primary' : 'secondary'}
             aria-disabled={suggested === 0 ? true : undefined}
             onClick={() => {
               if (suggested > 0) onAccept()
@@ -444,6 +443,24 @@ interface BlockProps {
   onOpenLine: (segmentId: number) => void
 }
 
+/** Whose it is, then what they wrote. */
+function ClaimText({ claim, supported }: { claim: Disagreement['claims'][number]; supported: boolean }) {
+  return (
+    <span className={styles.claimBody}>
+      <span className={styles.who}>{whose(claim.source)}</span>
+      <span>
+        <span className={styles.text}>{claim.text}</span>
+        {supported && (
+          <span className={styles.supported}>
+            <Icon name="check" size={14} />
+            Supported by the recording
+          </span>
+        )}
+      </span>
+    </span>
+  )
+}
+
 function DisagreementBlock({ item, index, rank, recorded, noRecording, name, choices, onChoose, onOpenLine }: BlockProps) {
   const topicId = useId()
   const { transcript, choice } = item
@@ -487,26 +504,35 @@ function DisagreementBlock({ item, index, rank, recorded, noRecording, name, cho
         <h4 id={topicId} className={styles.topic}>
           {item.topic || 'Untitled'}
         </h4>
-        {choices !== 'none' && (
-          <span className={cx(styles.state, choice != null && styles.stateDone)}>{choice == null ? 'Not chosen yet' : 'Chosen'}</span>
-        )}
       </div>
+      <p className={cx(styles.recording, noRecording && 'visually-hidden')}>
+        <span className={styles.recordingLabel}>In the recording:</span> {[transcript.comment, quiet].filter(Boolean).join(' ')}
+        {lines.map((line) => (
+          <Fragment key={line.segment_id}>
+            {' '}
+            <button
+              type="button"
+              className={cx(styles.time, 'num')}
+              aria-label={`Open the transcript at ${formatTimestamp(line.start_ms)}`}
+              title={line.speaker ? `${line.speaker}: ${line.text}` : line.text}
+              onClick={() => onOpenLine(line.segment_id)}
+            >
+              {formatTimestamp(line.start_ms)}
+            </button>
+          </Fragment>
+        ))}
+      </p>
       {choices === 'none' ? (
         <ul className={styles.claims}>
           {claims.map(({ claim, position }) => (
-            <li key={position} className={styles.claimBody}>
-              <span className={styles.claimHead}>
-                <Tag source={claim.source} />
-                {supported?.label === claim.source.label && <span className={styles.supported}>Supported by the recording</span>}
-              </span>
-              <span className={styles.text}>{claim.text}</span>
+            <li key={position} className={cx(styles.claim, styles.claimFixed)}>
+              <ClaimText claim={claim} supported={supported?.label === claim.source.label} />
             </li>
           ))}
         </ul>
       ) : (
         <div role={several ? 'group' : 'radiogroup'} aria-labelledby={topicId} className={styles.claims}>
           {claims.map(({ claim, position }) => {
-            const isSupported = supported?.label === claim.source.label
             return (
               <label key={position} className={styles.claim}>
                 {several ? (
@@ -527,17 +553,11 @@ function DisagreementBlock({ item, index, rank, recorded, noRecording, name, cho
                     onChange={() => onChoose({ kind: 'claim', claim: position })}
                   />
                 )}
-                <span className={styles.claimBody}>
-                  <span className={styles.claimHead}>
-                    <Tag source={claim.source} />
-                    {isSupported && <span className={styles.supported}>Supported by the recording</span>}
-                  </span>
-                  <span className={styles.text}>{claim.text}</span>
-                </span>
+                <ClaimText claim={claim} supported={supported?.label === claim.source.label} />
               </label>
             )
           })}
-          <label className={cx(styles.claim, styles.both)}>
+          <label className={styles.claim}>
             <input
               type={several ? 'checkbox' : 'radio'}
               className={several ? controls.check : controls.radio}
@@ -548,31 +568,10 @@ function DisagreementBlock({ item, index, rank, recorded, noRecording, name, cho
                 if (choice?.kind !== 'both') onChoose({ kind: 'both', claim: null })
               }}
             />
-            <span>{several ? 'Keep all' : 'Keep both'}</span>
+            <span className={styles.who}>{several ? 'Keep all' : 'Keep both'}</span>
           </label>
         </div>
       )}
-      <div className={cx(styles.recording, noRecording && 'visually-hidden')}>
-        <span className={styles.recordingLabel}>In the recording</span>
-        {lines.length > 0 && (
-          <span className={styles.lines}>
-            {lines.map((line) => (
-              <button
-                key={line.segment_id}
-                type="button"
-                className={cx(styles.chipLine, 'num', 'press')}
-                aria-label={`Open the transcript at ${formatTimestamp(line.start_ms)}`}
-                title={line.speaker ? `${line.speaker}: ${line.text}` : line.text}
-                onClick={() => onOpenLine(line.segment_id)}
-              >
-                {formatTimestamp(line.start_ms)}
-              </button>
-            ))}
-          </span>
-        )}
-        {transcript.comment && <p className={styles.comment}>{transcript.comment}</p>}
-        {quiet && <p className={styles.comment}>{quiet}</p>}
-      </div>
     </>
   )
 }
