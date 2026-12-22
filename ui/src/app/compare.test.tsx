@@ -587,15 +587,15 @@ describe('the comparison view', () => {
       'Keep all',
     ])
     expect(within(group).getAllByRole('checkbox').every((r) => !(r as HTMLInputElement).checked)).toBe(true)
-    expect(within(topic('When the sprint starts')).getByText('Not chosen yet')).toBeInTheDocument()
     // Two of the three said something on this one, so it has two claims and "Keep both".
     expect(within(view()).getByRole('radiogroup', { name: 'Who runs the interviews' })).toHaveTextContent(/Keep both$/)
 
-    // No recording: the right column says so, and comes after the claims, so a narrow view stacks it under them.
+    // No recording: only read out, and before the claims, as the evidence is when there is some.
     const section = topic('When the sprint starts')
-    const recording = within(section).getByText('In the recording').parentElement
-    expect(recording).toHaveTextContent('In the recordingThis meeting has no recording.')
-    expect(group.compareDocumentPosition(recording as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const recording = within(section).getByText('In the recording:').parentElement
+    expect(recording).toHaveTextContent('In the recording: This meeting has no recording.')
+    expect(group.compareDocumentPosition(recording as Node) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+    expect(recording).toHaveClass('visually-hidden')
     expect(section).toHaveClass('item')
     expect(within(view()).queryByText(/Supported by the recording/)).not.toBeInTheDocument()
 
@@ -614,11 +614,11 @@ describe('the comparison view', () => {
     expect(within(view()).getByText('3 left to choose. The recording suggests an answer for 2 of them.')).toHaveAttribute('aria-live', 'polite')
 
     const length = topic('How long the pilot runs')
-    expect(within(length).getByRole('radio', { name: /^Colleague A\s*Supported by the recording/ })).toBeInTheDocument()
+    expect(within(length).getByRole('radio', { name: /^Colleague A.*Four weeks\..*Supported by the recording$/ })).toBeInTheDocument()
     expect(within(length).getByRole('radio', { name: /^You/ })).not.toHaveAccessibleName(/Supported/)
-    expect(within(length).getByText('Four weeks is confirmed; the training comes before the pilot.')).toBeInTheDocument()
-    expect(within(topic('Where the pilot starts')).getByRole('radio', { name: /^You\s*Supported by the recording/ })).toBeInTheDocument()
-    expect(within(topic('When the board gets the plan')).getByText('Nothing in the recording settles this one.')).toBeInTheDocument()
+    expect(within(length).getByText(/Four weeks is confirmed; the training comes before the pilot\./)).toBeInTheDocument()
+    expect(within(topic('Where the pilot starts')).getByRole('radio', { name: /^You.*In the east.*Supported by the recording$/ })).toBeInTheDocument()
+    expect(within(topic('When the board gets the plan')).getByText(/Nothing in the recording settles this one\./)).toBeInTheDocument()
 
     const [first] = within(length).getAllByRole('button', { name: /^Open the transcript at/ })
     if (!first) throw new Error('no line')
@@ -659,7 +659,6 @@ describe('the comparison view', () => {
     await user.click(theirs)
     expect(theirs).toBeChecked()
     expect(theirs).toHaveFocus()
-    expect(within(topic('How long the pilot runs')).getByText('Chosen')).toBeInTheDocument()
     expect(within(view()).getByText('2 left to choose. The recording suggests an answer for 1 of them.')).toBeInTheDocument()
     await waitFor(() => expect(db.comparisons.find((c) => c.id === 2)?.disagreements[0]?.choice).toEqual({ kind: 'claim', claim: 1 }))
 
@@ -677,7 +676,6 @@ describe('the comparison view', () => {
     )
     expect(later).not.toBeChecked()
     expect(later).toHaveFocus()
-    expect(within(topic('When the board gets the plan')).getByText('Not chosen yet')).toBeInTheDocument()
     expect(mine).toBeChecked()
   })
 
@@ -708,7 +706,6 @@ describe('the comparison view', () => {
       'When the board gets the plan',
     ])
     expect(within(view()).queryByRole('radio')).not.toBeInTheDocument()
-    expect(within(view()).queryByText('Not chosen yet')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Accept suggestions' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Clear choices' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Update combined summary with your choices' })).not.toBeInTheDocument()
@@ -719,16 +716,16 @@ describe('the comparison view', () => {
     await screen.findByRole('region', { name: 'Differences' }, WAIT)
     await user.click(within(topic('How long the pilot runs')).getByRole('radio', { name: 'Keep both' }))
     const accept = within(view()).getByRole('button', { name: 'Accept suggestions' })
-    expect(accept).toHaveClass('primary')
+    // Quiet: the blue button is the update, once everything is chosen.
+    expect(accept).not.toHaveClass('primary')
     await user.click(accept)
 
     expect(within(topic('How long the pilot runs')).getByRole('radio', { name: 'Keep both' })).toBeChecked()
     expect(within(topic('Where the pilot starts')).getByRole('radio', { name: /^You/ })).toBeChecked()
-    expect(within(topic('When the board gets the plan')).getByText('Not chosen yet')).toBeInTheDocument()
+    for (const radio of within(topic('When the board gets the plan')).getAllByRole('radio')) expect(radio).not.toBeChecked()
     expect(within(view()).getByText('1 left to choose.')).toBeInTheDocument()
-    // Nothing more to accept: quiet, and still focused.
+    // Nothing more to accept, and still focused.
     expect(accept).toHaveAttribute('aria-disabled', 'true')
-    expect(accept).not.toHaveClass('primary')
     expect(accept).toHaveFocus()
     await waitFor(() =>
       expect(db.comparisons.find((c) => c.id === 2)?.disagreements.map((d) => d.choice)).toEqual([
@@ -757,7 +754,7 @@ describe('the comparison view', () => {
     await user.click(clear)
     await user.click(within(screen.getByRole('dialog', { name: 'Clear every choice?' })).getByRole('button', { name: 'Clear choices' }))
     expect(within(view()).getByText('3 left to choose. The recording suggests an answer for 2 of them.')).toBeInTheDocument()
-    expect(within(view()).getAllByText('Not chosen yet')).toHaveLength(3)
+    for (const radio of within(view()).getAllByRole('radio')) expect(radio).not.toBeChecked()
     await waitFor(() => expect(db.comparisons.find((c) => c.id === 2)?.disagreements.every((d) => d.choice == null)).toBe(true))
   })
 
