@@ -37,6 +37,7 @@ export type Scenario =
   | 'default'
   | 'recording'
   | 'nosignal'
+  | 'lowdisk'
   | 'empty'
   | 'nomic'
   | 'firstrun'
@@ -159,6 +160,8 @@ export interface MockDb {
     /** A microphone that is open but gives no sound, such as one muted on the headset. */
     micSilent?: boolean
     saveProblem?: 'disk_full' | 'other'
+    /** About how many minutes fitted at the start, on an almost full disk. */
+    lowSpaceMin?: number
   } | null
   nextId: number
   /** Files the mock export wrote, by meeting and target, so a re-export says it replaced one. */
@@ -1724,7 +1727,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
   if (scenario === 'retention') addOldMeetings(db, now, add)
   if (scenario === 'standup') addStandups(db, now)
 
-  if (scenario === 'recording' || scenario === 'nosignal') {
+  if (scenario === 'recording' || scenario === 'nosignal' || scenario === 'lowdisk') {
     const live = add({
       id: 9,
       title: 'Standup',
@@ -1744,6 +1747,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       pausedMs: 0,
       pausedAt: null,
       micSilent: scenario === 'nosignal',
+      lowSpaceMin: scenario === 'lowdisk' ? 40 : undefined,
     }
   }
   return db

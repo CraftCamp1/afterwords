@@ -807,7 +807,12 @@ def create_app(
         session = state.session
         if session is None:
             return _not_recording()
-        return m.RecordingStatus(active=True, meeting_id=session.meeting_id, **asdict(session.status()))
+        return m.RecordingStatus(
+            active=True,
+            meeting_id=session.meeting_id,
+            low_space_min=session.low_space_min,
+            **asdict(session.status()),
+        )
 
     def worker_alive() -> bool:
         return state.worker is not None and state.worker.is_alive()
