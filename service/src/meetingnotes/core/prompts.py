@@ -22,9 +22,10 @@ Leave a section out if it has no content.
   as a name alone. Give a deadline only when one was said: as a date like 2026-03-27 when the
   meeting's date makes the day certain, otherwise in the words that were used.
 - Open questions: things raised but not resolved.
-- Topics: a short paragraph per main topic, in the order discussed, with the reasons, numbers and
-  objections behind the points above. Do not repeat what the sections above already say. Leave this
-  section out for a short meeting where they say it all.
+- Topics: a smaller heading per main topic, named after its subject and in the order discussed, with
+  2 to 5 bullets under it. Each bullet is one full sentence with one point, and keeps the reason,
+  number or objection together with the point it belongs to. No bullets inside bullets. Do not repeat
+  what the sections above already say. Leave this section out for a short meeting where they say it all.
 
 Let the length follow what was said, not how long people talked. Leave out small talk and
 practical talk about the call itself.

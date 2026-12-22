@@ -12,8 +12,8 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ### Changed
 
-- Summaries start with what came out of the meeting, follow its length, and mark words that look wrong
-  as unclear. The engine now also gets the meeting's title, date and length, so "by Friday" can become
+- Summaries start with what came out of the meeting, follow its length, list each topic in a few
+  short bullets, and mark words that look wrong as unclear. The engine now also gets the meeting's title, date and length, so "by Friday" can become
   a date. A summary template you edited is not changed; Reset to default in Settings gives the new one.
 - Export on the Decision log page opens the same dialog as a meeting's Export, and remembers what you
   chose last.
