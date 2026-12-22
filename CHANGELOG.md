@@ -6,6 +6,20 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Settings > Backup can restore a backup or one of the app's own copies of your meetings. Everything is
+  checked before anything changes, and what you had is kept for 30 days, so a restore can be undone.
+- When the file that holds your meetings is damaged or gone, AfterWords says so and offers the copies it
+  has, instead of not starting.
+- AfterWords copies its database once a day when something changed, and keeps the newest five copies.
+  They hold no audio and are on the same drive, so they do not replace a backup.
+
+### Fixed
+
+- Audio of a meeting that the database does not know, for example after a backup was put back by hand,
+  is set aside for 30 days instead of deleted at the start.
+
 ## [0.1.2] - 2026-12-22
 
 ### Added
