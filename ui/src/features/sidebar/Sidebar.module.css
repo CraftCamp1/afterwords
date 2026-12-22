@@ -145,9 +145,11 @@
   flex-direction: column;
   gap: 2px;
   margin: -8px -4px;
+  overflow: hidden;
 }
 
 .tagsTitle {
+  flex: none;
   margin: 0;
 }
 
@@ -187,10 +189,6 @@
 }
 
 /* Dragged to a height: the rows fill it. */
-.tagsSized {
-  overflow: hidden;
-}
-
 .tagsSized .tagRows {
   flex: 1;
   max-height: none;
