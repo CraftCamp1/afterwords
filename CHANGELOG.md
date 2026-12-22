@@ -11,6 +11,11 @@ What changed in each release of AfterWords, newest first. The format follows
 - Quit closes the window at once, and the rest shuts down in the background. Before, a closing message
   with grey placeholder lines showed over the page. Installing an update and other waits show the logo.
 
+### Fixed
+
+- A name changed under Participants is saved when you click outside the list to close it. Before, only
+  Enter or moving to another field saved it.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added
