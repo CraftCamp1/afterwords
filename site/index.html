@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!-- The page loads only its own files, and asks GitHub which release is the newest. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; script-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'" />
     <title>AfterWords: meeting notes on your own PC</title>
     <meta name="description" content="A free Windows app that records a meeting, transcribes it on your PC and writes a summary with decisions and action items." />
     <meta property="og:title" content="AfterWords" />
@@ -46,46 +46,34 @@
             decisions and action items. No bot joins the call.
           </p>
           <a class="button" data-download href="https://github.com/miapb/afterwords/releases/latest">Download for Windows</a>
-          <p class="meta"><span data-release hidden></span> Free and open source. Windows 10 or 11, 64-bit.</p>
+          <p class="meta"><span data-release hidden></span> Free and open source, for 64‑bit Windows 10 and 11.</p>
         </div>
       </section>
 
-      <div class="strip">
-        <svg class="wave" viewBox="0 0 962 160" preserveAspectRatio="xMaxYMid slice" role="img" aria-label="The sound of a meeting">
-          <rect x="3" y="62" width="6" height="37" rx="3" style="--i:0"/><rect x="16" y="56" width="6" height="49" rx="3" style="--i:1"/><rect x="29" y="42" width="6" height="76" rx="3" style="--i:2"/><rect x="42" y="47" width="6" height="66" rx="3" style="--i:3"/>
-          <rect x="55" y="41" width="6" height="79" rx="3" style="--i:4"/><rect x="68" y="34" width="6" height="93" rx="3" style="--i:5"/><rect x="81" y="44" width="6" height="72" rx="3" style="--i:6"/><rect x="94" y="30" width="6" height="101" rx="3" style="--i:7"/>
-          <rect x="107" y="24" width="6" height="112" rx="3" style="--i:8"/><rect x="120" y="19" width="6" height="123" rx="3" style="--i:9"/><rect x="133" y="47" width="6" height="67" rx="3" style="--i:10"/><rect x="146" y="42" width="6" height="76" rx="3" style="--i:11"/>
-          <rect x="159" y="53" width="6" height="54" rx="3" style="--i:12"/><rect x="172" y="39" width="6" height="82" rx="3" style="--i:13"/><rect x="185" y="50" width="6" height="60" rx="3" style="--i:14"/><rect x="198" y="68" width="6" height="25" rx="3" style="--i:15"/>
-          <rect x="211" y="44" width="6" height="73" rx="3" style="--i:16"/><rect x="224" y="35" width="6" height="91" rx="3" style="--i:17"/><rect x="237" y="36" width="6" height="88" rx="3" style="--i:18"/><rect x="250" y="32" width="6" height="96" rx="3" style="--i:19"/>
-          <rect x="263" y="45" width="6" height="71" rx="3" style="--i:20"/><rect x="276" y="49" width="6" height="63" rx="3" style="--i:21"/><rect x="289" y="29" width="6" height="102" rx="3" style="--i:22"/><rect x="302" y="48" width="6" height="65" rx="3" style="--i:23"/>
-          <rect x="315" y="45" width="6" height="70" rx="3" style="--i:24"/><rect x="328" y="46" width="6" height="68" rx="3" style="--i:25"/><rect x="341" y="56" width="6" height="48" rx="3" style="--i:26"/><rect x="354" y="49" width="6" height="63" rx="3" style="--i:27"/>
-          <rect x="367" y="54" width="6" height="53" rx="3" style="--i:28"/><rect x="380" y="51" width="6" height="58" rx="3" style="--i:29"/><rect x="393" y="61" width="6" height="39" rx="3" style="--i:30"/><rect x="406" y="55" width="6" height="50" rx="3" style="--i:31"/>
-          <rect x="419" y="55" width="6" height="50" rx="3" style="--i:32"/><rect x="432" y="51" width="6" height="58" rx="3" style="--i:33"/><rect x="445" y="55" width="6" height="50" rx="3" style="--i:34"/><rect x="458" y="59" width="6" height="42" rx="3" style="--i:35"/>
-          <rect x="471" y="48" width="6" height="64" rx="3" style="--i:36"/><rect x="484" y="51" width="6" height="58" rx="3" style="--i:37"/><rect x="497" y="56" width="6" height="48" rx="3" style="--i:38"/><rect x="510" y="55" width="6" height="50" rx="3" style="--i:39"/>
-          <rect x="523" y="60" width="6" height="40" rx="3" style="--i:40"/><rect x="536" y="61" width="6" height="39" rx="3" style="--i:41"/><rect x="549" y="60" width="6" height="41" rx="3" style="--i:42"/><rect x="562" y="64" width="6" height="32" rx="3" style="--i:43"/>
-          <rect x="575" y="54" width="6" height="52" rx="3" style="--i:44"/><rect x="588" y="62" width="6" height="36" rx="3" style="--i:45"/><rect x="601" y="51" width="6" height="59" rx="3" style="--i:46"/><rect x="614" y="55" width="6" height="51" rx="3" style="--i:47"/>
-          <rect x="627" y="36" width="6" height="88" rx="3" style="--i:48"/><rect x="640" y="33" width="6" height="94" rx="3" style="--i:49"/><rect x="653" y="54" width="6" height="52" rx="3" style="--i:50"/><rect x="666" y="45" width="6" height="70" rx="3" style="--i:51"/>
-          <rect x="679" y="18" width="6" height="125" rx="3" style="--i:52"/><rect x="692" y="33" width="6" height="95" rx="3" style="--i:53"/><rect x="705" y="14" width="6" height="132" rx="3" style="--i:54"/><rect x="718" y="37" width="6" height="86" rx="3" style="--i:55"/>
-          <rect x="731" y="51" width="6" height="58" rx="3" style="--i:56"/><rect x="744" y="38" width="6" height="84" rx="3" style="--i:57"/><rect x="757" y="41" width="6" height="78" rx="3" style="--i:58"/><rect x="770" y="59" width="6" height="42" rx="3" style="--i:59"/>
-          <rect x="783" y="66" width="6" height="28" rx="3" style="--i:60"/><rect x="796" y="56" width="6" height="48" rx="3" style="--i:61"/><rect x="809" y="34" width="6" height="93" rx="3" style="--i:62"/><rect x="822" y="32" width="6" height="97" rx="3" style="--i:63"/>
-          <rect x="835" y="48" width="6" height="65" rx="3" style="--i:64"/><rect x="848" y="40" width="6" height="80" rx="3" style="--i:65"/><rect x="861" y="44" width="6" height="72" rx="3" style="--i:66"/><rect x="874" y="46" width="6" height="69" rx="3" style="--i:67"/>
-          <rect x="887" y="18" width="6" height="124" rx="3" style="--i:68"/><rect x="900" y="44" width="6" height="72" rx="3" style="--i:69"/><rect x="913" y="34" width="6" height="92" rx="3" style="--i:70"/><rect x="926" y="43" width="6" height="75" rx="3" style="--i:71"/>
-          <rect x="939" y="54" width="6" height="52" rx="3" style="--i:72"/><rect x="952" y="47" width="6" height="67" rx="3" style="--i:73"/>
-        </svg>
-        <div class="words">
-          <div class="said" aria-hidden="true">
-            <p><b>Speaker 2</b> <q>The export dialog is one of the two that worry me.</q></p>
-            <p><b>Me</b> <q>Then I would rather move it than rush it.</q></p>
-            <p><b>Speaker 1</b> <q>No, that makes sense.</q></p>
-          </div>
-          <div class="summary">
-            <h2>Decisions</h2>
-            <p>The export dialog moves to the next release.</p>
-            <p>The note migration runs in week 1.</p>
+      <!-- The logo, drawn large. speech.js starts it; the styles alone show its last frame. -->
+      <section class="wrap logo" aria-label="Example: what was said becomes notes">
+        <div class="mark">
+          <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <div class="lines">
+            <p>
+              <span class="said" aria-hidden="true">The export dialog isn’t ready.</span>
+              <span class="written"><b>Decision:</b> move the export dialog</span>
+              <i></i>
+            </p>
+            <p>
+              <span class="said" aria-hidden="true">Then move it, don’t rush it.</span>
+              <span class="written"><b>To do:</b> Kari updates the plan</span>
+              <i></i>
+            </p>
+            <p>
+              <span class="said" aria-hidden="true">Makes sense.</span>
+              <span class="written"><b>Open:</b> a dry run?</span>
+              <i></i>
+            </p>
           </div>
         </div>
-        <button type="button" hidden></button>
-      </div>
+        <button type="button" hidden>Pause</button>
+      </section>
 
       <figure class="wrap shot">
         <picture>
