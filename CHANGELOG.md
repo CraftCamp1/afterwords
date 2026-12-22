@@ -6,6 +6,8 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-22
+
 ### Added
 
 - A recording you have not named gets a title from its summary. A title you typed is never changed.
@@ -88,6 +90,7 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/miapb/afterwords/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/miapb/afterwords/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/miapb/afterwords/releases/tag/v0.1.0
