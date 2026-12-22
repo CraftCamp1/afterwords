@@ -61,9 +61,8 @@ describe('when the service is slow or down', () => {
   it('does not offer a new recording before the service has answered', async () => {
     renderApp('recording', '#/', http.get(url('/events/state'), () => delay('infinite')))
     await screen.findAllByText('Weekly sync: release planning')
-    const recorder = screen.getByRole('region', { name: /^Recorder/ })
-    expect(within(recorder).getByText('Connecting to the service…')).toBeInTheDocument()
-    expect(within(recorder).queryByRole('button', { name: 'New recording' })).not.toBeInTheDocument()
+    expect(screen.getByText('Connecting to the service…')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'New recording' })).not.toBeInTheDocument()
   })
 
   it('does not keep showing a live recording once the service stops answering', async () => {
@@ -80,9 +79,7 @@ describe('when the service is slow or down', () => {
     const { server, db } = renderApp('default', '#/')
     await screen.findAllByText('Weekly sync: release planning')
     server.use(http.get(url('/events/state'), () => HttpResponse.error()))
-    await within(screen.getByRole('region', { name: /^Recorder/ })).findAllByText(/Recording state unknown/, undefined, {
-      timeout: 3000,
-    })
+    await screen.findAllByText(/Recording state unknown/, undefined, { timeout: 3000 })
     for (const m of db.meetings) if (m.id === 1) m.title = 'Renamed while the service was away'
     server.resetHandlers()
     await screen.findAllByText('Renamed while the service was away', undefined, { timeout: 3000 })
@@ -208,9 +205,12 @@ describe('engines and failures', () => {
       '#/',
       http.post(url('/recording/start'), () => HttpResponse.json({ detail: 'no microphone was found' }, { status: 503 })),
     )
-    const recorder = await screen.findByRole('region', { name: /^Recorder/ })
-    await user.click(await within(recorder).findByRole('button', { name: 'New recording' }))
-    expect(await within(recorder).findByRole('alert')).toHaveTextContent(/no microphone was found/i)
+    await user.click(await screen.findByRole('button', { name: 'New recording' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no microphone was found/i)
+    // Small in the top bar, over the page, so there it can be put away.
+    await user.click(screen.getByRole('button', { name: 'Hide the side menu' }))
+    await user.click(await screen.findByRole('button', { name: 'Dismiss' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
   })
 
   it('keeps a title that could not be saved, with the reason', async () => {

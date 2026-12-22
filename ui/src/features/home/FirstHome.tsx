@@ -64,7 +64,7 @@ export function FirstHome({ setupNote, takeFocus, onFocused, onRecord, onImport 
               <button
                 type="button"
                 className={cx(styles.record, 'press')}
-                // Stays focusable while a recording cannot start; the recorder below says why.
+                // Stays focusable while a recording cannot start; the button in the side menu or top bar says why.
                 aria-disabled={onRecord ? undefined : 'true'}
                 onClick={() => onRecord?.()}
               >

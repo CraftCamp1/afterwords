@@ -1,6 +1,6 @@
 .toast {
   position: absolute;
-  bottom: 92px;
+  bottom: calc(20px + var(--bar-space, 0px));
   left: calc(50% - var(--pill-shift, 0px));
   z-index: 25;
   display: flex;

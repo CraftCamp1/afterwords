@@ -17,9 +17,7 @@ export function Avatar({ speaker, small }: { speaker: Speaker; small?: boolean }
   const unnamed = needsName(speaker)
   const color = speaker.is_me ? 'var(--accent)' : unnamed ? undefined : personColor(name)
   return (
-    <span className={cx(styles.avatar, small && styles.small, unnamed && styles.unnamedAvatar)} style={{ '--avatar': color } as CSSProperties} aria-hidden="true">
-      {unnamed ? '?' : (name.trim()[0] ?? '?').toUpperCase()}
-    </span>
+    <span className={cx(styles.avatar, small && styles.small, unnamed && styles.unnamedAvatar)} style={{ '--avatar': color } as CSSProperties} data-letter={unnamed ? '?' : (name.trim()[0] ?? '?').toUpperCase()} aria-hidden="true" />
   )
 }
 

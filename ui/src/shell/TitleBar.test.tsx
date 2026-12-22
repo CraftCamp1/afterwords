@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { publishBarToggle } from '../features/sidebar/sidebarToggle'
+import { publishBarToggle, readBarSlot } from '../features/sidebar/sidebarToggle'
 import { TitleBar } from './TitleBar'
 
 const win = vi.hoisted(() => ({
@@ -35,5 +35,12 @@ describe('the window top bar', () => {
     expect(screen.getByRole('button', { name: 'Show the side menu' })).toHaveAttribute('aria-expanded', 'false')
     act(() => publishBarToggle(null))
     expect(screen.queryByRole('button', { name: /side menu/ })).not.toBeInTheDocument()
+  })
+
+  it('gives the app a place after the menu button, for as long as the bar is there', () => {
+    const { unmount } = render(<TitleBar />)
+    expect(screen.getByRole('banner')).toContainElement(readBarSlot())
+    unmount()
+    expect(readBarSlot()).toBeNull()
   })
 })
