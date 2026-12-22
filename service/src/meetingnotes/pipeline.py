@@ -204,7 +204,9 @@ def label_speakers(ctx: PipelineContext, meeting: Meeting, on_progress: Progress
     if meeting.other_voices is None:
         found = drop_minor_speakers(found, weights)
     found = fill_gaps(found)
-    labels = final_labels([s.speaker for s in segments], found, weights)
+    labels = final_labels(
+        [s.speaker for s in segments], found, weights, reserved=store.used_labels(ctx.conn, meeting.id)
+    )
     store.set_segment_speakers(
         ctx.conn,
         meeting.id,
@@ -444,8 +446,9 @@ def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     meeting = store.get_meeting(ctx.conn, meeting_id)
     _, template = store.get_template(ctx.conn, "ask")
     summary = store.latest_summary(ctx.conn, meeting_id)
+    names = store.speaker_names(ctx.conn, meeting_id)
     earlier = [
-        ask_notes.Exchange(q.question, q.answer_markdown or "")
+        ask_notes.Exchange(q.question, names.in_text(q.answer_markdown or ""))
         for q in store.list_questions(ctx.conn, meeting_id)
         if q.id < question.id and q.state == "answered"
     ]
@@ -457,7 +460,7 @@ def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
         question.question,
         store.get_segments(ctx.conn, meeting_id),
         notes=store.get_note(ctx.conn, meeting_id),
-        summary=summary.body_markdown if summary else "",
+        summary=names.in_text(summary.body_markdown) if summary else "",
         history=earlier,
         max_input_chars=engine.input_limit(ask_notes.ASK_OUTPUT_TOKENS),
         ranked=ranked,

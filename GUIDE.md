@@ -78,7 +78,9 @@ where you want it.
 template is edited in Settings > Templates; a change applies to the next summary.
 
 **Participants** under the title shows who took part. Open it to give each speaker a name; a speaker
-still called "Speaker 1" shows as needing a name. The plus adds someone.
+still called "Speaker 1" shows as needing a name. The plus adds someone. The name then shows in the
+summary, action items and decisions too. Give two speakers the same name to make them one. If the
+summary still says "Speaker 9" for someone who is not in the list, the list asks who it was.
 
 ![A meeting with its summary and the transcript beside it](docs/images/meeting.png)
 
@@ -138,9 +140,10 @@ day by day, with the plans and blockers that keep coming back.
 
 ## Code insights
 
-Under Settings > Code you can link folders with code. A meeting with a summary then gets a **Code** tab with the
+Under Settings > Advanced > Code you can link folders with code. A meeting with a summary then gets a **Code** tab with the
 places in the code that match what was discussed. Nothing is sent anywhere until you press
-**Write code insights**, which sends those pieces of code and the summary to your engine.
+**Write code insights**, which sends those pieces of code and the summary to your engine. The same page has a
+switch that hides the tab.
 
 ## Search
 

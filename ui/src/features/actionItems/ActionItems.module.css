@@ -322,9 +322,12 @@
   border-radius: var(--radius-pill);
 }
 
-.owner {
+.ownerCell {
   flex: none;
   width: var(--col-owner, 116px);
+}
+
+.owner {
   border: 0;
   background: transparent;
   color: var(--text);
@@ -451,7 +454,7 @@
   }
 
   /* The chosen widths are for the columns, which are not shown here. */
-  .owner {
+  .ownerCell {
     width: 116px;
   }
 

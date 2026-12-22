@@ -6,7 +6,7 @@ import logging
 import re
 import sqlite3
 import threading
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import UTC, date, datetime
@@ -14,6 +14,7 @@ from datetime import UTC, date, datetime
 from meetingnotes.core import action_items, compare
 from meetingnotes.core.code_index import Symbol
 from meetingnotes.core.prompts import DEFAULT_TEMPLATES
+from meetingnotes.core.speaker_names import SpeakerNames, labels_in
 from meetingnotes.models import (
     ENGINE_NAMES,
     ME_LABEL,
@@ -30,6 +31,7 @@ from meetingnotes.models import (
     Job,
     LogseqPageRecord,
     Meeting,
+    MentionedLabel,
     NotePicture,
     OtherNote,
     Question,
@@ -460,22 +462,32 @@ def rename_speaker(
     meeting has makes the two one: the lines go to the one that had the name (the user's own speaker
     always stays), and that one is returned. ValueError when that would take "others" along, whose
     lines are everyone not told apart, or while the meeting is busy with a job that rewrites the
-    speakers."""
+    speakers. The label of the one that is gone stays known as the one that stays. A label only the
+    meeting's texts still have (see mentioned_labels) can be given to someone in the meeting."""
     conn.execute("BEGIN IMMEDIATE")
     try:
         row = conn.execute(
-            "SELECT id, is_me FROM speakers WHERE meeting_id = ? AND label = ?", (meeting_id, label)
+            "SELECT id, label, is_me FROM speakers WHERE meeting_id = ? AND label = ?", (meeting_id, label)
         ).fetchone()
-        if row is None:
-            raise KeyError(f"speaker {label!r}")
         other = _speaker_named(conn, meeting_id, display_name) if display_name else None
-        if other is not None and other["id"] != row["id"]:
+        if row is None:
+            if all(m.label != label for m in mentioned_labels(conn, meeting_id)):
+                raise KeyError(f"speaker {label!r}")
+            if other is None or other["label"] == OTHERS_LABEL:
+                raise ValueError("choose someone who is in the meeting")
+            _set_alias(conn, meeting_id, label, other["id"])
+            kept = other["id"]
+        elif other is not None and other["id"] != row["id"]:
             if OTHERS_LABEL in (label, other["label"]):
                 raise ValueError("“others” cannot be made one with someone else")
             if busy:
                 raise ValueError("the meeting is being processed; try again when it is done")
             keep, gone = (row, other) if row["is_me"] else (other, row)
             conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (keep["id"], gone["id"]))
+            conn.execute(
+                "UPDATE speaker_aliases SET speaker_id = ? WHERE speaker_id = ?", (keep["id"], gone["id"])
+            )
+            _set_alias(conn, meeting_id, gone["label"], keep["id"])
             conn.execute("DELETE FROM speakers WHERE id = ?", (gone["id"],))
             # The one that stays now has lines, whether or not it was added by hand.
             conn.execute(
@@ -493,6 +505,69 @@ def rename_speaker(
         raise
     kept_label = conn.execute("SELECT label FROM speakers WHERE id = ?", (kept,)).fetchone()[0]
     return next(s for s in list_speakers(conn, meeting_id) if s.label == kept_label)
+
+
+def _set_alias(conn: sqlite3.Connection, meeting_id: int, label: str, speaker_id: int) -> None:
+    conn.execute(
+        "INSERT INTO speaker_aliases (meeting_id, label, speaker_id) VALUES (?, ?, ?)"
+        " ON CONFLICT (meeting_id, label) DO UPDATE SET speaker_id = excluded.speaker_id",
+        (meeting_id, label, speaker_id),
+    )
+
+
+def _aliases(conn: sqlite3.Connection, meeting_id: int) -> dict[str, str]:
+    """Labels made one with someone else, and what is shown for that one now."""
+    rows = conn.execute(
+        "SELECT a.label, COALESCE(p.display_name, p.label) AS name FROM speaker_aliases a"
+        " JOIN speakers p ON p.id = a.speaker_id WHERE a.meeting_id = ?",
+        (meeting_id,),
+    )
+    return {r["label"]: r["name"] for r in rows}
+
+
+def speaker_names(conn: sqlite3.Connection, meeting_id: int) -> SpeakerNames:
+    """What to show for the "Speaker N" labels in the meeting's summary, action items and other texts."""
+    speakers = list_speakers(conn, meeting_id)
+    # A speaker the meeting has now comes before an old label of the same number.
+    names = _aliases(conn, meeting_id) | {s.label: s.display_name or s.label for s in speakers}
+    me = next((s.display_name for s in speakers if s.is_me and s.display_name), None)
+    return SpeakerNames(names, me)
+
+
+def mentioned_labels(conn: sqlite3.Connection, meeting_id: int) -> list[MentionedLabel]:
+    """The "Speaker N" labels in the latest summary and the action items that are no speaker of the
+    meeting any more, each with who it is when that is known."""
+    summary = latest_summary(conn, meeting_id)
+    found = labels_in(summary.body_markdown) if summary else set()
+    for row in conn.execute("SELECT task, owner FROM action_items WHERE meeting_id = ?", (meeting_id,)):
+        found |= labels_in(row["task"]) | labels_in(row["owner"] or "")
+    found -= {s.label for s in list_speakers(conn, meeting_id)}
+    aliases = _aliases(conn, meeting_id)
+    return [
+        MentionedLabel(label, aliases.get(label))
+        for label in sorted(found, key=lambda x: int(x.rsplit(" ", 1)[1]))
+    ]
+
+
+# Every text of a meeting that an engine wrote with the speaker labels of the time.
+_LABELLED_TEXTS = """
+SELECT body_markdown AS text FROM summaries WHERE meeting_id = :id
+UNION ALL SELECT task || ' | ' || COALESCE(owner, '') FROM action_items WHERE meeting_id = :id
+UNION ALL SELECT body_markdown || ' | ' || result_json FROM comparisons WHERE meeting_id = :id
+UNION ALL SELECT answer_markdown FROM questions WHERE meeting_id = :id AND answer_markdown IS NOT NULL
+UNION ALL SELECT body_markdown FROM code_insights WHERE meeting_id = :id AND body_markdown IS NOT NULL
+UNION ALL SELECT text || ' | ' || COALESCE(person, '') FROM decision_versions WHERE meeting_id = :id
+UNION ALL SELECT person || ' | ' || text FROM standup_found WHERE meeting_id = :id
+UNION ALL SELECT person || ' | ' || text FROM standup_entries WHERE meeting_id = :id
+"""
+
+
+def used_labels(conn: sqlite3.Connection, meeting_id: int) -> set[str]:
+    """Labels a new voice must not get: the meeting's texts, or someone it was made one with, have them."""
+    used = set(_aliases(conn, meeting_id))
+    for row in conn.execute(_LABELLED_TEXTS, {"id": meeting_id}):
+        used |= labels_in(row["text"])
+    return used
 
 
 def remove_speaker(conn: sqlite3.Connection, meeting_id: int, label: str) -> int:
@@ -1985,11 +2060,30 @@ _ACTION_ITEM_SELECT = (
 )
 
 
-def _action_item(row: sqlite3.Row) -> ActionItem:
+def _action_item(row: sqlite3.Row, names: SpeakerNames, people: set[str]) -> ActionItem:
     data = {k: row[k] for k in row.keys() if k != "match_key"}
+    data["task"] = names.in_text(data["task"])
+    if data["owner"] is not None:
+        data["owner"] = names.person(data["owner"])
+        data["owner_is_participant"] = data["owner"].strip().casefold() in people
     for flag in ("due_approximate", "done", "edited", "in_summary"):
         data[flag] = bool(data[flag])
     return ActionItem(**data)
+
+
+def _action_items(conn: sqlite3.Connection, rows: Iterable[sqlite3.Row]) -> list[ActionItem]:
+    """The items with the speakers' names put in, as everything outside this file sees them."""
+    known: dict[int, tuple[SpeakerNames, set[str]]] = {}
+    items: list[ActionItem] = []
+    for row in rows:
+        meeting_id = row["meeting_id"]
+        if meeting_id not in known:
+            people = {
+                s.display_name.strip().casefold() for s in list_speakers(conn, meeting_id) if s.display_name
+            }
+            known[meeting_id] = speaker_names(conn, meeting_id), people
+        items.append(_action_item(row, *known[meeting_id]))
+    return items
 
 
 def _due_columns(due_text: str | None, day: date) -> tuple[str | None, str | None, int]:
@@ -2019,13 +2113,15 @@ def sync_action_items(
             " ORDER BY position, id",
             (meeting_id,),
         ).fetchall()
+        # The new summary may have names where the one before had labels.
+        names = speaker_names(conn, meeting_id)
         waiting: dict[str, list[sqlite3.Row]] = {}
         for row in rows:
-            waiting.setdefault(row["match_key"], []).append(row)
+            waiting.setdefault(names.key(row["match_key"]), []).append(row)
         kept: set[int] = set()
         for position, item in enumerate(found):
             key = action_items.match_key(item.task)
-            same = waiting.get(key)
+            same = waiting.get(names.key(key))
             row = same.pop(0) if same else None
             due_date = item.due.date.isoformat() if item.due.date else None
             if row is None:
@@ -2130,9 +2226,6 @@ def list_action_items(
         where.append("a.done = 0")
     elif state == "done":
         where.append("a.done = 1")
-    if owner is not None:
-        where.append("lower(trim(a.owner)) = lower(trim(?))")
-        args.append(owner)
     if due_from:
         where.append("a.due_date >= ?")
         args.append(due_from)
@@ -2147,7 +2240,11 @@ def list_action_items(
         " ORDER BY a.done, CASE WHEN a.done THEN a.done_at END DESC, a.due_date IS NULL, a.due_date,"
         " g.started_at DESC, a.meeting_id, a.position, a.id"
     )
-    return [_action_item(r) for r in conn.execute(sql, args)]
+    items = _action_items(conn, conn.execute(sql, args).fetchall())
+    if owner is None:
+        return items
+    wanted = owner.strip().casefold()
+    return [i for i in items if (i.owner or "").strip().casefold() == wanted]
 
 
 def get_action_item(conn: sqlite3.Connection, meeting_id: int, item_id: int) -> ActionItem:
@@ -2156,7 +2253,7 @@ def get_action_item(conn: sqlite3.Connection, meeting_id: int, item_id: int) -> 
     ).fetchone()
     if row is None:
         raise KeyError(f"action item {item_id}")
-    return _action_item(row)
+    return _action_items(conn, [row])[0]
 
 
 def add_action_item(

@@ -14,6 +14,7 @@ const item = (fields: Partial<ActionItem> & { id: number }): ActionItem => ({
   source: 'summary',
   summary_id: 1,
   edited: false,
+  owner_is_participant: false,
   in_summary: true,
   created_at: '2026-12-01T09:00:00Z',
   updated_at: '2026-12-01T09:00:00Z',

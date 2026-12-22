@@ -17,9 +17,17 @@ What changed in each release of AfterWords, newest first. The format follows
 - The Differences tab is a plain list: each disagreement shows what the recording says first, then one
   row per answer to choose from.
 - Text is larger and a little heavier, most of all in summaries, notes and other reading text.
+- Choosing who has an action item lists everyone in the meeting, not only the name it has now.
+- Code is under Advanced in the settings, with a switch that hides the Code tab on meetings.
 
 ### Fixed
 
+- A name given to a speaker shows everywhere at once: in the summary, action items, decisions, answers
+  and exports, also when they were written before the speaker had a name. When two speakers are made
+  one, the old "Speaker 9" becomes that person too.
+- A "Speaker 9" left over from speakers made one in an earlier version can be given to the right person
+  under Participants.
+- Labelling the speakers again never gives a new voice a number that the summary uses for someone else.
 - The names of a meeting's tabs are no longer covered or cut off when the page is narrow.
 - A recording goes on when saving the audio fails for a moment, for example because the disk is full.
   Before, it stopped without saying so while the clock kept running. The recording bar and the small
