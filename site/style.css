@@ -162,20 +162,19 @@ h1 span { display: inline-block; }
 .shot { margin-top: clamp(36px, 5vw, 64px); }
 .shot img, .feature img { border-radius: 14px; outline: 1px solid var(--line); }
 
-/* Scrolling down shows more and more of a feature's picture, with its outline following the edge.
-   A browser without scroll-driven animation shows the whole picture. */
+/* A feature's picture flies in from below as it is scrolled into view. A browser without
+   scroll-driven animation shows it in place. */
 @supports (animation-timeline: --picture) {
   @media (prefers-reduced-motion: no-preference) {
-    .feature picture { position: relative; view-timeline: --picture; }
-    .feature img { outline: 0; }
-    .feature picture::after { content: ''; position: absolute; inset: 0; border-radius: 14px; outline: 1px solid var(--line); pointer-events: none; }
-    .feature img, .feature picture::after { animation: linear both; animation-timeline: --picture; animation-range: entry 40% cover 52%; }
-    .feature img { animation-name: show-picture; }
-    .feature picture::after { animation-name: show-outline; }
+    .feature picture { view-timeline: --picture; }
+    .feature img { animation: fly-in cubic-bezier(0.33, 0.5, 0.5, 1) both; animation-timeline: --picture; animation-range: cover 6% cover 45%; }
   }
 }
-@keyframes show-picture { from { clip-path: inset(0 0 78% 0 round 14px); } to { clip-path: inset(0 0 0 0 round 14px); } }
-@keyframes show-outline { from { bottom: 78%; } to { bottom: 0; } }
+@keyframes fly-in {
+  from { opacity: 0; transform: translateY(min(220px, 28vh)) scale(0.92); }
+  40% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
 
 .feature { display: grid; grid-template-columns: 1fr 2.3fr; gap: 32px 56px; align-items: center; margin-top: clamp(72px, 10vw, 136px); }
 .feature p { margin-top: 18px; }
