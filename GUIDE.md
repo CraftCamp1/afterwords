@@ -177,8 +177,22 @@ Settings > Export has the usual folder and can export many meetings at once.
   folder is chosen, a backup is made by itself every week while the app is open (you can pick every
   day or off), and the newest four of those are kept. If no backup has been made for 7 days, the side
   menu reminds you.
+- **Restore**, below it in the same place, goes back to a backup. Pick one from the list, or choose
+  **Look in another folder** when it is somewhere else, then **Restore**. AfterWords checks the backup
+  first and reloads when it is done. What you had is kept for 30 days: **Undo the restore** brings it
+  back. The list also has copies AfterWords makes by itself, once a day and before an upgrade. Those
+  hold your meetings but no audio, and they are on the same drive, so make backups too.
 - **Updates:** AfterWords looks for a new version once a day. When one is ready, the side menu says
   **Update ready**; choose **Restart and update** when it suits you. Settings > Updates can look now.
+
+## If your meetings cannot be opened
+
+If the file that holds your meetings is damaged or gone, AfterWords opens a page that says so and lists
+the copies it can find. Restore the newest one; if that does not work, try the one after it. If your
+backups are in another folder or on another drive, choose that folder. **Start without meetings** is for
+when there is no copy at all. The damaged file is kept for 30 days either way.
+
+If a restore does not work, AfterWords says why and leaves everything as it was.
 
 ## Good to know
 

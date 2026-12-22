@@ -4,6 +4,7 @@ fn main() {
         "connection",
         "service_status",
         "restart_service",
+        "restart_to_restore",
         "notes_flushed",
         "pick_folder",
         "pick_audio_file",

@@ -77,6 +77,19 @@ fn restart_service(shell: State<'_, Shell>) {
     }
 }
 
+/// Starts the service again, which puts a restore that is ready in place before it opens the database.
+#[tauri::command]
+fn restart_to_restore(shell: State<'_, Shell>) -> Result<(), String> {
+    if shell.recording.load(Ordering::SeqCst) {
+        return Err("A meeting is being recorded. Stop the recording first.".to_string());
+    }
+    if shell.quitting.load(Ordering::SeqCst) {
+        return Err("AfterWords is closing. The restore finishes at the next start.".to_string());
+    }
+    shell.service.start();
+    Ok(())
+}
+
 /// The folder picked in the Windows folder dialog, or nothing when it was cancelled. The page gets
 /// this one question, not the dialog plugin itself.
 #[tauri::command]
@@ -166,6 +179,7 @@ pub fn run() {
             connection,
             service_status,
             restart_service,
+            restart_to_restore,
             notes_flushed,
             pick_folder,
             pick_audio_file,

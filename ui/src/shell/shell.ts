@@ -10,6 +10,25 @@ export const getServiceStatus = () => invoke<ServiceStatus>('service_status')
 
 export const restartService = () => invoke<undefined>('restart_service')
 
+let restoring = false
+
+/** The page shows data that is about to be replaced: nothing typed in it may be saved after the restart. */
+export const isRestoring = () => restoring
+
+/** A browser tab cannot start the service again. */
+export const canRestartService = isTauri
+
+/** Starts the service again, which puts a prepared restore in place; the page then loads anew. */
+export const restartToRestore = () => {
+  restoring = true
+  return invoke<undefined>('restart_to_restore').catch((error: unknown) => {
+    restoring = false
+    throw error
+  })
+}
+
+export const reloadPage = () => window.location.reload()
+
 export const WIDGET_WINDOW = 'widget'
 
 /** From the recording widget: brings the main window forward. */

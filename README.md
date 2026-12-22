@@ -102,7 +102,9 @@ and remove the `MeetingNotes` entries in Credential Manager. The folder and the 
 earlier working name, MeetingNotes, so meetings recorded before the rename stay where they were.
 
 Settings has a backup of your meetings, settings and audio, made every week by itself once you choose a
-folder, and whenever you press Back up now. It does not include keys, and restoring is done by hand.
+folder, and whenever you press Back up now. It does not include keys. Restore, in the same place, goes back
+to a backup and can be undone for 30 days. The app also copies its database, without audio, once a day on
+the same drive.
 
 ## Limits
 

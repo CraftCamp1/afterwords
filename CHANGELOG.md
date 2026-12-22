@@ -6,6 +6,15 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Settings > Backup can restore a backup or one of the app's own copies of your meetings. Everything is
+  checked before anything changes, and what you had is kept for 30 days, so a restore can be undone.
+- When the file that holds your meetings is damaged or gone, AfterWords says so and offers the copies it
+  has, instead of not starting.
+- AfterWords copies its database once a day when something changed, and keeps the newest five copies.
+  They hold no audio and are on the same drive, so they do not replace a backup.
+
 ### Changed
 
 - New recording is in the side menu, under New meeting, and no longer lies over the page. When the side
@@ -29,6 +38,8 @@ What changed in each release of AfterWords, newest first. The format follows
 - A link to a part of a meeting no longer hides the part's heading under the tabs.
 - Voice control finds buttons by the text on them, such as the tags in the side menu, and small
   buttons and checkboxes are easier to hit.
+- Audio of a meeting that the database does not know, for example after a backup was put back by hand,
+  is set aside for 30 days instead of deleted at the start.
 - When the PC sleeps during a recording, the time it slept is left out. It used to be written as silence
   when the PC woke, which could be gigabytes after a night.
 - After a crash during a recording, one damaged sound track no longer costs the whole meeting: the other
