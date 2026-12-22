@@ -75,7 +75,7 @@ const SHOTS = [
     act: hideMenu,
     clip: async (page) => {
       const box = await page.getByRole('heading', { name: 'Differences' }).boundingBox()
-      return { x: 24, y: box.y - 20, width: 716, height: 562 }
+      return { x: 24, y: box.y - 20, width: 716, height: 446 }
     },
   },
 ]
