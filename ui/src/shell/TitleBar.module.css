@@ -48,7 +48,7 @@
   height: 32px;
   margin-left: 4px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   background: none;
   color: var(--muted);
   transition: background-color var(--hover-time), color var(--hover-time);

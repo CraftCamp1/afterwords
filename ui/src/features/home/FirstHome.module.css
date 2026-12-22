@@ -25,7 +25,7 @@
   gap: 8px;
   padding: 8px 16px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   font: inherit;
   font-weight: 600;
   cursor: pointer;

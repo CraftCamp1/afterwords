@@ -71,7 +71,7 @@
   width: 32px;
   height: 32px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   background: transparent;
   color: var(--muted);
 }
@@ -135,11 +135,11 @@
 
 .line {
   padding: 10px;
-  border-radius: 12px;
+  border-radius: var(--radius-row);
 }
 
 .focused {
-  background: var(--accent-tint);
+  background: var(--highlight);
 }
 
 .lineHead {
@@ -157,7 +157,7 @@
 /* The piece a search hit or a citation points at, inside its paragraph. */
 .cited {
   border-radius: 4px;
-  background: var(--accent-tint);
+  background: var(--highlight);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
