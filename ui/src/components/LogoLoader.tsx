@@ -1,7 +1,7 @@
 import styles from './LogoLoader.module.css'
 
 /** The logo as the wait sign: the sound moves, and the lines of text fill in one after another. */
-export function LogoLoader({ label }: { label: string }) {
+export function LogoLoader({ label, showLabel = false }: { label: string; showLabel?: boolean }) {
   return (
     <div className={styles.loader} role="status">
       <svg className={styles.mark} viewBox="0 0 32 32" aria-hidden="true">
@@ -17,7 +17,7 @@ export function LogoLoader({ label }: { label: string }) {
           <rect x="21" y="19" width="5" height="2" rx="1" />
         </g>
       </svg>
-      <span className="visually-hidden">{label}</span>
+      <span className={showLabel ? styles.label : 'visually-hidden'}>{label}</span>
     </div>
   )
 }

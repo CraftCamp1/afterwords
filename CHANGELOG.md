@@ -6,6 +6,11 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Quit closes the window at once, and the rest shuts down in the background. Before, a closing message
+  with grey placeholder lines showed over the page. Installing an update and other waits show the logo.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added
