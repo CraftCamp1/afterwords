@@ -353,3 +353,23 @@ def test_for_logseq_follows_the_setting_unless_parts_are_named():
 def test_for_logseq_sends_the_notes_of_a_meeting_without_a_summary():
     bare = replace(MEETING, summary=None)
     assert export.for_logseq(bare, None, "summary") == (bare, ("combined", "notes", "other_notes"))
+
+
+def test_text_from_a_model_or_other_people_loads_nothing_when_the_file_is_opened():
+    text = "![x](https://evil.example/a.png?q=words) <img src='https://evil.example/b'> <https://a.example>"
+    meeting = export.MeetingExport(
+        title="t", started_at=datetime(2026, 1, 2, 9, 0), duration_ms=1, tags=(), summary=text, notes="",
+        transcript=(), combined=text, other_notes=(("Kari", text),),
+    )
+    for out in (
+        export.render_markdown(meeting),
+        export.render_markdown(meeting, ["summary"]),
+        export.render_obsidian(meeting),
+        export.render_logseq_page(meeting, "p"),
+    ):
+        assert "![" not in out and "<img" not in out
+        assert "[x](https://evil.example/a.png?q=words)" in out
+    # A plain link and the person's own notes stay as written.
+    assert "<https://a.example>" in export.render_markdown(meeting)
+    own = export.render_markdown(replace(meeting, notes="![mine](a.png)"), ["notes"])
+    assert "![mine](a.png)" in own
