@@ -1560,6 +1560,12 @@ def create_app(
         )
         return [_action_item(i) for i in found]
 
+    @app.get("/people", operation_id="listPeople", tags=["action items"])
+    async def list_people() -> list[m.KnownPerson]:
+        """Everyone named as a participant of a meeting, to pick an owner from: those of the latest
+        meeting first. Voices without a name are left out."""
+        return [m.KnownPerson(**asdict(p)) for p in store.list_people(conn())]
+
     @app.post(
         "/meetings/{meeting_id}/action-items",
         operation_id="addActionItem",

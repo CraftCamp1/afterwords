@@ -955,7 +955,7 @@ class SettingsOut(BaseModel):
     default_engine: EngineName
     label_speakers_default: bool
     speaker_labels_max_minutes: int
-    show_code_tab: bool = Field(description="Show the Code tab on meetings while a code folder is linked")
+    code_tab: bool = Field(description="Show the Code tab on meetings while a code folder is linked")
     speaker_backend: SpeakerBackend = Field(
         description="sherpa-onnx: built in, no account (the default); pyannote: needs the speakers extra"
         " and a Hugging Face token"
@@ -1001,7 +1001,7 @@ class SettingsPatch(Request):
     default_engine: EngineName | MISSING = MISSING
     label_speakers_default: bool | MISSING = MISSING
     speaker_labels_max_minutes: Annotated[int, Field(ge=1, le=600)] | MISSING = MISSING
-    show_code_tab: bool | MISSING = MISSING
+    code_tab: bool | MISSING = MISSING
     speaker_backend: SpeakerBackend | MISSING = MISSING
     audio_retention_hours: Annotated[int, Field(ge=0, le=24)] | MISSING = MISSING
     stop_after_silence_min: SilenceMinutes | MISSING = MISSING
@@ -1775,6 +1775,16 @@ class ActionItem(BaseModel):
     )
     created_at: datetime
     updated_at: datetime
+
+
+class KnownPerson(BaseModel):
+    name: str = Field(
+        description="As named among the participants; the user is \"me\" until they have a name"
+    )
+    is_me: bool
+    meeting_ids: list[int] = Field(description="The meetings they were in, latest first")
+    last_meeting_title: str
+    last_meeting_started_at: datetime
 
 
 class ActionItemCreate(Request):

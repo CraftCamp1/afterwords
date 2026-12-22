@@ -24,8 +24,16 @@ afterEach(() => {
   localStorage.clear()
 })
 
-function renderApp(hash: string, scenario: Scenario = 'default', ...overrides: RequestHandler[]) {
-  const { server, db } = createMockServer(scenario)
+type Db = ReturnType<typeof createMockServer>['db']
+
+/** Names the voices of meeting 1. */
+const nameSpeakers = (db: Db) => {
+  for (const s of db.meetings.find((m) => m.id === 1)?.speakers ?? []) s.display_name = { 'Speaker 1': 'Kari', 'Speaker 2': 'Ola' }[s.label] ?? null
+}
+
+function renderApp(hash: string, start: Scenario | ((db: Db) => void) = 'default', ...overrides: RequestHandler[]) {
+  const { server, db } = createMockServer(typeof start === 'string' ? start : 'default')
+  if (typeof start !== 'string') start(db)
   server.listen({ onUnhandledFrame: 'error' })
   server.use(...overrides)
   resetClient()
@@ -143,7 +151,7 @@ describe('action items page', () => {
     await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
     const owner = screen.getByRole('combobox', { name: 'Owner' })
 
-    await user.selectOptions(owner, 'Speaker 1')
+    await user.selectOptions(owner, 'Unnamed speakers')
     expect(box(NO_DATE)).toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: OVERDUE })).not.toBeInTheDocument()
 
@@ -156,45 +164,93 @@ describe('action items page', () => {
   })
 
   it('offers only the owners with items under Open, Done or All, and keeps the one picked', async () => {
-    const { user } = renderApp('#/action-items')
+    const { user } = renderApp('#/action-items', nameSpeakers)
     await pageTitle()
     await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
     const names = () => within(screen.getByRole('combobox', { name: 'Owner' })).getAllByRole('option').map((o) => o.textContent)
-    expect(names()).toContain('Speaker 2')
+    await waitFor(() => expect(names()).toContain('Ola'))
 
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Owner' }), 'Speaker 1')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Owner' }), 'Kari')
     await user.click(show('Done'))
-    // Speaker 1 has nothing done, but stays while picked; Speaker 2 has nothing done either.
-    expect(names()).toContain('Speaker 1')
-    expect(names()).not.toContain('Speaker 2')
+    // Kari has nothing done, but stays while picked; Ola has nothing done either.
+    expect(names()).toContain('Kari')
+    expect(names()).not.toContain('Ola')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Owner' }), 'Everyone')
-    expect(names()).not.toContain('Speaker 1')
+    expect(names()).not.toContain('Kari')
+  })
+
+  it('filters by meeting, together with the owner', async () => {
+    const { db, user } = renderApp('#/action-items', nameSpeakers)
+    await pageTitle()
+    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    const owner = screen.getByRole('combobox', { name: 'Owner' })
+    const meeting = screen.getByRole('combobox', { name: 'Meeting' })
+    const options = (menu: HTMLElement) => within(menu).getAllByRole('option').map((o) => o.textContent)
+
+    await user.selectOptions(meeting, '1')
+    expect(box(NO_DATE)).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: OVERDUE })).not.toBeInTheDocument()
+    // Only the people of that meeting are left to choose from, and the other way round.
+    expect(options(owner)).toEqual(['Everyone', 'Kari', 'me', 'Ola'])
+    await user.selectOptions(owner, 'Kari')
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+    const title = db.meetings.find((m) => m.id === 1)?.title ?? ''
+    expect(options(meeting)).toEqual(['All meetings', expect.stringContaining(`${title}, `)])
+
+    await user.click(show('Done'))
+    expect(screen.getByText('Nothing done for Kari from this meeting yet.')).toBeInTheDocument()
+    await user.click(show('Open'))
+    await user.selectOptions(owner, 'Everyone')
+    await user.selectOptions(meeting, 'All meetings')
+    expect(box(OVERDUE)).toBeInTheDocument()
+  })
+
+  it('offers an item the people of its own meeting, and others by typing', async () => {
+    const { db, user } = renderApp('#/action-items', nameSpeakers)
+    await pageTitle()
+    const field = await screen.findByRole('combobox', { name: `Person for: ${OVERDUE}` }, WAIT)
+    await waitFor(() => expect(within(screen.getByRole('combobox', { name: 'Owner' })).getByRole('option', { name: 'Kari' })).toBeInTheDocument())
+    await user.click(field)
+    expect(screen.queryByRole('option', { name: /^Kari/ })?.closest('[role=listbox]') ?? null).toBeNull()
+    expect(field).toHaveAccessibleDescription('Type to find others')
+
+    await user.clear(field)
+    await user.type(field, 'kar')
+    const title = db.meetings.find((m) => m.id === 1)?.title ?? ''
+    const found = within(screen.getByRole('listbox', { name: 'People' })).getByRole('option')
+    expect(found).toHaveTextContent(`Kari ${title}, `)
+    await user.click(found)
+    await waitFor(() => expect(db.actionItems.find((i) => i.task === OVERDUE)?.owner).toBe('Kari'))
   })
 
   it('renames an owner on all their items, and takes another one off', async () => {
-    const { user } = renderApp('#/action-items')
+    const { user } = renderApp('#/action-items', nameSpeakers)
     await pageTitle()
     await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
     const owner = () => screen.getByRole('combobox', { name: 'Owner' })
     const names = () => within(owner()).getAllByRole('option').map((o) => o.textContent)
+    await waitFor(() => expect(names()).toContain('Kari'))
+    expect(screen.queryByRole('button', { name: /Rename or remove/ })).not.toBeInTheDocument()
+    // Unnamed speakers are different people in each meeting, so there is no one to rename.
+    await user.selectOptions(owner(), 'Unnamed speakers')
     expect(screen.queryByRole('button', { name: /Rename or remove/ })).not.toBeInTheDocument()
 
-    await user.selectOptions(owner(), 'Speaker 1')
-    await user.click(screen.getByRole('button', { name: 'Rename or remove Speaker 1' }))
+    await user.selectOptions(owner(), 'Kari')
+    await user.click(screen.getByRole('button', { name: 'Rename or remove Kari' }))
     const dialog = await screen.findByRole('dialog')
     const field = within(dialog).getByRole('combobox', { name: 'New name' })
     await user.clear(field)
-    await user.type(field, 'Kari')
+    await user.type(field, 'Nora')
     await user.click(within(dialog).getByRole('button', { name: 'Rename' }))
-    await waitFor(() => expect(owner()).toHaveValue('Kari'))
+    await waitFor(() => expect(owner()).toHaveValue('Nora'))
     expect(box(NO_DATE)).toBeInTheDocument()
-    expect(names()).not.toContain('Speaker 1')
+    expect(names()).not.toContain('Kari')
 
-    await user.selectOptions(owner(), 'Speaker 2')
-    await user.click(screen.getByRole('button', { name: 'Rename or remove Speaker 2' }))
+    await user.selectOptions(owner(), 'Ola')
+    await user.click(screen.getByRole('button', { name: 'Rename or remove Ola' }))
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from all' }))
     await waitFor(() => expect(owner()).toHaveValue('*'))
-    expect(names()).not.toContain('Speaker 2')
+    expect(names()).not.toContain('Ola')
   })
 
   it('edits the task in its own column, and keeps the other columns as they are', async () => {

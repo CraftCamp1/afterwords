@@ -1,5 +1,5 @@
-import type { ActionItem } from '../api/types'
-import { dueGroup, dueHint, filterItems, formatDay, groupItems, linesIn, NO_OWNER, openCount, ownersOf, setDate, withoutLines } from './actionItems'
+import type { ActionItem, KnownPerson } from '../api/types'
+import { dueGroup, dueHint, filterItems, formatDay, groupItems, linesIn, meetingsOf, NO_OWNER, openCount, ownersOf, peoplePicker, setDate, UNNAMED_VOICES, withoutLines } from './actionItems'
 
 const item = (fields: Partial<ActionItem> & { id: number }): ActionItem => ({
   meeting_id: 1,
@@ -64,9 +64,10 @@ describe('action item groups', () => {
 
   it('filters by owner whatever the case, or by no owner', () => {
     const items = [item({ id: 1, owner: 'me' }), item({ id: 2, owner: 'Me ' }), item({ id: 3 }), item({ id: 4, owner: 'Speaker 1', done: true })]
-    expect(ownersOf(items)).toEqual(['me', 'Speaker 1'])
+    expect(ownersOf(items)).toEqual(['me'])
     expect(filterItems(items, 'all', 'ME').map((i) => i.id)).toEqual([1, 2])
     expect(filterItems(items, 'all', NO_OWNER).map((i) => i.id)).toEqual([3])
+    expect(filterItems(items, 'all', UNNAMED_VOICES).map((i) => i.id)).toEqual([4])
     expect(openCount(items)).toBe(3)
     expect(openCount(undefined)).toBe(0)
   })
@@ -89,8 +90,49 @@ describe('owner as a name alone', () => {
       item({ id: 5, owner: 'Kari Nordmann' }),
       item({ id: 6, owner: 'the team', edited: true }),
     ]
-    expect(ownersOf(items)).toEqual(['Kari Nordmann', 'Speaker 2', 'the team'])
+    expect(ownersOf(items)).toEqual(['Kari Nordmann', 'the team'])
     expect(filterItems(items, 'all', NO_OWNER).map((i) => i.id)).toEqual([1, 2, 3])
+  })
+})
+
+describe('people to pick', () => {
+  const person = (name: string, meeting_ids: number[], is_me = false): KnownPerson => ({
+    name,
+    is_me,
+    meeting_ids,
+    last_meeting_title: `Meeting ${meeting_ids[0]}`,
+    last_meeting_started_at: '2031-12-01T09:00:00Z',
+  })
+
+  it('gives the people of the meeting first, and says where the others come from', () => {
+    const pick = peoplePicker(
+      [person('Mia', [2, 1], true), person('Ola', [1]), person('Kari', [1]), person('Nora', [2])],
+      [
+        item({ id: 1, meeting_id: 1, owner: 'Per' }),
+        item({ id: 2, meeting_id: 2, owner: 'KARI' }),
+        item({ id: 3, meeting_id: 1, owner: 'Speaker 1' }),
+        item({ id: 4, meeting_id: 1, owner: 'Speaker 1 (not sure)', edited: true }),
+        item({ id: 5, meeting_id: 1, owner: 'others' }),
+      ],
+    )
+    const here = (id: number) => pick(id).filter((p) => !p.from).map((p) => p.name)
+    expect(here(1)).toEqual(['Mia', 'Kari', 'Ola', 'Per'])
+    // Whoever has an item in a meeting can be picked there too.
+    expect(here(2)).toEqual(['Mia', 'Kari', 'Nora'])
+    expect(pick(1).filter((p) => p.from)).toEqual([{ name: 'Nora', from: expect.stringMatching(/^Meeting 2, .*2031/) as string }])
+  })
+})
+
+describe('meeting filter', () => {
+  it('lists each meeting once, latest first, with its day', () => {
+    const items = [
+      item({ id: 1, meeting_id: 1 }),
+      item({ id: 2, meeting_id: 2, meeting_started_at: '2026-12-08T09:00:00Z' }),
+      item({ id: 3, meeting_id: 1 }),
+    ]
+    expect(meetingsOf(items, TODAY).map((m) => m.id)).toEqual([2, 1])
+    expect(meetingsOf(items, TODAY)[0]?.label).toMatch(/^Weekly sync, .*8/)
+    expect(filterItems(items, 'all', null, undefined, 1).map((i) => i.id)).toEqual([1, 3])
   })
 })
 

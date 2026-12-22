@@ -2727,6 +2727,52 @@
         }
       }
     },
+    "/people": {
+      "get": {
+        "tags": [
+          "action items"
+        ],
+        "summary": "List People",
+        "description": "Everyone named as a participant of a meeting, to pick an owner from: those of the latest\nmeeting first. Voices without a name are left out.",
+        "operationId": "listPeople",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/KnownPerson"
+                  },
+                  "type": "array",
+                  "title": "Response Listpeople"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/meetings/{meeting_id}/action-items": {
       "post": {
         "tags": [
@@ -13129,6 +13175,45 @@
         ],
         "title": "Job"
       },
+      "KnownPerson": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "As named among the participants; the user is \"me\" until they have a name"
+          },
+          "is_me": {
+            "type": "boolean",
+            "title": "Is Me"
+          },
+          "meeting_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Meeting Ids",
+            "description": "The meetings they were in, latest first"
+          },
+          "last_meeting_title": {
+            "type": "string",
+            "title": "Last Meeting Title"
+          },
+          "last_meeting_started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Meeting Started At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "is_me",
+          "meeting_ids",
+          "last_meeting_title",
+          "last_meeting_started_at"
+        ],
+        "title": "KnownPerson"
+      },
       "LastBackup": {
         "properties": {
           "created_at": {
@@ -15889,9 +15974,9 @@
             "type": "integer",
             "title": "Speaker Labels Max Minutes"
           },
-          "show_code_tab": {
+          "code_tab": {
             "type": "boolean",
-            "title": "Show Code Tab",
+            "title": "Code Tab",
             "description": "Show the Code tab on meetings while a code folder is linked"
           },
           "speaker_backend": {
@@ -16031,7 +16116,7 @@
           "default_engine",
           "label_speakers_default",
           "speaker_labels_max_minutes",
-          "show_code_tab",
+          "code_tab",
           "speaker_backend",
           "audio_retention_hours",
           "stop_after_silence_min",
@@ -16082,9 +16167,9 @@
             "minimum": 1.0,
             "title": "Speaker Labels Max Minutes"
           },
-          "show_code_tab": {
+          "code_tab": {
             "type": "boolean",
-            "title": "Show Code Tab"
+            "title": "Code Tab"
           },
           "speaker_backend": {
             "type": "string",

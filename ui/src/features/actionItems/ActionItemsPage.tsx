@@ -10,10 +10,14 @@ import {
   filterItems,
   GROUP_TITLES,
   groupItems,
+  isUnnamedVoice,
+  meetingsOf,
   NO_OWNER,
   ownerOf,
   ownersOf,
+  UNNAMED_VOICES,
   type Group,
+  type PersonChoice,
   type StateFilter,
 } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
@@ -23,6 +27,7 @@ import { SidebarButton } from '../sidebar/Sidebar'
 import { ActionItemRow, MAX_FIELD_CHARS } from './ActionItemRow'
 import styles from './ActionItems.module.css'
 import { useColumnSizing } from './useColumnSizing'
+import { usePeopleToPick } from './usePeopleToPick'
 import { useTicks } from './useTicks'
 
 const STATES: { value: StateFilter; label: string }[] = [
@@ -32,6 +37,7 @@ const STATES: { value: StateFilter; label: string }[] = [
 ]
 
 const TITLE_ID = 'action-items-title'
+const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
 const focusTitle = () => document.getElementById(TITLE_ID)?.focus()
 
 /** Action items across meetings. */
@@ -39,22 +45,30 @@ export function ActionItemsPage() {
   const items = useActionItems({})
   const [state, setState] = useState<StateFilter>('open')
   const [owner, setOwner] = useState<string | null>(null)
-  const filterKey = `${state}|${owner ?? ''}`
+  const [meeting, setMeeting] = useState<number | null>(null)
+  const filterKey = `${state}|${owner ?? '*'}|${meeting ?? ''}`
   const ticks = useTicks(filterKey)
   const [announcement, setAnnouncement] = useState('')
   const today = useToday()
   const ownerId = useId()
+  const meetingFieldId = useId()
 
   const all = useMemo(() => items.data ?? [], [items.data])
   const owners = useMemo(() => ownersOf(all), [all])
-  // A chosen owner whose items are all gone stops filtering.
-  const shownOwner = owner === null || owner === NO_OWNER || owners.some((o) => o.toLocaleLowerCase() === owner.toLocaleLowerCase()) ? owner : null
-  const shown = filterItems(all, state, shownOwner, ticks.doneAs)
-  // The menu offers only owners with items under Open, Done or All; the one picked stays.
-  const inState = filterItems(all, state, null, ticks.doneAs)
-  const menuOwners = ownersOf(inState)
-  if (shownOwner && shownOwner !== NO_OWNER && !menuOwners.some((o) => o.toLocaleLowerCase() === shownOwner.toLocaleLowerCase())) menuOwners.push(shownOwner)
-  const anyWithoutOwner = inState.some((i) => !ownerOf(i)) || shownOwner === NO_OWNER
+  // A chosen owner or meeting whose items are all gone stops filtering.
+  const shownOwner = owner === null || owner === NO_OWNER || owner === UNNAMED_VOICES || owners.some((o) => sameName(o, owner)) ? owner : null
+  const shownMeeting = meeting !== null && all.some((i) => i.meeting_id === meeting) ? meeting : null
+  const shown = filterItems(all, state, shownOwner, ticks.doneAs, shownMeeting)
+  // Each menu offers only what has items under Open, Done or All and the other menu; the one picked stays.
+  const inMeeting = filterItems(all, state, null, ticks.doneAs, shownMeeting)
+  const menuOwners = ownersOf(inMeeting)
+  const pickedPerson = shownOwner !== null && shownOwner !== NO_OWNER && shownOwner !== UNNAMED_VOICES ? shownOwner : null
+  if (pickedPerson && !menuOwners.some((o) => sameName(o, pickedPerson))) menuOwners.push(pickedPerson)
+  const anyUnnamed = inMeeting.some((i) => isUnnamedVoice(ownerOf(i))) || shownOwner === UNNAMED_VOICES
+  const anyWithoutOwner = inMeeting.some((i) => !ownerOf(i)) || shownOwner === NO_OWNER
+  const ofOwner = filterItems(all, state, shownOwner, ticks.doneAs)
+  const menuMeetings = meetingsOf(all.filter((i) => i.meeting_id === shownMeeting || ofOwner.includes(i)), today)
+  const peopleFor = usePeopleToPick()
   const groups = groupItems(shown, today, ticks.doneAs)
   // Picking several to delete: null while the list is the usual one.
   const [picked, setPicked] = useState<ReadonlySet<number> | null>(null)
@@ -98,12 +112,12 @@ export function ActionItemsPage() {
                   </button>
                 ))}
               </div>
-              {(menuOwners.length > 0 || anyWithoutOwner) && (
-                <div className={styles.ownerField}>
+              {(menuOwners.length > 0 || anyUnnamed || anyWithoutOwner) && (
+                <div className={styles.filterField}>
                   <label htmlFor={ownerId}>Owner</label>
                   <select
                     id={ownerId}
-                    className={cx(controls.select, styles.ownerSelect)}
+                    className={cx(controls.select, styles.filterSelect)}
                     value={shownOwner ?? '*'}
                     onChange={(e) => setOwner(e.target.value === '*' ? null : e.target.value)}
                   >
@@ -113,20 +127,39 @@ export function ActionItemsPage() {
                         {o}
                       </option>
                     ))}
+                    {anyUnnamed && <option value={UNNAMED_VOICES}>Unnamed speakers</option>}
                     {anyWithoutOwner && <option value={NO_OWNER}>No owner</option>}
                   </select>
-                  {shownOwner && shownOwner !== NO_OWNER && (
+                  {pickedPerson && (
                     <OwnerEdit
-                      key={shownOwner}
-                      owner={shownOwner}
-                      items={all.filter((i) => ownerOf(i).toLocaleLowerCase() === shownOwner.toLocaleLowerCase())}
-                      others={owners.filter((o) => o.toLocaleLowerCase() !== shownOwner.toLocaleLowerCase())}
+                      key={pickedPerson}
+                      owner={pickedPerson}
+                      items={all.filter((i) => sameName(ownerOf(i), pickedPerson))}
+                      others={owners.filter((o) => !sameName(o, pickedPerson))}
                       onDone={(next, changed) => {
                         setOwner(next)
                         setAnnouncement(`${changed} ${changed === 1 ? 'action item' : 'action items'} changed.`)
                       }}
                     />
                   )}
+                </div>
+              )}
+              {menuMeetings.length > 0 && (
+                <div className={styles.filterField}>
+                  <label htmlFor={meetingFieldId}>Meeting</label>
+                  <select
+                    id={meetingFieldId}
+                    className={cx(controls.select, styles.filterSelect)}
+                    value={shownMeeting ?? '*'}
+                    onChange={(e) => setMeeting(e.target.value === '*' ? null : Number(e.target.value))}
+                  >
+                    <option value="*">All meetings</option>
+                    {menuMeetings.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
               {shown.length > 0 && (
@@ -162,7 +195,7 @@ export function ActionItemsPage() {
               <span className={styles.columnDay}>Date</span>
             </div>
           )}
-          {items.data && groups.length === 0 && <p className={styles.empty}>{emptyText(all, state, shownOwner)}</p>}
+          {items.data && groups.length === 0 && <p className={styles.empty}>{emptyText(all, state, shownOwner, shownMeeting !== null)}</p>}
           {picked && (
             <ul className={styles.list} aria-label="Action items to select">
               {shown.map((item) => (
@@ -194,7 +227,7 @@ export function ActionItemsPage() {
               // On Done, the done items are the list itself.
               collapsible={group.key === 'done' && state !== 'done'}
               today={today}
-              owners={owners}
+              peopleFor={peopleFor}
               ticks={ticks}
               onDeleted={() => setAnnouncement('Action item deleted.')}
             />
@@ -285,7 +318,7 @@ interface OwnerEditProps {
   onDone: (next: string | null, changed: number) => void
 }
 
-/** Renames an owner on all their items, or takes them off; "me" into a name, or a speaker label away. */
+/** Renames an owner on all their items, or takes them off. */
 function OwnerEdit({ owner, items, others, onDone }: OwnerEditProps) {
   const { update } = useActionItemActions()
   const [open, setOpen] = useState(false)
@@ -369,26 +402,27 @@ function OwnerEdit({ owner, items, others, onDone }: OwnerEditProps) {
   )
 }
 
-function emptyText(all: readonly ActionItem[], state: StateFilter, owner: string | null): string {
+function emptyText(all: readonly ActionItem[], state: StateFilter, owner: string | null, inMeeting: boolean): string {
   if (all.length === 0) {
     return `No action items yet. They are taken from each meeting's summary, and you can add your own on a meeting's page.`
   }
-  const who = owner === null ? '' : owner === NO_OWNER ? ' without an owner' : ` for ${owner}`
-  if (state === 'open') return `Nothing open${who}. Everything is done.`
-  if (state === 'done') return `Nothing done${who} yet.`
-  return `No action items${who}.`
+  const who = owner === null ? '' : owner === NO_OWNER ? ' without an owner' : owner === UNNAMED_VOICES ? ' for unnamed speakers' : ` for ${owner}`
+  const where = inMeeting ? ' from this meeting' : ''
+  if (state === 'open') return `Nothing open${who}${where}. Everything is done.`
+  if (state === 'done') return `Nothing done${who}${where} yet.`
+  return `No action items${who}${where}.`
 }
 
 interface GroupProps {
   group: Group
   collapsible: boolean
   today: Date
-  owners: readonly string[]
+  peopleFor: (meetingId: number) => PersonChoice[]
   ticks: ReturnType<typeof useTicks>
   onDeleted: () => void
 }
 
-function GroupView({ group, collapsible, today, owners, ticks, onDeleted }: GroupProps) {
+function GroupView({ group, collapsible, today, peopleFor, ticks, onDeleted }: GroupProps) {
   const [open, setOpen] = useState(false)
   const headingId = useId()
   const listId = useId()
@@ -426,7 +460,7 @@ function GroupView({ group, collapsible, today, owners, ticks, onDeleted }: Grou
               <ItemRow
                 item={item}
                 today={today}
-                owners={owners}
+                people={peopleFor(item.meeting_id)}
                 ticks={ticks}
                 onDeleted={() => {
                   onDeleted()
@@ -446,7 +480,7 @@ function GroupView({ group, collapsible, today, owners, ticks, onDeleted }: Grou
   )
 }
 
-function ItemRow({ item, today, owners, ticks, onDeleted }: { item: ActionItem; today: Date; owners: readonly string[]; ticks: ReturnType<typeof useTicks>; onDeleted: () => void }) {
+function ItemRow({ item, today, people, ticks, onDeleted }: { item: ActionItem; today: Date; people: readonly PersonChoice[]; ticks: ReturnType<typeof useTicks>; onDeleted: () => void }) {
   const { update, remove } = useActionItemActions()
   return (
     <ActionItemRow
@@ -454,7 +488,7 @@ function ItemRow({ item, today, owners, ticks, onDeleted }: { item: ActionItem; 
       done={item.done}
       today={today}
       showMeeting
-      owners={owners}
+      people={people}
       onTick={(done) => ticks.tick(item, done)}
       onSave={(patch) => update.mutateAsync({ item, patch })}
       onDelete={() => remove.mutateAsync(item).then(onDeleted)}

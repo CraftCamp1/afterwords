@@ -18,6 +18,7 @@ afterEach(() => {
 
 function renderApp(hash: string, prepare?: (db: ReturnType<typeof createMockServer>['db']) => void) {
   const { server, db } = createMockServer('default')
+  db.settings.code_tab = true
   prepare?.(db)
   server.listen({ onUnhandledFrame: 'error' })
   resetClient()
