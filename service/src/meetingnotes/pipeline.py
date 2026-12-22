@@ -12,6 +12,7 @@ from meetingnotes.config import Settings
 from meetingnotes.core import ask as ask_notes
 from meetingnotes.core import code_insights as insights
 from meetingnotes.core import compare as compare_notes
+from meetingnotes.core import titles
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.speakers import assign_speakers, drop_minor_speakers, fill_gaps, final_labels
@@ -265,6 +266,19 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         **writer(ctx.settings, engine.name),
     )
     log.info("meeting %d summarized with %s (%d chars)", meeting_id, engine.name, len(body))
+    if titles.is_default(meeting.title):
+        try:
+            answer = engine.complete(
+                system=titles.TITLE_SYSTEM,
+                user=titles.title_message(body),
+                max_output_tokens=titles.OUTPUT_TOKENS,
+            )
+            title = titles.parse(answer)
+            named = title is not None and store.replace_title(ctx.conn, meeting_id, meeting.title, title)
+            log.info("meeting %d named from its summary: %s", meeting_id, named)
+        except Exception as exc:
+            # The summary stands; the meeting keeps the title it had.
+            log.warning("meeting %d: no title: %s", meeting_id, type(exc).__name__)
     try:
         judged = decisions.judge(ctx.conn, meeting_id, engine)
         logged = decisions.log_found_if_new(ctx.conn, meeting_id)

@@ -49,6 +49,15 @@
   scrollbar-width: none;
 }
 
+/* Room for the arrow, so it never covers a name. */
+.moreLeft {
+  margin-left: 30px;
+}
+
+.moreRight {
+  margin-right: 30px;
+}
+
 /* Names that still do not fit fade out at the edge they continue past. */
 @supports (animation-timeline: scroll()) {
   .tabs {
@@ -77,7 +86,7 @@
   border-bottom: 2px solid transparent;
   background: none;
   color: var(--muted);
-  font-size: var(--fs-ui);
+  font-size: var(--fs-label);
   font-weight: 500;
   white-space: nowrap;
 }

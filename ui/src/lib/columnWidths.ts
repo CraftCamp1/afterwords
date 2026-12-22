@@ -2,7 +2,7 @@ export type Column = 'owner' | 'due' | 'meeting'
 export type ColumnWidths = Record<Column, number>
 
 export const COLUMN_WIDTHS_KEY = 'meetingnotes.actionItemColumns'
-export const COLUMN_DEFAULTS: ColumnWidths = { owner: 116, due: 104, meeting: 170 }
+export const COLUMN_DEFAULTS: ColumnWidths = { owner: 116, due: 120, meeting: 170 }
 export const COLUMN_MIN = 80
 export const COLUMN_MAX = 420
 const COLUMNS: readonly Column[] = ['owner', 'due', 'meeting']

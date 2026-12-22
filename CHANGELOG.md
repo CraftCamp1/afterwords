@@ -6,13 +6,19 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A recording you have not named gets a title from its summary. A title you typed is never changed.
+
 ### Changed
 
 - Export on the Decision log page opens the same dialog as a meeting's Export, and remembers what you
   chose last.
+- Text is larger and a little heavier, most of all in summaries, notes and other reading text.
 
 ### Fixed
 
+- The names of a meeting's tabs are no longer covered or cut off when the page is narrow.
 - A very long line of brackets in notes or a summary no longer slows the app down.
 
 ## [0.1.1] - 2026-12-21

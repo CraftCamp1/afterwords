@@ -36,6 +36,20 @@
   background: var(--bg);
 }
 
+/* Too narrow for the tabs and the buttons side by side: the tabs get the whole row, the buttons the next. */
+@container meeting (max-width: 620px) {
+  .tabRow {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    border-bottom: 0;
+  }
+
+  .tabRow > [data-tabs] {
+    flex-basis: 100%;
+    border-bottom: 1px solid var(--hair);
+  }
+}
+
 .right {
   display: flex;
   flex: none;

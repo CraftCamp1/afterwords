@@ -208,7 +208,7 @@
 }
 
 .columnDue {
-  width: var(--col-due, 104px);
+  width: var(--col-due, 120px);
 }
 
 .columnMeeting {
@@ -355,7 +355,7 @@
   align-items: center;
   gap: 6px;
   flex: none;
-  width: var(--col-due, 104px);
+  width: var(--col-due, 120px);
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -456,7 +456,7 @@
   }
 
   .date {
-    width: 104px;
+    width: 120px;
   }
 
   .meetingLink {
