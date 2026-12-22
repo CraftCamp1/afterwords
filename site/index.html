@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The page loads only its own files, and asks GitHub which release is the newest. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; script-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'" />
+    <title>AfterWords: meeting notes on your own PC</title>
+    <meta name="description" content="A free Windows app that records a meeting, transcribes it on your PC and writes a summary with decisions and action items." />
+    <meta property="og:title" content="AfterWords" />
+    <meta property="og:description" content="A free Windows app that records a meeting, transcribes it on your PC and writes a summary with decisions and action items." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://miapb.github.io/afterwords/" />
+    <meta property="og:image" content="https://miapb.github.io/afterwords/images/meeting-light.webp" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css" />
+    <script src="release.js" defer></script>
+    <script src="speech.js" type="module"></script>
+    <script src="steps.js" type="module"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the content</a>
+
+    <header class="top">
+      <div class="wrap">
+        <a class="name" href="index.html">
+          <svg viewBox="4 6 25 20" aria-hidden="true">
+            <g class="sound"><rect x="5" y="13" width="2" height="6" rx="1" /><rect x="9" y="10" width="2" height="12" rx="1" /><rect x="13" y="7" width="2" height="18" rx="1" /><rect x="17" y="11" width="2" height="10" rx="1" /></g>
+            <g fill="currentColor"><rect x="21" y="11" width="7" height="2" rx="1" /><rect x="21" y="15" width="7" height="2" rx="1" opacity=".75" /><rect x="21" y="19" width="5" height="2" rx="1" opacity=".5" /></g>
+          </svg>
+          AfterWords
+        </a>
+        <nav aria-label="Main">
+          <a href="#features">Features</a>
+          <a href="#privacy">Privacy</a>
+          <a href="#start">Get started</a>
+          <a href="guide.html">Guide</a>
+          <a href="#questions">Questions</a>
+        </nav>
+        <a class="button" data-download href="https://github.com/miapb/afterwords/releases/latest">Download</a>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="wrap hero">
+        <h1>Get your meeting summary AfterWords.</h1>
+        <div class="offer">
+          <p class="lead">
+            AfterWords records your meeting, transcribes it on your own PC and writes a summary with the
+            decisions and action items. No bot joins the call.
+          </p>
+          <a class="button" data-download href="https://github.com/miapb/afterwords/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1 1h6.5v6.5H1zM8.5 1H15v6.5H8.5zM1 8.5h6.5V15H1zM8.5 8.5H15V15H8.5z" /></svg> Download for Windows</a>
+          <p class="meta"><span data-release hidden></span> Free and open source, for 64‑bit Windows 10 and 11.</p>
+        </div>
+      </section>
+
+      <!-- The logo, drawn large. speech.js starts it; the styles alone show its last frame. -->
+      <section class="wrap logo" aria-label="Example: what was said becomes notes">
+        <div class="mark">
+          <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="lines">
+            <p>
+              <span class="said" aria-hidden="true">The launch isn’t ready.</span>
+              <span class="written"><b>Decision:</b> move the launch</span>
+              <i></i>
+            </p>
+            <p>
+              <span class="said" aria-hidden="true">Then let’s move it.</span>
+              <span class="written"><b>To do:</b> update the plan</span>
+              <i></i>
+            </p>
+            <p>
+              <span class="said" aria-hidden="true">Makes sense.</span>
+              <span class="written"><b>Open:</b> which date?</span>
+              <i></i>
+            </p>
+          </div>
+        </div>
+        <button type="button" hidden>Pause</button>
+      </section>
+
+      <section class="wrap how">
+        <h2>Talk now, read later</h2>
+        <p class="lead">
+          Start a recording and hold the meeting as usual. AfterWords hears your microphone and the sound your
+          PC plays, so it should work with Teams, Zoom and Google Meet. When you stop, it writes the transcript
+          and the summary. Claude can write the summary, or a free model on your own PC, or another engine you
+          choose.
+        </p>
+      </section>
+      <figure class="wrap shot">
+        <picture>
+          <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/meeting-phone-dark.webp" width="1480" height="1368" />
+          <source media="(max-width: 700px)" srcset="images/meeting-phone-light.webp" width="1480" height="1368" />
+          <source media="(prefers-color-scheme: dark)" srcset="images/meeting-dark.webp" />
+          <img src="images/meeting-light.webp" width="2700" height="1194" alt="A meeting in AfterWords: the summary with its decisions, and the transcript beside it." />
+        </picture>
+      </figure>
+
+      <!-- On a wide screen steps.js keeps this in place and changes the picture while you scroll. -->
+      <section class="steps" id="features">
+        <h2 class="wrap">Useful long after the meeting</h2>
+        <div class="track">
+          <div class="wrap stage">
+          <article class="feature">
+            <div>
+              <h3>“Didn’t we decide this already?”</h3>
+              <p>
+                Meetings that belong together share a decision log. New decisions go in by themselves. When a later
+                meeting changes or drops one, you confirm it, and the log keeps what was agreed before, when, and in
+                which meeting. Export it to Word, Markdown or PDF for people who weren’t there.
+              </p>
+            </div>
+            <picture>
+              <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/decision-log-phone-dark.webp" width="1380" height="1400" />
+              <source media="(max-width: 700px)" srcset="images/decision-log-phone-light.webp" width="1380" height="1400" />
+              <source media="(prefers-color-scheme: dark)" srcset="images/decision-log-dark.webp" />
+              <img src="images/decision-log-light.webp" width="1776" height="1244" loading="lazy" alt="A decision log. The release ships in March is marked as changed once, with its history: agreed for February in November, changed in December. Another decision is dropped, and a third still stands." />
+            </picture>
+          </article>
+
+          <article class="feature flip">
+            <div>
+              <h3>One list of what people said they would do</h3>
+              <p>
+                Action items from every meeting land on one page, with who took them and when they are due.
+              </p>
+            </div>
+            <picture>
+              <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/action-items-phone-dark.webp" width="1212" height="1444" />
+              <source media="(max-width: 700px)" srcset="images/action-items-phone-light.webp" width="1212" height="1444" />
+              <source media="(prefers-color-scheme: dark)" srcset="images/action-items-dark.webp" />
+              <img src="images/action-items-light.webp" width="1976" height="1282" loading="lazy" alt="The Action items page, with tasks grouped as overdue, later and no date." />
+            </picture>
+          </article>
+
+          <article class="feature">
+            <div>
+              <h3>Two people took notes, and they disagree</h3>
+              <p>
+                Paste in a colleague's notes and AfterWords shows where they differ from yours, with what was said
+                in the recording. You choose what is right, and get one combined summary.
+              </p>
+            </div>
+            <picture>
+              <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/differences-phone-dark.webp" width="1320" height="946" />
+              <source media="(max-width: 700px)" srcset="images/differences-phone-light.webp" width="1320" height="946" />
+              <source media="(prefers-color-scheme: dark)" srcset="images/differences-dark.webp" />
+              <img src="images/differences-light.webp" width="1432" height="892" loading="lazy" alt="The Differences tab: you wrote six weeks, a colleague wrote four weeks, and the recording supports four." />
+            </picture>
+          </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap also">
+        <h2>Also in the app</h2>
+        <ul>
+          <li><b>Ask about a meeting</b> The answer points to the lines in the transcript it builds on.</li>
+          <li><b>Standup log</b> Each person’s done, next and blockers, day by day, with the ones that keep coming back.</li>
+          <li><b>Search everything</b> Transcripts, summaries and notes from all your meetings.</li>
+          <li><b>Take it with you</b> Word, PDF, Markdown, Obsidian and Logseq.</li>
+          <li><b>Notes without a recording</b> Write your own, with screenshots in them.</li>
+          <li><b>Find it in the code</b> Link a folder with code, and see the places a meeting talked about.</li>
+        </ul>
+      </section>
+
+      <section class="privacy" id="privacy">
+        <div class="wrap">
+          <h2>The sound never leaves your PC. The text might.</h2>
+          <p class="lead">
+            There is no AfterWords server, no account and no usage reporting.
+          </p>
+
+          <div class="sides">
+            <div>
+              <h3>Stays on your PC</h3>
+              <ul>
+                <li>The recording</li>
+                <li>Turning speech into text</li>
+                <li>Telling speakers apart</li>
+                <li>Your saved meetings</li>
+              </ul>
+            </div>
+            <div>
+              <h3>Goes online</h3>
+              <ul>
+                <li>The text of a meeting, to the engine you chose for summaries. With Ollama on your PC, it never leaves</li>
+                <li>Two one-time model downloads and a daily check for a new version</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="folds">
+            <details>
+              <summary>Everything that leaves your PC, and when</summary>
+              <table aria-label="What leaves your PC, and when">
+                <thead>
+                  <tr><th scope="col">What</th><th scope="col">Goes to</th><th scope="col">When</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Transcript and notes, as text, with the meeting’s title, date and length</th><td>The engine you chose. With Ollama on your PC, nowhere</td><td>When a summary, a title or a comparison is written, and when you ask a question</td></tr>
+                  <tr><th scope="row">Pieces of code from folders you linked, with the summary</th><td>The engine you chose</td><td>Only when you press “Write code insights”</td></tr>
+                  <tr><th scope="row">Exports and backups</th><td>The folder you picked. Backups include the audio</td><td>When you export, and on the backup schedule</td></tr>
+                  <tr><th scope="row">A request for the speech model</th><td>Hugging Face</td><td>Once, before your first transcript</td></tr>
+                  <tr><th scope="row">A request for the speaker model</th><td>GitHub</td><td>Once, if you use “Label speakers”</td></tr>
+                  <tr><th scope="row">A check for a new version</th><td>GitHub</td><td>Once a day while the app is open</td></tr>
+                </tbody>
+              </table>
+            </details>
+            <details>
+              <summary>What is kept, and how long</summary>
+              <p>
+                The audio is deleted 24 hours after it is transcribed, unless you change that. Meetings stay
+                until you delete them. Deleting one removes its recording, transcript, notes and summaries from
+                the app, but not from backups and exports you made. The app’s own copies, without audio, can
+                hold it until newer ones replace them, and what a restore set aside is kept for 30 days.
+              </p>
+            </details>
+            <details>
+              <summary>Who can read your meetings</summary>
+              <p>
+                Anyone who can sign in to your Windows account, because the app does not encrypt its files. Turn
+                on device encryption in Windows, so a lost PC doesn’t expose your meetings. If your backup folder
+                is synced or shared, the backups are too.
+              </p>
+            </details>
+            <details>
+              <summary>Where your engine keys are kept</summary>
+              <p>
+                Engine keys are kept in Windows Credential Manager, never in a file. They stay there after you
+                uninstall, so remove them in Settings first.
+              </p>
+            </details>
+            <details>
+              <summary>What is up to you</summary>
+              <p>
+                You decide what is recorded and where the text goes. Ask the others before you record. What an
+                online engine does with the text is set by that company’s own terms.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap start" id="start">
+        <h2>Get started</h2>
+        <ol>
+          <li>
+            <h3>Download and open the installer</h3>
+            <p>It takes about 450 MB, installs for your user only and needs no administrator rights.</p>
+            <a class="button" data-download href="https://github.com/miapb/afterwords/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1 1h6.5v6.5H1zM8.5 1H15v6.5H8.5zM1 8.5h6.5V15H1zM8.5 8.5H15V15H8.5z" /></svg> Download for Windows</a>
+          </li>
+          <li>
+            <h3>Get past the Windows warning</h3>
+            <p>
+              Windows will probably say “Windows protected your PC”, because the installer is not code signed
+              yet. Choose <b>More info</b>, then <b>Run anyway</b>. Only do this for a file you got from this
+              page or from the project on GitHub.
+            </p>
+            <details>
+              <summary>Check that the file is the real one</summary>
+              <p>In PowerShell, in the folder you downloaded to, run:</p>
+              <pre tabindex="0"><code>Get-FileHash .\AfterWords_*_x64-setup.exe -Algorithm SHA256</code></pre>
+              <p>
+                The hash should match the one in <code>SHA256SUMS.txt</code> on the
+                <a href="https://github.com/miapb/afterwords/releases/latest">release page</a>.
+              </p>
+            </details>
+          </li>
+          <li>
+            <h3>Choose what writes your summaries</h3>
+            <p>The app asks the first time you open it. You can change it later in Settings.</p>
+            <details>
+              <summary>Claude: quickest to set up, you pay for what you use</summary>
+              <ol>
+                <li>Make an account at <a href="https://platform.claude.com">platform.claude.com</a> and add credit under Billing.</li>
+                <li>Under Limits, set a monthly spend limit, so a leaked key can’t cost more than that.</li>
+                <li>Under API keys, create a key and copy it.</li>
+                <li>In AfterWords, choose <b>Claude (API key)</b> and paste it.</li>
+              </ol>
+            </details>
+            <details>
+              <summary>Ollama: free, and the text stays on your PC</summary>
+              <p>It is slower, and it needs a strong PC.</p>
+              <ol>
+                <li>Install Ollama from <a href="https://ollama.com">ollama.com</a> and start it.</li>
+                <li>In a terminal, get a model, for example <code>ollama pull qwen3:14b</code>.</li>
+                <li>In AfterWords, choose <b>Ollama on this PC</b> and type the model’s name.</li>
+              </ol>
+            </details>
+            <details>
+              <summary>OpenAI, Mistral, Groq and similar</summary>
+              <p>
+                Choose the OpenAI-compatible engine. Buttons fill in the address of the common services. You add
+                a model and, for most of them, a key.
+              </p>
+            </details>
+          </li>
+          <li>
+            <h3>Record your first meeting</h3>
+            <p>
+              Tell the others first. Settings &gt; Recording has a sentence you can paste into the invitation or
+              the chat. Then choose <b>New recording</b>. The first time, the app downloads a speech model of
+              about 830 MB.
+            </p>
+          </li>
+          <li>
+            <h3>Choose a backup folder</h3>
+            <p>
+              Your meetings are only on your PC, so do this early, under Settings &gt; Backup. After that,
+              AfterWords makes a backup every week by itself.
+            </p>
+          </li>
+        </ol>
+        <div class="next">
+          <h3>Then learn the rest as you go</h3>
+          <a class="button quiet" href="guide.html">Open the guide</a>
+        </div>
+      </section>
+
+      <section class="wrap questions" id="questions">
+        <h2>Questions</h2>
+        <div class="folds">
+          <details>
+            <summary>What does it cost?</summary>
+            <p>The app is free. An online engine charges you for what you use, and Ollama on your own PC costs nothing.</p>
+          </details>
+          <details>
+            <summary>Does it work with Teams, Zoom and Google Meet?</summary>
+            <p>It should work with any of them. AfterWords records your microphone and the sound your PC plays, so it doesn’t need to connect to the meeting app.</p>
+          </details>
+          <details>
+            <summary>Which languages does it understand?</summary>
+            <p>English, Norwegian, Swedish, Danish and German.</p>
+          </details>
+          <details>
+            <summary>How good are the transcripts?</summary>
+            <p>Good enough to summarize, but not perfect. Expect mistakes in names, with poor sound, and when people talk at once. Read a summary before you send it to anyone.</p>
+          </details>
+          <details>
+            <summary>How fast is it?</summary>
+            <p>That depends on your PC. It is fastest with Intel graphics, and it hasn’t been tried on other hardware yet.</p>
+          </details>
+          <details>
+            <summary>Can I use it at work?</summary>
+            <p>Check with your employer first, both about recording and about sending text to an online engine. Some company PCs also block installers that are not code signed.</p>
+          </details>
+          <details>
+            <summary>How does it update?</summary>
+            <p>It looks for a new version once a day and tells you. Nothing is installed until you choose Restart and update, and an update with a wrong signature is refused.</p>
+          </details>
+          <details>
+            <summary>How do I remove it?</summary>
+            <p>Uninstall it in Windows. Your meetings stay in the <code>%LOCALAPPDATA%\MeetingNotes</code> folder until you delete it.</p>
+          </details>
+          <details>
+            <summary>Is there a Mac or Linux version?</summary>
+            <p>No, only Windows 10 and 11.</p>
+          </details>
+          <details>
+            <summary>Who makes it?</summary>
+            <p>One person. It is a new app, and the <a href="https://github.com/miapb/afterwords">source code</a> is open, so anyone can check what it does. Found a problem? <a href="https://github.com/miapb/afterwords/issues">Report it</a>, but never paste meeting text or keys there.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="wrap last">
+        <h2>Try it in your next meeting</h2>
+        <a class="button" data-download href="https://github.com/miapb/afterwords/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1 1h6.5v6.5H1zM8.5 1H15v6.5H8.5zM1 8.5h6.5V15H1zM8.5 8.5H15V15H8.5z" /></svg> Download for Windows</a>
+        <p class="meta">Free and open source, for 64‑bit Windows 10 and 11.</p>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <p>AfterWords is free under the Apache 2.0 licence.</p>
+      <nav aria-label="More">
+        <a href="https://github.com/miapb/afterwords">Source code</a>
+        <a href="https://github.com/miapb/afterwords/releases">All versions</a>
+        <a href="https://github.com/miapb/afterwords/issues">Report a problem</a>
+        <a href="https://github.com/miapb/afterwords/blob/main/PRIVACY.md">Privacy</a>
+        <a href="https://github.com/miapb/afterwords/blob/main/SECURITY.md">Security</a>
+      </nav>
+    </footer>
+  </body>
+</html>

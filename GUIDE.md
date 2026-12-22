@@ -46,7 +46,7 @@ needs one, a key. The service's own pages say what to use.
    Tell the others that you record: Settings > Recording has a sentence to copy into the invitation
    or the chat, and so does **Copy recording notice** in a recorded meeting's ··· menu.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
-   with Ctrl+V to keep a picture with them.
+   to keep a picture with them.
 3. Stop the recording. The app transcribes it on your PC and then asks your summary engine for a
    summary. The status line shows which step it is on. A recording you have not named gets a title
    from its summary; click the title to change it.
