@@ -5,6 +5,7 @@ import { createNoteDrafts, NoteDraftsContext } from '../features/meeting/noteDra
 import { createPendingDeletes, PendingDeletesContext } from '../features/meeting/pendingDeletesContext'
 import type { NoteDrafts } from '../lib/noteDrafts'
 import type { PendingDeletes } from '../lib/pendingDeletes'
+import { isRestoring } from '../shell/shell'
 import { createQueryClient } from './queryClient'
 
 declare global {
@@ -45,7 +46,7 @@ function useSaveOnLeave(drafts: NoteDrafts, combined: CombinedDrafts, deletes: P
       void deletes.flushAll()
     }
     const warn = (event: BeforeUnloadEvent) => {
-      if (drafts.hasPending() || combined.hasPending()) event.preventDefault()
+      if (!isRestoring() && (drafts.hasPending() || combined.hasPending())) event.preventDefault()
     }
     window.meetingNotes = {
       flushNotes: async () => {
