@@ -32,6 +32,11 @@ updates:
     groups:
       python-minor:
         update-types: [minor, patch]
+    ignore:
+      # These two must have matching versions, and Dependabot moves one at a time, which fails the
+      # whole update. Move them together by hand, and try a transcription on Windows.
+      - dependency-name: openvino
+      - dependency-name: openvino-genai
 
   - package-ecosystem: cargo
     cooldown: { default-days: 7 }
