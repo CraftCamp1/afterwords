@@ -71,34 +71,48 @@ h1 { font-size: clamp(38px, 6.6vw, 80px); line-height: 1.02; letter-spacing: -0.
 .offer .lead { flex: 0 0 100%; padding-right: max(0px, 100% - 66ch); }
 
 /* The logo, drawn large, on the logo's own grid: --u is one unit of its drawing. It stands still in
-   the middle. Twelve thin bars talk, three and three of them close up into the logo's four bars, then
-   the lines are drawn, and each line opens into what was said and then into the notes. */
+   the middle. A sound wave of 24 thin bars talks across the width, six and six of them close up into
+   the logo's four bars, then the lines are drawn, and each line opens into what was said and then into the notes. */
 .logo { container-type: inline-size; }
-.mark { --u: min(100cqw / 39.2, 27px, max(18px, 2.75vh)); display: flex; align-items: center; justify-content: center; gap: calc(2 * var(--u)); height: calc(18 * var(--u)); }
+.mark { --u: min(100cqw / 39.2, 27px, max(18px, 2.75vh)); display: flex; align-items: center; justify-content: center; --lines: min(26 * var(--u), 100cqw - 16 * var(--u)); gap: calc(2 * var(--u)); height: calc(18 * var(--u)); }
 .bars { position: relative; flex: none; width: calc(14 * var(--u)); height: 100%; }
-.bars i { position: absolute; inset-block: 0; left: calc((4 * var(--g) + 1) * var(--u)); width: calc(2 * var(--u)); height: calc(var(--h) * var(--u)); margin-block: auto; border-radius: var(--u); background: var(--wave); transform: translateX(-50%); }
+.bars i { position: absolute; inset-block: 0; left: calc((4 * var(--g) + 1) * var(--u)); width: calc(2 * var(--u)); height: calc(var(--h) * var(--u)); margin-block: auto; border-radius: var(--u); background: var(--wave); transform: translateX(-50%);
+  /* From the bar's place in the logo to its place in the wave, which is as wide as the page. */
+  --spot: calc((var(--lines) + 16 * var(--u) - 100cqw) / 2 + (100cqw - var(--u)) * var(--i) / 23 - (4 * var(--g) + 0.5) * var(--u)); }
 .bars i:nth-child(n + 1) { --g: 0; --h: 6; }
-.bars i:nth-child(n + 4) { --g: 1; --h: 12; }
-.bars i:nth-child(n + 7) { --g: 2; --h: 18; }
-.bars i:nth-child(n + 10) { --g: 3; --h: 10; }
-.bars i:nth-child(1) { --x: -0.6; --a: 4; --b: 2; --c: 7; }
-.bars i:nth-child(2) { --x: 0.6; --a: 9; --b: 4; --c: 5; }
-.bars i:nth-child(3) { --x: 1.8; --a: 6; --b: 12; --c: 3; }
-.bars i:nth-child(4) { --x: -1.0; --a: 13; --b: 7; --c: 10; }
-.bars i:nth-child(5) { --x: 0.2; --a: 8; --b: 16; --c: 6; }
-.bars i:nth-child(6) { --x: 1.4; --a: 15; --b: 9; --c: 13; }
-.bars i:nth-child(7) { --x: -1.4; --a: 10; --b: 17; --c: 8; }
-.bars i:nth-child(8) { --x: -0.2; --a: 17; --b: 6; --c: 15; }
-.bars i:nth-child(9) { --x: 1.0; --a: 7; --b: 13; --c: 4; }
-.bars i:nth-child(10) { --x: -1.8; --a: 12; --b: 5; --c: 16; }
-.bars i:nth-child(11) { --x: -0.6; --a: 5; --b: 10; --c: 7; }
-.bars i:nth-child(12) { --x: 0.6; --a: 3; --b: 6; --c: 2; }
-.lines { flex: none; width: calc(23 * var(--u)); display: grid; gap: calc(2 * var(--u)); font-size: calc(1.95 * var(--u)); font-weight: 600; letter-spacing: -0.025em; }
+.bars i:nth-child(n + 7) { --g: 1; --h: 12; }
+.bars i:nth-child(n + 13) { --g: 2; --h: 18; }
+.bars i:nth-child(n + 19) { --g: 3; --h: 10; }
+.bars i:nth-child(1) { --i: 0; --a: 3; --b: 2; --c: 6; }
+.bars i:nth-child(2) { --i: 1; --a: 5; --b: 2; --c: 7; }
+.bars i:nth-child(3) { --i: 2; --a: 11; --b: 3; --c: 10; }
+.bars i:nth-child(4) { --i: 3; --a: 10; --b: 4; --c: 7; }
+.bars i:nth-child(5) { --i: 4; --a: 10; --b: 5; --c: 6; }
+.bars i:nth-child(6) { --i: 5; --a: 15; --b: 13; --c: 7; }
+.bars i:nth-child(7) { --i: 6; --a: 11; --b: 12; --c: 6; }
+.bars i:nth-child(8) { --i: 7; --a: 7; --b: 17.5; --c: 10; }
+.bars i:nth-child(9) { --i: 8; --a: 7; --b: 11; --c: 12; }
+.bars i:nth-child(10) { --i: 9; --a: 8; --b: 11; --c: 10; }
+.bars i:nth-child(11) { --i: 10; --a: 11; --b: 5; --c: 14; }
+.bars i:nth-child(12) { --i: 11; --a: 17.5; --b: 5; --c: 8; }
+.bars i:nth-child(13) { --i: 12; --a: 17.5; --b: 5; --c: 8; }
+.bars i:nth-child(14) { --i: 13; --a: 17.5; --b: 6; --c: 6; }
+.bars i:nth-child(15) { --i: 14; --a: 12; --b: 8; --c: 6; }
+.bars i:nth-child(16) { --i: 15; --a: 7; --b: 13; --c: 8; }
+.bars i:nth-child(17) { --i: 16; --a: 4; --b: 13; --c: 13; }
+.bars i:nth-child(18) { --i: 17; --a: 6; --b: 11; --c: 15; }
+.bars i:nth-child(19) { --i: 18; --a: 10; --b: 8; --c: 14; }
+.bars i:nth-child(20) { --i: 19; --a: 8; --b: 8; --c: 10; }
+.bars i:nth-child(21) { --i: 20; --a: 10; --b: 8; --c: 6; }
+.bars i:nth-child(22) { --i: 21; --a: 10; --b: 9; --c: 3; }
+.bars i:nth-child(23) { --i: 22; --a: 6; --b: 7; --c: 3; }
+.bars i:nth-child(24) { --i: 23; --a: 5; --b: 6; --c: 2; }
+.lines { flex: none; width: var(--lines); display: grid; gap: calc(2 * var(--u)); font-size: calc(1.95 * var(--u)); font-weight: 600; letter-spacing: -0.025em; }
 .lines p { white-space: nowrap; display: grid; grid-template-rows: 100%; align-items: center; height: calc(2 * var(--u)); line-height: 1.15; }
 .lines p > * { grid-area: 1 / 1; }
-.lines p > i { --len: 21; height: 100%; border-radius: var(--u); background: var(--text); clip-path: inset(0 100% 0 0); }
+.lines p > i { --cut: 0%; height: 100%; border-radius: var(--u); background: var(--text); clip-path: inset(0 100% 0 0); }
 .lines p:nth-child(2) > i { background: color-mix(in srgb, var(--text) 75%, var(--bg)); }
-.lines p:nth-child(3) > i { background: color-mix(in srgb, var(--text) 50%, var(--bg)); --len: 15; }
+.lines p:nth-child(3) > i { background: color-mix(in srgb, var(--text) 50%, var(--bg)); --cut: 28%; }
 .lines b { color: var(--link); font-weight: 600; }
 .said { clip-path: inset(-20% 100% -20% 0); }
 .logo button { display: block; min-height: 44px; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 15px; cursor: pointer; }
@@ -115,22 +129,23 @@ h1 { font-size: clamp(38px, 6.6vw, 80px); line-height: 1.02; letter-spacing: -0.
 .lines p:nth-child(3) > * { --n: 2; }
 .paused * { animation-play-state: paused !important; }
 
-/* 1% is 0.15 s. The thin bars talk until 20% and are the logo's bars at 25%. The lines are drawn until
+/* 1% is 0.15 s. The thin bars talk until 20% and are the logo's bars at 25.5%. The lines are drawn until
    30%, open into what was said, close at 56%, and open into the notes. */
 @keyframes talk {
-  0%, 98%, 100% { height: calc(1.4 * var(--u)); width: calc(0.7 * var(--u)); transform: translateX(calc(-50% + var(--x) * var(--u))); }
+  0%, 98%, 100% { height: calc(1.4 * var(--u)); width: calc(0.8 * var(--u)); transform: translateX(calc(-50% + var(--spot))); }
   2.5%, 10%, 17.5% { height: calc(var(--a) * var(--u)); }
   5%, 12.5% { height: calc(var(--b) * var(--u)); }
   7.5%, 15% { height: calc(var(--c) * var(--u)); }
-  20% { height: calc(var(--b) * var(--u)); width: calc(0.7 * var(--u)); transform: translateX(calc(-50% + var(--x) * var(--u))); }
-  25%, 94% { height: calc(var(--h) * var(--u)); width: calc(2 * var(--u)); transform: translateX(-50%); }
+  20% { height: calc(var(--b) * var(--u)); width: calc(0.8 * var(--u)); transform: translateX(calc(-50% + var(--spot))); }
+  24%, 94.5% { height: calc(var(--h) * var(--u)); width: calc(0.8 * var(--u)); transform: translateX(-50%); }
+  25.5%, 93.5% { height: calc(var(--h) * var(--u)); width: calc(2 * var(--u)); transform: translateX(-50%); }
 }
 @keyframes line {
   0%, 25% { clip-path: inset(0 100% 0 0 round 99px); }
-  30%, 33% { clip-path: inset(0 calc(100% - var(--len) * var(--u)) 0 0 round 99px); }
+  30%, 33% { clip-path: inset(0 var(--cut) 0 0 round 99px); }
   39%, 52% { clip-path: inset(0 0 0 100% round 99px); }
   52.01% { clip-path: inset(0 100% 0 0 round 99px); }
-  56%, 59% { clip-path: inset(0 calc(100% - var(--len) * var(--u)) 0 0 round 99px); }
+  56%, 59% { clip-path: inset(0 var(--cut) 0 0 round 99px); }
   65%, 100% { clip-path: inset(0 0 0 100% round 99px); }
 }
 @keyframes said {
@@ -140,8 +155,8 @@ h1 { font-size: clamp(38px, 6.6vw, 80px); line-height: 1.02; letter-spacing: -0.
 }
 @keyframes written {
   0%, 59% { clip-path: inset(-20% 100% -20% 0); }
-  65%, 91% { clip-path: inset(-20% 0 -20% 0); }
-  95%, 100% { clip-path: inset(-20% 0 -20% 100%); }
+  65%, 88.5% { clip-path: inset(-20% 0 -20% 0); }
+  92.5%, 100% { clip-path: inset(-20% 0 -20% 100%); }
 }
 
 .shot { margin-top: clamp(36px, 5vw, 64px); }
