@@ -13,7 +13,7 @@
   margin: 0 -4px;
   padding: 0 12px;
   overflow: hidden;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   /* Opaque: at the top of the page it can lie over the meeting's menus. */
   background: linear-gradient(var(--field), var(--field)), var(--bg);
   color: var(--muted);
