@@ -43,21 +43,34 @@ async function seedDecisions(page) {
     globalThis.location.hash = `#/decisions/${series.id}`
   })
   await page.getByRole('heading', { name: 'Release planning' }).waitFor()
-  await page.getByRole('button', { name: 'Hide the side menu' }).click()
+  if (page.viewportSize().width > 800) await hideMenu(page)
   await page.getByRole('button', { name: /^D-1/ }).click()
+}
+
+/** From y down to just above the given text, so no row is cut through. */
+const until = (text, { x, y, width }) => async (page) => {
+  const box = await page.getByText(text).first().boundingBox()
+  return { x, y, width, height: Math.round(box.y - 9 - y) }
 }
 
 // A tall window with a clip leaves the floating recording button out of a detail picture.
 const SHOTS = [
-  { name: 'meeting', path: '/#/meetings/1', width: 1360, height: 800, act: hideMenu, clip: () => ({ x: 0, y: 0, width: 1350, height: 610 }) },
-  { name: 'meeting-phone', path: '/#/meetings/1', width: 740, height: 860 },
+  { name: 'meeting', path: '/#/meetings/1', width: 1360, height: 800, act: hideMenu, clip: () => ({ x: 0, y: 0, width: 1350, height: 597 }) },
+  { name: 'meeting-phone', path: '/#/meetings/1', width: 740, height: 860, clip: () => ({ x: 0, y: 0, width: 740, height: 684 }) },
   {
     name: 'action-items',
     path: '/#/action-items',
     width: 1000,
     height: 1100,
     act: hideMenu,
-    clip: () => ({ x: 0, y: 60, width: 988, height: 620 }),
+    clip: until('Skrive migreringen', { x: 0, y: 60, width: 988 }),
+  },
+  {
+    name: 'action-items-phone',
+    path: '/#/action-items',
+    width: 640,
+    height: 1100,
+    clip: until('Write empty-state text', { x: 24, y: 60, width: 606 }),
   },
   {
     name: 'decision-log',
@@ -67,6 +80,7 @@ const SHOTS = [
     act: seedDecisions,
     clip: () => ({ x: 0, y: 60, width: 888, height: 622 }),
   },
+  { name: 'decision-log-phone', path: '/#/', width: 700, height: 1100, act: seedDecisions, clip: () => ({ x: 0, y: 60, width: 690, height: 700 }) },
   {
     name: 'differences',
     path: '/#/meetings/10?tab=comparison',
@@ -76,6 +90,16 @@ const SHOTS = [
     clip: async (page) => {
       const box = await page.getByRole('heading', { name: 'Differences' }).boundingBox()
       return { x: 24, y: box.y - 20, width: 716, height: 446 }
+    },
+  },
+  {
+    name: 'differences-phone',
+    path: '/#/meetings/10?tab=comparison',
+    width: 700,
+    height: 1500,
+    clip: async (page) => {
+      const { y } = await page.getByRole('heading', { name: 'Differences' }).boundingBox()
+      return until('Where the pilot starts', { x: 24, y: Math.round(y - 20), width: 660 })(page)
     },
   },
 ]
