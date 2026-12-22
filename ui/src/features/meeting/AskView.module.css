@@ -166,7 +166,7 @@
   height: 28px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--radius-label);
+  border-radius: var(--radius-row);
   background: var(--accent-tint);
   color: var(--accent-text);
   font-size: var(--fs-label);
