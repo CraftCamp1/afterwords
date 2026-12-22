@@ -81,6 +81,8 @@ export interface MockMeeting {
   otherNotes: OtherNote[]
   pictures?: { id: number; mime: string; data_base64: string; size_bytes: number; created_at: string }[]
   speakers: Speaker[]
+  /** Labels made one with someone else, and the label of that one. */
+  aliases?: Record<string, string>
   segments: Segment[]
   archived_at?: string | null
   /** Set when un-archived by hand: the archive rule leaves it alone. */
@@ -794,6 +796,7 @@ function addActionItems(db: MockDb, now: Date) {
       source: summary ? 'summary' : 'manual',
       summary_id: summary ? latest(meetingId) : null,
       edited: false,
+      owner_is_participant: false,
       in_summary: summary,
       created_at: iso(start),
       updated_at: iso(start),
@@ -986,6 +989,7 @@ export const DEFAULT_SETTINGS: Settings = {
   default_space: 'work',
   default_engine: 'claude_api',
   label_speakers_default: false,
+  show_code_tab: true,
   speaker_labels_max_minutes: 180,
   speaker_backend: 'sherpa-onnx',
   audio_retention_hours: 24,

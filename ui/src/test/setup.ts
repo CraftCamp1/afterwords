@@ -36,3 +36,5 @@ vi.mock('../api/connection', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api/connection')>()
   return { ...actual, getConnection: () => Promise.resolve(actual.MOCK_CONNECTION) }
 })
+
+Element.prototype.scrollIntoView = () => undefined

@@ -161,6 +161,15 @@ class Speaker:
 
 
 @dataclass(frozen=True)
+class MentionedLabel:
+    """A "Speaker N" in the summary or action items that is no speaker of the meeting any more."""
+
+    label: str
+    # Who it is now, when it was made one with someone.
+    name: str | None
+
+
+@dataclass(frozen=True)
 class Template:
     id: int
     name: str
@@ -412,6 +421,8 @@ class ActionItem:
     meeting_title: str
     meeting_started_at: str
     meeting_space: str
+    # The owner is someone in the meeting's list of participants, so surely a name.
+    owner_is_participant: bool = False
 
 
 RetentionOutcome = Literal[

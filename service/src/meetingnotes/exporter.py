@@ -142,15 +142,16 @@ def _load(conn: sqlite3.Connection, meeting: Meeting) -> export.MeetingExport:
     meeting_id = meeting.id
     summary = store.latest_summary(conn, meeting_id)
     combined = store.latest_comparison(conn, meeting_id)
+    names = store.speaker_names(conn, meeting_id)
     return export.MeetingExport(
         title=meeting.title,
         started_at=datetime.fromisoformat(meeting.started_at).astimezone(),
         duration_ms=meeting.duration_ms,
         tags=tuple(t.name for t in store.tags_by_meeting(conn, [meeting_id])[meeting_id]),
-        summary=summary.body_markdown if summary else None,
+        summary=names.in_text(summary.body_markdown) if summary else None,
         notes=store.get_note(conn, meeting_id),
         transcript=tuple(store.get_segments(conn, meeting_id)),
-        combined=combined.body_markdown if combined else None,
+        combined=names.in_text(combined.body_markdown) if combined else None,
         other_notes=tuple((n.author, n.body_markdown) for n in store.list_other_notes(conn, meeting_id)),
     )
 

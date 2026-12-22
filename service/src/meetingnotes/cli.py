@@ -684,7 +684,7 @@ def cmd_show(args: argparse.Namespace, io: Io) -> int:
         summary = store.latest_summary(conn, m.id)
         io.say()
         if summary:
-            io.say(summary.body_markdown)
+            io.say(store.speaker_names(conn, m.id).in_text(summary.body_markdown))
         else:
             io.say("No summary yet.")
         if args.transcript:

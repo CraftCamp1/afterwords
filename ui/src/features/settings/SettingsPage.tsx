@@ -93,7 +93,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
   if (id === 'speakers') return <SpeakersSettings settings={settings} />
   if (id === 'words') return <WordsSettings />
   if (id === 'tags') return <TagsSettings />
-  if (id === 'code') return <CodeSettings />
+  if (id === 'code') return <CodeSettings settings={settings} />
   // Without rules for old meetings that section does not exist; its address shows the one beside it.
   if (id === 'old-meetings' && hasRetention(settings)) return <RetentionSettings settings={settings} />
   if (id === 'old-meetings') return <Section id="retention" settings={settings} theme={theme} />

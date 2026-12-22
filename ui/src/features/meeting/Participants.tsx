@@ -1,11 +1,12 @@
 import { useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
-import { useAddSpeaker } from '../../api/queries'
-import type { MeetingDetail } from '../../api/types'
+import { useAddSpeaker, useRenameSpeaker } from '../../api/queries'
+import type { MeetingDetail, MentionedLabel } from '../../api/types'
 import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
+import controls from '../../styles/controls.module.css'
 import { nameOf, needsName, speakersInOrder } from '../../lib/speakers'
 import styles from './Participants.module.css'
 import { Avatar, PeopleList } from './People'
@@ -15,7 +16,7 @@ type Speaker = MeetingDetail['speakers'][number]
 const SHOWN_AVATARS = 4
 
 /** Who was in the meeting: their letters and names on one button, which opens the list to edit. */
-export function Participants({ meetingId, speakers: unsorted }: { meetingId: number; speakers: readonly Speaker[] }) {
+export function Participants({ meetingId, speakers: unsorted, mentioned = [] }: { meetingId: number; speakers: readonly Speaker[]; mentioned?: readonly MentionedLabel[] }) {
   const speakers = speakersInOrder(unsorted)
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLDivElement>(null)
@@ -62,7 +63,49 @@ export function Participants({ meetingId, speakers: unsorted }: { meetingId: num
           </div>
           {speakers.length > 0 && <PeopleList meetingId={meetingId} speakers={speakers} />}
           <AddPerson meetingId={meetingId} />
+          <MentionedLabels meetingId={meetingId} speakers={speakers} mentioned={mentioned} />
         </Popover>
+      )}
+    </div>
+  )
+}
+
+/** Labels the summary or action items still have for a voice that is gone, each with a choice of who it was. */
+function MentionedLabels({ meetingId, speakers, mentioned }: { meetingId: number; speakers: readonly Speaker[]; mentioned: readonly MentionedLabel[] }) {
+  const identify = useRenameSpeaker(meetingId)
+  // One answered while the list is open stays, so a wrong pick can be put right.
+  const [asked] = useState(() => new Set(mentioned.filter((m) => !m.name).map((m) => m.label)))
+  const shown = mentioned.filter((m) => !m.name || asked.has(m.label))
+  const people = speakers.filter((s) => s.label !== 'others').map(nameOf)
+  if (shown.length === 0 || people.length === 0) return null
+  return (
+    <div className={styles.mentioned}>
+      <p className={styles.mentionedText}>Still named in the summary or action items, but no longer in the list. Who was it?</p>
+      <ul className={styles.mentionedList}>
+        {shown.map(({ label, name }) => (
+          <li key={label} className={styles.mentionedRow}>
+            <span>{label}</span>
+            <select
+              className={cx(controls.select, styles.mentionedSelect)}
+              aria-label={`Who was ${label}?`}
+              value={name ?? ''}
+              disabled={identify.isPending}
+              onChange={(e) => identify.mutate({ label, displayName: e.target.value })}
+            >
+              {!name && <option value="">Choose</option>}
+              {people.map((person) => (
+                <option key={person} value={person}>
+                  {person}
+                </option>
+              ))}
+            </select>
+          </li>
+        ))}
+      </ul>
+      {identify.isError && (
+        <p className={styles.error} role="alert">
+          {errorText(identify.error)}
+        </p>
       )}
     </div>
   )

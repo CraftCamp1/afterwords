@@ -18,7 +18,7 @@ const KIND_LABEL: Record<Template['kind'], string> = {
 }
 
 const KIND_TEXT: Record<Template['kind'], string> = {
-  summary: 'Used for every summary. The transcript and your notes are added after it.',
+  summary: "Used for every summary. The meeting's title, date and length, the transcript and your notes are added after it.",
   combine:
     'Used when notes are compared and combined. The notes, and the transcript when there is one, are added after it; the answer format is fixed.',
   code_insights:
