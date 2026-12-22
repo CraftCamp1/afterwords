@@ -35,9 +35,9 @@ async function seedDecisions(page) {
     const decide = (meeting, body) => send('POST', `/meetings/${meeting}/decisions`, body)
     const release = await decide(budget, { kind: 'agreed', text: 'The release ships in February.' })
     const releaseId = release.recorded[0].decision_id
-    const notes = await decide(workshop, { kind: 'agreed', text: 'Old notes are moved by hand.', person: 'Jonas' })
+    const notes = await decide(workshop, { kind: 'agreed', text: 'Old notes are moved by hand.', person: 'Sam' })
     const notesId = notes.recorded.at(-1).decision_id
-    await decide(steering, { kind: 'changed', decision_id: releaseId, text: 'The release ships in March.', person: 'Kari' })
+    await decide(steering, { kind: 'changed', decision_id: releaseId, text: 'The release ships in March.', person: 'Emma' })
     await decide(sync, { kind: 'dropped', decision_id: notesId, text: 'Old notes are moved by hand.' })
     await decide(sync, { kind: 'agreed', text: 'The export dialog moves to the next release.' })
     globalThis.location.hash = `#/decisions/${series.id}`
@@ -49,7 +49,7 @@ async function seedDecisions(page) {
 
 // A tall window with a clip leaves the floating recording button out of a detail picture.
 const SHOTS = [
-  { name: 'meeting', path: '/#/meetings/1', width: 1180, height: 760, act: hideMenu },
+  { name: 'meeting', path: '/#/meetings/1', width: 1180, height: 760, act: hideMenu, clip: () => ({ x: 0, y: 0, width: 1170, height: 750 }) },
   { name: 'meeting-phone', path: '/#/meetings/1', width: 740, height: 860 },
   {
     name: 'action-items',
@@ -62,10 +62,10 @@ const SHOTS = [
   {
     name: 'decision-log',
     path: '/#/',
-    width: 1000,
+    width: 900,
     height: 1100,
     act: seedDecisions,
-    clip: () => ({ x: 0, y: 60, width: 988, height: 622 }),
+    clip: () => ({ x: 0, y: 60, width: 888, height: 622 }),
   },
   {
     name: 'differences',
