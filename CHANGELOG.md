@@ -6,6 +6,10 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- When the disk is almost full, starting a recording says about how many minutes fit. It still records.
+
 ### Fixed
 
 - When the PC sleeps during a recording, the time it slept is left out. It used to be written as silence

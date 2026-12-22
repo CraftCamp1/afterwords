@@ -833,6 +833,11 @@ class RecordingStatus(BaseModel):
     save_problem: Literal["disk_full", "other"] | None = Field(
         description="Why the audio is not being saved right now; null when it is. The recorder keeps trying"
     )
+    low_space_min: int | None = Field(
+        default=None,
+        description="Set when the disk was low on space as this recording started: about how many minutes"
+        " fit from its start. null when a long meeting fits",
+    )
 
 
 class SourceLevel(BaseModel):

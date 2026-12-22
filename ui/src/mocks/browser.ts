@@ -7,6 +7,7 @@ const SCENARIOS: readonly Scenario[] = [
   'default',
   'recording',
   'nosignal',
+  'lowdisk',
   'empty',
   'nomic',
   'firstrun',

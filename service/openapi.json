@@ -14556,6 +14556,18 @@
             ],
             "title": "Save Problem",
             "description": "Why the audio is not being saved right now; null when it is. The recorder keeps trying"
+          },
+          "low_space_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low Space Min",
+            "description": "Set when the disk was low on space as this recording started: about how many minutes fit from its start. null when a long meeting fits"
           }
         },
         "type": "object",

@@ -97,6 +97,28 @@ describe('a recording that cannot be saved', () => {
   })
 })
 
+describe('a recording on an almost full disk', () => {
+  it('says how much fits, keeps recording, and can be dismissed', async () => {
+    const { user } = renderApp('lowdisk')
+    const recorder = await screen.findByRole('region', { name: 'Recorder: Microphone and computer audio' }, WAIT)
+    const warning = await within(recorder).findByText(/almost full\. It had room for about 40 minutes/, undefined, WAIT)
+    expect(warning.closest('[aria-live="polite"]')).not.toBeNull()
+    expect(within(recorder).getByRole('button', { name: 'Stop' })).toBeEnabled()
+    await user.click(within(recorder).getByRole('button', { name: 'Dismiss the disk warning' }))
+    expect(within(recorder).queryByText(/almost full/)).toBeNull()
+  })
+
+  it('makes way for the message that the audio is not being saved', async () => {
+    const { db } = renderApp('lowdisk')
+    const recorder = await screen.findByRole('region', { name: 'Recorder: Microphone and computer audio' }, WAIT)
+    await within(recorder).findByText(/almost full/, undefined, WAIT)
+    if (!db.recording) throw new Error('not recording')
+    db.recording.saveProblem = 'disk_full'
+    expect(await within(recorder).findByRole('alert', undefined, WAIT)).toHaveTextContent(/not being saved/)
+    expect(within(recorder).queryByText(/almost full/)).toBeNull()
+  })
+})
+
 describe('processing status', () => {
   it('shows the bar percent beside a measured step, and words only for a step without progress', async () => {
     const { db } = renderApp('default', '#/meetings/2')

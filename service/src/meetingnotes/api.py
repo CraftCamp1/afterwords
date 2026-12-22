@@ -733,7 +733,12 @@ def create_app(
                 active=False, meeting_id=None, state="idle", elapsed_ms=0,
                 mic_active=False, system_active=False, save_problem=None,
             )
-        return m.RecordingStatus(active=True, meeting_id=session.meeting_id, **asdict(session.status()))
+        return m.RecordingStatus(
+            active=True,
+            meeting_id=session.meeting_id,
+            low_space_min=session.low_space_min,
+            **asdict(session.status()),
+        )
 
     def worker_alive() -> bool:
         return state.worker is not None and state.worker.is_alive()
