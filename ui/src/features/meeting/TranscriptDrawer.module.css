@@ -11,7 +11,7 @@
   animation: drawer-in 240ms var(--ease-out) both;
 }
 
-/* Narrow windows: over the page, above the recording pill. */
+/* Narrow windows: over the page, above the recording bar when there is one. */
 @media (max-width: 1099px) {
   /* Below the page's top bar, so the Transcript toggle stays in reach. */
   .drawer {
@@ -19,7 +19,7 @@
     top: 60px;
     margin: 10px;
     right: 0;
-    bottom: 72px;
+    bottom: var(--bar-space, 0px);
     z-index: 20;
     max-width: calc(100% - 20px);
   }

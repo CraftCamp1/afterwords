@@ -233,7 +233,7 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `serve` | Starts the local API (below) and a worker process for the queue. | `meetingnotes serve --port 8765` |
 | `export` | Prints a meeting as Markdown (`--to stdout`, the default; `--format llm` adds the Copy for LLM header), saves it as a file in the export folder (`--to file`), sends it to the Logseq graph folder (`--to logseq`) or to a Logseq database graph (`--to logseq-db`, with `--dry-run` and `--show-title`). `--parts` picks from `summary combined notes other_notes transcript` (default all; a file leaves the transcript out unless it is named). See Export. | `meetingnotes export 12 --parts summary notes --to file` |
 | `logseq` | Logseq database graphs through Logseq's API server: `set-token` (asked for hidden, or read from stdin; kept in the Windows Credential Manager), `clear-token`, `set-graph NAME` (the only graph exports may write to) and `status` (token stored yes/no, whether the server answers, open versus chosen graph; read-only). See Export. | `meetingnotes logseq set-graph "Work notes"` |
-| `backup` | Backs up the database, settings and audio into a new folder inside FOLDER (default: the folder chosen in Settings); `--list` shows the database copies made before upgrades; `--verify BACKUP` checks a backup folder against its `backup.json` (exit 1 when something is missing or changed). See Backup and restore. | `meetingnotes backup E:\MeetingNotes` |
+| `backup` | Backs up the database, settings and audio into a new folder inside FOLDER (default: the folder chosen in Settings); `--list` shows the database copies the app made by itself; `--verify BACKUP` checks a backup folder against its `backup.json` (exit 1 when something is missing or changed). See Backup and restore. | `meetingnotes backup E:\MeetingNotes` |
 | `retention` | The rules for old meetings (see Old meetings): `--preview` prints how many meetings each saved rule would archive or delete now and changes nothing; `--run` applies the saved rules once, with the same safety as the daily run (exit 1 when it waited for a recording, the copy failed, the clock looked wrong or it held back many deletes); `--run --allow-many` deletes even when that is more than half of all meetings. When a run is going on already, it says so and does nothing. Counts only, never titles. | `meetingnotes retention --preview` |
 | `openapi` | Writes the API schema as JSON; starts nothing and needs no data folder. | `meetingnotes openapi --out openapi.json` |
 
@@ -278,7 +278,7 @@ The running service does not serve the schema.
 
 | Area | Routes |
 | --- | --- |
-| Service | `GET /health`; `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries, tags or action items change). A job's `progress_known` is false while its step has nothing to measure (merge, summarize, compare, ask: one call); show such a step without a percent |
+| Service | `GET /health` (`status` is `recovery` when the database cannot be opened; see Backup and restore); `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries, tags or action items change). A job's `progress_known` is false while its step has nothing to measure (merge, summarize, compare, ask: one call); show such a step without a percent |
 | Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=&archived=` (newest first, with tags and latest job; `archived` is `hide`, the default, `only` or `include`), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `POST /meetings/import` (an audio file on this PC as a meeting: `path` of a WAV, MP3, FLAC or OGG file, optional `title`, `started_at`, `space`, `engine`, `label_speakers`; the file is copied in as one 16 kHz track and queued like a recording; 201 when the copy is done; 409 with a plain sentence when the file cannot be imported), `GET`, `PATCH` (title, started_at, space, engine, `archived`, `keep`; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
 | Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine`; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
 | Notes from others | `GET`, `POST /meetings/{id}/other-notes` (`author` 1 to 100 characters, `body_markdown` up to 100,000; at most 20 per meeting, 409 then); `GET`, `PATCH`, `DELETE /meetings/{id}/other-notes/{note_id}` |
@@ -294,8 +294,9 @@ The running service does not serve the schema.
 | Export | `GET /meetings/{id}/export?format=markdown\|llm&parts=summary&parts=notes` (text and character count), `POST /meetings/{id}/export/file`, `POST /meetings/{id}/export/word`, `POST /meetings/{id}/export/obsidian`, `POST /meetings/{id}/export/logseq` (body: `parts`), `POST /meetings/{id}/export/logseq-db` (body: `parts`; a Logseq database graph, see below; 409 also when another graph is open in Logseq), `POST /export/batch` (`target` `file` or `logseq`, `space` a space's key or `all`, `tag_id`, `from`, `to`, `parts`; a tag or a date is needed; the result counts meetings per space), `GET /export/folders` (the folders in use and whether the Logseq folder looks like a graph). 409 when a folder is not usable or the meeting is still recording or being processed, 503 when a write fails. See Export |
 | Where in the code | `GET /code/repos?space=`, `POST /code/repos` (`path`, `space`, optional `name`, `index`; 201, indexing starts in the background; 409 when the folder is missing, a drive root, on a network share or linked already; 422 for a relative or network path), `GET`, `DELETE /code/repos/{id}`, `POST /code/repos/{id}/index` (202; poll `GET /code/repos/{id}` until `index_state` leaves `indexing`), `GET /meetings/{id}/code-matches` (stored matches, with `stale`), `POST /meetings/{id}/code-matches` (make them again now). See Where in the code |
 | Code insights | `GET /meetings/{id}/code-insights` (the versions, newest first, each waiting one with its `job_state`; `has_strong_matches`, `threshold`, whether a new run can start now and why not, and where its text would go; reads no file, no network), `POST /meetings/{id}/code-insights` (optional `engine`; 202 with the version and its job, `kind: "code_insights"`; 409 with the reason, also when no match is strong enough), `POST /meetings/{id}/code-insights/{iid}/retry` (a failed one; 202, 409), `DELETE /meetings/{id}/code-insights/{iid}` (204; 409 while it is being written). See Code insights |
-| Backup | `GET /backup` (the chosen folder and `folder_problem`, a running backup with `bytes_done`, `bytes_total` and `progress`, the last finished one, the last failure when it came after that, and the copies made before upgrades), `PUT /backup/folder` (`folder`, a full path; a network share is allowed; empty forgets it; 422 for a relative path, 409 for the data folder, a Windows system folder, the export and Logseq folders or the Obsidian vault), `POST /backup` (202; runs in the background, poll `GET /backup`; 409 with a sentence when no usable folder is chosen, there is not enough space, the database cannot be read, or a backup runs already). While a backup runs, `GET /backup` does not look at the folder and `folder_problem` is null. See Backup and restore |
-| Recording | `POST /recording/start` (title, space, engine, label_speakers, all optional), `/pause`, `/resume`, `/stop`; `GET /recording/status` (`save_problem` is `disk_full` or `other` while the audio cannot be saved; the recorder keeps trying, and the gap becomes silence); `GET /recording/levels` (server-sent events, about ten a second while recording: per source a level from 0 to 1 and whether sound arrives, false after 5 s of silence from the microphone or 15 s from the computer audio; numbers only, never stored or logged; the stream ends when the recording stops) |
+| Backup | `GET /backup` (the chosen folder and `folder_problem`, a running backup with `bytes_done`, `bytes_total` and `progress`, the last finished one, the last failure when it came after that, the copies the app made by itself, and `damaged`: the database was found damaged while the service ran), `PUT /backup/folder` (`folder`, a full path; a network share is allowed; empty forgets it; 422 for a relative path, 409 for the data folder, a Windows system folder, the export and Logseq folders or the Obsidian vault), `POST /backup` (202; runs in the background, poll `GET /backup`; 409 with a sentence when no usable folder is chosen, there is not enough space, the database cannot be read, or a backup runs already). While a backup runs, `GET /backup` does not look at the folder and `folder_problem` is null. See Backup and restore |
+| Restore | `GET /restore` (what can be restored, newest first, from `folder` or the chosen backup folder; a running restore with its `phase` and `progress`; the last one with its `undo_id`; the last failure), `POST /restore` (`id`, `folder`; 202; prepares it in the background: poll `GET /restore` until `phase` is `ready`, then start the service again; 409 with a sentence during a recording, a backup or another restore, or without enough space), `DELETE /restore` (stops it, also when it is ready), `POST /restore/empty` (only in recovery: start without meetings). See Backup and restore |
+| Recording | `POST /recording/start` (title, space, engine, label_speakers, all optional), `/pause`, `/resume`, `/stop`; `GET /recording/status` (`save_problem` is `disk_full` or `other` while the audio cannot be saved; the recorder keeps trying, and the gap becomes silence; `low_space_min` is set when less than 3 hours of recording fitted on the disk at the start: about how many minutes, never a reason to refuse); `GET /recording/levels` (server-sent events, about ten a second while recording: per source a level from 0 to 1 and whether sound arrives, false after 5 s of silence from the microphone or 15 s from the computer audio; numbers only, never stored or logged; the stream ends when the recording stops) |
 
 Times are ISO 8601 in UTC (`2026-03-02T09:00:00Z`). The `from` and `to` filters and a new
 `started_at` must carry a UTC offset; `from` is inclusive, `to` exclusive. Engines are `ollama` (shown
@@ -753,7 +754,9 @@ meeting deletes its versions. Not part of export.
 
 Everything is in one folder: the database `meetingnotes.db`, `settings.json`, audio under
 `audio/<meeting id>/` until it is deleted after transcription, `backups/` with the database copies
-made before upgrades and before old meetings are deleted, `last-backup.json` with the result of the last backup, and the lock files `worker.lock`, `recorder.lock`, `backup.lock` and `retention.lock` that keep
+made once a day, before upgrades and before old meetings are deleted, `before-restore/` with what
+restores set aside, `last-restore.json` with the result of the last one (and `restore-incoming/` and
+`restore-pending.json` while one is under way), `last-backup.json` with the result of the last backup, and the lock files `worker.lock`, `recorder.lock`, `backup.lock` and `retention.lock` that keep
 two processes from running jobs, recording, backing up or running the rules for old meetings at once. By default the
 folder is the user's app data folder (`%LOCALAPPDATA%\MeetingNotes` on Windows; `meetingnotes
 settings` prints it). The folder also holds `openvino-cache`, compiled speech models that can be
@@ -765,7 +768,7 @@ and set `MEETINGNOTES_DATA_DIR` to the new path.
 ## Backup and restore
 
 Everything a person has is in the data folder on their own PC, so losing that folder loses
-everything. Two kinds of copies protect it.
+everything. Three kinds of copies protect it.
 
 **Before an upgrade.** When this version opens a database at an older schema version, it first
 copies it with SQLite's online backup API to `backups/meetingnotes.v<old version>.<UTC time>.db` in
@@ -779,6 +782,14 @@ desktop app shows that sentence on its error screen. `meetingnotes backup --list
 A run of the rules for old meetings that will delete meetings makes the same kind of copy first, in
 the same folder but with its own name and limit of 3 (see Old meetings); `backup --list` lists those
 apart, and `GET /backup` counts them apart (`retention_count`).
+
+**Once a day.** The service looks a minute after its start and then every 15 minutes; when the newest
+daily copy is from an earlier day and the database changed since, it makes the same kind of checked copy
+as `backups/meetingnotes.daily.v<version>.<UTC time>.db` (`daily_copy.py`). The newest 5 are kept, with
+their own limit, so they never push out the copies made before upgrades. "Changed" compares the new copy
+with the newest one, page by page. It waits while a meeting records or a restore runs. A copy that fails
+its check is thrown away, so a damaged database never replaces good copies; Settings then says that the
+database is damaged. The copies hold no audio and are on the same drive.
 
 **Back up everything** (Settings > Backup, `POST /backup` or `meetingnotes backup`) writes a new
 folder `AfterWords backup <local date> <time>` inside the chosen folder:
@@ -813,18 +824,45 @@ database is refused; the backup never creates an empty one.
 changed, or not part of the backup) and runs the database check. A link or junction inside the backup
 folder is reported, never followed.
 
-**Restore by hand** (there is no restore in the app yet):
+**Restore** (Settings > Backup, or `/restore`; `restore.py`) takes a backup folder, one of the database
+copies in `backups/`, or what an earlier restore set aside. The database is open while the app works, so
+it goes in two steps:
 
-1. Quit the app from the tray (or stop `meetingnotes serve`), so nothing writes to the data folder.
-2. Run `meetingnotes backup --verify "<backup folder>"` and continue only when it says the backup is
-   whole.
-3. In the data folder (`meetingnotes settings` prints it; usually `%LOCALAPPDATA%\MeetingNotes`),
-   move the current `meetingnotes.db`, `meetingnotes.db-wal`, `meetingnotes.db-shm`, `settings.json`
-   and `audio` aside, into a folder of their own.
-4. Copy `meetingnotes.db`, `settings.json` and `audio` from the backup folder into the data folder.
-   `backup.json` stays in the backup.
-5. Start the app. A backup made by an older version is upgraded at the first start, after its own
-   copy in `backups/`; one made by a newer version needs that version.
+1. *Prepare*, while the app works. The files that `backup.json` lists are copied into `restore-incoming/`
+   and checked against their SHA-256; only the database, the settings and `audio/<id>/` track files are
+   accepted, and links are refused. The database gets SQLite's quick check and is upgraded there when an
+   older version wrote it. Nothing in use is touched, and a backup that cannot be used is found here. At
+   the end `restore-pending.json` says it is ready.
+2. *Swap*, at the next start of the service, before anything opens the database (the app restarts the
+   service by itself). The current files are renamed into `before-restore/<UTC time>/` and the prepared
+   ones into their place. `restore-pending.json` lists every rename before the first one, so a swap that
+   was cut off or met a file in use is taken back, now or at the next start. If it cannot be taken back
+   yet, the service refuses to open the database and says so.
+
+What was set aside is kept for 30 days and can be restored in the same way, which is the undo. Further:
+
+- A backup brings back the database, settings and audio. A database copy brings back only the database;
+  the settings stay, and so does the audio of the meetings that both databases know.
+- The backup folder and schedule chosen now are kept.
+- "Delete old meetings" is turned off, because it would delete the restored meetings again. Settings says
+  so. Audio that comes back is kept for the audio retention time from then on, and at least 24 hours.
+- A restore needs free space for the whole backup plus 64 MB, and does not start during a recording or a
+  backup.
+
+**When the database cannot be opened.** If it is damaged, or gone or empty while there are copies of it or
+it was backed up before, `meetingnotes serve` starts with only `GET /health` (`status: "recovery"`),
+`GET /events/state` and the restore routes, and the app shows what can be restored. Nothing writes to the
+damaged data. `POST /restore/empty` starts without meetings. Other commands refuse to make an empty
+database in place of a lost one. Any other error, such as a full disk, is reported as before.
+
+**Audio without a meeting.** Meeting ids can be used again, so at each start audio folders the database
+does not know are moved to `before-restore/` for 30 days rather than deleted or recorded over. Audio of a
+deleted meeting that was in use at the time is marked with `audio/<id>.deleted` and deleted at the next
+start.
+
+A restore by hand still works: quit the app, run `meetingnotes backup --verify "<backup folder>"`, move
+`meetingnotes.db`, `meetingnotes.db-wal`, `meetingnotes.db-shm`, `settings.json` and `audio` out of the
+data folder, copy those of the backup in, and start the app.
 
 API keys and the Hugging Face token are not in a backup: on another PC, enter them again in
 Settings.
@@ -908,7 +946,7 @@ no service and download no model.
   outside the repo is not detected.
 - A database opened by this version is upgraded in place (schema version 14) after a copy is made in
   `backups/` (see Backup and restore). Older versions of the app refuse to open it: going back means
-  restoring that copy, and any change made since is then lost.
+  restoring that copy by hand, and any change made since is then lost.
 - OpenVINO's usage statistics come from its model conversion tools, which `import openvino` loads
   and which send an event on import unless opted out; the app sets `OPENVINO_TELEMETRY_OPTOUT=1`
   before it first imports OpenVINO.

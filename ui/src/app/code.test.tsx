@@ -125,7 +125,7 @@ describe('code folders in settings', () => {
       d.indexMs = 300
     })
     const section = await codeSection()
-    const button = await within(section).findByRole('button', { name: 'Index home-budget again' })
+    const button = await within(section).findByRole('button', { name: 'Index again: home-budget' })
     await user.click(button)
     const item = row(section, 'home-budget')
     expect(await within(item).findByText(/^Indexing the folder/)).toBeInTheDocument()

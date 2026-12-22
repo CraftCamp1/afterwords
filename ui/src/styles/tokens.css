@@ -37,6 +37,9 @@
   --radius-menu: 12px;
   --radius-box: 7px;
 
+  /* The smallest area that takes a click, however small the thing in it is drawn. */
+  --target: 24px;
+
   --sidebar-width: 300px;
   --drawer-width: 360px;
   --reading-width: 660px;

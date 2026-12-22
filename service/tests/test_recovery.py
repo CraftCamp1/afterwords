@@ -6,6 +6,7 @@ import soundfile as sf
 
 from fakes import crashed_wav, write_wav
 from meetingnotes import store
+from meetingnotes.pipeline import delete_audio
 from meetingnotes.recorder import repair
 from meetingnotes.recorder.repair import DamagedTrackError, repair_wav
 from meetingnotes.recovery import recover_recordings
@@ -154,15 +155,71 @@ def test_a_header_only_track_is_dropped_and_the_other_is_kept(deps):
     conn.close()
 
 
-def test_a_damaged_track_fails_the_meeting_and_keeps_the_files(deps):
+def test_a_damaged_track_is_set_aside_and_the_other_is_processed(deps):
     conn = deps.connect()
     meeting = left_recording(deps, conn, tracks=("mic",))
-    damaged = deps.audio_dir_for(meeting.id) / "system.wav"
-    damaged.write_bytes(b"garbage")
+    folder = deps.audio_dir_for(meeting.id)
+    (folder / "system.wav").write_bytes(b"garbage")
+    recover(deps, conn)
+    assert store.get_meeting(conn, meeting.id).status == "queued"
+    assert store.latest_job(conn, meeting.id).state == "queued"
+    assert not (folder / "system.wav").exists()
+    assert (folder / "system.wav.damaged").read_bytes() == b"garbage"
+    # It goes with the rest of the audio.
+    delete_audio(str(folder))
+    assert not folder.exists()
+    conn.close()
+
+
+def test_two_damaged_tracks_fail_the_meeting_and_keep_the_files(deps):
+    conn = deps.connect()
+    meeting = left_recording(deps, conn, tracks=())
+    for name in ("mic.wav", "system.wav"):
+        (deps.audio_dir_for(meeting.id) / name).write_bytes(b"garbage")
     recover(deps, conn)
     assert store.get_meeting(conn, meeting.id).status == "failed"
-    assert damaged.read_bytes() == b"garbage"
-    assert (deps.audio_dir_for(meeting.id) / "mic.wav").is_file()
+    for name in ("mic.wav", "system.wav"):
+        assert (deps.audio_dir_for(meeting.id) / name).read_bytes() == b"garbage"
+    conn.close()
+
+
+def test_a_track_that_cannot_be_read_now_is_not_given_up_for_the_other(deps, monkeypatch):
+    conn = deps.connect()
+    meeting = left_recording(deps, conn)
+
+    def locked(path):
+        if path.name == "system.wav":
+            raise PermissionError("in use")
+        return repair_wav(path)
+
+    monkeypatch.setattr("meetingnotes.recovery.repair_wav", locked)
+    recover(deps, conn)
+    assert store.get_meeting(conn, meeting.id).status == "failed"
+    assert (deps.audio_dir_for(meeting.id) / "system.wav").is_file()
+    conn.close()
+
+
+def test_a_recording_of_more_than_twelve_hours_is_recovered(deps):
+    conn = deps.connect()
+    meeting = left_recording(deps, conn, tracks=("mic",))
+    with open(deps.audio_dir_for(meeting.id) / "mic.wav", "r+b") as f:
+        f.truncate(44 + 13 * 3600 * RATE * 2)
+    recover(deps, conn)
+    recovered = store.get_meeting(conn, meeting.id)
+    assert (recovered.status, recovered.duration_ms) == ("queued", 13 * 3600 * 1000)
+    conn.close()
+
+
+def test_a_stop_between_queueing_and_the_job_leaves_the_meeting_to_recover_again(deps, monkeypatch):
+    conn = deps.connect()
+    meeting = left_recording(deps, conn)
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "enqueue_job", lambda *a, **k: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            recover(deps, conn)
+    assert store.get_meeting(conn, meeting.id).status == "recording"
+    recover(deps, conn)
+    assert store.latest_job(conn, meeting.id).state == "queued"
     conn.close()
 
 

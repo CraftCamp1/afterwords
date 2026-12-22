@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
-import { useBackup, useSetBackupFolder, useSetBackupSchedule, useStartBackup } from '../../api/queries'
+import { keys, useBackup, useSetBackupFolder, useSetBackupSchedule, useStartBackup } from '../../api/queries'
 import type { BackupStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { ProgressBar } from '../../components/ProgressBar'
@@ -8,6 +9,7 @@ import { ErrorState, Loading } from '../../components/States'
 import { SCHEDULE_OPTIONS, endText, lastBackupText, progressText, scheduleText, skippedText } from '../../lib/backup'
 import { cleanFolder } from '../../lib/code'
 import { ChooseFolder } from './ChooseFolder'
+import { RestoreSettings } from './RestoreSettings'
 import { SelectField, TextField } from './fields'
 import styles from './SettingsPage.module.css'
 
@@ -44,6 +46,12 @@ function Backup({ status, onRemoved }: { status: BackupStatus; onRemoved: () => 
     if (seen.running && !status.running) setMessage(endText(status))
     setSeen(status)
   }
+  const queryClient = useQueryClient()
+  const lastMade = status.last?.created_at
+  useEffect(() => {
+    // A new backup, or another backup folder, changes what can be restored.
+    void queryClient.invalidateQueries({ queryKey: keys.restores })
+  }, [queryClient, lastMade, status.folder])
 
   const running = status.running
   const blocked = running != null || status.folder_problem != null || setFolder.isPending
@@ -167,9 +175,10 @@ function Backup({ status, onRemoved }: { status: BackupStatus; onRemoved: () => 
       {failure && <p className={styles.error}>The last backup failed. {failure.error}</p>}
 
       <p className={styles.hint}>
-        Before each upgrade the database is also copied to{' '}
-        <span className={styles.backupPath}>{status.automatic_folder}</span>; the newest {status.automatic_keep} copies
-        are kept.
+        AfterWords also copies its database, without audio, to{' '}
+        <span className={styles.backupPath}>{status.automatic_folder}</span>: once a day when something changed (the
+        newest {status.daily_keep} are kept) and before each upgrade (the newest {status.automatic_keep}). These copies
+        are on the same drive, so they do not replace a backup.
         {/* An older service has no such copies and sends no count. */}
         {'retention_count' in status && status.retention_count > 0 && (
           <>
@@ -179,6 +188,7 @@ function Backup({ status, onRemoved }: { status: BackupStatus; onRemoved: () => 
           </>
         )}
       </p>
+      <RestoreSettings disabled={running != null} />
       <p className="visually-hidden" role="status">
         {message}
       </p>

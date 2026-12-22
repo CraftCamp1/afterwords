@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import type { Scenario } from '../mocks/data'
@@ -51,6 +51,10 @@ function mockWidth(width: number) {
   })
 }
 
+/** A button in the side menu; the first home page has a New recording of its own. */
+const sideButton = async (name: string) =>
+  within(await screen.findByRole('navigation', { name: 'Meetings and settings' })).findByRole('button', { name })
+
 describe('the app against the mock service', () => {
   it('lists meetings by day with their status', async () => {
     renderApp()
@@ -60,8 +64,7 @@ describe('the app against the mock service', () => {
     expect(within(list).getByRole('heading', { name: 'Yesterday' })).toBeInTheDocument()
     expect(within(list).getAllByText('Summary failed, retry').length).toBeGreaterThan(0)
     expect(within(list).getByText('Queued')).toBeInTheDocument()
-    const recorder = screen.getByRole('region', { name: /^Recorder/ })
-    expect(await within(recorder).findByRole('button', { name: 'New recording' })).toBeInTheDocument()
+    expect(await sideButton('New recording')).toBeInTheDocument()
   })
 
   it('opens a meeting with its summary and says what the cloud engine is sent', async () => {
@@ -118,7 +121,8 @@ describe('the app against the mock service', () => {
     await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Meetings and settings' })).not.toBeInTheDocument())
     expect(localStorage.getItem('meetingnotes.sidebarFolded')).toBe('true')
     const show = screen.getByRole('button', { name: 'Show meetings' })
-    expect(show).toHaveFocus()
+    // Focus moves just after the button is drawn.
+    await waitFor(() => expect(show).toHaveFocus())
 
     await user.click(show)
     expect(screen.getByRole('navigation', { name: 'Meetings and settings' })).toBeInTheDocument()
@@ -250,17 +254,43 @@ describe('the app against the mock service', () => {
 
   it('announces when a recording starts and stops', async () => {
     const { user } = renderApp('empty')
-    const recorder = await screen.findByRole('region', { name: /^Recorder/ })
-    await user.click(await within(recorder).findByRole('button', { name: 'New recording' }))
+    await user.click(await sideButton('New recording'))
+    const recorder = await screen.findByRole('region', { name: /^Recorder/ }, WAIT)
     await waitFor(() => expect(within(recorder).getByRole('status')).toHaveTextContent('Recording started'), WAIT)
     await user.click(within(recorder).getByRole('button', { name: 'Stop' }))
     await waitFor(() => expect(within(recorder).getByRole('status')).toHaveTextContent('Recording stopped'), WAIT)
   })
 
+  it('lays nothing over the page while no recording runs, and moves focus to the page when one starts', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    const start = await sideButton('New recording')
+    expect(screen.queryByRole('region', { name: /^Recorder/ })).not.toBeInTheDocument()
+    await user.click(start)
+    await screen.findByRole('region', { name: /^Recorder/ }, WAIT)
+    expect(screen.queryByRole('button', { name: 'New recording' })).not.toBeInTheDocument()
+    expect(document.body).not.toHaveFocus()
+  })
+
+  it('keeps New recording in the top bar while the side menu is hidden, and out of Settings', async () => {
+    const { user, db } = renderApp('default', '#/action-items')
+    await user.click(await screen.findByRole('button', { name: 'Hide the side menu' }))
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Meetings and settings' })).not.toBeInTheDocument())
+    const start = await screen.findByRole('button', { name: 'New recording' })
+    act(() => {
+      window.location.hash = '#/settings'
+    })
+    await screen.findByRole('heading', { name: 'Settings', level: 1 })
+    expect(start).not.toBeInTheDocument()
+    act(() => {
+      window.location.hash = '#/action-items'
+    })
+    await user.click(await screen.findByRole('button', { name: 'New recording' }))
+    await waitFor(() => expect(db.recording).not.toBeNull())
+  })
+
   it('starts a recording at once, with the defaults from the settings, and opens it', async () => {
     const { user, db } = renderApp('empty')
-    const recorder = await screen.findByRole('region', { name: /^Recorder/ })
-    await user.click(await within(recorder).findByRole('button', { name: 'New recording' }))
+    await user.click(await sideButton('New recording'))
     await waitFor(() => expect(db.recording).not.toBeNull())
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     const meeting = db.meetings.at(-1)
@@ -359,7 +389,7 @@ describe('the app against the mock service', () => {
     const tag = db.tags.find((t) => row.textContent.startsWith(t.name))
     const tagged = db.meetings.filter((m) => tag && m.tagIds.includes(tag.id) && !m.archived_at).length
     expect(tagged).toBeGreaterThan(0)
-    expect(row).toHaveAccessibleName(`${tag?.name}, ${tagged} ${tagged === 1 ? 'meeting' : 'meetings'}`)
+    expect(row).toHaveAccessibleName(`${tag?.name} ${tagged} ${tagged === 1 ? 'meeting' : 'meetings'}`)
     await user.click(await within(tags).findByRole('button', { name: /^Show all/ }))
     expect(within(tags).getAllByRole('button', { pressed: false }).length).toBeGreaterThan(4)
     expect(row).toHaveAttribute('aria-pressed', 'false')

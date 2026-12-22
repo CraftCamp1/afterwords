@@ -6,8 +6,8 @@ invented sample meetings.
 
 ## The window
 
-- **Side menu** on the left: New meeting, Meetings, Action items, the list of recent meetings, tags,
-  and Settings at the bottom. Decision log joins it once you have a meeting series, and Standup log
+- **Side menu** on the left: New meeting, New recording, Meetings, Action items, the list of recent
+  meetings, tags, and Settings at the bottom. Decision log joins it once you have a meeting series, and Standup log
   once a series is a standup. The button beside New meeting hides the menu.
 - **Front page**: shown when no meeting is open. It has your latest meeting, earlier meetings,
   decisions to go through and your open action items.
@@ -41,7 +41,8 @@ needs one, a key. The service's own pages say what to use.
 
 ## Record a meeting
 
-1. Choose **New recording** at the bottom of the window, or **New meeting**, then **Record now**.
+1. Choose **New recording** in the side menu. When the side menu is hidden, the button is at the top of
+   the window. **New meeting**, then **Record now** does the same.
    Tell the others that you record: Settings > Recording has a sentence to copy into the invitation
    or the chat, and so does **Copy recording notice** in a recorded meeting's ··· menu.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
@@ -176,8 +177,22 @@ Settings > Export has the usual folder and can export many meetings at once.
   folder is chosen, a backup is made by itself every week while the app is open (you can pick every
   day or off), and the newest four of those are kept. If no backup has been made for 7 days, the side
   menu reminds you.
+- **Restore**, below it in the same place, goes back to a backup. Pick one from the list, or choose
+  **Look in another folder** when it is somewhere else, then **Restore**. AfterWords checks the backup
+  first and reloads when it is done. What you had is kept for 30 days: **Undo the restore** brings it
+  back. The list also has copies AfterWords makes by itself, once a day and before an upgrade. Those
+  hold your meetings but no audio, and they are on the same drive, so make backups too.
 - **Updates:** AfterWords looks for a new version once a day. When one is ready, the side menu says
   **Update ready**; choose **Restart and update** when it suits you. Settings > Updates can look now.
+
+## If your meetings cannot be opened
+
+If the file that holds your meetings is damaged or gone, AfterWords opens a page that says so and lists
+the copies it can find. Restore the newest one; if that does not work, try the one after it. If your
+backups are in another folder or on another drive, choose that folder. **Start without meetings** is for
+when there is no copy at all. The damaged file is kept for 30 days either way.
+
+If a restore does not work, AfterWords says why and leaves everything as it was.
 
 ## Good to know
 

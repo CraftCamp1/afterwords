@@ -19,6 +19,12 @@
   box-shadow: var(--sheet-shadow);
   container: main / inline-size;
   --pill-shift: 0px;
+  --bar-space: 0px;
+}
+
+/* What stands at the bottom of the page moves up for the recording bar. */
+.withBar {
+  --bar-space: 72px;
 }
 
 /* Focused only from code, as a resting place when the element that had focus is gone. */

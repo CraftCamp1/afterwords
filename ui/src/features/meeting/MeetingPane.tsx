@@ -272,7 +272,9 @@ function MeetingView({
     // Only the page scrolls: scrollIntoView would also shift the hidden overflow of the frame around
     // it when the part sits near the end.
     if (!target || !page) return
-    const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0
+    // The tab row stays on top of the page, so the part starts under it.
+    const tabRow = page.querySelector<HTMLElement>('[data-tabs]')?.parentElement?.offsetHeight ?? 0
+    const margin = tabRow + (parseFloat(getComputedStyle(target).scrollMarginTop) || 0)
     page.scrollTop += target.getBoundingClientRect().top - page.getBoundingClientRect().top - margin
   }, [focusTab, focusLine])
 

@@ -1,6 +1,7 @@
 import io
 import json
 import logging
+import shutil
 import threading
 import time
 
@@ -19,6 +20,7 @@ from fakes import (
 from meetingnotes import app, cli, store
 from meetingnotes.app import AudioUnavailableError
 from meetingnotes.config import ENV_DATA_DIR
+from meetingnotes.recorder import room
 
 
 class FakeStdin:
@@ -164,6 +166,14 @@ def test_record_with_pause_and_resume_then_processes(deps):
     assert (meeting.title, meeting.space, meeting.status) == ("Sync", "work", "done")
     assert meeting.ended_at is not None
     assert "Time per step:" in out
+
+
+def test_record_warns_when_the_disk_is_almost_full(deps, monkeypatch):
+    usage = shutil._ntuple_diskusage(10, 10, 42 * room.BYTES_PER_MIN)
+    monkeypatch.setattr(room.shutil, "disk_usage", lambda path: usage)
+    code, out = run(deps, "record", "--no-process", stdin=FakeStdin([]))
+    assert code == 0
+    assert "Room for about 40 min of recording." in out
 
 
 def test_record_end_of_input_stops_the_recording(deps):
@@ -415,6 +425,8 @@ def test_import_that_cannot_copy_keeps_files_that_are_not_tracks(deps, tmp_path,
     folder = deps.audio_dir_for(1)
     folder.mkdir(parents=True)
     (folder / "keep.txt").write_text("x")
+    # The start would move this folder aside, since no meeting has it; this is about the import itself.
+    monkeypatch.setattr(cli.restore, "set_aside_unknown_audio", lambda *args: 0)
     failing_copy(monkeypatch, fail_on=2)
     assert run(deps, "import", mic, system)[0] == 1
     assert sorted(p.name for p in folder.iterdir()) == ["keep.txt"]
@@ -437,7 +449,8 @@ def test_import_whose_partial_files_cannot_be_removed_stays_as_a_failed_meeting(
 
 def test_commands_that_open_the_database_delete_due_audio_first(deps):
     conn = deps.connect()
-    meeting, _ = queue_wav_meeting(deps, conn)
+    meeting, job = queue_wav_meeting(deps, conn)
+    store.update_job(conn, job.id, state="done")
     store.update_meeting(conn, meeting.id, audio_delete_after="2026-01-01T00:00:00+00:00")
     conn.close()
     assert run(deps, "list")[0] == 0

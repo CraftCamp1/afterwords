@@ -59,6 +59,10 @@
   color: var(--text);
 }
 
+.slot {
+  display: flex;
+}
+
 .controls {
   display: flex;
   height: 100%;

@@ -122,7 +122,7 @@ function RepoRow({ repo, onRemoved }: { repo: CodeRepo; onRemoved: () => void })
         <Button
           size="sm"
           variant="secondary"
-          aria-label={`Index ${repo.name} again`}
+          aria-label={`Index again: ${repo.name}`}
           aria-disabled={indexing || index.isPending ? true : undefined}
           onClick={() => {
             if (!indexing && !index.isPending) index.mutate(repo.id)

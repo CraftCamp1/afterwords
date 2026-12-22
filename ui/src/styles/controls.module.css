@@ -48,6 +48,23 @@
   color: var(--text);
 }
 
+/* Room to hit something drawn smaller: at least --target each way, without changing how it looks. */
+.target,
+.check {
+  position: relative;
+}
+
+.target::after,
+.check::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, var(--target));
+  height: max(100%, var(--target));
+  transform: translate(-50%, -50%);
+}
+
 .check {
   appearance: none;
   display: inline-grid;

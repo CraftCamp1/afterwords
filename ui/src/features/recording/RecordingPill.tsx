@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { useDevices, useRecordingControls, type Live } from '../../api/queries'
+import { useEffect, useRef, useState } from 'react'
+import { useRecordingControls, type Live } from '../../api/queries'
 import { errorText } from '../../api/errors'
 import { useRecordingLevels } from '../../api/levels'
 import type { RecordingStatus, SourceLevel } from '../../api/types'
@@ -7,101 +7,66 @@ import { Icon } from '../../components/Icon'
 import { APP_NAME } from '../../lib/appName'
 import { cx } from '../../lib/cx'
 import { barScales, noSignalText } from '../../lib/levels'
-import { recordedTracks, saveProblemText } from '../../lib/status'
+import { lowSpaceText, recordedTracks, saveProblemText } from '../../lib/status'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { formatClock, formatTime } from '../../lib/format'
+import { barFloats, isRecording, recorderKind, type RecorderKind } from './recorderKind'
 import styles from './RecordingPill.module.css'
-
-interface Props {
-  live: Live
-  /** No meetings yet: the pill points at itself once. */
-  firstRun: boolean
-  onOpenSettings: (section: string) => void
-  /** Starts with the defaults from the settings; the side menu starts one too. */
-  onStart: () => void
-  starting: boolean
-  startError: unknown
-}
-
-type Kind = 'connecting' | 'unknown' | 'idle' | 'recording' | 'paused'
 
 // Readings per second the meters show: about ten, or two without motion.
 const LEVELS_MS = 100
 const LEVELS_REDUCED_MS = 500
 
-/** The one place on the page that starts, shows and stops a recording. */
-export function RecordingPill({ live, firstRun, onOpenSettings, onStart, starting, startError }: Props) {
+/**
+ * The bar that floats over the page while a recording runs, and says so when the service stops answering
+ * during one. Without a recording nothing lies over the page: RecordButton starts one from beside it.
+ */
+export function RecordingPill({ live, onFocusLost }: { live: Live; onFocusLost: () => void }) {
   const recording = live.snapshot?.recording
-  const wasRecording = recording?.active === true && recording.state !== 'stopped'
-  const kind: Kind =
-    live.link === 'connecting' ? 'connecting'
-    : live.link !== 'fresh' ? 'unknown'
-    : !wasRecording ? 'idle'
-    : recording.state === 'paused' ? 'paused'
-    : 'recording'
-  const devices = useDevices()
-  const noMic = kind === 'idle' && devices.data?.available === false
+  const kind = recorderKind(live)
+  const wasRecording = isRecording(live)
+  const shown = barFloats(live)
   const announcement = useAnnouncement(kind)
   useWindowTitle(kind, wasRecording)
   const active = (kind === 'recording' || kind === 'paused') && recording
 
+  // The button that started or stopped the recording is gone by now.
+  const wasShown = useRef(shown)
+  useEffect(() => {
+    if (wasShown.current !== shown && document.activeElement === document.body) onFocusLost()
+    wasShown.current = shown
+  }, [shown, onFocusLost])
+
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   // Paused, the pill makes room for the word; recording, it is as wide as what it holds.
-  const width = active ? (kind === 'paused' ? 'wide' : 'fit') : noMic || kind === 'unknown' || kind === 'connecting' ? 'mid' : 'narrow'
+  const width = active ? (kind === 'paused' ? 'wide' : 'fit') : 'mid'
 
   return (
     <div
       className={styles.dock}
-      role="region"
-      aria-label={kind === 'recording' && recording ? `Recorder: ${recordedTracks(recording).text}` : 'Recorder'}
+      role={shown ? 'region' : undefined}
+      aria-label={!shown ? undefined : kind === 'recording' && recording ? `Recorder: ${recordedTracks(recording).text}` : 'Recorder'}
     >
-      <div
-        // With reduced motion the width does not animate; a new pill fades in instead.
-        key={reducedMotion ? width : undefined}
-        className={cx(
-          styles.pill,
-          styles[width],
-          !active && (kind !== 'idle' || noMic) && styles.quiet,
-          firstRun && kind === 'idle' && !noMic && styles.hello,
-        )}
-      >
-        {active ? (
-          <LiveControls key="live" recording={recording} reducedMotion={reducedMotion} />
-        ) : (
-          <div key={`idle-${kind}-${String(noMic)}`} className={styles.content}>
-            {kind === 'idle' && !noMic && (
-              <button type="button" className={cx(styles.start, 'press')} onClick={onStart} disabled={starting}>
-                <span className={styles.dot} aria-hidden="true" />
-                {starting ? 'Starting…' : 'New recording'}
-              </button>
-            )}
-            {noMic && (
-              <button
-                type="button"
-                className={cx(styles.start, styles.muted, 'press')}
-                title={devices.data?.reason ?? undefined}
-                onClick={() => onOpenSettings('recording')}
-              >
-                Microphone not available
-              </button>
-            )}
-            {kind === 'connecting' && <span className={styles.muted}>Connecting to the service…</span>}
-            {kind === 'unknown' && (
+      {shown && (
+        <div
+          // With reduced motion the width does not animate; a new pill fades in instead.
+          key={reducedMotion ? width : undefined}
+          className={cx(styles.pill, styles[width], !active && styles.quiet)}
+        >
+          {active ? (
+            <LiveControls key={`live-${String(recording.meeting_id)}`} recording={recording} reducedMotion={reducedMotion} />
+          ) : (
+            <div key="unknown" className={styles.content}>
               <span className={styles.muted} title={live.error ? errorText(live.error) : undefined}>
                 Recording state unknown
                 <span className="visually-hidden">
                   : the service is not reachable.
-                  {wasRecording && live.heardAt != null && ` It was recording when last heard from, at ${formatTime(new Date(live.heardAt))}.`}
+                  {live.heardAt != null && ` It was recording when last heard from, at ${formatTime(new Date(live.heardAt))}.`}
                 </span>
               </span>
-            )}
-          </div>
-        )}
-      </div>
-      {!active && startError != null && (
-        <p className={styles.error} role="alert">
-          {errorText(startError)}
-        </p>
+            </div>
+          )}
+        </div>
       )}
       <span className="visually-hidden" role="status">
         {announcement}
@@ -118,6 +83,8 @@ function LiveControls({ recording, reducedMotion }: { recording: RecordingStatus
   const clock = formatClock(recording.elapsed_ms)
   const levels = useRecordingLevels(!paused, reducedMotion ? LEVELS_REDUCED_MS : LEVELS_MS)
   const unsaved = error ? null : saveProblemText(recording.save_problem)
+  const [lowSpaceSeen, setLowSpaceSeen] = useState(false)
+  const lowSpace = error || unsaved || lowSpaceSeen ? null : lowSpaceText(recording.low_space_min)
   const hint = error || unsaved ? null : noSignalText(levels)
   return (
     <>
@@ -158,6 +125,14 @@ function LiveControls({ recording, reducedMotion }: { recording: RecordingStatus
       )}
       <div className={styles.hintRegion} aria-live="polite">
         {hint && <p className={styles.hint}>{hint}</p>}
+        {lowSpace && (
+          <p className={cx(styles.hint, styles.warning)}>
+            {lowSpace}
+            <button type="button" className={cx(styles.dismiss, 'press')} aria-label="Dismiss the disk warning" onClick={() => setLowSpaceSeen(true)}>
+              <Icon name="close" size={12} />
+            </button>
+          </p>
+        )}
       </div>
     </>
   )
@@ -174,7 +149,7 @@ function Meter({ source, label, reading }: { source: 'mic' | 'system'; label: st
   )
 }
 
-const ANNOUNCE: Partial<Record<Kind, string>> = {
+const ANNOUNCE: Partial<Record<RecorderKind, string>> = {
   recording: 'Recording started',
   paused: 'Recording paused',
   idle: 'Recording stopped',
@@ -182,7 +157,7 @@ const ANNOUNCE: Partial<Record<Kind, string>> = {
 }
 
 /** Text for the live region: said once per change, and not for the first answer after start. */
-function useAnnouncement(kind: Kind): string {
+function useAnnouncement(kind: RecorderKind): string {
   const [previous, setPrevious] = useState(kind)
   const [message, setMessage] = useState('')
   if (kind !== previous) {
@@ -198,7 +173,7 @@ function useAnnouncement(kind: Kind): string {
 }
 
 /** The window title says so too, so the recording shows in the taskbar. */
-function useWindowTitle(kind: Kind, wasRecording: boolean) {
+function useWindowTitle(kind: RecorderKind, wasRecording: boolean) {
   useEffect(() => {
     const base = APP_NAME
     document.title =
