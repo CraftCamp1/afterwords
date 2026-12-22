@@ -88,11 +88,13 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
 and there is no draft release. It installs silently, loads the libraries the service imports only when
 it needs them, starts the app, waits until the window and the service answer, ends the app and
 uninstalls. Then it installs the latest published version, makes a meeting with notes, installs the
-new version over it and checks that the window shows that meeting and its notes are unchanged.
+new version over it and checks that the window shows that meeting and its notes are unchanged. Last,
+it backs up that meeting and one with a made-up sound file, changes one and deletes the other, restores
+the backup through the app's own restart, and checks that meetings, notes and audio are as they were.
 
 The run keeps the app's logs and pictures of its window under Artifacts, `installer-test`. The test
 does not record or transcribe, which need sound and the speech model, does not click through the
-installer's windows, and does not download the update from inside the app. Do not run it on your own
+installer's windows or the restore dialog, and does not download the update from inside the app. Do not run it on your own
 PC: it deletes AfterWords and its data, and stops if it finds them.
 
 ### The updater key

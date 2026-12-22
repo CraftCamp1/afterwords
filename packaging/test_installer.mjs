@@ -1,5 +1,5 @@
 // Installs the built installer on this PC and checks that the app works, then does the same as an
-// update of an older version with a meeting in it.
+// update of an older version with a meeting in it, and restores a backup in the updated app.
 //
 //     node packaging/test_installer.mjs <new setup.exe> <its version> <older setup.exe> [work folder]
 //
@@ -7,7 +7,8 @@
 // and deletes its data. It stops when AfterWords or its data is already there. The app's logs and
 // pictures of its window are left in the work folder. Exits 1 at the first thing that is wrong.
 import { execFileSync, spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -27,6 +28,7 @@ const UNINSTALL_KEY = String.raw`HKCU:\Software\Microsoft\Windows\CurrentVersion
 const DEBUG_KEY = String.raw`HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments`
 const DEBUG_PORT = 9333
 const WORK = resolve(workArg ?? join(tmpdir(), 'afterwords-installer-test'))
+const BACKUPS = `${WORK}-backups`
 
 // What the service imports only when it needs it, so a start alone does not show that it is there.
 const LAZY_IMPORTS = ['anthropic', 'huggingface_hub', 'keyring', 'openvino', 'openvino_genai', 'pyaudiowpatch',
@@ -134,8 +136,16 @@ async function picture(name) {
 /** Starts the installed app and waits until its window is connected to its service. */
 async function start(app) {
   step(`Starting AfterWords ${app.version}`)
-  const child = spawn(join(app.dir, 'afterwords.exe'), [], { stdio: 'ignore' })
+  // Offline for the model downloads: a meeting with audio then fails at once instead of fetching the
+  // speech model, and keeps its audio.
+  const env = { ...process.env, HF_HUB_OFFLINE: '1' }
+  const child = spawn(join(app.dir, 'afterwords.exe'), [], { stdio: 'ignore', env })
   running = child
+  return { child, api: await connect(child) }
+}
+
+/** Waits until the window is connected to a service that works, and gives a way to call it. */
+async function connect(child) {
   const connection = await until('the service to be ready', 180, async () => {
     if (child.exitCode !== null) throw fatal(`The app ended by itself (exit code ${child.exitCode})`)
     const answer = await inPage(`
@@ -152,8 +162,9 @@ async function start(app) {
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     })
-    check(response.ok, `${method} ${path} answered ${response.status}`)
-    return response.json()
+    const text = await response.text()
+    check(response.ok, `${method} ${path} answered ${response.status}: ${text}`)
+    return text && JSON.parse(text)
   }
   await until('the service and its worker', 60, async () => {
     const health = await api('GET', '/health')
@@ -161,7 +172,7 @@ async function start(app) {
     return health.status === 'ok'
   })
   console.log(`    the service answers at ${connection.baseUrl}`)
-  return { child, api }
+  return api
 }
 
 /** The page shows `text`, not only a window that opened. */
@@ -229,6 +240,88 @@ async function uninstall(app) {
   check(existsSync(DATA), 'Uninstalling removed the meetings')
 }
 
+/** Three seconds of a made-up tone, as 16 kHz mono WAV. */
+function tone() {
+  const rate = 16_000
+  const samples = Int16Array.from({ length: 3 * rate }, (_, i) => 8000 * Math.sin((2 * Math.PI * 440 * i) / rate))
+  const header = Buffer.alloc(44)
+  header.write('RIFF', 0)
+  header.writeUInt32LE(36 + samples.byteLength, 4)
+  header.write('WAVEfmt ', 8)
+  header.writeUInt32LE(16, 16)
+  header.writeUInt16LE(1, 20) // PCM
+  header.writeUInt16LE(1, 22) // one channel
+  header.writeUInt32LE(rate, 24)
+  header.writeUInt32LE(2 * rate, 28)
+  header.writeUInt16LE(2, 32)
+  header.writeUInt16LE(16, 34)
+  header.write('data', 36)
+  header.writeUInt32LE(samples.byteLength, 40)
+  return Buffer.concat([header, Buffer.from(samples.buffer)])
+}
+
+/** The saved audio: each file under the data folder's audio folder with the hash of its content. */
+function audio() {
+  const folder = join(DATA, 'audio')
+  if (!existsSync(folder)) return ''
+  return readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .sort()
+    .map((file) => `${file} ${createHash('sha256').update(readFileSync(file)).digest('hex')}`)
+    .join('\n')
+}
+
+/** Backs up, changes and deletes meetings, restores, and checks that everything is as it was. */
+async function restore(child, api, meeting) {
+  step('Making a backup')
+  const file = join(WORK, 'tone.wav')
+  writeFileSync(file, tone())
+  const recorded = await api('POST', '/meetings/import', { path: file, title: 'Meeting with audio' })
+  await until('the meeting with audio to be processed', 120, async () =>
+    ['done', 'failed'].includes((await api('GET', `/meetings/${recorded.id}`)).meeting.status))
+  const savedAudio = audio()
+  check(savedAudio.includes('.wav'), 'The imported audio was not saved')
+  mkdirSync(BACKUPS, { recursive: true })
+  await api('PUT', '/backup/schedule', { every_days: 0 })
+  await api('PUT', '/backup/folder', { folder: BACKUPS })
+  await api('POST', '/backup')
+  await until('the backup', 120, async () => {
+    const backup = await api('GET', '/backup')
+    if (backup.last_failure) throw fatal(`The backup failed: ${backup.last_failure.error}`)
+    return !backup.running && backup.last
+  })
+
+  step('Changing and deleting meetings')
+  await api('PATCH', `/meetings/${meeting}`, { title: 'Changed after the backup' })
+  await api('PUT', `/meetings/${meeting}/note`, { body_markdown: 'Changed after the backup' })
+  await api('DELETE', `/meetings/${recorded.id}`)
+  await api('POST', '/meetings', { title: 'Made after the backup' })
+  await shows('Changed after the backup')
+  check(audio() !== savedAudio, 'Deleting the meeting kept its audio')
+
+  step('Restoring')
+  const item = (await api('GET', '/restore')).items.find((i) => i.kind === 'full')
+  check(item, 'The app does not list the backup')
+  check(!item.problem, `The app cannot restore the backup: ${item.problem}`)
+  await api('POST', '/restore', { id: item.id })
+  await until('the restore to be ready', 120, async () => {
+    const { running, last_failure } = await api('GET', '/restore')
+    if (last_failure) throw fatal(`The restore failed: ${JSON.stringify(last_failure)}`)
+    return running?.phase === 'ready'
+  })
+  // What the button in the restore dialog does.
+  await inPage(`await window.__TAURI_INTERNALS__.invoke('restart_to_restore')`)
+  const after = await connect(child)
+  const titles = (await after('GET', '/meetings')).map((m) => m.title).sort()
+  const wanted = [MEETING.title, 'Meeting with audio'].sort()
+  check(JSON.stringify(titles) === JSON.stringify(wanted), `After the restore the meetings are ${JSON.stringify(titles)}`)
+  check((await after('GET', `/meetings/${meeting}`)).note === NOTE, 'The restore did not bring the notes back')
+  check(audio() === savedAudio, `The audio is not as it was:\n${savedAudio}\nand now:\n${audio()}`)
+  check((await after('GET', '/restore')).last?.undo_id, 'The restore cannot be undone')
+  await shows(MEETING.title)
+}
+
 function log() {
   const file = join(LOGS, 'meetingnotes.log')
   return existsSync(file) ? readFileSync(file, 'utf8') : ''
@@ -245,7 +338,7 @@ let scenario = 'before'
 async function main() {
   const there = [DATA, ...APP_FOLDERS].filter((dir) => existsSync(dir))
   check(!installed() && there.length === 0, `AfterWords is already on this PC (${there.join(', ')}); this test deletes it`)
-  rmSync(WORK, { recursive: true, force: true })
+  for (const dir of [WORK, BACKUPS]) rmSync(dir, { recursive: true, force: true })
   mkdirSync(WORK, { recursive: true })
   // The app ignores the environment variable for this on purpose, so it takes a machine policy.
   powershell(`New-Item -Force '${DEBUG_KEY}' | Out-Null
@@ -285,10 +378,13 @@ async function main() {
   check(kept.note === NOTE, 'The meeting lost its notes in the update')
   await shows(MEETING.title)
   await picture('updated')
+  scenario = 'restored'
+  await restore(run.child, run.api, id)
+  await picture('restored')
   await quit(app, run.child)
   keepLogs(scenario)
   await uninstall(app)
-  step(`${newVersion} installs, starts, and updates ${oldVersion} with its meetings`)
+  step(`${newVersion} installs, starts, updates ${oldVersion} with its meetings, and restores a backup`)
 }
 
 try {
