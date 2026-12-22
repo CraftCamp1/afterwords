@@ -236,15 +236,15 @@ describe('liveLink', () => {
 
 describe('recordedTracks', () => {
   it('names both tracks, and says so when one is silent', () => {
-    expect(recordedTracks({ mic_active: true, system_active: true })).toEqual({
+    expect(recordedTracks({ mic_active: true, system_active: true, save_problem: null })).toEqual({
       text: 'Microphone and computer audio',
       missing: false,
     })
-    const micOnly = recordedTracks({ mic_active: true, system_active: false })
+    const micOnly = recordedTracks({ mic_active: true, system_active: false, save_problem: null })
     expect(micOnly.missing).toBe(true)
     expect(micOnly.text).toMatch(/^Microphone only/)
-    expect(recordedTracks({ mic_active: false, system_active: true })).toMatchObject({ missing: true })
-    expect(recordedTracks({ mic_active: false, system_active: false })).toMatchObject({ missing: true })
+    expect(recordedTracks({ mic_active: false, system_active: true, save_problem: null })).toMatchObject({ missing: true })
+    expect(recordedTracks({ mic_active: false, system_active: false, save_problem: null })).toMatchObject({ missing: true })
   })
 })
 

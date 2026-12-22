@@ -711,7 +711,7 @@ def create_app(
         if session is None:
             return m.RecordingStatus(
                 active=False, meeting_id=None, state="idle", elapsed_ms=0,
-                mic_active=False, system_active=False,
+                mic_active=False, system_active=False, save_problem=None,
             )
         return m.RecordingStatus(active=True, meeting_id=session.meeting_id, **asdict(session.status()))
 

@@ -1,3 +1,5 @@
+import threading
+
 import numpy as np
 import pytest
 import soundfile as sf
@@ -344,3 +346,85 @@ def test_call_quiet_counts_from_the_last_computer_audio_once_a_call_was_heard(tm
     assert rec.call_quiet_s() < 6.0
     rec.stop()
     assert rec.call_quiet_s() is None
+
+
+def fail_writes(rec, track, *, partial=0):
+    """Makes the track's file refuse blocks, after taking `partial` samples of each, until undone."""
+    file = rec._tracks[track].writer._file
+    real = file.write
+
+    def refuse(data):
+        if partial:
+            real(data[:partial])
+        raise OSError(28, "No space left on device")
+
+    file.write = refuse
+    return lambda: setattr(file, "write", real)
+
+
+@pytest.mark.parametrize("partial", [0, 7])
+def test_a_failed_save_is_reported_and_recording_goes_on_in_time(tmp_path, partial):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic, system)
+    restore = fail_writes(rec, 0, partial=partial)
+    run(rec, clock, 1.0, mic, system)
+    assert rec.status().save_problem == "other"
+    assert rec.status().state == "recording"
+    restore()
+    run(rec, clock, 1.0, mic, system)
+    assert rec.status().save_problem is None
+    result = rec.stop()
+
+    mic_data, sys_data = read(result.mic_path), read(result.system_path)
+    assert len(mic_data) == len(sys_data)
+    assert abs(len(mic_data) - 3 * TARGET_RATE) <= SLACK
+    assert np.allclose(mic_data[: TARGET_RATE - SLACK], 0.5, atol=1e-3)
+    assert not mic_data[TARGET_RATE + SLACK : 2 * TARGET_RATE - SLACK].any()
+    assert np.allclose(mic_data[2 * TARGET_RATE + SLACK : 3 * TARGET_RATE - SLACK], 0.5, atol=1e-3)
+    # The track that could be saved has no gap.
+    assert np.allclose(sys_data[: 3 * TARGET_RATE - SLACK], -0.25, atol=1e-3)
+
+
+def test_a_failed_save_on_a_full_disk_says_so_and_is_logged_once(tmp_path, monkeypatch, caplog):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    monkeypatch.setattr(core.shutil, "disk_usage", lambda path: core.shutil._ntuple_diskusage(10, 10, 0))
+    fail_writes(rec, 0)
+    run(rec, clock, 1.0, mic, system)
+    assert rec.status().save_problem == "disk_full"
+    assert sum("not being saved" in r.getMessage() for r in caplog.records) == 1
+
+
+@pytest.mark.parametrize("pause_first", [False, True])
+def test_stop_keeps_what_was_saved_when_the_disk_stays_full(tmp_path, pause_first):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic, system)
+    fail_writes(rec, 0)
+    fail_writes(rec, 1)
+    run(rec, clock, 1.0, mic, system)
+    if pause_first:
+        rec.pause()
+        assert rec.status().state == "paused"
+    result = rec.stop()
+    assert rec.status().state == "stopped" and rec.status().save_problem is None
+    assert abs(result.duration_ms - 1000) <= 100
+    assert abs(len(read(result.mic_path)) - TARGET_RATE) <= SLACK
+
+
+def test_an_unexpected_error_does_not_end_the_recording_thread(tmp_path, monkeypatch):
+    rec = Recorder(tmp_path / "rec", FakeSource(), FakeSource(), poll_interval=0.001)
+    calls = []
+    recovered = threading.Event()
+
+    def poll(now):
+        calls.append(now)
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+        recovered.set()
+
+    monkeypatch.setattr(rec, "_poll", poll)
+    rec.start()
+    assert recovered.wait(5)
+    rec.stop()

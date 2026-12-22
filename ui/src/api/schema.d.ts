@@ -4233,6 +4233,11 @@ export interface components {
             mic_active: boolean;
             /** System Active */
             system_active: boolean;
+            /**
+             * Save Problem
+             * @description Why the audio is not being saved right now; null when it is. The recorder keeps trying
+             */
+            save_problem: ("disk_full" | "other") | null;
         };
         /** RecordingStopped */
         RecordingStopped: {

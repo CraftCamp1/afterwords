@@ -94,7 +94,7 @@ function Content({
   return (
     <>
       <div className={styles.header}>
-        <h2 className={styles.title}>{recording ? 'Live transcript' : 'Transcript'}</h2>
+        <h2 className={styles.title}>Transcript</h2>
         {speakers.length > 0 && (
           <span className={cx(styles.count, 'num')}>
             {speakers.length} {speakers.length === 1 ? 'participant' : 'participants'}

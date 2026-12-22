@@ -270,7 +270,7 @@ def test_recording_start_pause_resume_stop_is_processed_by_the_worker(deps):
         assert stopped["meeting"]["duration_ms"] is not None
         assert client.get("/recording/status").json() == {
             "active": False, "meeting_id": None, "state": "idle", "elapsed_ms": 0,
-            "mic_active": False, "system_active": False,
+            "mic_active": False, "system_active": False, "save_problem": None,
         }
         assert client.post("/recording/stop").status_code == 409
         assert client.post("/recording/pause").status_code == 409
