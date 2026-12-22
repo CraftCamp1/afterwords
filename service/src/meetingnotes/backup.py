@@ -19,7 +19,6 @@ import os
 import shutil
 import socket
 import sqlite3
-import sys
 import threading
 import time
 from collections.abc import Callable, Iterable
@@ -34,7 +33,12 @@ from meetingnotes.app import DB_NAME
 from meetingnotes.config import Settings, replace_file
 from meetingnotes.db.safety import CopyCheckError, check_copy, copy_database, reason
 from meetingnotes.locks import FileLock
-from meetingnotes.paths import is_link, within
+from meetingnotes.paths import extended as _long
+from meetingnotes.paths import is_link, plain, within
+from meetingnotes.paths import real_dir as _real_dir
+from meetingnotes.paths import regular_file as _regular_file
+from meetingnotes.paths import remove_tree as _remove_tree
+from meetingnotes.paths import scan as _scan
 from meetingnotes.pipeline import TRACK_FILES
 
 log = logging.getLogger(__name__)
@@ -148,12 +152,7 @@ def app_version() -> str:
 
 def _key(path: Path | str) -> str:
     # realpath keeps a \\?\ prefix, which would let C:\Windows through written as \\?\C:\Windows.
-    text = str(path)
-    if text.startswith("\\\\?\\UNC\\"):
-        text = "\\\\" + text[8:]
-    elif text.startswith("\\\\?\\"):
-        text = text[4:]
-    return os.path.normcase(os.path.realpath(text))
+    return os.path.normcase(os.path.realpath(plain(path)))
 
 
 def _is_or_within(path_key: str, folder_key: str) -> bool:
@@ -272,21 +271,6 @@ def make_plan(data_dir: Path) -> Plan:
         files=tuple(files),
         skipped_recording=tuple(skipped),
     )
-
-
-def _scan(folder: Path) -> list[os.DirEntry]:
-    try:
-        return list(os.scandir(folder))
-    except OSError:
-        return []
-
-
-def _real_dir(entry: os.DirEntry) -> bool:
-    return entry.is_dir(follow_symlinks=False) and not is_link(entry.path)
-
-
-def _regular_file(path: Path) -> bool:
-    return path.is_file() and not is_link(path)
 
 
 # Running
@@ -587,18 +571,6 @@ def human_size(size: int) -> str:
     return f"{value:.1f} TB"
 
 
-def _long(path: Path) -> str:
-    """The path as Windows takes it beyond 260 characters, even without long paths turned on. Always,
-    not only for long ones: the files in a folder have longer paths than the folder."""
-    text = str(path)
-    if sys.platform != "win32" or text.startswith("\\\\?\\"):
-        return text
-    text = os.path.abspath(text)
-    if text.startswith("\\\\"):
-        return "\\\\?\\UNC\\" + text[2:]
-    return "\\\\?\\" + text
-
-
 # Unfinished runs
 
 
@@ -634,21 +606,6 @@ def _remove_tree_quietly(folder: Path) -> bool:
         log.warning("unfinished backup folder not removed: %s", type(exc).__name__)
         return False
     return True
-
-
-def _remove_tree(folder: Path) -> None:
-    """Delete a folder this app wrote. A link inside is removed itself; what it points to is not touched."""
-    for entry in os.scandir(_long(folder)):
-        if is_link(entry.path):
-            try:
-                os.unlink(entry.path)
-            except (IsADirectoryError, PermissionError):
-                os.rmdir(entry.path)
-        elif entry.is_dir(follow_symlinks=False):
-            _remove_tree(Path(entry.path))
-        else:
-            os.unlink(entry.path)
-    os.rmdir(_long(folder))
 
 
 def _unlink_quietly(path: Path) -> None:

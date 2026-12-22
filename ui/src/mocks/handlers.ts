@@ -4,6 +4,7 @@ import type {
   ActionItemCreate,
   ActionItemPatch,
   BackupStatus,
+  RestoreStatus,
   BatchExportRequest,
   CodeInsight,
   DecisionKind,
@@ -1114,6 +1115,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       automatic_count: b.automaticCount,
       automatic_keep: 5,
       retention_count: 0,
+      daily_count: b.automaticCount,
+      daily_keep: 5,
+      damaged: db.restore.damaged,
       retention_keep: 3,
       every_days: b.everyDays,
       next_due_at: nextBackupDue(b),
@@ -1123,6 +1127,36 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         !running &&
         db.meetings.length > 0 &&
         (!b.last || Date.now() - new Date(b.last.created_at).getTime() >= 7 * DAY_MS),
+    }
+  }
+  /** Moves a running mock restore on by the clock. It stays ready then, as only a restart ends it. */
+  const restoreStatus = (folder: string): RestoreStatus => {
+    const r = db.restore
+    let running: RestoreStatus['running'] = null
+    if (r.running) {
+      const share = Math.min(1, (Date.now() - r.running.startedAt) / r.runMs)
+      if (share === 1 && r.failNext) {
+        r.lastFailure = { at: iso(new Date()), error: r.failNext }
+        r.failNext = null
+        r.running = null
+      } else {
+        running = {
+          phase: share < 0.9 ? 'copying' : share < 1 ? 'checking' : 'ready',
+          bytes_done: Math.floor(r.running.bytesTotal * share),
+          bytes_total: r.running.bytesTotal,
+          progress: share,
+        }
+      }
+    }
+    const lookedIn = folder || db.backup.folder
+    return {
+      reason: r.reason,
+      folder: lookedIn,
+      folder_problem: lookedIn && !running ? backupProblem(lookedIn) : null,
+      items: running ? [] : r.items,
+      running,
+      last: r.last,
+      last_failure: r.lastFailure,
     }
   }
   const nextBackupDue = (b: typeof db.backup): string | null => {
@@ -1353,7 +1387,34 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return undefined
     }),
 
-    http.get(url('/health'), () => json({ status: 'ok', recording: db.recording != null, worker: true })),
+    http.get(url('/health'), () =>
+      json(
+        db.restore.reason
+          ? { status: 'recovery', recording: false, worker: false }
+          : { status: 'ok', recording: db.recording != null, worker: true },
+      ),
+    ),
+
+    http.get(url('/restore'), ({ request }) => json(restoreStatus(new URL(request.url).searchParams.get('folder') ?? ''))),
+
+    http.post(url('/restore'), async ({ request }) => {
+      const { id, folder } = (await request.json()) as { id: string; folder: string }
+      if (db.recording) return problem(409, 'A meeting is being recorded. Stop the recording first.')
+      const item = db.restore.items.find((i) => i.id === id)
+      if (!item) return problem(404, 'That backup is not there any more.')
+      db.restore.running = { startedAt: Date.now(), bytesTotal: item.bytes }
+      return json(restoreStatus(folder), 202)
+    }),
+
+    http.delete(url('/restore'), () => {
+      db.restore.running = null
+      return json(restoreStatus(''))
+    }),
+
+    http.post(url('/restore/empty'), () => {
+      db.restore.running = { startedAt: 0, bytesTotal: 0 }
+      return json(restoreStatus(''), 202)
+    }),
 
     http.get(url('/events/state'), () => {
       advanceJobs()
