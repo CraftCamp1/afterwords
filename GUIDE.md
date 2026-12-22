@@ -6,8 +6,8 @@ invented sample meetings.
 
 ## The window
 
-- **Side menu** on the left: New meeting, Meetings, Action items, the list of recent meetings, tags,
-  and Settings at the bottom. Decision log joins it once you have a meeting series, and Standup log
+- **Side menu** on the left: New meeting, New recording, Meetings, Action items, the list of recent
+  meetings, tags, and Settings at the bottom. Decision log joins it once you have a meeting series, and Standup log
   once a series is a standup. The button beside New meeting hides the menu.
 - **Front page**: shown when no meeting is open. It has your latest meeting, earlier meetings,
   decisions to go through and your open action items.
@@ -41,11 +41,12 @@ needs one, a key. The service's own pages say what to use.
 
 ## Record a meeting
 
-1. Choose **New recording** at the bottom of the window, or **New meeting**, then **Record now**.
+1. Choose **New recording** in the side menu. When the side menu is hidden, the button is at the top of
+   the window. **New meeting**, then **Record now** does the same.
    Tell the others that you record: Settings > Recording has a sentence to copy into the invitation
    or the chat, and so does **Copy recording notice** in a recorded meeting's ··· menu.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
-   with Ctrl+V to keep a picture with them.
+   to keep a picture with them.
 3. Stop the recording. The app transcribes it on your PC and then asks your summary engine for a
    summary. The status line shows which step it is on. A recording you have not named gets a title
    from its summary; click the title to change it.
@@ -68,7 +69,7 @@ where you want it.
 | Combined summary | Your notes and notes from others, combined into one text. |
 | Decisions | The decisions found in the summary, to put in the decision log. |
 | Standup | For a standup series: each person's done, next and blockers, see "Standup log" below. |
-| Code | Shown when you have linked code folders, see "Code insights" below. |
+| Code | Off until you turn it on, see "Code insights" below. |
 | Differences | Where the notes disagree, once notes have been compared. |
 | Notes | Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large. |
 | Ask | Ask a question about this meeting. The answer points to the lines it builds on. |
@@ -107,6 +108,9 @@ the side menu, grouped as overdue, this week, later and no date. Tick one when i
 deadline and text can be edited, and you can add items by hand. Drag the edge of a column heading to
 make the column wider or narrower.
 
+The page can be filtered by owner and by meeting. The owner list of an item holds the people of its own
+meeting; type a name to find someone from another meeting, or to write a new one.
+
 ![The action items page](docs/images/action-items.png)
 
 ## Decision log
@@ -140,7 +144,8 @@ day by day, with the plans and blockers that keep coming back.
 
 ## Code insights
 
-Under Settings > Advanced > Code you can link folders with code. A meeting with a summary then gets a **Code** tab with the
+Under Settings > Advanced > Code you can link folders with code and turn on **Show the Code tab on
+meetings**, which is off at first. A meeting with a summary then gets a **Code** tab with the
 places in the code that match what was discussed. Nothing is sent anywhere until you press
 **Write code insights**, which sends those pieces of code and the summary to your engine. The same page has a
 switch that hides the tab.
@@ -176,8 +181,22 @@ Settings > Export has the usual folder and can export many meetings at once.
   folder is chosen, a backup is made by itself every week while the app is open (you can pick every
   day or off), and the newest four of those are kept. If no backup has been made for 7 days, the side
   menu reminds you.
+- **Restore**, below it in the same place, goes back to a backup. Pick one from the list, or choose
+  **Look in another folder** when it is somewhere else, then **Restore**. AfterWords checks the backup
+  first and reloads when it is done. What you had is kept for 30 days: **Undo the restore** brings it
+  back. The list also has copies AfterWords makes by itself, once a day and before an upgrade. Those
+  hold your meetings but no audio, and they are on the same drive, so make backups too.
 - **Updates:** AfterWords looks for a new version once a day. When one is ready, the side menu says
   **Update ready**; choose **Restart and update** when it suits you. Settings > Updates can look now.
+
+## If your meetings cannot be opened
+
+If the file that holds your meetings is damaged or gone, AfterWords opens a page that says so and lists
+the copies it can find. Restore the newest one; if that does not work, try the one after it. If your
+backups are in another folder or on another drive, choose that folder. **Start without meetings** is for
+when there is no copy at all. The damaged file is kept for 30 days either way.
+
+If a restore does not work, AfterWords says why and leaves everything as it was.
 
 ## Good to know
 

@@ -2,7 +2,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Icon } from '../components/Icon'
 import { LogoMark } from '../components/LogoMark'
-import { readBarToggle, subscribeBarToggle, TITLEBAR_SIDEBAR_ID } from '../features/sidebar/sidebarToggle'
+import { publishBarSlot, readBarToggle, subscribeBarToggle, TITLEBAR_SIDEBAR_ID } from '../features/sidebar/sidebarToggle'
 import { APP_NAME } from '../lib/appName'
 import styles from './TitleBar.module.css'
 
@@ -50,6 +50,7 @@ export function TitleBar() {
           <Icon name="sidebar" size={17} />
         </button>
       )}
+      <div ref={publishBarSlot} className={styles.slot} />
       <div className={styles.controls}>
         <button type="button" className={styles.control} aria-label="Minimize" onClick={act('minimize')}>
           <svg viewBox="0 0 12 12" aria-hidden="true">

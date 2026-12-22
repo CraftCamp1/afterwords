@@ -53,7 +53,7 @@ describe('backup in settings', () => {
     expect(await within(s).findByText('Never backed up.')).toBeInTheDocument()
     expect(within(s).getByText('Choose a folder for backups first.')).toBeInTheDocument()
     expect(backUpNow(s)).toHaveAttribute('aria-disabled', 'true')
-    expect(within(s).getByText(/Before each upgrade the database is also copied to/)).toHaveTextContent(
+    expect(within(s).getByText(/AfterWords also copies its database/)).toHaveTextContent(
       'C:\\Users\\you\\AppData\\Local\\MeetingNotes\\backups',
     )
   })
@@ -194,10 +194,10 @@ describe('backup reminder', () => {
     expect(db.backup.running).not.toBeNull()
   })
 
-  it('can wait until tomorrow', async () => {
+  it('has an x that hides it until tomorrow', async () => {
     const { user } = renderSettings('backupold', undefined, '')
     const r = await reminder()
-    await user.click(within(r).getByRole('button', { name: 'Remind me tomorrow' }))
+    await user.click(within(r).getByRole('button', { name: 'Hide until tomorrow' }))
     expect(screen.queryByRole('region', { name: 'Back up your meetings' })).not.toBeInTheDocument()
     expect(Number(localStorage.getItem('meetingnotes.backupReminderSnoozedUntil'))).toBeGreaterThan(Date.now())
   })

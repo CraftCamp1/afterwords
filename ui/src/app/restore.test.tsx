@@ -1,0 +1,209 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { resetClient } from '../api/client'
+import { RecoveryGate } from '../features/restore/RecoveryGate'
+import type { Scenario } from '../mocks/data'
+import { createMockServer } from '../mocks/node'
+import { App } from './App'
+import { Providers } from './Providers'
+import { createQueryClient } from './queryClient'
+
+const shell = vi.hoisted(() => ({ desktop: false, restart: vi.fn(() => Promise.resolve(undefined)) }))
+
+vi.mock('../shell/shell', async (original) => ({
+  ...(await original()),
+  canRestartService: () => shell.desktop,
+  restartToRestore: shell.restart,
+}))
+
+let stop: (() => void) | null = null
+
+afterEach(() => {
+  stop?.()
+  stop = null
+  shell.desktop = false
+  shell.restart.mockClear()
+  window.location.hash = ''
+  localStorage.clear()
+})
+
+type Db = ReturnType<typeof createMockServer>['db']
+
+function renderApp(scenario: Scenario, prepare?: (db: Db) => void, hash = '#/settings/backup') {
+  const { server, db } = createMockServer(scenario)
+  db.restore.runMs = 300
+  prepare?.(db)
+  server.listen({ onUnhandledFrame: 'error' })
+  resetClient()
+  window.location.hash = hash
+  const client = createQueryClient()
+  const view = render(
+    <Providers client={client}>
+      <RecoveryGate>
+        <App />
+      </RecoveryGate>
+    </Providers>,
+  )
+  stop = () => {
+    view.unmount()
+    client.clear()
+    server.close()
+  }
+  return { db, user: userEvent.setup() }
+}
+
+const WAIT = { timeout: 5000 }
+const section = () => screen.findByRole('region', { name: 'Backup' })
+const restoreButtons = (s: HTMLElement) => within(s).findAllByRole('button', { name: /^Restore / })
+const firstButton = async (s: HTMLElement) => {
+  const [button] = await restoreButtons(s)
+  if (!button) throw new Error('nothing to restore')
+  return button
+}
+
+describe('restore in settings', () => {
+  it('lists the newest five and the rest on request', async () => {
+    const { user } = renderApp('default')
+    const s = await section()
+    expect(await restoreButtons(s)).toHaveLength(5)
+    expect(within(s).getAllByText(/meetings, settings and audio/)).toHaveLength(1)
+    await user.click(within(s).getByRole('button', { name: 'Show all 6' }))
+    expect(await restoreButtons(s)).toHaveLength(6)
+  })
+
+  it('asks first, then prepares the restore and starts the service again once', async () => {
+    shell.desktop = true
+    const { db, user } = renderApp('default')
+    await user.click(await firstButton(await section()))
+    const dialog = await screen.findByRole('dialog', { name: /^Restore .*\?$/ })
+    expect(dialog).toHaveTextContent('kept for 30 days, so you can undo this')
+    expect(db.restore.running).toBeNull()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Restore' }))
+    expect(await within(dialog).findByRole('progressbar', { name: 'Restore progress' })).toBeInTheDocument()
+    await waitFor(() => expect(shell.restart).toHaveBeenCalledOnce(), WAIT)
+    expect(within(dialog).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+  })
+
+  it('says why a backup cannot be used, and nothing is restarted', async () => {
+    shell.desktop = true
+    const { user } = renderApp('default', (db) => {
+      db.restore.failNext = 'This backup cannot be used: audio/1/mic.wav is missing.'
+    })
+    await user.click(await firstButton(await section()))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Restore' }))
+    expect(await within(dialog).findByRole('alert', {}, WAIT)).toHaveTextContent('audio/1/mic.wav is missing')
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(shell.restart).not.toHaveBeenCalled()
+  })
+
+  it('can be cancelled while it copies', async () => {
+    const { db, user } = renderApp('default', (d) => {
+      d.restore.runMs = 60_000
+    })
+    await user.click(await firstButton(await section()))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Restore' }))
+    await within(dialog).findByRole('progressbar')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(db.restore.running).toBeNull())
+    expect(await restoreButtons(await section())).toHaveLength(5)
+  })
+
+  it('stops when typed notes cannot be saved, unless told to go on', async () => {
+    const { db, user } = renderApp('default')
+    await user.click(await firstButton(await section()))
+    window.meetingNotes = { flushNotes: () => Promise.resolve(false) }
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Restore' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Some notes could not be saved')
+    expect(db.restore.running).toBeNull()
+    await user.click(within(dialog).getByRole('button', { name: 'Restore anyway' }))
+    await waitFor(() => expect(db.restore.running).not.toBeNull())
+  })
+
+  it('saves typed notes before it finishes a restore whose dialog was closed', async () => {
+    shell.desktop = true
+    const { user } = renderApp('default', (db) => {
+      db.restore.running = { startedAt: 0, bytesTotal: 0 }
+    })
+    const s = await section()
+    const finish = await within(s).findByRole('button', { name: 'Finish the restore' })
+    window.meetingNotes = { flushNotes: () => Promise.resolve(false) }
+    await user.click(finish)
+    expect(await within(s).findByRole('alert')).toHaveTextContent('Some notes could not be saved')
+    expect(shell.restart).not.toHaveBeenCalled()
+    await user.click(within(s).getByRole('button', { name: 'Restore anyway' }))
+    await waitFor(() => expect(shell.restart).toHaveBeenCalledOnce())
+  })
+
+  it('offers an undo and says that the delete rule was turned off', async () => {
+    const { user } = renderApp('restored')
+    const s = await section()
+    expect(await within(s).findByText(/The rule that deletes old meetings was turned off/)).toBeInTheDocument()
+    await user.click(within(s).getByRole('button', { name: 'Undo the restore' }))
+    expect(await screen.findByRole('dialog', { name: /^Restore / })).toBeInTheDocument()
+  })
+})
+
+describe('a damaged database', () => {
+  it('shows the copies instead of the app', async () => {
+    shell.desktop = true
+    const { user } = renderApp('damaged', undefined, '')
+    expect(await screen.findByRole('heading', { name: 'Your meetings could not be opened' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Backup' })).not.toBeInTheDocument()
+    await user.click(await firstButton(screen.getByRole('main')))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('What is left of the damaged data is kept for 30 days.')
+    await user.click(within(dialog).getByRole('button', { name: 'Restore' }))
+    await waitFor(() => expect(shell.restart).toHaveBeenCalledOnce(), WAIT)
+  })
+
+  it('can start without meetings when there is no copy', async () => {
+    shell.desktop = true
+    const { user } = renderApp('nocopies', undefined, '')
+    expect(await screen.findByText('No usable copy was found yet.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Start without meetings' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Start without meetings?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Start without meetings' }))
+    await waitFor(() => expect(shell.restart).toHaveBeenCalledOnce(), WAIT)
+  })
+
+  it('can cancel a restore that is ready, and then choose again', async () => {
+    const { user } = renderApp(
+      'damaged',
+      (db) => {
+        db.restore.running = { startedAt: 0, bytesTotal: 0 }
+      },
+      '',
+    )
+    expect(await screen.findByText(/Start the service again to finish it/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancel the restore' }))
+    expect(await restoreButtons(screen.getByRole('main'))).toHaveLength(5)
+  })
+
+  it('says why the last restore did not work', async () => {
+    renderApp(
+      'damaged',
+      (db) => {
+        db.restore.lastFailure = { at: '2026-12-22T10:00:00Z', error: 'Another program is using a file.' }
+      },
+      '',
+    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('Another program is using a file.')
+  })
+
+  it('points to the copies when the damage is found while the app runs', async () => {
+    const { user } = renderApp(
+      'default',
+      (db) => {
+        db.restore.damaged = true
+      },
+      '',
+    )
+    expect(await screen.findByText('Your meetings file is damaged')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Restore a copy' }))
+    expect(await section()).toBeInTheDocument()
+  })
+})

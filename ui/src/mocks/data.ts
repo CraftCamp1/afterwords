@@ -14,6 +14,10 @@ import type {
   EngineStatus,
   Job,
   LastBackup,
+  LastRestore,
+  RestoreFailure,
+  RestoreItem,
+  RestoreStatus,
   LineRange,
   NoteSource,
   OtherNote,
@@ -33,6 +37,7 @@ export type Scenario =
   | 'default'
   | 'recording'
   | 'nosignal'
+  | 'lowdisk'
   | 'empty'
   | 'nomic'
   | 'firstrun'
@@ -41,6 +46,9 @@ export type Scenario =
   | 'backuprunning'
   | 'backupfailed'
   | 'backupold'
+  | 'restored'
+  | 'damaged'
+  | 'nocopies'
   | 'newpc'
   | 'retention'
   | 'standup'
@@ -152,6 +160,8 @@ export interface MockDb {
     /** A microphone that is open but gives no sound, such as one muted on the headset. */
     micSilent?: boolean
     saveProblem?: 'disk_full' | 'other'
+    /** About how many minutes fitted at the start, on an almost full disk. */
+    lowSpaceMin?: number
   } | null
   nextId: number
   /** Files the mock export wrote, by meeting and target, so a re-export says it replaced one. */
@@ -193,7 +203,22 @@ export interface MockDb {
   /** How long a mock index run takes. */
   indexMs: number
   backup: MockBackup
+  restore: MockRestore
   actionItems: MockActionItem[]
+}
+
+export interface MockRestore {
+  /** Why the mock service cannot open its database; null when it works. */
+  reason: RestoreStatus['reason']
+  items: RestoreItem[]
+  running: { startedAt: number; bytesTotal: number } | null
+  runMs: number
+  last: LastRestore | null
+  lastFailure: RestoreFailure | null
+  /** For trying a restore that fails: the sentence the next one fails with. */
+  failNext: string | null
+  /** The database was found damaged while the service runs. */
+  damaged: boolean
 }
 
 export interface MockBackup {
@@ -989,7 +1014,7 @@ export const DEFAULT_SETTINGS: Settings = {
   default_space: 'work',
   default_engine: 'claude_api',
   label_speakers_default: false,
-  show_code_tab: true,
+  code_tab: false,
   speaker_labels_max_minutes: 180,
   speaker_backend: 'sherpa-onnx',
   audio_retention_hours: 24,
@@ -1251,6 +1276,52 @@ function createBackup(scenario: Scenario, now: Date): MockBackup {
   return backup
 }
 
+function createRestore(scenario: Scenario, now: Date): MockRestore {
+  const ago = (hours: number) => new Date(now.getTime() - hours * HOUR)
+  const copy = (kind: RestoreItem['kind'], hours: number, bytes: number): RestoreItem => ({
+    id: `${kind}:${hours}`,
+    kind,
+    created_at: iso(ago(hours)),
+    bytes,
+    contents: kind === 'full' || kind === 'set_aside' ? 'everything' : 'database',
+    problem: null,
+    expires_at: kind === 'set_aside' ? iso(ago(hours - 30 * 24)) : null,
+    path: `C:\\Users\\you\\AppData\\Local\\MeetingNotes\\${kind}\\${hours}`,
+  })
+  const none = ['empty', 'firstrun', 'nobackup', 'nocopies'].includes(scenario)
+  const restore: MockRestore = {
+    reason: scenario === 'damaged' || scenario === 'nocopies' ? 'damaged' : null,
+    items: none
+      ? []
+      : [
+          copy('daily', 5, 48_300_000),
+          copy('full', 26, BACKUP_BYTES),
+          copy('daily', 29, 47_900_000),
+          copy('daily', 53, 47_100_000),
+          copy('upgrade', 75, 46_800_000),
+          copy('full', 194, BACKUP_BYTES - 90_000_000),
+        ],
+    running: null,
+    runMs: 3000,
+    last: null,
+    lastFailure: null,
+    failNext: null,
+    damaged: false,
+  }
+  if (scenario === 'restored') {
+    const before = copy('set_aside', 1, BACKUP_BYTES)
+    restore.items.unshift(before)
+    restore.last = {
+      restored_at: before.created_at,
+      kind: 'full',
+      created_at: iso(ago(26)),
+      delete_rule_off: true,
+      undo_id: before.id,
+    }
+  }
+  return restore
+}
+
 type NewMockMeeting = Omit<
   MockMeeting,
   | 'ended_at'
@@ -1333,6 +1404,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     noCodeInsights: false,
     indexMs: 4000,
     backup: createBackup(scenario, now),
+    restore: createRestore(scenario, now),
     actionItems: [],
   }
   if (scenario === 'empty' || scenario === 'firstrun') return db
@@ -1655,7 +1727,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
   if (scenario === 'retention') addOldMeetings(db, now, add)
   if (scenario === 'standup') addStandups(db, now)
 
-  if (scenario === 'recording' || scenario === 'nosignal') {
+  if (scenario === 'recording' || scenario === 'nosignal' || scenario === 'lowdisk') {
     const live = add({
       id: 9,
       title: 'Standup',
@@ -1675,6 +1747,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       pausedMs: 0,
       pausedAt: null,
       micSilent: scenario === 'nosignal',
+      lowSpaceMin: scenario === 'lowdisk' ? 40 : undefined,
     }
   }
   return db

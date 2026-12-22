@@ -19,23 +19,33 @@ def connect(path: Path | str) -> sqlite3.Connection:
     return conn
 
 
-def migrate(conn: sqlite3.Connection) -> int:
-    """Apply numbered .sql files newer than PRAGMA user_version. Returns the new version.
-
-    An existing database is copied to the backups folder first, and is not touched when that fails.
-    A database newer than these files is refused: DatabaseTooNewError."""
-    current = conn.execute("PRAGMA user_version").fetchone()[0]
-    files = sorted(
+def _migration_files():
+    return sorted(
         (f for f in resources.files("meetingnotes.db.migrations").iterdir() if f.name.endswith(".sql")),
         key=lambda f: f.name,
     )
-    known = max((int(f.name.split("_")[0]) for f in files), default=0)
+
+
+def known_version() -> int:
+    """The newest database version this app can open."""
+    return max((int(f.name.split("_")[0]) for f in _migration_files()), default=0)
+
+
+def migrate(conn: sqlite3.Connection, *, copy_first: bool = True) -> int:
+    """Apply numbered .sql files newer than PRAGMA user_version. Returns the new version.
+
+    An existing database is copied to the backups folder first, and is not touched when that fails;
+    copy_first=False is for a database that is a copy itself.
+    A database newer than these files is refused: DatabaseTooNewError."""
+    current = conn.execute("PRAGMA user_version").fetchone()[0]
+    files = _migration_files()
+    known = known_version()
     if current > known:
         raise DatabaseTooNewError(too_new_message(current, known))
     pending = [f for f in files if int(f.name.split("_")[0]) > current]
     if not pending:
         return current
-    if current > 0 and (path := database_file(conn)) is not None:
+    if copy_first and current > 0 and (path := database_file(conn)) is not None:
         back_up_before_upgrade(path, current)
     # Off while migrating, so a table rebuild does not cascade; checked before each commit instead.
     # The pragma has no effect inside a transaction, hence outside the loop's BEGIN.

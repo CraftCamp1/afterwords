@@ -28,7 +28,7 @@ export function TagPicker({ meeting }: { meeting: Meeting }) {
               <span className={styles.pillName}>{tag.name}</span>
               <button
                 type="button"
-                className={styles.remove}
+                className={cx(styles.remove, controls.target)}
                 aria-label={`Remove tag ${tag.name}`}
                 disabled={assign.isPending}
                 onClick={() => assign.mutate({ tagId: tag.id, assigned: false })}

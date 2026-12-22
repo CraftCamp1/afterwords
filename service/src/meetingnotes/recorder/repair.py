@@ -12,8 +12,8 @@ from meetingnotes.recorder.core import TARGET_RATE
 log = logging.getLogger(__name__)
 
 SAMPLE_BYTES = 2
-# Longer than any meeting; a bigger data length means the file is not what we think it is.
-MAX_HOURS = 12
+# Just under the 4 GB a WAV header can describe; a bigger data length cannot be repaired.
+MAX_HOURS = 37
 MAX_DATA_BYTES = MAX_HOURS * 3600 * TARGET_RATE * SAMPLE_BYTES
 _PCM = 1
 _EXTENSIBLE = 0xFFFE

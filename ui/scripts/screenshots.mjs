@@ -282,6 +282,17 @@ const SHOTS = [
   { name: 'settings-code', path: '/#/settings', act: (page) => scrollSettingsTo(page, '#code') },
   { name: 'settings-backup', path: '/#/settings', act: (page) => scrollSettingsTo(page, '#backup') },
   { name: 'settings-backup-never', path: '/?scenario=nobackup#/settings', act: (page) => scrollSettingsTo(page, '#backup') },
+  { name: 'settings-restore-undo', path: '/?scenario=restored#/settings', act: (page) => scrollSettingsTo(page, '#backup') },
+  {
+    name: 'settings-restore-dialog',
+    path: '/#/settings',
+    act: async (page) => {
+      await scrollSettingsTo(page, '#backup')
+      await page.getByRole('button', { name: /^Restore / }).first().click()
+    },
+  },
+  { name: 'recovery', path: '/?scenario=damaged' },
+  { name: 'recovery-no-copies', path: '/?scenario=nocopies' },
   {
     name: 'settings-backup-running',
     path: '/?scenario=backuprunning#/settings',

@@ -1,4 +1,4 @@
-import { formatClock, formatLength, formatPercent, tagText } from './format'
+import { formatClock, formatDateTime, formatLength, formatPercent, formatTime, tagText } from './format'
 
 describe('formatClock', () => {
   it('shows minutes and seconds, and hours when there are any', () => {
@@ -39,5 +39,17 @@ describe('tagText', () => {
     expect(tagText([])).toBe('')
     expect(tagText([{ name: 'Team' }, { name: 'Design' }])).toBe('Team, Design')
     expect(tagText([{ name: 'Team' }, { name: 'Design' }, { name: 'Vendor' }, { name: 'Drift' }])).toBe('Team, Design +2')
+  })
+})
+
+describe('formatTime', () => {
+  const morning = new Date(2026, 2, 3, 9, 5)
+  it.each([
+    ['en-US', /^9:05\sAM$/],
+    ['en-GB', /^09:05$/],
+    ['nb-NO', /^09:05$/],
+  ])('writes the time as %s does, the same way as beside a date', (locale, expected) => {
+    expect(formatTime(morning, locale)).toMatch(expected)
+    expect(formatDateTime(morning, locale)).toContain(formatTime(morning, locale))
   })
 })

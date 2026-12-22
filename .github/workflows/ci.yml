@@ -62,6 +62,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npx vitest run --maxWorkers=2
+      # The guide on the download page is written from GUIDE.md.
+      - run: npm run site:guide -- --check
 
   # The desktop shell is Windows-only too (windows-sys), so it is checked on Windows. Without this,
   # Rust dependency updates would pass CI without the shell ever being compiled.
@@ -79,9 +81,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ui/src-tauri
-      # The shell embeds ../dist at compile time; a placeholder is enough for a check.
+      # The shell embeds ../dist at compile time; a placeholder is enough for the checks.
       - run: mkdir -p ../dist && echo '<!doctype html>' > ../dist/index.html
-      - run: cargo check --locked --all-targets
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
 
   # The service is Windows-only (Credential Manager, Windows paths and audio): its tests need Windows.
   service:

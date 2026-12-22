@@ -272,8 +272,9 @@ def retry(conn: sqlite3.Connection, meeting_id: int, settings: Settings | None =
     fields: dict = {"state": "queued", "progress": 0.0, "error": None, "attempts": 0}
     if settings is not None:
         fields["destination"] = fixed_destination(conn, meeting_id, latest.engine, settings)
-    job = store.update_job(conn, latest.id, **fields)
-    store.update_meeting(conn, meeting_id, status="queued")
+    with store.transaction(conn):
+        job = store.update_job(conn, latest.id, **fields)
+        store.update_meeting(conn, meeting_id, status="queued")
     return job
 
 
@@ -291,10 +292,11 @@ def redo_summary(
     if not store.has_transcript(conn, meeting_id):
         raise ValueError(f"meeting {meeting_id} has no transcript to summarize")
     destination = fixed_destination(conn, meeting_id, engine, settings)
-    job = store.enqueue_job(
-        conn, meeting_id, step="summarize", engine=engine, kind="redo", destination=destination
-    )
-    store.update_meeting(conn, meeting_id, status="queued")
+    with store.transaction(conn):
+        job = store.enqueue_job(
+            conn, meeting_id, step="summarize", engine=engine, kind="redo", destination=destination
+        )
+        store.update_meeting(conn, meeting_id, status="queued")
     return job
 
 
@@ -356,10 +358,11 @@ def add_speaker_labels(
     if with_summary and not store.has_transcript(conn, meeting_id):
         raise ValueError(f"meeting {meeting_id} has no transcript to summarize")
     destination = fixed_destination(conn, meeting_id, None, settings) if with_summary else None
-    job = store.enqueue_job(
-        conn, meeting_id, step="label", kind="label", with_summary=with_summary, destination=destination
-    )
-    store.update_meeting(conn, meeting_id, status="queued", other_voices=other_voices)
+    with store.transaction(conn):
+        job = store.enqueue_job(
+            conn, meeting_id, step="label", kind="label", with_summary=with_summary, destination=destination
+        )
+        store.update_meeting(conn, meeting_id, status="queued", other_voices=other_voices)
     return job
 
 
@@ -418,16 +421,17 @@ def compare_notes(
         )
     # Fixed now, so a later change of the meeting's engine cannot send the notes elsewhere.
     engine = engine or store.get_meeting(conn, meeting_id).engine
-    job = store.enqueue_job(
-        conn,
-        meeting_id,
-        step=COMPARE_STEP,
-        engine=engine,
-        kind="compare",
-        compare_base=previous,
-        destination=fixed_destination(conn, meeting_id, engine, settings),
-    )
-    store.update_meeting(conn, meeting_id, status="queued")
+    with store.transaction(conn):
+        job = store.enqueue_job(
+            conn,
+            meeting_id,
+            step=COMPARE_STEP,
+            engine=engine,
+            kind="compare",
+            compare_base=previous,
+            destination=fixed_destination(conn, meeting_id, engine, settings),
+        )
+        store.update_meeting(conn, meeting_id, status="queued")
     return job
 
 
@@ -462,17 +466,18 @@ def apply_choices(
     check_can_apply_choices(conn, meeting_id, comparison)
     engine = engine or store.get_meeting(conn, meeting_id).engine
     chosen = applied_choices(store.comparison_choices(conn, comparison.id))
-    job = store.enqueue_job(
-        conn,
-        meeting_id,
-        step=COMPARE_STEP,
-        engine=engine,
-        kind="compare",
-        compare_base=comparison,
-        destination=fixed_destination(conn, meeting_id, engine, settings),
-        compare_choices=choices_to_json(chosen),
-    )
-    store.update_meeting(conn, meeting_id, status="queued")
+    with store.transaction(conn):
+        job = store.enqueue_job(
+            conn,
+            meeting_id,
+            step=COMPARE_STEP,
+            engine=engine,
+            kind="compare",
+            compare_base=comparison,
+            destination=fixed_destination(conn, meeting_id, engine, settings),
+            compare_choices=choices_to_json(chosen),
+        )
+        store.update_meeting(conn, meeting_id, status="queued")
     return job
 
 

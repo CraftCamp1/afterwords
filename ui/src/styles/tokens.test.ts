@@ -57,3 +57,7 @@ describe.each(Object.entries(themes))('text contrast, %s', (_, tokens) => {
     expect(contrast(tokens[text] ?? '', tokens[fill] ?? '')).toBeGreaterThanOrEqual(4.5)
   })
 })
+
+it('gives small buttons and checkboxes room to be hit', () => {
+  expect(Number.parseInt(light['--target'] ?? '')).toBeGreaterThanOrEqual(24)
+})

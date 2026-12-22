@@ -1,8 +1,11 @@
 .list {
   display: flex;
-  flex: 1;
+  /* A share of its own, so tags dragged tall do not take all of a low window. */
+  flex: 1 1 120px;
   flex-direction: column;
-  min-height: 0;
+  /* The tags give way before the meetings do, down to LIST_MIN in tagsHeight.ts; in the lowest windows
+     the meetings give way too, so that Settings stays in sight. */
+  min-height: clamp(0px, 100vh - 530px, 120px);
   margin: 0 -16px 0 -14px;
 }
 
@@ -19,13 +22,13 @@
 }
 
 .day + .day {
-  margin-top: 14px;
+  margin-top: 18px;
 }
 
 .dayHeading {
   margin: 0 0 4px;
-  font-size: var(--fs-meta);
-  font-weight: 500;
+  font-size: var(--fs-label);
+  font-weight: 650;
 }
 
 /* The chevron hangs in the gutter, so the day's name stays in line with the titles under it. */
@@ -39,13 +42,9 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--muted);
+  color: var(--text);
   font: inherit;
   text-align: left;
-}
-
-.dayButton:hover {
-  color: var(--text);
 }
 
 .dayButton:focus-visible {
@@ -56,7 +55,7 @@
   display: inline-flex;
   justify-content: center;
   width: 8px;
-  margin-left: 2px;
+  color: var(--muted);
   opacity: 0;
   transition: transform 120ms ease;
 }
@@ -73,6 +72,8 @@
 
 .dayCount {
   margin-left: auto;
+  font-weight: 400;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 

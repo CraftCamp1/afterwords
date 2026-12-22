@@ -398,6 +398,17 @@ ActionItemState = Literal["open", "done", "all"]
 ArchivedFilter = Literal["hide", "only", "include"]
 
 
+@dataclass
+class KnownPerson:
+    """Someone named as a participant. The meetings are latest first."""
+
+    name: str
+    is_me: bool
+    meeting_ids: list[int]
+    last_meeting_title: str
+    last_meeting_started_at: str
+
+
 @dataclass(frozen=True)
 class ActionItem:
     """One action item with its meeting's title, start and space. due_date is YYYY-MM-DD."""

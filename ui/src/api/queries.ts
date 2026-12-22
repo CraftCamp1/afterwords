@@ -12,6 +12,7 @@ import type {
   ActionItemsQuery,
   AudioDevices,
   BackupStatus,
+  RestoreStatus,
   BatchExportRequest,
   CodeInsights,
   DecisionKind,
@@ -83,7 +84,11 @@ export const keys = {
   questions: (id: number) => ['questions', id] as const,
   codeInsights: (id: number) => ['codeInsights', id] as const,
   backup: ['backup'] as const,
+  restores: ['restore'] as const,
+  restore: (folder: string) => ['restore', folder] as const,
+  health: ['health'] as const,
   actionItems: (query?: ActionItemsQuery) => (query ? (['actionItems', query] as const) : (['actionItems'] as const)),
+  people: ['people'] as const,
   retention: ['retention'] as const,
   retentionPreview: (archiveDays: number | null, deleteDays: number | null) =>
     ['retentionPreview', archiveDays, deleteDays] as const,
@@ -94,7 +99,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'export', 'pictures', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'retention', 'retentionPreview']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'export', 'pictures', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'people', 'retention', 'retentionPreview']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -379,6 +384,11 @@ export function useActionItems(query: ActionItemsQuery, enabled = true) {
   })
 }
 
+/** Everyone named as a participant, with the meetings they were in. */
+export function usePeople() {
+  return useQuery({ queryKey: keys.people, queryFn: () => api((c) => c.GET('/people')) })
+}
+
 /** How often the backup status is fetched when no backup runs: a scheduled backup can start by itself,
  * and the reminder can become due while the app stays open. */
 export const BACKUP_IDLE_POLL_MS = 15 * 60_000
@@ -389,6 +399,22 @@ export function useBackup() {
     queryKey: keys.backup,
     queryFn: () => api((c) => c.GET('/backup')),
     refetchInterval: (query) => (query.state.data?.running ? POLL_MS : BACKUP_IDLE_POLL_MS),
+  })
+}
+
+/** Whether the service works, or could not open the database and only offers a restore. */
+export function useHealth() {
+  return useQuery({ queryKey: keys.health, queryFn: () => api((c) => c.GET('/health')), staleTime: Infinity })
+}
+
+export const RESTORE_POLL_MS = 500
+
+/** What can be restored, from `folder` or from the backup folder when it is empty; polled while a restore runs. */
+export function useRestore(folder: string) {
+  return useQuery({
+    queryKey: keys.restore(folder),
+    queryFn: () => api((c) => c.GET('/restore', { params: { query: { folder } } })),
+    refetchInterval: (query) => (query.state.data?.running ? RESTORE_POLL_MS : false),
   })
 }
 
@@ -898,6 +924,7 @@ export function useAddSpeaker(id: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.transcript(id) })
       void queryClient.invalidateQueries({ queryKey: keys.meeting(id) })
+      void queryClient.invalidateQueries({ queryKey: keys.people })
     },
   })
 }
@@ -1149,6 +1176,27 @@ export function useStartBackup() {
     onSuccess: (status) => queryClient.setQueryData<BackupStatus>(keys.backup, status),
   })
 }
+
+/** Each answer is the new status; a restore that runs starts the polling. */
+function useRestoreChange<V>(folder: string, change: (value: V) => Promise<RestoreStatus>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: change,
+    onSuccess: (status) => {
+      if (status.running) queryClient.setQueryData<RestoreStatus>(keys.restore(folder), status)
+      else void queryClient.invalidateQueries({ queryKey: keys.restores })
+    },
+  })
+}
+
+export const useStartRestore = (folder: string) =>
+  useRestoreChange(folder, (id: string) => api((c) => c.POST('/restore', { body: { id, folder } })))
+
+export const useStartEmpty = (folder: string) =>
+  useRestoreChange<undefined>(folder, () => api((c) => c.POST('/restore/empty')))
+
+export const useCancelRestore = (folder: string) =>
+  useRestoreChange<undefined>(folder, () => api((c) => c.DELETE('/restore')))
 
 export function useRecordingControls() {
   const queryClient = useQueryClient()

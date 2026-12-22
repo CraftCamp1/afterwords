@@ -45,14 +45,14 @@ Each release lists the installer's SHA-256 in `SHA256SUMS.txt`. In PowerShell, i
 downloaded to:
 
 ```
-Get-FileHash .\AfterWords_0.1.2_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\AfterWords_0.2.0_x64-setup.exe -Algorithm SHA256
 ```
 
 The `Hash` it prints must match the hash in `SHA256SUMS.txt` (upper or lower case does not matter).
 Or let PowerShell compare them, with both files in the same folder:
 
 ```
-(Get-FileHash .\AfterWords_0.1.2_x64-setup.exe).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
+(Get-FileHash .\AfterWords_0.2.0_x64-setup.exe).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
 ```
 
 It prints `True` when they match. The installer is built by GitHub Actions
@@ -60,7 +60,7 @@ from the tagged code, and the build is attested, so with the [GitHub CLI](https:
 `gh auth login`, you can also check where it came from:
 
 ```
-gh attestation verify .\AfterWords_0.1.2_x64-setup.exe --repo miapb/afterwords
+gh attestation verify .\AfterWords_0.2.0_x64-setup.exe --repo miapb/afterwords
 ```
 
 ## Summary engines
@@ -102,7 +102,9 @@ and remove the `MeetingNotes` entries in Credential Manager. The folder and the 
 earlier working name, MeetingNotes, so meetings recorded before the rename stay where they were.
 
 Settings has a backup of your meetings, settings and audio, made every week by itself once you choose a
-folder, and whenever you press Back up now. It does not include keys, and restoring is done by hand.
+folder, and whenever you press Back up now. It does not include keys. Restore, in the same place, goes back
+to a backup and can be undone for 30 days. The app also copies its database, without audio, once a day on
+the same drive.
 
 ## Limits
 

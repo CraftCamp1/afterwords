@@ -13,6 +13,11 @@
   line-height: 1;
 }
 
+/* Drawn here, not written in the page: a button's spoken name should hold the text on it, not these. */
+.avatar::before {
+  content: attr(data-letter);
+}
+
 .unnamedAvatar {
   background: var(--field);
   color: var(--muted);
@@ -36,7 +41,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: 4px 8px;
   min-height: 40px;
   padding: 2px 4px;
   font-size: var(--fs-label);
@@ -44,7 +49,8 @@
 
 /* Reads as text until hovered or focused, then shows it can be typed in. */
 .name {
-  flex: 1 1 8em;
+  /* Gives way first, so a person stays on one line in the narrow transcript panel. */
+  flex: 1 1 4em;
   min-width: 0;
   padding: 4px 8px;
   margin-left: -4px;
@@ -71,6 +77,7 @@
 }
 
 .label {
+  flex: none;
   color: var(--muted);
   font-size: var(--fs-meta);
 }

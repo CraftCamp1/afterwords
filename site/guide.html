@@ -1,0 +1,248 @@
+<!doctype html>
+<!-- Written by ui/scripts/site-guide.mjs from GUIDE.md. Change that file, not this one. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The page loads only its own files, and asks GitHub which release is the newest. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; script-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'" />
+    <title>AfterWords guide</title>
+    <meta name="description" content="How to record a meeting with AfterWords, read and share the summary, and follow decisions and action items." />
+    <meta property="og:title" content="AfterWords guide" />
+    <meta property="og:description" content="How to record a meeting with AfterWords, read and share the summary, and follow decisions and action items." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://miapb.github.io/afterwords/guide.html" />
+    <meta property="og:image" content="https://miapb.github.io/afterwords/images/meeting-light.webp" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css" />
+    <script src="release.js" defer></script>
+    <script src="contents.js" type="module"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the content</a>
+
+    <header class="top">
+      <div class="wrap">
+        <a class="name" href="index.html">
+          <svg viewBox="4 6 25 20" aria-hidden="true">
+            <g class="sound"><rect x="5" y="13" width="2" height="6" rx="1" /><rect x="9" y="10" width="2" height="12" rx="1" /><rect x="13" y="7" width="2" height="18" rx="1" /><rect x="17" y="11" width="2" height="10" rx="1" /></g>
+            <g fill="currentColor"><rect x="21" y="11" width="7" height="2" rx="1" /><rect x="21" y="15" width="7" height="2" rx="1" opacity=".75" /><rect x="21" y="19" width="5" height="2" rx="1" opacity=".5" /></g>
+          </svg>
+          AfterWords
+        </a>
+        <nav aria-label="Main">
+          <a href="index.html#features">Features</a>
+          <a href="index.html#privacy">Privacy</a>
+          <a href="index.html#start">Get started</a>
+          <a href="guide.html" aria-current="page">Guide</a>
+          <a href="index.html#questions">Questions</a>
+        </nav>
+        <a class="button" data-download href="https://github.com/miapb/afterwords/releases/latest">Download</a>
+      </div>
+    </header>
+
+    <main id="main" class="wrap guide">
+      <div class="intro">
+        <h1>Guide</h1>
+        <p class="lead">
+          What AfterWords does and where to find it. The pictures show invented meetings. If you haven’t
+          installed it yet, begin with <a href="index.html#start">Get started</a>.
+        </p>
+      </div>
+      <nav class="contents" aria-label="On this page">
+        <details>
+          <summary>On this page</summary>
+          <ul>
+            <li><a href="#the-window">The window</a></li>
+            <li><a href="#before-the-first-meeting-a-summary-engine">Before the first meeting: a summary engine</a></li>
+            <li><a href="#record-a-meeting">Record a meeting</a></li>
+            <li><a href="#read-a-meeting">Read a meeting</a></li>
+            <li><a href="#compare-notes-with-others">Compare notes with others</a></li>
+            <li><a href="#action-items">Action items</a></li>
+            <li><a href="#decision-log">Decision log</a></li>
+            <li><a href="#standup-log">Standup log</a></li>
+            <li><a href="#code-insights">Code insights</a></li>
+            <li><a href="#search">Search</a></li>
+            <li><a href="#share-a-meeting">Share a meeting</a></li>
+            <li><a href="#keep-things-tidy">Keep things tidy</a></li>
+            <li><a href="#if-your-meetings-cannot-be-opened">If your meetings cannot be opened</a></li>
+            <li><a href="#good-to-know">Good to know</a></li>
+          </ul>
+        </details>
+      </nav>
+      <article>
+<h2 id="the-window">The window</h2>
+<ul>
+<li><strong>Side menu</strong> on the left: New meeting, New recording, Meetings, Action items, the list of recent
+meetings, tags, and Settings at the bottom. Decision log joins it once you have a meeting series, and Standup log
+once a series is a standup. The button beside New meeting hides the menu.</li>
+<li><strong>Front page</strong>: shown when no meeting is open. It has your latest meeting, earlier meetings,
+decisions to go through and your open action items.</li>
+<li><strong>Meeting page</strong>: one meeting, with tabs for its summary, action items, combined summary and
+decisions. Under the title are its tags, its series and who took part.</li>
+</ul>
+<picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/front-page-dark.webp"/><img src="images/guide/front-page-light.webp" width="2560" height="1600" loading="lazy" alt="The front page with the latest meetings and open action items"/></picture>
+<h2 id="before-the-first-meeting-a-summary-engine">Before the first meeting: a summary engine</h2>
+<p>The app transcribes on your PC by itself, but it needs a summary engine to write summaries and answer
+questions. The first screen asks you to choose one; you can change it later in Settings.</p>
+<p><strong>Claude with your own API key</strong> (the quickest to set up, paid per use):</p>
+<ol>
+<li>Make an account in the Claude Console at <a href="https://platform.claude.com">platform.claude.com</a>.</li>
+<li>Under Billing, add credit. Use is charged from it, per meeting summarized.</li>
+<li>Under Limits, set a monthly spend limit, so a leaked key costs no more than that.</li>
+<li>Under API keys, create a key and copy it.</li>
+<li>In AfterWords, choose <strong>Claude (API key)</strong> and paste the key. It is kept in Windows Credential
+Manager, and the app never shows it again.</li>
+</ol>
+<p><strong>Ollama on this PC</strong> (free, and the text never leaves the PC, but slower and it needs a strong PC):</p>
+<ol>
+<li>Install Ollama from <a href="https://ollama.com">ollama.com</a> and start it.</li>
+<li>In a terminal, pull a model, for example <code>ollama pull qwen3:14b</code>.</li>
+<li>In AfterWords, choose <strong>Ollama on this PC</strong> and type the model&#x27;s name.</li>
+</ol>
+<p><strong>An OpenAI-compatible service</strong>: choose it and enter the service&#x27;s address, the model and, if it
+needs one, a key. The service&#x27;s own pages say what to use.</p>
+<h2 id="record-a-meeting">Record a meeting</h2>
+<ol>
+<li>Choose <strong>New recording</strong> in the side menu. When the side menu is hidden, the button is at the top of
+the window. <strong>New meeting</strong>, then <strong>Record now</strong> does the same.
+Tell the others that you record: Settings &gt; Recording has a sentence to copy into the invitation
+or the chat, and so does <strong>Copy recording notice</strong> in a recorded meeting&#x27;s … menu.</li>
+<li>Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
+to keep a picture with them.</li>
+<li>Stop the recording. The app transcribes it on your PC and then asks your summary engine for a
+summary. The status line shows which step it is on. A recording you have not named gets a title
+from its summary; click the title to change it.</li>
+</ol>
+<p>The first recording downloads the speech model once (about 830 MB). <strong>New meeting</strong> also offers
+<strong>Notes only</strong>, a meeting without a recording, and <strong>From an audio file</strong>.</p>
+<p>While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
+another program, a small recording window stays on top of the screen with the same buttons. Drag it
+where you want it.</p>
+<picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/recording-dark.webp"/><img src="images/guide/recording-light.webp" width="2560" height="1600" loading="lazy" alt="A meeting being recorded, with the recording bar at the bottom"/></picture>
+<h2 id="read-a-meeting">Read a meeting</h2>
+<table><thead><tr><th>Tab or button</th><th>What it holds</th></tr></thead><tbody><tr><td>Summary</td><td>The summary. The pencil beside its date lets you correct it; earlier versions are kept.</td></tr><tr><td>Action items</td><td>The meeting&#x27;s action items, to tick, edit or add to.</td></tr><tr><td>Combined summary</td><td>Your notes and notes from others, combined into one text.</td></tr><tr><td>Decisions</td><td>The decisions found in the summary, to put in the decision log.</td></tr><tr><td>Standup</td><td>For a standup series: each person&#x27;s done, next and blockers, see &quot;Standup log&quot; below.</td></tr><tr><td>Code</td><td>Off until you turn it on, see &quot;Code insights&quot; below.</td></tr><tr><td>Differences</td><td>Where the notes disagree, once notes have been compared.</td></tr><tr><td>Notes</td><td>Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large.</td></tr><tr><td>Ask</td><td>Ask a question about this meeting. The answer points to the lines it builds on.</td></tr><tr><td>Transcript</td><td>Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line.</td></tr></tbody></table>
+<p><strong>Redo summary</strong> in the … menu writes a new summary, with the same or another engine. The summary
+template is edited in Settings &gt; Templates; a change applies to the next summary.</p>
+<p><strong>Participants</strong> under the title shows who took part. Open it to give each speaker a name; a speaker
+still called &quot;Speaker 1&quot; shows as needing a name. The plus adds someone. The name then shows in the
+summary, action items and decisions too. Give two speakers the same name to make them one. If the
+summary still says &quot;Speaker 9&quot; for someone who is not in the list, the list asks who it was.</p>
+<picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/meeting-dark.webp"/><img src="images/guide/meeting-light.webp" width="2560" height="1600" loading="lazy" alt="A meeting with its summary and the transcript beside it"/></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/notes-pictures-dark.webp"/><img src="images/guide/notes-pictures-light.webp" width="2560" height="1600" loading="lazy" alt="Your notes beside the summary, with two pasted pictures"/></picture>
+<h2 id="compare-notes-with-others">Compare notes with others</h2>
+<ol>
+<li>Open the meeting&#x27;s <strong>Combined summary</strong> tab, choose <strong>Add notes</strong> and paste the notes someone else
+took, or open them from a Markdown or text file.</li>
+<li>Choose <strong>Compare and combine</strong>. You get one combined summary and a list of differences.</li>
+<li>Under <strong>Differences</strong>, pick which version is right where the notes disagree. The recording&#x27;s own
+words are shown beside each one when there is a recording.</li>
+<li>Choose <strong>Update combined summary with your choices</strong>.</li>
+</ol>
+<p><strong>Compare notes</strong> in the <strong>New meeting</strong> menu does the same without a recording, for two or more sets of
+pasted notes.</p>
+<picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/combined-summary-dark.webp"/><img src="images/guide/combined-summary-light.webp" width="2560" height="1600" loading="lazy" alt="The combined summary of a meeting"/></picture>
+<h2 id="action-items">Action items</h2>
+<p>Action items from a summary are listed on the meeting&#x27;s own tab and on the <strong>Action items</strong> page in
+the side menu, grouped as overdue, this week, later and no date. Tick one when it is done. Owner,
+deadline and text can be edited, and you can add items by hand. Drag the edge of a column heading to
+make the column wider or narrower.</p>
+<p>The page can be filtered by owner and by meeting. The owner list of an item holds the people of its own
+meeting; type a name to find someone from another meeting, or to write a new one.</p>
+<picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/action-items-dark.webp"/><img src="images/guide/action-items-light.webp" width="2560" height="1600" loading="lazy" alt="The action items page"/></picture>
+<h2 id="decision-log">Decision log</h2>
+<p>A decision log follows a meeting series, such as a weekly meeting with the same customer.</p>
+<ol>
+<li>Put the meeting in a series with <strong>Series</strong> under its title, then open its <strong>Decisions</strong> tab.</li>
+<li>New decisions go into the log by themselves when a meeting in a series is processed, and repeats
+are marked. Lines that change or drop an earlier decision wait for you: confirm them on the
+<strong>Decisions</strong> tab.</li>
+<li><strong>Decision log</strong> in the side menu shows each decision of the series as it stands now. Open one to
+see its history: when it was agreed, changed or dropped, and in which meeting. <strong>By meeting</strong> shows
+the same log meeting by meeting, newest first.</li>
+<li>If a line got the wrong label, click its label (Agreed, Changed, Dropped) to correct it or to take
+the line out of the log. The bin on a decision deletes the whole decision with its history.
+<strong>Add decision</strong> adds one that no meeting stands behind, with its date.</li>
+</ol>
+<p><strong>Export</strong> on that page writes the log as a Word or Markdown file, or prints it (choose &quot;Save as PDF&quot;
+in the print dialog for a PDF). The file holds only the decisions, their dates and the series name,
+plus who decided if you choose that. Your choices are remembered. It never holds anything from a transcript.</p>
+<picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/decision-log-dark.webp"/><img src="images/guide/decision-log-light.webp" width="2560" height="1600" loading="lazy" alt="The decision log of a meeting series"/></picture>
+<h2 id="standup-log">Standup log</h2>
+<p>Make a series a standup in the <strong>Series</strong> menu (a new series with &quot;standup&quot; or &quot;daily&quot; in its name
+is ticked for you). Its meetings get a <strong>Standup</strong> tab with each person&#x27;s done, next and blockers.
+They go into the <strong>Standup log</strong> in the side menu by themselves when the meeting is processed;
+untick what was misheard on the Standup tab and choose <strong>Update the log</strong>. The log shows the series
+day by day, with the plans and blockers that keep coming back.</p>
+<h2 id="code-insights">Code insights</h2>
+<p>Under Settings &gt; Advanced &gt; Code you can link folders with code and turn on <strong>Show the Code tab on
+meetings</strong>, which is off at first. A meeting with a summary then gets a <strong>Code</strong> tab with the
+places in the code that match what was discussed. Nothing is sent anywhere until you press
+<strong>Write code insights</strong>, which sends those pieces of code and the summary to your engine. The same page has a
+switch that hides the tab.</p>
+<h2 id="search">Search</h2>
+<p>The search box at the top of the window (Ctrl+K) searches transcripts, summaries and notes in all
+meetings. A hit opens the meeting at that place.</p>
+<h2 id="share-a-meeting">Share a meeting</h2>
+<p>The meeting&#x27;s … menu has:</p>
+<ul>
+<li><strong>Copy</strong>: pick the parts and copy them as one text, for pasting into a chat or a notes app. Your
+choice is remembered.</li>
+<li><strong>Export</strong>: choose what the file contains (executive summary, full summary or combined summary)
+and where it goes: Markdown file, Word file, Print or PDF, Obsidian or Logseq. A file asks which
+folder to save in. Obsidian and Logseq can be used once they are set up in Settings &gt; Export, which
+lists the steps. Exported files never hold the transcript.</li>
+</ul>
+<p>Settings &gt; Export has the usual folder and can export many meetings at once.</p>
+<picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/share-menu-dark.webp"/><img src="images/guide/share-menu-light.webp" width="2560" height="1600" loading="lazy" alt="The … menu of a meeting, with Copy and Export"/></picture>
+<h2 id="keep-things-tidy">Keep things tidy</h2>
+<ul>
+<li><strong>Tags</strong> group meetings, for example work and private. Pick a tag in the side menu to see only
+its meetings.</li>
+<li><strong>Archive</strong> in the … menu hides a meeting from the list without deleting it; choose
+<strong>Archived</strong> in the <strong>Recent</strong> menu above the meeting list to see them. Settings &gt; Old meetings
+can archive or delete old meetings by age; both rules are off until you turn them on.</li>
+<li><strong>Backup</strong> in Settings copies your meetings, settings and audio to a folder you choose. Once a
+folder is chosen, a backup is made by itself every week while the app is open (you can pick every
+day or off), and the newest four of those are kept. If no backup has been made for 7 days, the side
+menu reminds you.</li>
+<li><strong>Restore</strong>, below it in the same place, goes back to a backup. Pick one from the list, or choose
+<strong>Look in another folder</strong> when it is somewhere else, then <strong>Restore</strong>. AfterWords checks the backup
+first and reloads when it is done. What you had is kept for 30 days: <strong>Undo the restore</strong> brings it
+back. The list also has copies AfterWords makes by itself, once a day and before an upgrade. Those
+hold your meetings but no audio, and they are on the same drive, so make backups too.</li>
+<li><strong>Updates:</strong> AfterWords looks for a new version once a day. When one is ready, the side menu says
+<strong>Update ready</strong>; choose <strong>Restart and update</strong> when it suits you. Settings &gt; Updates can look now.</li>
+</ul>
+<h2 id="if-your-meetings-cannot-be-opened">If your meetings cannot be opened</h2>
+<p>If the file that holds your meetings is damaged or gone, AfterWords opens a page that says so and lists
+the copies it can find. Restore the newest one; if that does not work, try the one after it. If your
+backups are in another folder or on another drive, choose that folder. <strong>Start without meetings</strong> is for
+when there is no copy at all. The damaged file is kept for 30 days either way.</p>
+<p>If a restore does not work, AfterWords says why and leaves everything as it was.</p>
+<h2 id="good-to-know">Good to know</h2>
+<ul>
+<li>A transcript has mistakes. Read a summary before you send it to others.</li>
+<li><strong>Label speakers</strong> tells the other participants apart. It is optional, takes extra time and can
+mix people up.</li>
+<li>Pictures in notes stay in the app for now. They are not part of exported files.</li>
+<li>The audio is deleted 24 hours after it is transcribed unless you change that in Settings &gt; Audio
+retention.</li>
+</ul>
+      </article>
+    </main>
+
+    <footer class="wrap">
+      <p>AfterWords is free under the Apache 2.0 licence.</p>
+      <nav aria-label="More">
+        <a href="https://github.com/miapb/afterwords">Source code</a>
+        <a href="https://github.com/miapb/afterwords/releases">All versions</a>
+        <a href="https://github.com/miapb/afterwords/issues">Report a problem</a>
+        <a href="https://github.com/miapb/afterwords/blob/main/PRIVACY.md">Privacy</a>
+        <a href="https://github.com/miapb/afterwords/blob/main/SECURITY.md">Security</a>
+      </nav>
+    </footer>
+  </body>
+</html>

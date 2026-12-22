@@ -7,16 +7,28 @@ import json
 import logging
 import queue
 import shutil
+import sqlite3
 import sys
 import threading
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import IO
+from typing import IO, Literal
 
-from meetingnotes import app, backup, coderepos, exporter, jobqueue, logseq_api, retention, speakers, store
+from meetingnotes import (
+    app,
+    backup,
+    coderepos,
+    exporter,
+    jobqueue,
+    logseq_api,
+    restore,
+    retention,
+    speakers,
+    store,
+)
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession, build_deps
-from meetingnotes.config import Settings
+from meetingnotes.config import Settings, data_dir
 from meetingnotes.core import compare, export
 from meetingnotes.core.merge import format_timestamp, format_transcript
 from meetingnotes.db import safety
@@ -80,18 +92,52 @@ def main(
         # Needs no data folder or settings, so it runs on a build machine too.
         return cmd_openapi(args, out)
     try:
-        io = Io(deps or build_deps(), out, sys.stderr, stdin or sys.stdin)
         if args.command in DB_COMMANDS:
+            # Before anything opens the database or reads the settings: both may be about to change.
+            restored = restore.settle(
+                deps.data_dir if deps else data_dir(), apply=args.command == "serve"
+            )
+            if restored and deps is not None:
+                deps.reload_settings()
+        io = Io(deps or build_deps(), out, sys.stderr, stdin or sys.stdin)
+        if args.command == "serve":
+            args.recovery = _open_or_recover(io.deps)
+        elif args.command in DB_COMMANDS:
+            if restore.why_not_open(io.deps.data_dir) is not None:
+                # Opening it would make an empty one and hide the loss.
+                io.fail("the database is gone. Open the app to restore a copy of it.")
+                return 1
             _maintain(io.deps, recover=args.command in RECOVER_COMMANDS)
         return args.func(args, io)
     except KeyboardInterrupt:
         sys.stderr.write("Interrupted.\n")
         return EXIT_INTERRUPTED
-    except (safety.DatabaseTooNewError, safety.UpgradeBackupError, store.UnknownSpaceError) as exc:
+    except (
+        safety.DatabaseTooNewError, safety.UpgradeBackupError, store.UnknownSpaceError, restore.RestoreStuck
+    ) as exc:
         # One line: the desktop app shows the service's last line when it cannot start.
         sys.stderr.write(f"Error: {exc}\n")
         sys.stderr.flush()
         return 1
+
+
+def _open_or_recover(deps: Deps) -> Literal["damaged", "missing"] | None:
+    """Gets the database ready for the service. When it is damaged or gone, why: the service then only
+    offers a restore."""
+    reason = restore.why_not_open(deps.data_dir)
+    if reason is None:
+        try:
+            _maintain(deps, recover=True)
+            if safety.database_damaged(deps.db_path):
+                # Damage in a part that was not read yet; the service would stop on it later.
+                reason = "damaged"
+        except (sqlite3.DatabaseError, safety.UpgradeBackupError) as exc:
+            reason = restore.why_not_open(deps.data_dir, exc)
+            if reason is None:
+                raise
+    if reason is not None:
+        log.error("the database cannot be opened: %s", reason)
+    return reason
 
 
 def _maintain(deps: Deps, *, recover: bool) -> None:
@@ -101,6 +147,7 @@ def _maintain(deps: Deps, *, recover: bool) -> None:
             app.recover(deps, conn)
         app.delete_due_audio(deps, conn)
         app.delete_orphan_audio(deps, conn)
+        restore.set_aside_unknown_audio(deps.data_dir, lambda: store.meeting_ids(conn))
         coderepos.finish_removals(conn)
     finally:
         conn.close()
@@ -397,6 +444,9 @@ def cmd_record(args: argparse.Namespace, io: Io) -> int:
             io.fail(str(exc))
             return 1
         io.say(f"Meeting {session.meeting_id}: {session.meeting.title}")
+        if session.low_space_min is not None:
+            fits = f"Room for about {session.low_space_min} min of recording."
+            io.say(f"Warning: the disk is almost full. {fits}")
         io.say("Press Enter to stop. Type p and Enter to pause or resume.")
         interrupted = False
         try:
@@ -1537,6 +1587,7 @@ def cmd_serve(args: argparse.Namespace, io: Io) -> int:
             allowed_origins=origins,
             stdin=io.stdin,
             exit_on_stdin_eof=args.exit_on_stdin_eof,
+            recovery=args.recovery,
         )
     except (ValueError, OSError) as exc:
         io.fail(str(exc))
@@ -1588,8 +1639,11 @@ def _list_auto_backups(io: Io) -> int:
     folder = safety.auto_folder(io.deps.data_dir)
     found = safety.list_auto_backups(io.deps.data_dir)
     before_deletes = safety.list_auto_backups(io.deps.data_dir, safety.RETENTION_PREFIX)
-    if not found and not before_deletes:
-        io.say(f"No automatic database copies yet. They are made in {folder} before an upgrade.")
+    daily = safety.list_auto_backups(io.deps.data_dir, safety.DAILY_PREFIX)
+    if not found and not before_deletes and not daily:
+        io.say(
+            f"No automatic database copies yet. They are made in {folder} once a day and before an upgrade."
+        )
         return 0
     io.say(f"Folder: {folder}")
     if found:
@@ -1603,6 +1657,9 @@ def _list_auto_backups(io: Io) -> int:
             f" the newest {safety.RETENTION_KEEP} are kept."
         )
         _say_copies(io, before_deletes)
+    if daily:
+        io.say(f"Database copies made once a day, newest first; the newest {safety.DAILY_KEEP} are kept.")
+        _say_copies(io, daily)
     return 0
 
 

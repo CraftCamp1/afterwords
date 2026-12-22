@@ -9,6 +9,8 @@ interface ShellMock {
   status: ServiceStatus
   push: ((status: ServiceStatus) => void) | null
   busy: ((message: string | null) => void) | null
+  restoring: boolean
+  reload: Mock<() => void>
   restart: Mock<() => Promise<undefined>>
 }
 
@@ -16,12 +18,16 @@ const shell: ShellMock = vi.hoisted(() => ({
   status: { state: 'starting' },
   push: null,
   busy: null,
+  restoring: false,
+  reload: vi.fn(),
   restart: vi.fn(() => Promise.resolve(undefined)),
 }))
 
 vi.mock('./shell', () => ({
   getServiceStatus: () => Promise.resolve(shell.status),
   restartService: shell.restart,
+  reloadPage: shell.reload,
+  isRestoring: () => shell.restoring,
   onServiceStatus: (handler: (status: ServiceStatus) => void) => {
     shell.push = handler
     return Promise.resolve(() => undefined)
@@ -81,5 +87,21 @@ describe('ShellGate', () => {
     expect(await screen.findByText('Closing AfterWords…')).toBeInTheDocument()
     act(() => shell.busy?.(null))
     expect(screen.queryByText('Closing AfterWords…')).not.toBeInTheDocument()
+  })
+
+  it('loads the page anew after a restore, and not after any other restart', async () => {
+    try {
+      renderGate({ state: 'running' })
+      await screen.findByText('the app')
+      act(() => shell.push?.({ state: 'starting' }))
+      act(() => shell.push?.({ state: 'running' }))
+      expect(shell.reload).not.toHaveBeenCalled()
+      shell.restoring = true
+      act(() => shell.push?.({ state: 'starting' }))
+      act(() => shell.push?.({ state: 'running' }))
+      expect(shell.reload).toHaveBeenCalledOnce()
+    } finally {
+      shell.restoring = false
+    }
   })
 })

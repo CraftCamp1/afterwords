@@ -328,8 +328,8 @@ describe('first-run setup', () => {
     expect(db.engines.setupDone).toBe(false)
     expect(localStorage).toHaveLength(0)
     expect(screen.getByRole('heading', { name: 'Welcome to AfterWords', level: 1 })).toBeInTheDocument()
-    const recorder = screen.getByRole('region', { name: /^Recorder/ })
-    await user.click(await within(recorder).findByRole('button', { name: 'New recording' }))
+    const menu = screen.getByRole('navigation', { name: 'Meetings and settings' })
+    await user.click(await within(menu).findByRole('button', { name: 'New recording' }))
     await waitFor(() => expect(db.recording).not.toBeNull())
   })
 

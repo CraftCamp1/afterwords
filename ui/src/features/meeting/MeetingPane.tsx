@@ -198,8 +198,8 @@ function MeetingView({
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
   const [picked, setPicked] = useState<Part>(() => (focus && HIT_PARTS[focus.tab]) ?? (meeting.recorded ? 'summary' : 'actions'))
   const code = useCodeMatches(meeting.id, detail.summary != null).data
-  // With a folder linked the tab is there, and says when nothing matched, unless it is off in Settings.
-  const showCodeTab = useSettings().data?.show_code_tab !== false
+  // Once turned on in Settings, the tab is there while a folder is linked, and says when nothing matched.
+  const showCodeTab = useSettings().data?.code_tab === true
   const codeTab = showCodeTab && code != null && code.repo_count > 0
   const standupSeries = useSeries().data?.some((s) => s.id === meeting.series_id && s.kind === 'standup') ?? false
   const part: Part =
@@ -272,7 +272,9 @@ function MeetingView({
     // Only the page scrolls: scrollIntoView would also shift the hidden overflow of the frame around
     // it when the part sits near the end.
     if (!target || !page) return
-    const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0
+    // The tab row stays on top of the page, so the part starts under it.
+    const tabRow = page.querySelector<HTMLElement>('[data-tabs]')?.parentElement?.offsetHeight ?? 0
+    const margin = tabRow + (parseFloat(getComputedStyle(target).scrollMarginTop) || 0)
     page.scrollTop += target.getBoundingClientRect().top - page.getBoundingClientRect().top - margin
   }, [focusTab, focusLine])
 
@@ -387,7 +389,7 @@ function MeetingView({
                   </div>
                 )}
                 <div className={styles.part} hidden={shown !== 'actions'}>
-                  <ActionItemsBlock meetingId={meeting.id} hasSummary={detail.summary != null} speakers={detail.speakers} />
+                  <ActionItemsBlock meetingId={meeting.id} hasSummary={detail.summary != null} />
                 </div>
                 <div className={styles.part} hidden={shown !== 'decisions'}>
                   {shown === 'decisions' && <DecisionsBlock meeting={meeting} />}

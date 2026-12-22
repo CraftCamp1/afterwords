@@ -3,7 +3,9 @@ import { errorText } from '../../api/errors'
 import { useBackup, useStartBackup } from '../../api/queries'
 import { OpenSettingsContext } from '../../app/openSettings'
 import { Button } from '../../components/Button'
+import { Icon } from '../../components/Icon'
 import { reminderText } from '../../lib/backup'
+import { cx } from '../../lib/cx'
 import styles from './BackupReminder.module.css'
 
 export const REMINDER_SNOOZE_KEY = 'meetingnotes.backupReminderSnoozedUntil'
@@ -27,7 +29,8 @@ export function BackupReminder() {
   const [message, setMessage] = useState('')
   const data = status.data
   // Compared with the time of the last fetch, which comes every few minutes: the reminder returns by itself.
-  const shown = data != null && data.remind && !data.running && status.dataUpdatedAt >= snoozedUntil
+  const damaged = data?.damaged === true
+  const shown = data != null && !damaged && data.remind && !data.running && status.dataUpdatedAt >= snoozedUntil
 
   const snooze = () => {
     const until = Date.now() + SNOOZE_MS
@@ -49,11 +52,35 @@ export function BackupReminder() {
 
   return (
     <>
+      {damaged && (
+        <section className={styles.reminder} aria-labelledby={titleId} role="alert">
+          <p id={titleId} className={styles.title}>
+            Your meetings file is damaged
+          </p>
+          <p className={styles.text}>Some meetings may not open. Restore a copy from before the damage.</p>
+          <div className={styles.actions}>
+            <Button size="sm" onClick={() => openSettings('backup')}>
+              Restore a copy
+            </Button>
+          </div>
+        </section>
+      )}
       {shown && (
         <section className={styles.reminder} aria-labelledby={titleId}>
-          <p id={titleId} className={styles.title}>
-            Back up your meetings
-          </p>
+          <div className={styles.head}>
+            <p id={titleId} className={styles.title}>
+              Back up your meetings
+            </p>
+            <button
+              type="button"
+              className={cx(styles.close, 'press')}
+              aria-label="Hide until tomorrow"
+              title="Hide until tomorrow"
+              onClick={snooze}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          </div>
           <p className={styles.text}>{reminderText(data)}</p>
           <div className={styles.actions}>
             {data.folder !== '' && data.folder_problem == null ? (
@@ -65,9 +92,6 @@ export function BackupReminder() {
                 {data.folder === '' ? 'Choose a backup folder' : 'Open backup settings'}
               </Button>
             )}
-            <Button size="sm" variant="ghost" onClick={snooze}>
-              Remind me tomorrow
-            </Button>
           </div>
           {start.isError && (
             <p className={styles.text} role="alert">

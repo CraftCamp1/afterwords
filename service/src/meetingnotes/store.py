@@ -29,6 +29,7 @@ from meetingnotes.models import (
     Comparison,
     ExportRecord,
     Job,
+    KnownPerson,
     LogseqPageRecord,
     Meeting,
     MentionedLabel,
@@ -293,9 +294,12 @@ def any_meeting_recording(conn: sqlite3.Connection) -> bool:
 
 
 def meetings_with_audio_due(conn: sqlite3.Connection, now: str | None = None) -> list[Meeting]:
+    """Meetings whose audio may go now; not those with a job that still has to read it."""
     rows = conn.execute(
-        "SELECT * FROM meetings WHERE audio_deleted_at IS NULL AND audio_delete_after IS NOT NULL"
-        " AND audio_delete_after <= ?",
+        "SELECT * FROM meetings m WHERE audio_deleted_at IS NULL AND audio_delete_after IS NOT NULL"
+        " AND audio_delete_after <= ?"
+        " AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.meeting_id = m.id"
+        " AND j.state IN ('queued', 'running') AND j.step IN ('transcribe', 'label'))",
         (now or now_iso(),),
     )
     return [_meeting(r) for r in rows]
@@ -525,13 +529,44 @@ def _aliases(conn: sqlite3.Connection, meeting_id: int) -> dict[str, str]:
     return {r["label"]: r["name"] for r in rows}
 
 
+def own_name(conn: sqlite3.Connection) -> str | None:
+    """The user's name as given in the latest meeting where they have one."""
+    row = conn.execute(
+        "SELECT p.display_name FROM speakers p JOIN meetings g ON g.id = p.meeting_id"
+        " WHERE p.is_me = 1 AND p.display_name IS NOT NULL ORDER BY g.started_at DESC, g.id DESC LIMIT 1"
+    ).fetchone()
+    return row["display_name"] if row else None
+
+
+def list_people(conn: sqlite3.Connection) -> list[KnownPerson]:
+    """Everyone named as a participant, once each whatever the case, those of the latest meeting first.
+    The user counts under their latest name in meetings where they have none; voices without a name are
+    left out, since "Speaker 1" is someone else in each meeting."""
+    own = own_name(conn) or ME_LABEL
+    rows = conn.execute(
+        "SELECT p.display_name, p.is_me, g.id, g.title, g.started_at FROM speakers p"
+        " JOIN meetings g ON g.id = p.meeting_id WHERE p.is_me = 1 OR p.display_name IS NOT NULL"
+        " ORDER BY g.started_at DESC, g.id DESC, p.is_me DESC, p.id"
+    )
+    people: dict[str, KnownPerson] = {}
+    for row in rows:
+        name = (row["display_name"] or own).strip()
+        person = people.setdefault(
+            name.casefold(), KnownPerson(name, False, [], row["title"], row["started_at"])
+        )
+        person.is_me = person.is_me or bool(row["is_me"])
+        if row["id"] not in person.meeting_ids:
+            person.meeting_ids.append(row["id"])
+    return list(people.values())
+
+
 def speaker_names(conn: sqlite3.Connection, meeting_id: int) -> SpeakerNames:
     """What to show for the "Speaker N" labels in the meeting's summary, action items and other texts."""
     speakers = list_speakers(conn, meeting_id)
     # A speaker the meeting has now comes before an old label of the same number.
     names = _aliases(conn, meeting_id) | {s.label: s.display_name or s.label for s in speakers}
     me = next((s.display_name for s in speakers if s.is_me and s.display_name), None)
-    return SpeakerNames(names, me)
+    return SpeakerNames(names, me or own_name(conn))
 
 
 def mentioned_labels(conn: sqlite3.Connection, meeting_id: int) -> list[MentionedLabel]:
@@ -835,10 +870,11 @@ def get_words(conn: sqlite3.Connection) -> list[str]:
 
 
 def set_words(conn: sqlite3.Connection, words: list[str]) -> None:
-    conn.execute("DELETE FROM words")
-    conn.executemany(
-        "INSERT OR IGNORE INTO words (word) VALUES (?)", [(w.strip(),) for w in words if w.strip()]
-    )
+    with transaction(conn):
+        conn.execute("DELETE FROM words")
+        conn.executemany(
+            "INSERT OR IGNORE INTO words (word) VALUES (?)", [(w.strip(),) for w in words if w.strip()]
+        )
 
 
 def seed_templates(conn: sqlite3.Connection) -> None:
@@ -1095,7 +1131,7 @@ def add_updated_comparison(
     """A new version with the base's comparison and a draft updated with choices. The base's choices
     as they are now come along, so the owner keeps choosing where they left off. `check` runs inside
     the write transaction and stops the write by raising."""
-    with _writing(conn):
+    with transaction(conn):
         check()
         added = add_comparison(
             conn,
@@ -2050,18 +2086,18 @@ def code_matches_stale(conn: sqlite3.Connection, meeting_id: int, run: CodeMatch
 
 
 @contextmanager
-def _writing(conn: sqlite3.Connection) -> Iterator[None]:
+def transaction(conn: sqlite3.Connection) -> Iterator[None]:
     """One write transaction, or a savepoint inside the caller's."""
     nested = conn.in_transaction
-    conn.execute("SAVEPOINT action_items" if nested else "BEGIN IMMEDIATE")
+    conn.execute("SAVEPOINT nested" if nested else "BEGIN IMMEDIATE")
     try:
         yield
     except BaseException:
-        conn.execute("ROLLBACK TO action_items" if nested else "ROLLBACK")
+        conn.execute("ROLLBACK TO nested" if nested else "ROLLBACK")
         if nested:
-            conn.execute("RELEASE action_items")
+            conn.execute("RELEASE nested")
         raise
-    conn.execute("RELEASE action_items" if nested else "COMMIT")
+    conn.execute("RELEASE nested" if nested else "COMMIT")
 
 
 _ACTION_ITEM_SELECT = (
@@ -2088,10 +2124,9 @@ def _action_items(conn: sqlite3.Connection, rows: Iterable[sqlite3.Row]) -> list
     for row in rows:
         meeting_id = row["meeting_id"]
         if meeting_id not in known:
-            people = {
-                s.display_name.strip().casefold() for s in list_speakers(conn, meeting_id) if s.display_name
-            }
-            known[meeting_id] = speaker_names(conn, meeting_id), people
+            names = speaker_names(conn, meeting_id)
+            shown = [names.me if s.is_me else s.display_name for s in list_speakers(conn, meeting_id)]
+            known[meeting_id] = names, {name.strip().casefold() for name in shown if name}
         items.append(_action_item(row, *known[meeting_id]))
     return items
 
@@ -2111,7 +2146,7 @@ def sync_action_items(
     meeting = get_meeting(conn, meeting_id)
     found = action_items.extract(body_markdown, action_items.meeting_date(meeting.started_at)).items
     now = now_iso()
-    with _writing(conn):
+    with transaction(conn):
         if only_latest:
             latest = conn.execute(
                 "SELECT MAX(id) FROM summaries WHERE meeting_id = ?", (meeting_id,)
@@ -2277,7 +2312,7 @@ def add_action_item(
     """An item written by hand, after the meeting's other items."""
     meeting = get_meeting(conn, meeting_id)
     now = now_iso()
-    with _writing(conn):
+    with transaction(conn):
         position = conn.execute(
             "SELECT COALESCE(MAX(position) + 1, 0) FROM action_items WHERE meeting_id = ?", (meeting_id,)
         ).fetchone()[0]
@@ -2300,7 +2335,7 @@ def update_action_item(conn: sqlite3.Connection, meeting_id: int, item_id: int, 
     unknown = set(fields) - _ITEM_TEXT_FIELDS - {"done"}
     if unknown:
         raise ValueError(f"cannot update {sorted(unknown)}")
-    with _writing(conn):
+    with transaction(conn):
         item = get_action_item(conn, meeting_id, item_id)
         sets: dict = {}
         for name in _ITEM_TEXT_FIELDS & set(fields):

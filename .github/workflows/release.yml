@@ -22,7 +22,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Publishing a draft from Run workflow makes its tag, and that counts as a tag push. The release is
+  # there already then, so nothing is built again.
+  wanted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.look.outputs.build }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          build=true
+          if [ "$EVENT" = push ]; then
+            # Only finds published releases, not drafts.
+            if answer="$(gh api "repos/$GH_REPO/releases/tags/$GITHUB_REF_NAME" --jq .html_url 2>&1)"; then
+              echo "::notice::$GITHUB_REF_NAME is already published: $answer"
+              build=false
+            elif [[ "$answer" != *"HTTP 404"* ]]; then
+              echo "::error::Could not look for the release: $answer"
+              exit 1
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: wanted
+    if: ${{ needs.wanted.outputs.build == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 90
     defaults:
@@ -90,13 +119,56 @@ jobs:
             tag.txt
             updater-pubkey.txt
 
+  # Installs that installer on a clean machine, starts the app, and updates the latest published
+  # version with a meeting in it. The signature and the draft wait for this, so an installer that does
+  # not work never becomes a release. It has no secrets and only reads the repository.
+  installer:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: new
+      - name: Get the latest published installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download --dir old --pattern '*-setup.exe' --pattern SHA256SUMS.txt
+          cd old && sha256sum -c SHA256SUMS.txt
+      - name: Install, start and update
+        run: |
+          tag="$(cat new/tag.txt)"
+          node packaging/test_installer.mjs new/packaging/out/installer/*-setup.exe "${tag#v}" old/*-setup.exe \
+            "$RUNNER_TEMP/installer-test"
+      # The app's logs and pictures of its window, to see what went wrong.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: installer-test
+          path: ${{ runner.temp }}/installer-test
+
   # The updater signature is made here: this job has the signing key and nothing else, and no write
   # permission. From the repository it takes only packaging/signer, the lockfile that pins the Tauri
   # CLI by hash. That comes from the commit, not from the build job's files, because the build runs
   # third-party install scripts that could change it. The signature is checked against the app's
   # public key.
   sign:
-    needs: build
+    needs: [build, installer]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -163,7 +235,7 @@ jobs:
   # Only this job can write to the repository or get a signing token, and it runs nothing from the
   # checkout: the build's install scripts never see these permissions.
   release:
-    needs: [build, sign]
+    needs: [build, installer, sign]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
