@@ -87,7 +87,7 @@
   width: 28px;
   height: 28px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   background: transparent;
   color: var(--muted);
 }

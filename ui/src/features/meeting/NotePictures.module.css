@@ -50,7 +50,7 @@
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-label);
   background: var(--bg);
   color: var(--text);
   opacity: 0;

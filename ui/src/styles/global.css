@@ -55,7 +55,7 @@ button[aria-disabled='true'] {
 }
 
 ::selection {
-  background: var(--accent-tint);
+  background: var(--highlight);
 }
 
 ::placeholder {
@@ -73,7 +73,7 @@ button[aria-disabled='true'] {
 }
 
 mark {
-  background: var(--warm-tint);
+  background: var(--highlight);
   color: inherit;
   border-radius: 4px;
   padding: 0 1px;

@@ -1,5 +1,5 @@
-/* Design tokens, the only place with colour values. Cobalt is action, selection and "yours", amber is
-   "needs a look" (overdue, a blocker, a change), red is "recording now". Counts are neutral. */
+/* Design tokens, the only place with colour values. Cobalt is action and "yours", black marks what is
+   chosen in light mode, a small red dot is "needs a look" (overdue, failed). Counts are neutral. */
 :root {
   --font-ui: 'Instrument Sans Variable', system-ui, sans-serif;
 
@@ -28,9 +28,12 @@
   --space-6: 32px;
   --space-7: 48px;
 
+  /* One corner for everything you press or pick: buttons, fields, menu rows and list items. Labels are
+     smaller, so theirs is too. The full pill is for the floating recording bar. */
+  --radius-row: 10px;
+  --radius-label: 7px;
   --radius-pill: 999px;
-  --radius-row: 14px;
-  --radius-drawer: 16px;
+  --radius-drawer: 14px;
   --radius-menu: 12px;
   --radius-box: 7px;
 
@@ -44,29 +47,40 @@
 
   color-scheme: light;
   /* The window around the page: title bar and side menu. The page itself is a sheet on it. */
-  --side: #f1f2f5;
+  --side: #ffffff;
   --bg: #ffffff;
-  --sheet-shadow: 0 0 0 1px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04),
-    0 12px 32px -18px rgba(16, 24, 40, 0.18);
-  --surface-2: #f7f8fa;
-  --field: #eceef2;
-  --divider: #eceef2;
-  --hair: #e3e5ea;
-  --hover: rgba(23, 24, 28, 0.05);
-  --text: #121318;
-  --muted: #5e6270;
+  --sheet-shadow: -1px 0 0 0 #ececee;
+  --surface-2: #fafafa;
+  --field: #f4f4f5;
+  --divider: #ececee;
+  --hair: #e8e8eb;
+  --hover: rgba(10, 10, 15, 0.07);
+  --text: #0b0c0f;
+  --muted: #5b5e68;
+  /* The page you are on, in the side menu. */
+  --nav-on: #f0f0f2;
+  --nav-ring: transparent;
+  /* A switched-on filter or button. */
+  --on-bg: #0b0c0f;
+  --on-text: #ffffff;
+  /* The floating recording bar. */
+  --dock: #0b0c0f;
   --accent: #1f47ff;
   --on-accent: #ffffff;
   --on-accent-muted: rgba(255, 255, 255, 0.65);
   --on-accent-quiet: rgba(255, 255, 255, 0.9);
+  --on-accent-wave: rgba(255, 255, 255, 0.45);
   --on-accent-soft: rgba(127, 127, 127, 0.18);
   --accent-text: #1a3ff0;
-  --accent-tint: #e8ecff;
-  --pill-bg: #eceef2;
-  --pill-text: #3f4350;
-  --warm: #f07a1a;
-  --warm-tint: #ffe4cc;
-  --warm-text: #7a3b00;
+  /* The chosen row, and the fill behind accent text; without colour in light mode. */
+  --accent-tint: #f0f0f2;
+  /* Text pointed out in a page: a search hit, a cited line, a selection. */
+  --highlight: #dbe2ff;
+  --pill-bg: #f4f4f5;
+  --pill-text: #33353d;
+  --warm: #d92d20;
+  --warm-tint: #fdeceb;
+  --warm-text: #8f1d14;
   --ok-tint: #e0f2e6;
   --ok-text: #1d5a34;
   --live: #e5484d;
@@ -88,14 +102,20 @@
     --hover: rgba(255, 255, 255, 0.05);
     --text: #f4f4f6;
     --muted: #a0a3ad;
+    --nav-on: #17181d;
+    --nav-ring: #2a2c33;
+    --on-bg: #1d2550;
+    --on-text: #a9b8ff;
+    --dock: #3a5bff;
     --accent: #3a5bff;
     --accent-text: #a9b8ff;
     --accent-tint: #1d2550;
+    --highlight: #2a3670;
     --pill-bg: #262830;
     --pill-text: #c8cad3;
-    --warm: #ff8a2a;
-    --warm-tint: #4a2f1a;
-    --warm-text: #ffc48c;
+    --warm: #ff6f66;
+    --warm-tint: #3f1f1d;
+    --warm-text: #ffb8b2;
     --ok-tint: #16301f;
     --ok-text: #8fe0ae;
     --live: #ff5f57;
@@ -116,14 +136,20 @@
   --hover: rgba(255, 255, 255, 0.05);
   --text: #f4f4f6;
   --muted: #a0a3ad;
+  --nav-on: #17181d;
+  --nav-ring: #2a2c33;
+  --on-bg: #1d2550;
+  --on-text: #a9b8ff;
+  --dock: #3a5bff;
   --accent: #3a5bff;
   --accent-text: #a9b8ff;
   --accent-tint: #1d2550;
+  --highlight: #2a3670;
   --pill-bg: #262830;
   --pill-text: #c8cad3;
-  --warm: #ff8a2a;
-  --warm-tint: #4a2f1a;
-  --warm-text: #ffc48c;
+  --warm: #ff6f66;
+  --warm-tint: #3f1f1d;
+  --warm-text: #ffb8b2;
   --ok-tint: #16301f;
   --ok-text: #8fe0ae;
   --live: #ff5f57;

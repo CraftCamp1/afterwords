@@ -81,7 +81,7 @@
 .kind,
 .repo {
   padding: 1px 8px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-label);
   background: var(--field);
   font-size: var(--fs-meta);
   font-weight: 600;
