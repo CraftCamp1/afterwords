@@ -3,6 +3,15 @@
   gap: 4px;
 }
 
+/* What can be done with the labels stands beside what they are, and wraps under it when there is no room. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+
 .state {
   font-size: var(--fs-label);
   color: var(--text);
@@ -20,6 +29,10 @@
   align-items: center;
   gap: 2px;
   margin-left: -12px;
+}
+
+.line > .actions {
+  margin-right: -12px;
 }
 
 .actions > .reason {

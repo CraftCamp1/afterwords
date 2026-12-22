@@ -64,7 +64,7 @@
   font-weight: 600;
 }
 
-.ownerField {
+.filterField {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -72,9 +72,11 @@
   color: var(--muted);
 }
 
-.ownerSelect {
+.filterSelect {
   width: auto;
   min-width: 150px;
+  max-width: 240px;
+  text-overflow: ellipsis;
   min-height: 30px;
   padding-top: 0;
   padding-bottom: 0;
