@@ -49,7 +49,7 @@ async function seedDecisions(page) {
 
 // A tall window with a clip leaves the floating recording button out of a detail picture.
 const SHOTS = [
-  { name: 'meeting', path: '/#/meetings/1', width: 1180, height: 760, act: hideMenu, clip: () => ({ x: 0, y: 0, width: 1170, height: 750 }) },
+  { name: 'meeting', path: '/#/meetings/1', width: 1360, height: 800, act: hideMenu, clip: () => ({ x: 0, y: 0, width: 1350, height: 610 }) },
   { name: 'meeting-phone', path: '/#/meetings/1', width: 740, height: 860 },
   {
     name: 'action-items',
