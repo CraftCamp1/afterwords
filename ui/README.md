@@ -45,7 +45,7 @@ npm run dev:mock
 Runs the app on invented sample data through a mock service worker (MSW), with no service needed.
 Changes are kept until the page reloads. Mock mode is for the dev server only: `vite build --mode mock`
 stops with an error, so the mocks can never ship. Other data sets: `?scenario=recording` (a recording in
-progress), `?scenario=nosignal` (a recording whose microphone gives no sound), `?scenario=empty` (no meetings, setup done), `?scenario=firstrun` (a new install: the first-run
+progress), `?scenario=nosignal` (a recording whose microphone gives no sound), `?scenario=lowdisk` (a recording started on an almost full disk), `?scenario=empty` (no meetings, setup done), `?scenario=firstrun` (a new install: the first-run
 setup), `?scenario=localgeneral` (the general engine pointed at a server on this PC), `?scenario=nomic`
 (no microphone found), and for Settings > Backup `?scenario=nobackup` (no folder chosen, never backed up),
 `?scenario=backuprunning` (a backup part way), `?scenario=backupfailed` (the last run failed) and

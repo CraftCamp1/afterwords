@@ -6,7 +6,10 @@ use crate::api::{Meeting, Snapshot};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Change {
-    RecordingStarted(Option<i64>),
+    RecordingStarted {
+        meeting_id: Option<i64>,
+        low_space_min: Option<i64>,
+    },
     RecordingStopped(Option<i64>),
     /// The service stopped it itself: the computer audio was silent for this many minutes.
     StoppedAfterSilence {
@@ -23,7 +26,10 @@ pub enum Change {
 pub fn changes(prev: &Snapshot, next: &Snapshot) -> Vec<Change> {
     let mut out = Vec::new();
     match (prev.recording.active, next.recording.active) {
-        (false, true) => out.push(Change::RecordingStarted(next.recording.meeting_id)),
+        (false, true) => out.push(Change::RecordingStarted {
+            meeting_id: next.recording.meeting_id,
+            low_space_min: next.recording.low_space_min,
+        }),
         (true, false) => {
             let stopped = prev.recording.meeting_id;
             match &next.silence_stop {
@@ -56,7 +62,14 @@ pub fn notice(change: &Change, meeting: Option<&Meeting>) -> Option<(String, Str
         .map(|m| m.title.clone())
         .unwrap_or_else(|| "Meeting".into());
     match change {
-        Change::RecordingStarted(_) => Some(("Recording started".into(), title)),
+        Change::RecordingStarted {
+            low_space_min: Some(minutes),
+            ..
+        } => Some((
+            "Recording started, disk almost full".into(),
+            format!("Room for {}: {title}", room(*minutes)),
+        )),
+        Change::RecordingStarted { .. } => Some(("Recording started".into(), title)),
         Change::RecordingStopped(_) => Some(("Recording stopped".into(), title)),
         Change::StoppedAfterSilence { minutes, .. } => Some((
             format!("Recording stopped after {minutes} minutes of silence"),
@@ -76,9 +89,19 @@ pub fn notice(change: &Change, meeting: Option<&Meeting>) -> Option<(String, Str
     }
 }
 
+fn room(minutes: i64) -> String {
+    match minutes {
+        ..1 => "less than a minute".into(),
+        1 => "about 1 minute".into(),
+        _ => format!("about {minutes} minutes"),
+    }
+}
+
 pub fn meeting_of(change: &Change) -> Option<i64> {
     match change {
-        Change::RecordingStarted(id) | Change::RecordingStopped(id) => *id,
+        Change::RecordingStarted { meeting_id, .. } | Change::RecordingStopped(meeting_id) => {
+            *meeting_id
+        }
         Change::JobEnded { meeting_id, .. } | Change::StoppedAfterSilence { meeting_id, .. } => {
             Some(*meeting_id)
         }
@@ -95,6 +118,7 @@ mod tests {
             recording: Recording {
                 active,
                 meeting_id: meeting,
+                low_space_min: None,
             },
             jobs: jobs
                 .iter()
@@ -121,13 +145,37 @@ mod tests {
         let rec = snap(true, Some(3), &[]);
         assert_eq!(
             changes(&idle, &rec),
-            vec![Change::RecordingStarted(Some(3))]
+            vec![Change::RecordingStarted {
+                meeting_id: Some(3),
+                low_space_min: None,
+            }]
         );
         assert_eq!(
             changes(&rec, &idle),
             vec![Change::RecordingStopped(Some(3))]
         );
         assert!(changes(&rec, &rec).is_empty());
+    }
+
+    #[test]
+    fn a_start_on_an_almost_full_disk_says_how_much_fits() {
+        let idle = snap(false, None, &[]);
+        let body = |minutes| {
+            let mut rec = snap(true, Some(3), &[]);
+            rec.recording.low_space_min = Some(minutes);
+            let (heading, body) =
+                notice(&changes(&idle, &rec)[0], Some(&meeting(None))).expect("a notice");
+            assert_eq!(heading, "Recording started, disk almost full");
+            body
+        };
+        assert_eq!(body(40), "Room for about 40 minutes: Weekly sync");
+        assert_eq!(body(1), "Room for about 1 minute: Weekly sync");
+        assert_eq!(body(0), "Room for less than a minute: Weekly sync");
+        let plain = &changes(&idle, &snap(true, Some(3), &[]))[0];
+        assert_eq!(
+            notice(plain, Some(&meeting(None))),
+            Some(("Recording started".into(), "Weekly sync".into()))
+        );
     }
 
     #[test]
