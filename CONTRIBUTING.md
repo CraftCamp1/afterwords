@@ -37,7 +37,8 @@ npm run lint
 npx vitest run
 
 # ui/src-tauri/
-cargo check --locked --all-targets
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
 
 # service/
 uv sync --frozen --extra audio --extra transcribe --extra openvino --extra claude-api --extra secrets

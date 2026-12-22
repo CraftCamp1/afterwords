@@ -26,6 +26,9 @@ pub struct SilenceStop {
 pub struct Recording {
     pub active: bool,
     pub meeting_id: Option<i64>,
+    /// About how many minutes fit when the disk was low on space at the start.
+    #[serde(default)]
+    pub low_space_min: Option<i64>,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]

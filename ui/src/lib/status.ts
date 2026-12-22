@@ -217,6 +217,13 @@ export function saveProblemText(problem: RecordingStatus['save_problem']): { sho
       }
 }
 
+/** Said from the start of a recording on an almost full disk. The number is what fitted at the start. */
+export function lowSpaceText(minutes: number | null | undefined): string | null {
+  if (minutes == null) return null
+  const room = minutes < 1 ? 'less than a minute' : minutes === 1 ? 'about 1 minute' : `about ${String(minutes)} minutes`
+  return `The disk is almost full. It had room for ${room} when this recording started.`
+}
+
 /** Which tracks a running recording takes in; `missing` when one of them is silent. */
 export function recordedTracks(status: Pick<RecordingStatus, 'mic_active' | 'system_active' | 'save_problem'>): {
   text: string
