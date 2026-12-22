@@ -47,7 +47,7 @@
   height: 30px;
   padding: 0 12px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   background: transparent;
   color: var(--muted);
   font-size: var(--fs-label);
@@ -59,8 +59,8 @@
 
 .stateOn,
 .stateOn:hover {
-  background: var(--accent-tint);
-  color: var(--accent-text);
+  background: var(--on-bg);
+  color: var(--on-text);
   font-weight: 600;
 }
 
@@ -78,7 +78,7 @@
   min-height: 30px;
   padding-top: 0;
   padding-bottom: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   font-size: var(--fs-label);
 }
 
@@ -149,7 +149,7 @@
   margin-left: -12px;
   padding: 0 12px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -319,7 +319,7 @@
 .meetingLink {
   height: 30px;
   padding: 0 10px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-label);
 }
 
 .ownerCell {
@@ -431,7 +431,7 @@
   width: 30px;
   height: 30px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   background: transparent;
   color: var(--muted);
 }

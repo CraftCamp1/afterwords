@@ -142,7 +142,7 @@ a.text:hover .task {
 .pill {
   flex: none;
   padding: 3px 10px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-label);
   background: var(--pill-bg);
   color: var(--pill-text);
   font-size: var(--fs-label);
@@ -202,11 +202,10 @@ a.text:hover .task {
   gap: 10px;
   overflow: hidden;
   padding: 22px 24px;
-  border-radius: 18px;
+  border-radius: var(--radius-drawer);
   background: var(--accent);
   color: var(--on-accent);
   text-decoration: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 14px 32px -14px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
 .heroWave {
@@ -223,7 +222,7 @@ a.text:hover .task {
 .heroWave > span {
   flex: 1;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.24);
+  background: var(--on-accent-wave);
 }
 
 .heroLabel,
@@ -236,7 +235,6 @@ a.text:hover .task {
 .heroLabel {
   font-size: var(--fs-label);
   font-weight: 600;
-  color: var(--on-accent-muted);
 }
 
 .heroTitle {
@@ -254,13 +252,12 @@ a.text:hover .task {
 
 .heroText {
   max-width: min(420px, calc(100% - 220px));
-  color: var(--on-accent-quiet);
 }
 
 .heroButton {
   margin-top: 4px;
   padding: 7px 14px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   background: var(--on-accent);
   color: var(--accent);
   font-weight: 600;
@@ -294,7 +291,7 @@ a.text:hover .task {
   align-items: center;
   gap: var(--space-4);
   padding: 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-row);
   box-shadow: inset 0 -1px 0 var(--hair);
   color: inherit;
   text-decoration: none;
@@ -327,7 +324,7 @@ a.text:hover .task {
 .review {
   flex: none;
   padding: 8px 16px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   background: var(--accent-tint);
   color: var(--accent-text);
   font-weight: 600;

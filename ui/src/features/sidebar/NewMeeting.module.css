@@ -53,7 +53,7 @@
   height: 40px;
   padding: 0 14px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-row);
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 600;
