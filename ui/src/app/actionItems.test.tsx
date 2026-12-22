@@ -342,7 +342,7 @@ describe('action items on a meeting', () => {
     expect(within(items).getAllByRole('checkbox')).toHaveLength(3)
     expect(within(items).getAllByRole('checkbox')[1]).toHaveAccessibleName(NO_DATE)
     expect(within(items).queryByRole('link', { name: /Weekly sync/ })).not.toBeInTheDocument()
-    expect(within(items).getByRole('link', { name: 'All action items' })).toHaveAttribute('href', '#/action-items')
+    expect(within(items).queryByRole('link', { name: 'All action items' })).not.toBeInTheDocument()
 
     await openTab(null, 'Summary')
     const summary = screen.getByRole('region', { name: 'Summary' })

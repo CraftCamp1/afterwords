@@ -541,16 +541,6 @@
   outline-offset: 4px;
 }
 
-.allLink {
-  font-size: var(--fs-label);
-  color: var(--accent-text);
-  text-decoration: none;
-}
-
-.allLink:hover {
-  text-decoration: underline;
-}
-
 .sectionEmpty {
   margin: 4px 0 var(--space-2);
   font-size: var(--fs-body);
