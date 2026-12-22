@@ -17,6 +17,36 @@ const filter = process.argv[2] ?? ''
 
 const hideMenu = (page) => page.getByRole('button', { name: 'Hide the side menu' }).click()
 
+/** Puts four sample meetings in a series, with a decision that changed and one that was dropped. */
+async function seedDecisions(page) {
+  await page.evaluate(async () => {
+    const send = async (method, path, body) => {
+      const response = await fetch(`http://127.0.0.1:8765${path}`, {
+        method,
+        headers: { authorization: 'Bearer mock-token-not-secret', 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      if (!response.ok) throw new Error(`${path}: ${response.status}`)
+      return response.status === 204 ? null : response.json()
+    }
+    const series = await send('POST', '/series', { name: 'Release planning' })
+    const [budget, workshop, steering, sync] = [8, 11, 10, 1]
+    for (const id of [budget, workshop, steering, sync]) await send('PUT', `/meetings/${id}/series`, { series_id: series.id })
+    const decide = (meeting, body) => send('POST', `/meetings/${meeting}/decisions`, body)
+    const release = await decide(budget, { kind: 'agreed', text: 'The release ships in February.' })
+    const releaseId = release.recorded[0].decision_id
+    const notes = await decide(workshop, { kind: 'agreed', text: 'Old notes are moved by hand.', person: 'Jonas' })
+    const notesId = notes.recorded.at(-1).decision_id
+    await decide(steering, { kind: 'changed', decision_id: releaseId, text: 'The release ships in March.', person: 'Kari' })
+    await decide(sync, { kind: 'dropped', decision_id: notesId, text: 'Old notes are moved by hand.' })
+    await decide(sync, { kind: 'agreed', text: 'The export dialog moves to the next release.' })
+    globalThis.location.hash = `#/decisions/${series.id}`
+  })
+  await page.getByRole('heading', { name: 'Release planning' }).waitFor()
+  await page.getByRole('button', { name: 'Hide the side menu' }).click()
+  await page.getByRole('button', { name: /^D-1/ }).click()
+}
+
 // A tall window with a clip leaves the floating recording button out of a detail picture.
 const SHOTS = [
   { name: 'meeting', path: '/#/meetings/1', width: 1180, height: 760, act: hideMenu },
@@ -28,6 +58,14 @@ const SHOTS = [
     height: 1100,
     act: hideMenu,
     clip: () => ({ x: 0, y: 60, width: 988, height: 620 }),
+  },
+  {
+    name: 'decision-log',
+    path: '/#/',
+    width: 1000,
+    height: 1100,
+    act: seedDecisions,
+    clip: () => ({ x: 0, y: 60, width: 988, height: 622 }),
   },
   {
     name: 'differences',
