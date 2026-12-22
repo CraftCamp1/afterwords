@@ -74,13 +74,26 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
 2. Run the checks under "Before each shared build" below.
 3. Merge `dev` into `main`, tag that commit (`git tag v0.2.0`) and push the tag.
 4. The workflow checks that the tag is on `main` and matches the versions and the changelog, runs
-   `build.ps1` on a Windows runner, writes `SHA256SUMS.txt`, attests the installer's build provenance,
-   signs the installer with the updater key, writes `latest.json` and opens a draft release with the
-   changelog section as its notes.
+   `build.ps1` on a Windows runner, writes `SHA256SUMS.txt`, tests the installer (below), signs it with
+   the updater key, writes `latest.json`, attests the installer's build provenance and opens a draft
+   release with the changelog section as its notes.
 5. Install the draft's installer on a clean PC, then publish the release. Publish it as a normal
    release, not a pre-release: installed apps read `latest.json` from the latest release, and GitHub
    leaves pre-releases out of that.
 6. Check the attestation: `gh attestation verify AfterWords_0.2.0_x64-setup.exe --repo miapb/afterwords`.
+
+### The installer test
+
+`test_installer.mjs` runs on a clean Windows runner after the build. When it fails, nothing is signed
+and there is no draft release. It installs silently, loads the libraries the service imports only when
+it needs them, starts the app, waits until the window and the service answer, ends the app and
+uninstalls. Then it installs the latest published version, makes a meeting with notes, installs the
+new version over it and checks that the window shows that meeting and its notes are unchanged.
+
+The run keeps the app's logs and pictures of its window under Artifacts, `installer-test`. The test
+does not record or transcribe, which need sound and the speech model, does not click through the
+installer's windows, and does not download the update from inside the app. Do not run it on your own
+PC: it deletes AfterWords and its data, and stops if it finds them.
 
 ### The updater key
 
