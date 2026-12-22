@@ -21,6 +21,7 @@
     "screenshots": "node scripts/screenshots.mjs",
     "docs:images": "node scripts/docs-images.mjs",
     "site:images": "node scripts/site-images.mjs",
+    "site:guide": "node scripts/site-guide.mjs",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"

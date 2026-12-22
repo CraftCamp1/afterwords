@@ -12,6 +12,7 @@ async function showRelease() {
 
   for (const button of document.querySelectorAll('[data-download]')) button.href = installer.browser_download_url
   const label = document.querySelector('[data-release]')
+  if (!label) return
   label.textContent = `Version ${release.tag_name.replace(/^v/, '')}, ${Math.round(installer.size / 1e6)} MB.`
   label.hidden = false
 }
