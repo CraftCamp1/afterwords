@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from meetingnotes.core.export import one_line, safe_stem
+from meetingnotes.core.export import inert, one_line, safe_stem
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -43,6 +43,6 @@ def render(series: str, decisions: Sequence[Decision], show_people: bool) -> str
                 continue
             later = "" if newest[v.decision_id] == v.id else " *(replaced later)*"
             head = f"**{decision_id(v.number)} {KIND_WORDS[v.kind]}**"
-            lines.append(f"- {head} {one_line(v.text)}{_who(v, show_people)}{later}")
+            lines.append(f"- {head} {inert(one_line(v.text))}{_who(v, show_people)}{later}")
         blocks += [f"## {day}", "\n".join(lines)]
     return "\n\n".join(blocks) + "\n"

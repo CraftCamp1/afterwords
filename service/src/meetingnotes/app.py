@@ -327,15 +327,17 @@ class RecordingSession:
         # If this raises, the lock stays held: stop can be called again, or a later process recovers it.
         if self._result is None:
             self._result = self.recorder.stop()
-        meeting = store.update_meeting(
-            self.conn,
-            self.meeting_id,
-            ended_at=store.now_iso(),
-            duration_ms=self._result.duration_ms,
-            status="queued",
-        )
         destination = fixed_destination(self.conn, self.meeting_id, None, self._settings)
-        job = store.enqueue_job(self.conn, self.meeting_id, destination=destination)
+        # Together: a meeting queued without its job would wait forever.
+        with store.transaction(self.conn):
+            meeting = store.update_meeting(
+                self.conn,
+                self.meeting_id,
+                ended_at=store.now_iso(),
+                duration_ms=self._result.duration_ms,
+                status="queued",
+            )
+            job = store.enqueue_job(self.conn, self.meeting_id, destination=destination)
         self._lock.release()
         log.info("meeting %d stopped after %d ms, job %d queued", meeting.id, meeting.duration_ms, job.id)
         return meeting, job

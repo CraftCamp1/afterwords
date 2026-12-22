@@ -9,7 +9,7 @@ from meetingnotes import store
 from meetingnotes.config import Settings
 from meetingnotes.locks import FileLock
 from meetingnotes.models import Meeting
-from meetingnotes.pipeline import TRACK_FILES, destination_now, iso
+from meetingnotes.pipeline import DAMAGED_SUFFIX, TRACK_FILES, destination_now, iso
 from meetingnotes.recorder.core import TARGET_RATE
 from meetingnotes.recorder.repair import DamagedTrackError, repair_wav
 
@@ -41,25 +41,29 @@ def recover_recordings(
 def _recover(
     conn: sqlite3.Connection, meeting: Meeting, expected_dir: Path, settings: Settings | None = None
 ) -> None:
-    frames, damaged, last_write = _repair_tracks(meeting, expected_dir)
+    frames, blocked, last_write = _repair_tracks(meeting, expected_dir)
     ended_at = iso(last_write) if last_write else store.now_iso()
     duration_ms = max(frames, default=0) * 1000 // TARGET_RATE
-    if damaged or not any(frames):
+    if blocked or not any(frames):
         store.update_meeting(conn, meeting.id, status="failed", ended_at=ended_at, duration_ms=duration_ms)
         log.warning("meeting %d was left recording and has no usable audio: failed", meeting.id)
         return
-    store.update_meeting(conn, meeting.id, status="queued", ended_at=ended_at, duration_ms=duration_ms)
     destination = destination_now(settings, meeting.engine) if settings else None
-    job = store.enqueue_job(conn, meeting.id, destination=destination)
+    # Together: a meeting queued without its job would wait forever.
+    with store.transaction(conn):
+        store.update_meeting(conn, meeting.id, status="queued", ended_at=ended_at, duration_ms=duration_ms)
+        job = store.enqueue_job(conn, meeting.id, destination=destination)
     log.info("meeting %d was left recording: %d ms recovered, job %d queued", meeting.id, duration_ms, job.id)
 
 
 def _repair_tracks(meeting: Meeting, expected_dir: Path) -> tuple[list[int], bool, datetime | None]:
-    """(frames per track found, any track damaged, time of the last write)."""
+    """(frames per usable track, whether a track is in the way, time of the last write). A damaged track
+    is set aside when the other one holds sound, so it does not cost that one."""
     if not meeting.audio_dir or Path(meeting.audio_dir).resolve() != expected_dir.resolve():
         return [], False, None
     frames: list[int] = []
-    damaged = False
+    unreadable = False
+    damaged: list[Path] = []
     last_write: datetime | None = None
     for name in TRACK_FILES.values():
         path = expected_dir / name
@@ -69,11 +73,22 @@ def _repair_tracks(meeting: Meeting, expected_dir: Path) -> tuple[list[int], boo
         last_write = max(last_write, written) if last_write else written
         try:
             count = repair_wav(path)
-        except (DamagedTrackError, OSError) as exc:
+        except DamagedTrackError as exc:
             log.warning("meeting %d %s not repaired: %s", meeting.id, name, type(exc).__name__)
-            damaged = True
+            damaged.append(path)
+            continue
+        except OSError as exc:
+            log.warning("meeting %d %s not read: %s", meeting.id, name, type(exc).__name__)
+            unreadable = True
             continue
         if count == 0:
             path.unlink()
         frames.append(count)
-    return frames, damaged, last_write
+    if any(frames) and not unreadable:
+        for path in damaged:
+            try:
+                path.replace(path.with_name(path.name + DAMAGED_SUFFIX))
+            except OSError as exc:
+                log.warning("meeting %d %s not set aside: %s", meeting.id, path.name, type(exc).__name__)
+                unreadable = True
+    return frames, unreadable, last_write

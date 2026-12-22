@@ -506,3 +506,19 @@ def test_an_unedited_default_summary_of_an_earlier_version_gives_way_to_the_new_
 
 def test_the_current_default_summary_is_not_listed_as_an_earlier_one():
     assert hashlib.sha256(DEFAULT_SUMMARY_TEMPLATE.encode()).hexdigest() not in EARLIER_SUMMARY_DEFAULTS
+
+
+def test_audio_that_a_job_still_has_to_read_is_not_due(conn):
+    meeting = store.create_meeting(conn, title="x", space="work", engine="ollama")
+    store.update_meeting(conn, meeting.id, audio_delete_after="2020-01-01T00:00:00+00:00")
+    job = store.enqueue_job(conn, meeting.id, step="label")
+    assert store.meetings_with_audio_due(conn) == []
+    store.update_job(conn, job.id, step="cleanup", state="running")
+    assert [m.id for m in store.meetings_with_audio_due(conn)] == [meeting.id]
+
+
+def test_a_failed_word_list_save_keeps_the_old_list(conn):
+    store.set_words(conn, ["Kari"])
+    with pytest.raises(AttributeError):
+        store.set_words(conn, ["Ola", None])
+    assert store.get_words(conn) == ["Kari"]

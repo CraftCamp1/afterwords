@@ -293,9 +293,12 @@ def any_meeting_recording(conn: sqlite3.Connection) -> bool:
 
 
 def meetings_with_audio_due(conn: sqlite3.Connection, now: str | None = None) -> list[Meeting]:
+    """Meetings whose audio may go now; not those with a job that still has to read it."""
     rows = conn.execute(
-        "SELECT * FROM meetings WHERE audio_deleted_at IS NULL AND audio_delete_after IS NOT NULL"
-        " AND audio_delete_after <= ?",
+        "SELECT * FROM meetings m WHERE audio_deleted_at IS NULL AND audio_delete_after IS NOT NULL"
+        " AND audio_delete_after <= ?"
+        " AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.meeting_id = m.id"
+        " AND j.state IN ('queued', 'running') AND j.step IN ('transcribe', 'label'))",
         (now or now_iso(),),
     )
     return [_meeting(r) for r in rows]
@@ -835,10 +838,11 @@ def get_words(conn: sqlite3.Connection) -> list[str]:
 
 
 def set_words(conn: sqlite3.Connection, words: list[str]) -> None:
-    conn.execute("DELETE FROM words")
-    conn.executemany(
-        "INSERT OR IGNORE INTO words (word) VALUES (?)", [(w.strip(),) for w in words if w.strip()]
-    )
+    with transaction(conn):
+        conn.execute("DELETE FROM words")
+        conn.executemany(
+            "INSERT OR IGNORE INTO words (word) VALUES (?)", [(w.strip(),) for w in words if w.strip()]
+        )
 
 
 def seed_templates(conn: sqlite3.Connection) -> None:
@@ -1095,7 +1099,7 @@ def add_updated_comparison(
     """A new version with the base's comparison and a draft updated with choices. The base's choices
     as they are now come along, so the owner keeps choosing where they left off. `check` runs inside
     the write transaction and stops the write by raising."""
-    with _writing(conn):
+    with transaction(conn):
         check()
         added = add_comparison(
             conn,
@@ -2050,18 +2054,18 @@ def code_matches_stale(conn: sqlite3.Connection, meeting_id: int, run: CodeMatch
 
 
 @contextmanager
-def _writing(conn: sqlite3.Connection) -> Iterator[None]:
+def transaction(conn: sqlite3.Connection) -> Iterator[None]:
     """One write transaction, or a savepoint inside the caller's."""
     nested = conn.in_transaction
-    conn.execute("SAVEPOINT action_items" if nested else "BEGIN IMMEDIATE")
+    conn.execute("SAVEPOINT nested" if nested else "BEGIN IMMEDIATE")
     try:
         yield
     except BaseException:
-        conn.execute("ROLLBACK TO action_items" if nested else "ROLLBACK")
+        conn.execute("ROLLBACK TO nested" if nested else "ROLLBACK")
         if nested:
-            conn.execute("RELEASE action_items")
+            conn.execute("RELEASE nested")
         raise
-    conn.execute("RELEASE action_items" if nested else "COMMIT")
+    conn.execute("RELEASE nested" if nested else "COMMIT")
 
 
 _ACTION_ITEM_SELECT = (
@@ -2111,7 +2115,7 @@ def sync_action_items(
     meeting = get_meeting(conn, meeting_id)
     found = action_items.extract(body_markdown, action_items.meeting_date(meeting.started_at)).items
     now = now_iso()
-    with _writing(conn):
+    with transaction(conn):
         if only_latest:
             latest = conn.execute(
                 "SELECT MAX(id) FROM summaries WHERE meeting_id = ?", (meeting_id,)
@@ -2277,7 +2281,7 @@ def add_action_item(
     """An item written by hand, after the meeting's other items."""
     meeting = get_meeting(conn, meeting_id)
     now = now_iso()
-    with _writing(conn):
+    with transaction(conn):
         position = conn.execute(
             "SELECT COALESCE(MAX(position) + 1, 0) FROM action_items WHERE meeting_id = ?", (meeting_id,)
         ).fetchone()[0]
@@ -2300,7 +2304,7 @@ def update_action_item(conn: sqlite3.Connection, meeting_id: int, item_id: int, 
     unknown = set(fields) - _ITEM_TEXT_FIELDS - {"done"}
     if unknown:
         raise ValueError(f"cannot update {sorted(unknown)}")
-    with _writing(conn):
+    with transaction(conn):
         item = get_action_item(conn, meeting_id, item_id)
         sets: dict = {}
         for name in _ITEM_TEXT_FIELDS & set(fields):
