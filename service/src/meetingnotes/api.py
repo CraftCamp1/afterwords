@@ -35,11 +35,14 @@ from meetingnotes import (
     clips,
     coderepos,
     config,
+    daily_copy,
     decisions,
     exporter,
     jobqueue,
     logseq_api,
     models,
+    restore,
+    restore_api,
     retention,
     speakers,
     speech_devices,
@@ -163,6 +166,9 @@ class _State:
     stop_retention: threading.Event = dataclasses.field(default_factory=threading.Event)
     backup_schedule: threading.Thread | None = None
     stop_backup_schedule: threading.Event = dataclasses.field(default_factory=threading.Event)
+    daily_copies: threading.Thread | None = None
+    # Set for good once the database is found damaged; a restore starts the service again.
+    damaged: bool = False
 
 
 @dataclass
@@ -505,6 +511,83 @@ def _choice(choice: compare_text.Choice) -> m.DisagreementChoice:
     return m.DisagreementChoice(kind="both" if choice is None else "claim", claim=choice)
 
 
+DAMAGED_MESSAGE = "The database is damaged. Restore a backup in Settings > Backup."
+
+
+def _new_app(token: str, allowed_origins: Iterable[str], lifespan: Any) -> FastAPI:
+    """An app without routes: the token check, the allowed page origins and errors that echo nothing."""
+    if len(token) < MIN_TOKEN_CHARS:
+        raise ValueError(f"token must be at least {MIN_TOKEN_CHARS} characters")
+    origins = list(allowed_origins)
+    if "*" in origins:
+        raise ValueError("a wildcard origin is not allowed")
+    app = FastAPI(
+        title="meetingnotes",
+        version=API_VERSION,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+        telemetry=_NO_TELEMETRY,
+        responses={401: _PROBLEM, 422: {"model": m.ValidationProblem}},
+    )
+    app.add_middleware(BearerAuth, token=token)
+    if origins:
+        # Added last, so it is outermost: preflight requests carry no token.
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Any, exc: RequestValidationError) -> JSONResponse:
+        # FastAPI's default echoes the rejected input, which can be note or prompt text.
+        issues = [{"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
+        return JSONResponse({"detail": issues}, status_code=422)
+
+    return app
+
+
+def create_recovery_app(
+    deps: Deps, token: str, reason: restore_api.Reason, *, allowed_origins: Iterable[str] = ()
+) -> FastAPI:
+    """The service when the database cannot be opened: it restores a backup and does nothing else, so
+    nothing writes to the damaged data."""
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        try:
+            yield
+        finally:
+            restores.close()
+
+    app = _new_app(token, allowed_origins, lifespan)
+    restores = restore_api.Restores(deps, reason=reason)
+
+    @app.get("/health")
+    async def health() -> m.Health:
+        return m.Health(status="recovery", recording=False, worker=False)
+
+    @app.get("/events/state")
+    async def live_state() -> m.StateSnapshot:
+        # The desktop shell asks this before it quits and for the tray icon.
+        return m.StateSnapshot(
+            revision=0, recording=_not_recording(), silence_stop=None, jobs=[], worker=False
+        )
+
+    restore_api.add_routes(app, restores)
+    return app
+
+
+def _not_recording() -> m.RecordingStatus:
+    return m.RecordingStatus(
+        active=False, meeting_id=None, state="idle", elapsed_ms=0,
+        mic_active=False, system_active=False, save_problem=None,
+    )
+
+
 def create_app(
     deps: Deps,
     token: str,
@@ -514,19 +597,17 @@ def create_app(
     worker: Worker | None = None,
     retention_schedule: bool | None = None,
     backup_schedule: bool | None = None,
+    daily_copies: bool | None = None,
 ) -> FastAPI:
     """run_jobs starts the job worker as a child process; tests pass their own worker or run_jobs=False.
-    The daily retention run and the scheduled backups follow run_jobs unless retention_schedule and
-    backup_schedule say otherwise."""
+    The daily retention run, the scheduled backups and the daily database copies follow run_jobs unless
+    retention_schedule, backup_schedule and daily_copies say otherwise."""
     if retention_schedule is None:
         retention_schedule = run_jobs
     if backup_schedule is None:
         backup_schedule = run_jobs
-    if len(token) < MIN_TOKEN_CHARS:
-        raise ValueError(f"token must be at least {MIN_TOKEN_CHARS} characters")
-    origins = list(allowed_origins)
-    if "*" in origins:
-        raise ValueError("a wildcard origin is not allowed")
+    if daily_copies is None:
+        daily_copies = run_jobs
     state = _State()
 
     def _finish_removals() -> None:
@@ -611,6 +692,14 @@ def create_app(
             )
             state.backup_schedule = threading.Thread(target=backups.loop, name="backup-schedule", daemon=True)
             state.backup_schedule.start()
+        if daily_copies:
+            copies = backup_scheduler.Scheduler(
+                daily_copy_look,
+                state.stop_backup_schedule.wait,
+                first_after_s=daily_copy.FIRST_LOOK_AFTER_S,
+            )
+            state.daily_copies = threading.Thread(target=copies.loop, name="daily-copy", daemon=True)
+            state.daily_copies.start()
         if worker is not None or run_jobs:
             state.worker = worker or WorkerProcess(deps.data_dir, drop_env=(TOKEN_ENV,))
             state.worker.start()
@@ -642,35 +731,23 @@ def create_app(
                 running.thread.join(BACKUP_STOP_TIMEOUT_S)
             if state.backup_schedule is not None:
                 state.backup_schedule.join(BACKUP_STOP_TIMEOUT_S)
+            if state.daily_copies is not None:
+                state.daily_copies.join(BACKUP_STOP_TIMEOUT_S)
+            restores.close()
             if state.worker is not None:
                 state.worker.stop()
             state.conn.close()
 
-    app = FastAPI(
-        title="meetingnotes",
-        version=API_VERSION,
-        docs_url=None,
-        redoc_url=None,
-        openapi_url=None,
-        lifespan=lifespan,
-        telemetry=_NO_TELEMETRY,
-        responses={401: _PROBLEM, 422: {"model": m.ValidationProblem}},
-    )
-    app.add_middleware(BearerAuth, token=token)
-    if origins:
-        # Added last, so it is outermost: preflight requests carry no token.
-        app.add_middleware(
-            CORSMiddleware,
-            allow_origins=origins,
-            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-            allow_headers=["Authorization", "Content-Type"],
-        )
+    app = _new_app(token, allowed_origins, lifespan)
 
-    @app.exception_handler(RequestValidationError)
-    async def invalid_request(request: Any, exc: RequestValidationError) -> JSONResponse:
-        # FastAPI's default echoes the rejected input, which can be note or prompt text.
-        issues = [{"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
-        return JSONResponse({"detail": issues}, status_code=422)
+    @app.exception_handler(sqlite3.DatabaseError)
+    async def database_error(request: Any, exc: sqlite3.DatabaseError) -> JSONResponse:
+        if not safety.is_damage(exc):
+            raise exc
+        if not state.damaged:
+            log.error("the database is damaged: %s", type(exc).__name__)
+        state.damaged = True
+        return JSONResponse({"detail": DAMAGED_MESSAGE}, status_code=500)
 
     @app.exception_handler(store.UnknownSpaceError)
     async def unknown_space(request: Any, exc: store.UnknownSpaceError) -> JSONResponse:
@@ -729,10 +806,7 @@ def create_app(
     def recording_status() -> m.RecordingStatus:
         session = state.session
         if session is None:
-            return m.RecordingStatus(
-                active=False, meeting_id=None, state="idle", elapsed_ms=0,
-                mic_active=False, system_active=False, save_problem=None,
-            )
+            return _not_recording()
         return m.RecordingStatus(
             active=True,
             meeting_id=session.meeting_id,
@@ -3149,6 +3223,9 @@ def create_app(
             automatic_keep=safety.AUTO_KEEP,
             retention_count=len(safety.list_auto_backups(deps.data_dir, safety.RETENTION_PREFIX)),
             retention_keep=safety.RETENTION_KEEP,
+            daily_count=len(safety.list_auto_backups(deps.data_dir, safety.DAILY_PREFIX)),
+            daily_keep=safety.DAILY_KEEP,
+            damaged=state.damaged,
         )
 
     @app.get("/backup", operation_id="getBackup", tags=["backup"])
@@ -3185,6 +3262,8 @@ def create_app(
         with state.backup_starting:
             if state.backup is not None:
                 raise HTTPException(409, "A backup is already running.")
+            if restores.active:
+                raise HTTPException(409, restore_api.BUSY)
             try:
                 target = backup.check_folder(
                     deps.settings.backup_dir, deps.data_dir, deps.settings, space_folders()
@@ -3250,6 +3329,24 @@ def create_app(
             state.backup = None
         return "done"
 
+    daily = daily_copy.DailyCopy(deps.db_path) if deps is not None else None
+
+    def daily_copy_look() -> backup_scheduler.Outcome:
+        """One look of the daily database copy, in its own thread."""
+        if state.session is not None or restores.active:
+            return "busy"
+        assert daily is not None
+        restore.prune_set_aside(deps.data_dir)
+        outcome = daily.look()
+        if outcome == "damaged":
+            state.damaged = True
+        return "failed" if outcome in ("damaged", "failed") else "done" if outcome == "done" else "not_due"
+
+    # Restore
+
+    restores = restore_api.Restores(deps, recording=lambda: state.session is not None)
+    restore_api.add_routes(app, restores)
+
     # Recording
 
     @app.post("/recording/start", operation_id="startRecording", tags=["recording"], responses={
@@ -3259,6 +3356,8 @@ def create_app(
         """Title, space and engine are optional; the defaults come from the settings."""
         if state.session is not None:
             raise HTTPException(409, f"meeting {state.session.meeting_id} is already recording")
+        if restores.active:
+            raise HTTPException(409, restore_api.BUSY)
         body = body or m.StartRecording()
         try:
             state.session = RecordingSession(
@@ -3380,14 +3479,19 @@ def serve(
     run: Callable[[object, socket.socket], None] = _run_uvicorn,
     stdin: IO[str] | None = None,
     exit_on_stdin_eof: bool = False,
+    recovery: restore_api.Reason | None = None,
 ) -> None:
-    """Bind, print {"port", "token"} as the first stdout line for the shell that started us, then serve."""
+    """Bind, print {"port", "token"} as the first stdout line for the shell that started us, then serve.
+    recovery is why the database cannot be opened: only a restore is served then."""
     import uvicorn
 
     sock = bind_loopback(host, port)
     try:
         token = resolve_token()
-        app = create_app(deps, token, allowed_origins=allowed_origins)
+        if recovery is not None:
+            app = create_recovery_app(deps, token, recovery, allowed_origins=allowed_origins)
+        else:
+            app = create_app(deps, token, allowed_origins=allowed_origins)
         out = out or sys.stdout
         out.write(json.dumps({"port": sock.getsockname()[1], "token": token}) + "\n")
         out.flush()

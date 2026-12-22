@@ -2024,6 +2024,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Restore
+         * @description What can be restored: the full backups in folder (the chosen backup folder when it is left out;
+         *     a backup's own folder works too), the app's own copies of the database, and the data from before
+         *     earlier restores. Also a running restore: poll about twice a second while one runs.
+         */
+        get: operations["getRestore"];
+        put?: never;
+        /**
+         * Start Restore
+         * @description Check a backup and copy it next to the current data, which is not touched yet. When running
+         *     says ready, start the service again: it then sets the current data aside and puts the restored
+         *     data in place. 409 with a sentence when it cannot start: a recording, a backup or another restore
+         *     runs, or there is not enough free space.
+         */
+        post: operations["startRestore"];
+        /**
+         * Cancel Restore
+         * @description Stop a restore, also one that is ready. The current data stays as it is.
+         */
+        delete: operations["cancelRestore"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/restore/empty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Empty
+         * @description Only when the database could not be opened: start without meetings after the next start of the
+         *     service. The damaged data is set aside and the settings stay.
+         */
+        post: operations["startEmpty"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recording/start": {
         parameters: {
             query?: never;
@@ -2412,6 +2466,24 @@ export interface components {
              * @default false
              */
             remind: boolean;
+            /**
+             * Daily Count
+             * @description Copies of the database made once a day in the same folder; not counted in automatic_count
+             * @default 0
+             */
+            daily_count: number;
+            /**
+             * Daily Keep
+             * @description How many of those copies are kept
+             * @default 0
+             */
+            daily_keep: number;
+            /**
+             * Damaged
+             * @description The database was found damaged since the service started: offer a restore
+             * @default false
+             */
+            damaged: boolean;
         };
         /** BatchExportRequest */
         BatchExportRequest: {
@@ -3449,9 +3521,10 @@ export interface components {
         Health: {
             /**
              * Status
-             * @constant
+             * @description recovery: the database cannot be opened, and only the restore routes, this one and getState answer
+             * @enum {string}
              */
-            status: "ok";
+            status: "ok" | "recovery";
             /** Recording */
             recording: boolean;
             /** Worker */
@@ -3582,6 +3655,31 @@ export interface components {
              * @description Meetings still recording, whose audio was left out
              */
             skipped_recording: number;
+        };
+        /** LastRestore */
+        LastRestore: {
+            /** Restored At */
+            restored_at: string;
+            /**
+             * Kind
+             * @description Null when the app was started without meetings
+             */
+            kind: ("full" | "daily" | "upgrade" | "retention" | "set_aside") | null;
+            /**
+             * Created At
+             * @description When the restored backup was made
+             */
+            created_at: string | null;
+            /**
+             * Delete Rule Off
+             * @description The rule that deletes old meetings was on and was turned off
+             */
+            delete_rule_off: boolean;
+            /**
+             * Undo Id
+             * @description The item that undoes it, while that is still kept
+             */
+            undo_id: string | null;
         };
         /** LineRange */
         LineRange: {
@@ -4279,6 +4377,94 @@ export interface components {
              * @description Engine for this redo only; null uses the meeting's
              */
             engine?: ("ollama" | "claude_api" | "openai") | null;
+        };
+        /** RestoreFailure */
+        RestoreFailure: {
+            /** At */
+            at: string;
+            /**
+             * Error
+             * @description A plain sentence
+             */
+            error: string;
+        };
+        /** RestoreItem */
+        RestoreItem: {
+            /**
+             * Id
+             * @description For startRestore, with the same folder
+             */
+            id: string;
+            /**
+             * Kind
+             * @description full: a backup in the folder; daily, upgrade, retention: the app's own copies of the database, made once a day, before an upgrade or before old meetings were deleted; set_aside: the data from before an earlier restore, which undoes it
+             * @enum {string}
+             */
+            kind: "full" | "daily" | "upgrade" | "retention" | "set_aside";
+            /** Created At */
+            created_at: string;
+            /** Bytes */
+            bytes: number;
+            /**
+             * Contents
+             * @description everything: database, settings and audio; database: settings and audio stay
+             * @enum {string}
+             */
+            contents: "everything" | "database";
+            /**
+             * Problem
+             * @description Why it cannot be restored, as a sentence
+             */
+            problem: string | null;
+            /**
+             * Expires At
+             * @description When the app deletes it by itself, for set_aside
+             */
+            expires_at: string | null;
+            /**
+             * Path
+             * @description Where it is
+             */
+            path: string;
+        };
+        /** RestoreRunning */
+        RestoreRunning: {
+            /**
+             * Phase
+             * @description ready: everything is checked, and the service puts it in place when it starts again
+             * @enum {string}
+             */
+            phase: "copying" | "checking" | "ready";
+            /** Bytes Done */
+            bytes_done: number;
+            /** Bytes Total */
+            bytes_total: number;
+            /** Progress */
+            progress: number;
+        };
+        /** RestoreStatus */
+        RestoreStatus: {
+            /**
+             * Reason
+             * @description Why the database could not be opened; null in a service that works
+             */
+            reason: ("damaged" | "missing") | null;
+            /**
+             * Folder
+             * @description The folder that was looked in for full backups; empty for none
+             */
+            folder: string;
+            /** Folder Problem */
+            folder_problem: string | null;
+            /**
+             * Items
+             * @description Newest first; empty while a restore runs
+             */
+            items: components["schemas"]["RestoreItem"][];
+            running: components["schemas"]["RestoreRunning"] | null;
+            last: components["schemas"]["LastRestore"] | null;
+            /** @description The last restore that failed, when it came after the last one that finished */
+            last_failure: components["schemas"]["RestoreFailure"] | null;
         };
         /** RetentionPreview */
         RetentionPreview: {
@@ -5089,6 +5275,17 @@ export interface components {
              * @description null uses label_speakers_default
              */
             label_speakers?: boolean | null;
+        };
+        /** StartRestore */
+        StartRestore: {
+            /** Id */
+            id: string;
+            /**
+             * Folder
+             * @description As given to getRestore
+             * @default
+             */
+            folder: string;
         };
         /** StateSnapshot */
         StateSnapshot: {
@@ -12148,6 +12345,191 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getRestore: {
+        parameters: {
+            query?: {
+                folder?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    startRestore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartRestore"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    cancelRestore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    startEmpty: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
                 };
             };
         };

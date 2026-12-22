@@ -425,6 +425,8 @@ def test_import_that_cannot_copy_keeps_files_that_are_not_tracks(deps, tmp_path,
     folder = deps.audio_dir_for(1)
     folder.mkdir(parents=True)
     (folder / "keep.txt").write_text("x")
+    # The start would move this folder aside, since no meeting has it; this is about the import itself.
+    monkeypatch.setattr(cli.restore, "set_aside_unknown_audio", lambda *args: 0)
     failing_copy(monkeypatch, fail_on=2)
     assert run(deps, "import", mic, system)[0] == 1
     assert sorted(p.name for p in folder.iterdir()) == ["keep.txt"]
