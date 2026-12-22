@@ -362,27 +362,42 @@ def delete_meeting(
         delete_audio(meeting.audio_dir or str(deps.audio_dir_for(meeting.id)))
     except OSError as exc:
         log.warning("meeting %d audio left behind: %s", meeting.id, type(exc).__name__)
+        _mark_deleted(deps, meeting.id)
     log.info("meeting %d deleted", meeting.id)
     return True
 
 
+DELETED_MARK = ".deleted"
+
+
+def _mark_deleted(deps: Deps, meeting_id: int) -> None:
+    """Beside the audio folder: this audio may go, its meeting was deleted by the person or a rule."""
+    try:
+        (deps.data_dir / "audio" / f"{meeting_id}{DELETED_MARK}").touch()
+    except OSError as exc:
+        log.warning("meeting %d audio not marked as deleted: %s", meeting_id, type(exc).__name__)
+
+
 def delete_orphan_audio(deps: Deps, conn: sqlite3.Connection) -> int:
-    """Remove track files left by a meeting delete that could not remove them. Returns folders cleaned."""
+    """Remove track files left by a meeting delete that could not remove them. Returns folders cleaned.
+    Only audio marked as deleted goes: a folder the database does not know can also hold the recording
+    of a meeting that an older or new database lost (see restore.set_aside_unknown_audio)."""
     root = deps.data_dir / "audio"
     if not root.is_dir():
         return 0
-    known = store.meeting_ids(conn)
+    marks = [p for p in root.iterdir() if p.suffix == DELETED_MARK and p.stem.isdigit()]
+    known = store.meeting_ids(conn) if marks else set()
     cleaned = 0
-    for folder in root.iterdir():
-        if not (folder.is_dir() and folder.name.isdigit()) or int(folder.name) in known:
-            continue
+    for mark in marks:
         try:
-            delete_audio(str(folder))
+            # A new meeting can have been given the id since; its audio is not the marked one.
+            if int(mark.stem) not in known:
+                delete_audio(str(root / mark.stem))
+                cleaned += 1
+                log.info("audio of deleted meeting %s removed", mark.stem)
+            mark.unlink(missing_ok=True)
         except OSError as exc:
-            log.warning("audio of deleted meeting %s not removed yet: %s", folder.name, type(exc).__name__)
-            continue
-        log.info("audio of deleted meeting %s removed", folder.name)
-        cleaned += 1
+            log.warning("audio of deleted meeting %s not removed yet: %s", mark.stem, type(exc).__name__)
     return cleaned
 
 
