@@ -27,7 +27,8 @@ export function BackupReminder() {
   const [message, setMessage] = useState('')
   const data = status.data
   // Compared with the time of the last fetch, which comes every few minutes: the reminder returns by itself.
-  const shown = data != null && data.remind && !data.running && status.dataUpdatedAt >= snoozedUntil
+  const damaged = data?.damaged === true
+  const shown = data != null && !damaged && data.remind && !data.running && status.dataUpdatedAt >= snoozedUntil
 
   const snooze = () => {
     const until = Date.now() + SNOOZE_MS
@@ -49,6 +50,19 @@ export function BackupReminder() {
 
   return (
     <>
+      {damaged && (
+        <section className={styles.reminder} aria-labelledby={titleId} role="alert">
+          <p id={titleId} className={styles.title}>
+            Your meetings file is damaged
+          </p>
+          <p className={styles.text}>Some meetings may not open. Restore a copy from before the damage.</p>
+          <div className={styles.actions}>
+            <Button size="sm" onClick={() => openSettings('backup')}>
+              Restore a copy
+            </Button>
+          </div>
+        </section>
+      )}
       {shown && (
         <section className={styles.reminder} aria-labelledby={titleId}>
           <p id={titleId} className={styles.title}>
