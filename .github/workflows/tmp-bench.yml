@@ -1,4 +1,4 @@
-# Temporary: 0.1.2 and 0.2.0 on the same audio and machine. Never merged.
+# Temporary: speech models on the processor. Never merged.
 name: Temporary transcription timing
 on:
   push:
@@ -7,25 +7,20 @@ on:
 permissions:
   contents: read
 jobs:
-  time:
+  model:
     runs-on: windows-latest
-    timeout-minutes: 60
-    strategy: { fail-fast: false, matrix: { machine: [1, 2] } }
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { model: [whisper-large-v3-turbo-int8-ov, whisper-medium-int8-ov, whisper-small-int8-ov, whisper-base-int8-ov] }
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false, fetch-depth: 0 }
+        with: { persist-credentials: false }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.13" }
       - run: pip install --quiet uv==0.12.7
-      - name: Both versions, side by side
-        run: |
-          git worktree add ../old v0.1.2
-          git worktree add ../new 1d5f2cd
-          for v in old new; do (cd ../$v/service && uv sync --frozen --quiet --extra openvino); done
-          cd ../new/service && uv run --frozen python "$GITHUB_WORKSPACE/.github/bench/make_audio.py" "$RUNNER_TEMP/a.wav" 300
-      - name: Time them, twice each, in turn
-        run: |
-          for v in new old new old; do
-            (cd ../$v/service && uv run --frozen python "$GITHUB_WORKSPACE/.github/bench/bench.py" "$RUNNER_TEMP/a.wav" $v) || echo "RESULT failed $v"
-          done
+      - run: |
+          cd service && uv sync --frozen --quiet --extra openvino && uv pip install --quiet jiwer
+          uv run --no-sync python ../.github/bench/prepare.py
+          uv run --no-sync python ../.github/bench/models.py "OpenVINO/${{ matrix.model }}"
