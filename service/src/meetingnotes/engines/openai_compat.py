@@ -18,14 +18,24 @@ from meetingnotes.core.prices import (
     cost,
     count,
 )
-from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, report_usage
-from meetingnotes.engines.httpcall import is_too_long, post_json, status_text, wants_completion_tokens
+from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, catalog, report_usage
+from meetingnotes.engines.catalog import ModelChoice
+from meetingnotes.engines.httpcall import (
+    get_json,
+    is_too_long,
+    needs_credit,
+    over_minute_limit,
+    post_json,
+    status_text,
+    wants_completion_tokens,
+)
 from meetingnotes.engines.ollama import MIN_NUM_CTX, input_chars, is_loopback_host
 
 log = logging.getLogger(__name__)
 
 # Hosts whose models refuse max_tokens and want max_completion_tokens, learnt from a 400 this run.
 COMPLETION_TOKEN_HOSTS: set[str] = set()
+OPENROUTER_HOST = "openrouter.ai"
 
 
 @dataclass(frozen=True)
@@ -123,9 +133,7 @@ class OpenAICompatibleEngine:
         if max_output_tokens is not None:
             field = "max_completion_tokens" if self.host in COMPLETION_TOKEN_HOSTS else "max_tokens"
             body[field] = max_output_tokens
-        headers = {"Accept": "application/json"}
-        if self._key:
-            headers["Authorization"] = f"Bearer {self._key}"
+        headers = self._headers()
         started = time.monotonic()
         response = self._post(headers, body)
         if response.status_code == 400 and "max_tokens" in body and wants_completion_tokens(response):
@@ -141,6 +149,45 @@ class OpenAICompatibleEngine:
             self.host, size, len(text), time.monotonic() - started,
         )
         return text
+
+    def models(self) -> list[ModelChoice]:
+        """The models the service offers this key, as it lists them. Sends the key and nothing else."""
+        if self._key is None and not self.is_local:
+            raise EngineError(f"No API key is set for {self.provider}. Add it in settings.")
+        # OpenRouter's plain list is public, so it would say nothing about the key.
+        path = "/models/user" if self.host == OPENROUTER_HOST else "/models"
+        response = get_json(
+            self._client,
+            f"{self.base_url}{path}",
+            headers=self._headers(),
+            timeout=self._timeout,
+            provider=self.provider,
+        )
+        status = response.status_code
+        if status != 200:
+            shown = status_text(response, self._key)
+            log.warning("model list of %s failed: %s", self.host, shown)
+            if status == 401:
+                raise EngineError(f"{self.provider}: the key was refused ({shown}). Check the key.")
+            if status == 403:
+                raise EngineError(f"{self.provider} does not let this key list the models ({shown}).")
+            if status == 404:
+                raise EngineError(f"{self.provider} has no list of models at this address (HTTP 404).")
+            raise EngineError(f"{self.provider} returned {shown}")
+        try:
+            data = response.json()
+        except ValueError:
+            raise EngineError(f"{self.provider} sent a response that is not JSON") from None
+        items = data.get("data") if isinstance(data, dict) else data
+        if not isinstance(items, list):
+            raise EngineError(f"{self.provider} sent an unexpected response")
+        return catalog.from_openai_list(items, self.host)
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"Accept": "application/json"}
+        if self._key:
+            headers["Authorization"] = f"Bearer {self._key}"
+        return headers
 
     def _post(self, headers: dict[str, str], body: dict) -> httpx.Response:
         return post_json(
@@ -166,6 +213,16 @@ class OpenAICompatibleEngine:
         if status == 404:
             raise EngineError(
                 f"{self.provider} does not know the model {self.model}, or the address is wrong (HTTP 404)."
+            )
+        if needs_credit(response):
+            raise EngineError(
+                f"{self.provider}: there is no credit left on this account ({shown}). Add credit on the"
+                " service's billing page."
+            )
+        if over_minute_limit(response):
+            raise EngineError(
+                f"{self.provider}: this text is over what your plan allows per minute ({shown}). Choose"
+                " another model, or a paid plan at the service."
             )
         if status == 429:
             raise EngineError(

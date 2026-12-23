@@ -7009,6 +7009,64 @@
         }
       }
     },
+    "/engines/{name}/models": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "List Engine Models",
+        "description": "The models the engine's service offers for summaries, the suggested one first. Contacts the\nservice with the stored key and no meeting text, so it also tells whether the key is accepted.",
+        "operationId": "listEngineModels",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ollama",
+                "claude_api",
+                "openai"
+              ],
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineModels"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/engines/{name}/test": {
       "post": {
         "tags": [
@@ -7162,6 +7220,100 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/speech-model": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get Speech Model",
+        "description": "Whether the speech model is on this PC, and how far its download is. Cheap to poll.",
+        "operationId": "getSpeechModel",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechModelStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/speech-model/download": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Download Speech Model",
+        "description": "Download the speech model from Hugging Face now instead of at the first transcription. Does\nnothing when it is already here or already downloading.",
+        "operationId": "downloadSpeechModel",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechModelStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -12643,6 +12795,73 @@
         ],
         "title": "EngineKey"
       },
+      "EngineModel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The value for the engine's model setting"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "context_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Tokens",
+            "description": "The most the model reads at once, when known"
+          },
+          "recommended": {
+            "type": "boolean",
+            "title": "Recommended",
+            "description": "The one to suggest; at most one, listed first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "context_tokens",
+          "recommended"
+        ],
+        "title": "EngineModel"
+      },
+      "EngineModels": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/EngineModel"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why the models could not be listed, in one sentence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "models",
+          "reason"
+        ],
+        "title": "EngineModels"
+      },
       "EnginePatch": {
         "properties": {
           "model": {
@@ -17344,6 +17563,38 @@
             ],
             "title": "Download Bytes",
             "description": "Bytes the first transcription downloads once from Hugging Face (the whole model; files already there are skipped); 0 when present, null when the size is not known (a model other than the default)"
+          },
+          "downloading": {
+            "type": "boolean",
+            "title": "Downloading",
+            "description": "POST /speech-model/download is running; a transcription's own download is not shown here",
+            "default": false
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress",
+            "description": "How far that download is, null until the first bytes are counted"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the last such download failed, in one sentence"
           }
         },
         "type": "object",

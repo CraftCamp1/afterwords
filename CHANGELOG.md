@@ -25,6 +25,19 @@ What changed in each release of AfterWords, newest first. The format follows
 - "Select several" is gone from the top of Action items. Select, in the menu at the end of a row, starts
   selecting items to delete.
 - The Transcript and Ask panels move out as smoothly as they move in.
+- Setting up a summary engine shows the steps for each service: where to make an account, add credit, set
+  a spend limit and create a key, with a button that opens each page in your browser. They also
+  say which kind of key to make, what to choose for each of its settings, and what a Claude or ChatGPT
+  subscription pays for.
+- The model is picked from a list of what the service offers, with a recommended one, instead of typed.
+  With a new key for OpenAI, OpenRouter, Groq or Mistral, the recommended model is chosen by itself.
+- Saving a key checks that it works.
+- The first screen can download the speech model, so the first meeting does not have to wait for it.
+
+### Changed
+
+- The download of the speech model shows its progress from the start, and every second.
+- No credit left, a reached spend limit and a key of the wrong kind each say so, with what to do.
 - Quit closes the window at once, and the rest shuts down in the background. Before, a closing message
   with grey placeholder lines showed over the page. Installing an update and other waits show the logo.
 

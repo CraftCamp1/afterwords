@@ -5,7 +5,7 @@ import time
 
 from meetingnotes import worker_process
 from meetingnotes.config import ENV_DATA_DIR
-from meetingnotes.worker_process import WorkerProcess, worker_command, worker_environment
+from meetingnotes.worker_process import WorkerProcess, child_environment, worker_command
 
 
 class FakeStdin:
@@ -74,7 +74,7 @@ def test_the_child_gets_the_data_dir_and_not_the_api_token(tmp_path, monkeypatch
     monkeypatch.setenv("MEETINGNOTES_TOKEN", "secret-token-0123456789")
     monkeypatch.setenv(ENV_DATA_DIR, "somewhere-else")
     monkeypatch.setenv("PATH_FOR_TEST", "kept")
-    env = worker_environment(tmp_path, drop=("MEETINGNOTES_TOKEN",))
+    env = child_environment(tmp_path, drop=("MEETINGNOTES_TOKEN",))
     assert env[ENV_DATA_DIR] == str(tmp_path)
     assert "MEETINGNOTES_TOKEN" not in env
     assert env["PATH_FOR_TEST"] == "kept"

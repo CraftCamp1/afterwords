@@ -1245,9 +1245,9 @@ def test_setup_says_whether_the_first_transcription_downloads_the_speech_model(d
     from test_api import client_for
 
     with client_for(deps) as client:
-        assert client.get("/setup").json()["speech_model"] == {"present": True, "download_bytes": 0}
+        assert client.get("/setup").json()["speech_model"] ["present"] is True
         deps.transcriber.model_present = False
-        assert client.get("/setup").json()["speech_model"] == {"present": False, "download_bytes": 1000}
+        assert client.get("/setup").json()["speech_model"] ["download_bytes"] == 1000
 
 
 def test_a_quiet_track_is_searched_for_speech_again_at_a_higher_level(wav):

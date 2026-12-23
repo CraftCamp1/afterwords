@@ -8,7 +8,8 @@ from urllib.parse import urlsplit
 import httpx
 
 from meetingnotes.core.prices import CallUsage, count
-from meetingnotes.engines import EngineConfigError, EngineError, report_usage
+from meetingnotes.engines import EngineConfigError, EngineError, catalog, report_usage
+from meetingnotes.engines.catalog import ModelChoice
 
 log = logging.getLogger(__name__)
 
@@ -80,6 +81,17 @@ class OllamaEngine:
 
     def input_limit(self, max_output_tokens: int | None = None) -> int:
         return input_chars(self.num_ctx, max_output_tokens)
+
+    def models(self) -> list[ModelChoice]:
+        """The models downloaded in Ollama."""
+        try:
+            response = self._client.get(f"{self.base_url}/api/tags", timeout=self._timeout)
+            response.raise_for_status()
+            data = response.json()
+        except (httpx.HTTPError, ValueError):
+            raise EngineError(f"Ollama is not running at {self.base_url}. Start it and try again.") from None
+        items = data.get("models") if isinstance(data, dict) else None
+        return catalog.from_ollama_tags(items if isinstance(items, list) else [])
 
     def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str:
         if not self.model:

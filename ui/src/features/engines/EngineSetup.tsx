@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError, errorText } from '../../api/errors'
-import { keys, testEngine, useSettings, useUpdateEngine, useUpdateSettings } from '../../api/queries'
-import type { EngineName, EnginePatch, EngineStatus } from '../../api/types'
+import { engineModels, keys, testEngine, useSettings, useUpdateEngine, useUpdateSettings } from '../../api/queries'
+import type { EngineModel, EnginePatch, EngineStatus } from '../../api/types'
 import { Advanced } from '../../components/Advanced'
 import { Button } from '../../components/Button'
 import { Field } from '../../components/Field'
@@ -10,12 +10,17 @@ import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
 import { ownDisplayName, readyText, whereText } from '../../lib/engines'
 import controls from '../../styles/controls.module.css'
+import { CLAUDE_GUIDE, findService, OLLAMA_GUIDE, SERVICES, type Service } from '../../lib/services'
 import { KeyField } from './KeyField'
+import { ModelField } from './ModelField'
+import { ServiceGuide } from './ServiceGuide'
 import styles from './Engines.module.css'
 
 /** Where the text goes and whether the engine is ready, in words. */
 export function EngineLines({ status }: { status: EngineStatus }) {
-  const where = status.name === 'openai' && !status.base_url ? 'Sent to the address you set' : whereText(status)
+  // Nothing chosen yet; the service says it in terms of an address.
+  const unset = status.name === 'openai' && !status.base_url
+  const where = unset ? 'Sent to the service you choose' : whereText(status)
   return (
     <ul className={styles.lines}>
       <li className={styles.line}>
@@ -25,7 +30,7 @@ export function EngineLines({ status }: { status: EngineStatus }) {
       <li className={cx(styles.line, !status.usable && styles.trouble)}>
         <span className={cx(styles.dot, status.usable ? styles.ready : styles.notReady)} aria-hidden="true" />
         <span>
-          {readyText(status)}
+          {unset ? 'No service is chosen.' : readyText(status)}
           {status.usable && status.note ? ` ${status.note}` : ''}
         </span>
       </li>
@@ -33,20 +38,12 @@ export function EngineLines({ status }: { status: EngineStatus }) {
   )
 }
 
-const EXPLAIN: Partial<Record<EngineName, string>> = {
-  ollama: 'Needs a separate install: Ollama, running on this PC with the model pulled.',
-}
-
 type FieldName = keyof EnginePatch | 'ollama_url'
 
-// Services that answer like OpenAI's API; picking one fills in the address and the name.
-const PRESETS = [
-  { name: 'OpenAI', url: 'https://api.openai.com/v1' },
-  { name: 'OpenRouter', url: 'https://openrouter.ai/api/v1' },
-  { name: 'Groq', url: 'https://api.groq.com/openai/v1' },
-  { name: 'Mistral', url: 'https://api.mistral.ai/v1' },
-  { name: 'LM Studio', url: 'http://localhost:1234/v1' },
-] as const
+// A bigger context costs nothing by itself, but the summary's quality and the wait suffer past this.
+const MAX_CONTEXT_TOKENS = 200_000
+const DEFAULT_CONTEXT_TOKENS = 32_768
+const MIN_CONTEXT_TOKENS = 4096
 
 /** The fields, key and test of one engine; the same in Settings and in the first-run setup. */
 export function EngineSetup({ status }: { status: EngineStatus }) {
@@ -58,6 +55,8 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   const updateSettings = useUpdateSettings()
   const settings = useSettings()
   const [testing, setTesting] = useState(false)
+  // Another service than the known ones: chosen here before its address is typed.
+  const [another, setAnother] = useState(false)
   const queryClient = useQueryClient()
 
   const settle = (field: FieldName, error: string | null) => {
@@ -68,9 +67,10 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   const problem = (field: FieldName, e: unknown) =>
     e instanceof ApiError ? (e.fields[field] ?? e.message) : errorText(e)
 
-  const saveEngine = async (field: keyof EnginePatch, value: string | number) => {
+  /** Saves one field, with what follows from it; an error shows at that field. */
+  const saveEngine = async (field: keyof EnginePatch, patch: EnginePatch) => {
     try {
-      await update.mutateAsync({ [field]: value })
+      await update.mutateAsync(patch)
       settle(field, null)
       return true
     } catch (e) {
@@ -99,11 +99,58 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
       settle('context_tokens', 'Enter a whole number of tokens.')
       return Promise.resolve(false)
     }
-    return saveEngine('context_tokens', number)
+    return saveEngine('context_tokens', { context_tokens: number })
   }
 
-  const fillPreset = async (preset: (typeof PRESETS)[number]) => {
-    if (await saveEngine('base_url', preset.url)) await saveEngine('display_name', preset.name)
+  const chooseService = async (service: Service) => {
+    setAnother(false)
+    if (status.base_url === service.url) return
+    // The old service's model means nothing at the new one.
+    await saveEngine('base_url', { base_url: service.url, display_name: service.name, model: '' })
+  }
+
+  const saveAddress = async (address: string) => {
+    // Away from a known service: its name and model do not go along.
+    const ok = await saveEngine('base_url', { base_url: address, ...(service && { display_name: '', model: '' }) })
+    if (ok) setAnother(false)
+    return ok
+  }
+
+  const saveModel = (name: string, model: EngineModel | undefined, of = status) => {
+    // A server on this PC has the context size it was started with, whatever the model could do.
+    const sized = model && of.name === 'openai' && !of.is_local
+    const tokens = Math.min(model?.context_tokens ?? DEFAULT_CONTEXT_TOKENS, MAX_CONTEXT_TOKENS)
+    return saveEngine('model', { model: name, ...(sized && { context_tokens: Math.max(tokens, MIN_CONTEXT_TOKENS) }) })
+  }
+
+  /** Asks the service for its models: that costs nothing, and says whether it accepts the key. */
+  const checkKey = async (saved: EngineStatus) => {
+    announce('Key saved. Checking it…')
+    try {
+      const list = await queryClient.query({ ...engineModels(saved), staleTime: 0 })
+      if (list.reason) {
+        announce(`Key saved, but the check failed: ${list.reason}`, true)
+        return
+      }
+      const now = queryClient.getQueryData<EngineStatus[]>(keys.engines)?.find((e) => e.name === saved.name)
+      // Another service was chosen while this one answered.
+      if (now && now.base_url !== saved.base_url) return
+      const suggested = saved.model ? undefined : list.models.find((m) => m.recommended)
+      if (suggested && (await saveModel(suggested.id, suggested, saved))) {
+        announce(`The key works. ${suggested.name} is chosen as the model.`)
+      } else announce(saved.model ? 'The key works.' : 'The key works. Now choose a model.')
+    } catch (e) {
+      announce(`Key saved, but it could not be checked: ${errorText(e)}`, true)
+    }
+  }
+
+  const forgetModels = () =>
+    queryClient.removeQueries({ queryKey: keys.engineModels(status.name, status.base_url ?? '') })
+
+  const checkAgain = () => {
+    setMessage(null)
+    void queryClient.invalidateQueries({ queryKey: keys.engines })
+    void queryClient.invalidateQueries({ queryKey: keys.engineModels(status.name, status.base_url ?? '') })
   }
 
   const runTest = async () => {
@@ -126,16 +173,37 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   const field = (name: FieldName, props: Omit<FieldProps, 'error' | 'onClear'>) => (
     <EngineField {...props} error={errors[name] ?? null} onClear={() => setErrors((old) => ({ ...old, [name]: undefined }))} />
   )
-  const model = field('model', {
-    label: 'Model',
-    hint:
-      status.name === 'ollama' ? 'A model you have pulled, such as qwen3:14b.' : '',
-    saved: status.model,
-    onSave: (v) => saveEngine('model', v),
-  })
+  const model = (
+    <ModelField
+      // A list, or something half typed, belongs to one service.
+      key={status.base_url}
+      status={status}
+      error={errors.model ?? null}
+      onClear={() => setErrors((old) => ({ ...old, model: undefined }))}
+      onSave={saveModel}
+    />
+  )
   const key = status.name === 'claude_api' || status.name === 'openai' ? (
-    <KeyField status={status} name={status.name} announce={announce} />
+    <KeyField
+      status={status}
+      name={status.name}
+      announce={announce}
+      onSaved={(saved) => void checkKey(saved)}
+      onRemoved={forgetModels}
+    />
   ) : null
+  const service = status.name === 'openai' ? findService(status) : undefined
+  const other = another || (!service && Boolean(status.base_url))
+  const guide =
+    status.name === 'claude_api' ? CLAUDE_GUIDE : status.name === 'ollama' ? OLLAMA_GUIDE : other ? undefined : service?.guide
+  const steps = guide && (
+    // Folded away again once its last step is done.
+    <ServiceGuide
+      key={`${service?.name ?? ''}-${String(status.is_local ? status.usable : status.key_set)}`}
+      guide={guide}
+      open={status.is_local ? !status.usable : !status.key_set}
+    />
+  )
 
   if (status.included === false) {
     return (
@@ -145,82 +213,107 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
     )
   }
 
+  const address = field('base_url', {
+    label: 'Address',
+    hint: 'Any address that answers like OpenAI; the service calls it the base URL. Plain http only on this PC.',
+    saved: status.base_url ?? '',
+    placeholder: 'https://',
+    onSave: saveAddress,
+  })
+  const displayName = field('display_name', {
+    label: 'Display name',
+    hint: 'Shown instead of the host name. Optional.',
+    saved: ownDisplayName(status),
+    onSave: (v) => saveEngine('display_name', { display_name: v }),
+  })
+  // Nothing to fill in or test before a service is chosen.
+  const chosen = status.name !== 'openai' || other || service !== undefined
+
   return (
     <div className={styles.setup}>
-      {EXPLAIN[status.name] && <p className={styles.status}>{EXPLAIN[status.name]}</p>}
-      {status.name === 'openai' ? (
-        <>
-          <div className={styles.presets} role="group" aria-label="Fill in a service">
-            <span className={styles.presetsLabel}>Fill in for</span>
-            {PRESETS.map((p) => (
+      {status.name === 'openai' && (
+        <div className={styles.key}>
+          <div className={styles.presets} role="group" aria-label="Service">
+            {SERVICES.map((s) => (
               <Button
-                key={p.name}
+                key={s.name}
                 size="sm"
                 variant="secondary"
-                aria-pressed={status.base_url === p.url}
-                onClick={() => void fillPreset(p)}
+                aria-pressed={!other && s === service}
+                onClick={() => void chooseService(s)}
               >
-                {p.name === 'LM Studio' ? 'LM Studio (this PC)' : p.name}
+                {s.name === 'LM Studio' ? 'LM Studio (this PC)' : s.name}
               </Button>
             ))}
+            <Button size="sm" variant="secondary" aria-pressed={other} onClick={() => setAnother(true)}>
+              Another service
+            </Button>
           </div>
-          <div className={styles.grid}>
-            {field('base_url', {
-              label: 'Address',
-              hint: status.key_set
-                ? 'Filled in by the buttons above, or any address that answers like OpenAI. A new address needs its key again.'
-                : 'Filled in by the buttons above, or any address that answers like OpenAI. Plain http only on this PC.',
-              saved: status.base_url ?? '',
-              placeholder: 'https://',
-              onSave: (v) => saveEngine('base_url', v),
-            })}
-            {model}
-          </div>
-          {key}
-          <div className={styles.grid}>
-            {field('display_name', {
-              label: 'Display name',
-              hint: 'Shown instead of the host name. Optional.',
-              saved: ownDisplayName(status),
-              onSave: (v) => saveEngine('display_name', v),
-            })}
+          <p className={styles.status}>
+            {!chosen ? 'Choose a service to see the steps.' : other ? 'A service or program that answers like OpenAI.' : service?.about}
+            {status.key_set && ' Choosing another service removes the key saved here.'}
+          </p>
+          {!other && errors.base_url && <p className={styles.error}>Not saved: {errors.base_url}</p>}
+        </div>
+      )}
+      {other && (
+        <div className={styles.grid}>
+          {address}
+          {displayName}
+        </div>
+      )}
+      {steps}
+      {chosen && (
+        <>
+          {(other || !status.is_local) && key}
+          {model}
+          {status.name === 'openai' && (
             <Advanced>
+              {!other && address}
+              {!other && displayName}
               {field('context_tokens', {
                 label: 'Context size (tokens)',
-                hint: "The model's context window, at least 4096.",
+                hint: 'How much the model reads at once, at least 4096. Filled in when you pick a model, if the service says it.',
                 saved: String(status.context_tokens ?? ''),
                 inputMode: 'numeric',
                 onSave: saveContext,
               })}
             </Advanced>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className={styles.grid}>
-            {model}
-            {status.name === 'ollama' &&
-              settings.data &&
-              field('ollama_url', {
+          )}
+          {status.name === 'ollama' && settings.data && (
+            <Advanced>
+              {field('ollama_url', {
                 label: 'Ollama address',
                 hint: 'Must be on this PC.',
                 saved: settings.data.ollama_url,
                 onSave: saveOllamaUrl,
               })}
+            </Advanced>
+          )}
+          <div className={styles.actions}>
+            <Button size="sm" variant="secondary" aria-disabled={testing ? true : undefined} onClick={() => {
+              if (!testing) void runTest()
+            }}>
+              {testing ? 'Testing…' : 'Test'}
+            </Button>
+            {status.is_local && (
+              <Button size="sm" variant="secondary" onClick={checkAgain}>
+                Check again
+              </Button>
+            )}
+            {!message && (
+              <p className={styles.status}>
+                {status.is_local
+                  ? 'Test asks the model for one word.'
+                  : 'Test asks the model for one word, to check the key, the model and your credit there.'}
+              </p>
+            )}
+            <p className={cx(styles.status, message?.failed && styles.statusFailed, message?.quiet && 'visually-hidden')} aria-live="polite">
+              {message?.text ?? ''}
+            </p>
           </div>
-          {key}
         </>
       )}
-      <div className={styles.actions}>
-        <Button size="sm" variant="secondary" aria-disabled={testing ? true : undefined} onClick={() => {
-          if (!testing) void runTest()
-        }}>
-          {testing ? 'Testing…' : 'Test'}
-        </Button>
-        <p className={cx(styles.status, message?.failed && styles.statusFailed, message?.quiet && 'visually-hidden')} aria-live="polite">
-          {message?.text ?? ''}
-        </p>
-      </div>
     </div>
   )
 }

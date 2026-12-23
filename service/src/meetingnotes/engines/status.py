@@ -48,7 +48,7 @@ CONTEXT_TOKENS = {
     "ollama": lambda s: s.ollama_num_ctx,
     "openai": lambda s: s.openai_context_tokens,
 }
-KEY_CHECKED_LATER = "The key is checked at the first summary, or by a test."
+KEY_CHECKED_LATER = "Test checks the key and your credit."
 
 
 @dataclass(frozen=True)
@@ -267,18 +267,20 @@ def openai_status(settings: Settings, *, probe: bool = True) -> EngineStatus:
         return _status(settings, "openai", str(exc), uses_key=True)
     key_set, problem = engine_keys.key_state("openai", settings)
     extra = {"uses_key": True, "key_set": key_set}
-    if not settings.openai_model.strip():
-        return _status(settings, "openai", "No model is chosen.", **extra)
+    no_model = None if settings.openai_model.strip() else "No model is chosen."
     if endpoint.is_local:
         # A local server often needs no key.
         if probe and not local_server_reachable(endpoint.url):
             reason = f"No server answers at {endpoint.url}. Start it and try again."
             return _status(settings, "openai", reason, **extra)
-        return _status(settings, "openai", None, **extra)
+        return _status(settings, "openai", no_model, **extra)
+    # The key first: the models are listed with it.
     if problem:
         return _status(settings, "openai", problem, **extra)
     if not key_set:
         return _status(settings, "openai", f"No API key is set for {endpoint.host}.", **extra)
+    if no_model:
+        return _status(settings, "openai", no_model, **extra)
     return _status(settings, "openai", None, KEY_CHECKED_LATER, **extra)
 
 
