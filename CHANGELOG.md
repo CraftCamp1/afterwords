@@ -6,6 +6,8 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
 ### Added
 
 - The transcript is written while you record, about half a minute behind, once the speech model is on the
@@ -217,7 +219,8 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/miapb/afterwords/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/miapb/afterwords/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/miapb/afterwords/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/miapb/afterwords/compare/v0.1.0...v0.1.1
