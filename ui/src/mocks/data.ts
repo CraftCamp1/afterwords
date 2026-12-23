@@ -82,6 +82,7 @@ export interface MockMeeting {
   labels_state: 'done' | 'skipped' | 'failed' | null
   labels_reason: string | null
   other_voices?: number | null
+  room_voices?: number | null
   has_audio: boolean
   tagIds: number[]
   series_id?: number | null
@@ -681,7 +682,7 @@ function addKickoffComparison(db: MockDb, meeting: MockMeeting, created: Date) {
 }
 
 function speakers(labels: string[]): Speaker[] {
-  return labels.map((label) => ({ label, display_name: null, is_me: label === 'me', added: false }))
+  return labels.map((label) => ({ label, display_name: null, is_me: label === 'me', added: false, on_mic: label === 'me' }))
 }
 
 type RepoBase = Pick<MockRepo, 'id' | 'name' | 'path' | 'space' | 'index_state' | 'last_indexed_at' | 'file_count' | 'symbol_count'>

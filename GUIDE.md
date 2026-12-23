@@ -109,7 +109,8 @@ deadline and text can be edited, and you can add items by hand. Drag the edge of
 make the column wider or narrower.
 
 The page can be filtered by owner and by meeting. The owner list of an item holds the people of its own
-meeting; type a name to find someone from another meeting, or to write a new one.
+meeting; type a name to find someone from another meeting, or to write a new one. **Reset filters** shows
+everything open again. To delete several items at once, pick **Select** in the menu at the end of a row.
 
 ![The action items page](docs/images/action-items.png)
 
@@ -201,8 +202,11 @@ If a restore does not work, AfterWords says why and leaves everything as it was.
 ## Good to know
 
 - A transcript has mistakes. Read a summary before you send it to others.
-- **Label speakers** tells the other participants apart. It is optional, takes extra time and can
-  mix people up.
+- **Label speakers** tells the other participants apart, on the call and in the room with you. It is
+  optional, takes extra time and can mix people up. When several people share your microphone, fill in
+  **People in the room besides you**: counting voices by itself can take two people for one. The loudest
+  voice is taken to be you; if that is wrong, open **Participants** and choose **This is me** beside
+  your own.
 - Pictures in notes stay in the app for now. They are not part of exported files.
 - The audio is deleted 24 hours after it is transcribed unless you change that in Settings > Audio
   retention.
