@@ -19,6 +19,8 @@ What changed in each release of AfterWords, newest first. The format follows
 
 - The download of the speech model shows its progress from the start, and every second.
 - No credit left, a reached spend limit and a key of the wrong kind each say so, with what to do.
+- Quit closes the window at once, and the rest shuts down in the background. Before, a closing message
+  with grey placeholder lines showed over the page. Installing an update and other waits show the logo.
 
 ## [0.2.0] - 2026-12-22
 

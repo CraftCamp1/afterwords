@@ -18,7 +18,9 @@ import styles from './Engines.module.css'
 
 /** Where the text goes and whether the engine is ready, in words. */
 export function EngineLines({ status }: { status: EngineStatus }) {
-  const where = status.name === 'openai' && !status.base_url ? 'Sent to the address you set' : whereText(status)
+  // Nothing chosen yet; the service says it in terms of an address.
+  const unset = status.name === 'openai' && !status.base_url
+  const where = unset ? 'Sent to the service you choose' : whereText(status)
   return (
     <ul className={styles.lines}>
       <li className={styles.line}>
@@ -28,7 +30,7 @@ export function EngineLines({ status }: { status: EngineStatus }) {
       <li className={cx(styles.line, !status.usable && styles.trouble)}>
         <span className={cx(styles.dot, status.usable ? styles.ready : styles.notReady)} aria-hidden="true" />
         <span>
-          {readyText(status)}
+          {unset ? 'No service is chosen.' : readyText(status)}
           {status.usable && status.note ? ` ${status.note}` : ''}
         </span>
       </li>
