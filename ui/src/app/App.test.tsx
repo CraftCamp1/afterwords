@@ -494,6 +494,23 @@ describe('the app against the mock service', () => {
     expect(await screen.findByRole('button', { name: 'Transcript' })).toHaveAttribute('aria-pressed', 'false')
   })
 
+  it('moves the transcript out before it is gone, and back in when it is opened again on the way', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    const toggle = await screen.findByRole('button', { name: 'Transcript' })
+    const panel = () => document.querySelector('aside[aria-label="Transcript"]')
+    await user.click(toggle)
+    expect(panel()).toHaveAttribute('inert')
+    await user.click(toggle)
+    expect(panel()).not.toHaveAttribute('inert')
+    await user.click(toggle)
+    await waitFor(() => expect(panel()).not.toBeInTheDocument())
+
+    // Another meeting takes its panel along at once.
+    await user.click(toggle)
+    window.location.hash = '#/'
+    await waitFor(() => expect(panel()).not.toBeInTheDocument())
+  })
+
   it('closes only the remove question on Escape, and keeps the participants open', async () => {
     const { user } = renderApp('default', '#/meetings/1')
     await user.click(await screen.findByRole('button', { name: /^Participants: / }, WAIT))

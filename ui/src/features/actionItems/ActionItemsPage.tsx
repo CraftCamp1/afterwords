@@ -38,6 +38,7 @@ const STATES: { value: StateFilter; label: string }[] = [
 
 const TITLE_ID = 'action-items-title'
 const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
+const selectId = (id: number) => `action-item-select-${id}`
 const focusTitle = () => document.getElementById(TITLE_ID)?.focus()
 
 /** Action items across meetings. */
@@ -74,6 +75,11 @@ export function ActionItemsPage() {
   const [picked, setPicked] = useState<ReadonlySet<number> | null>(null)
   const sized = useRef<HTMLDivElement>(null)
   const { style: columnStyle, handle } = useColumnSizing(sized)
+  const startPicking = (item: ActionItem) => {
+    setPicked(new Set([item.id]))
+    // The row is redrawn as one to select, without its menu.
+    window.setTimeout(() => document.getElementById(selectId(item.id))?.focus(), 0)
+  }
   const pickedItems = picked ? shown.filter((i) => picked.has(i.id)) : []
 
   return (
@@ -162,9 +168,21 @@ export function ActionItemsPage() {
                   </select>
                 </div>
               )}
-              {shown.length > 0 && (
-                <Button size="sm" onClick={() => setPicked(new Set())}>
-                  Select several
+              {(state !== 'open' || shownOwner !== null || shownMeeting !== null) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className={styles.reset}
+                  onClick={() => {
+                    setState('open')
+                    setOwner(null)
+                    setMeeting(null)
+                    setAnnouncement('Filters reset.')
+                    // The button goes away with the filters.
+                    focusTitle()
+                  }}
+                >
+                  Reset filters
                 </Button>
               )}
             </div>
@@ -203,6 +221,7 @@ export function ActionItemsPage() {
                   <label className={styles.selectRow}>
                     <input
                       type="checkbox"
+                      id={selectId(item.id)}
                       className={controls.check}
                       aria-label={`Select: ${item.task}`}
                       checked={picked.has(item.id)}
@@ -229,6 +248,7 @@ export function ActionItemsPage() {
               today={today}
               peopleFor={peopleFor}
               ticks={ticks}
+              onSelect={startPicking}
               onDeleted={() => setAnnouncement('Action item deleted.')}
             />
           ))}
@@ -419,10 +439,12 @@ interface GroupProps {
   today: Date
   peopleFor: (meetingId: number) => PersonChoice[]
   ticks: ReturnType<typeof useTicks>
+  /** Starts selecting several items to delete, with this one selected. */
+  onSelect: (item: ActionItem) => void
   onDeleted: () => void
 }
 
-function GroupView({ group, collapsible, today, peopleFor, ticks, onDeleted }: GroupProps) {
+function GroupView({ group, collapsible, today, peopleFor, ticks, onSelect, onDeleted }: GroupProps) {
   const [open, setOpen] = useState(false)
   const headingId = useId()
   const listId = useId()
@@ -462,6 +484,7 @@ function GroupView({ group, collapsible, today, peopleFor, ticks, onDeleted }: G
                 today={today}
                 people={peopleFor(item.meeting_id)}
                 ticks={ticks}
+                onSelect={() => onSelect(item)}
                 onDeleted={() => {
                   onDeleted()
                   // The group is gone with its last item; the page title is always there.
@@ -480,7 +503,7 @@ function GroupView({ group, collapsible, today, peopleFor, ticks, onDeleted }: G
   )
 }
 
-function ItemRow({ item, today, people, ticks, onDeleted }: { item: ActionItem; today: Date; people: readonly PersonChoice[]; ticks: ReturnType<typeof useTicks>; onDeleted: () => void }) {
+function ItemRow({ item, today, people, ticks, onSelect, onDeleted }: { item: ActionItem; today: Date; people: readonly PersonChoice[]; ticks: ReturnType<typeof useTicks>; onSelect: () => void; onDeleted: () => void }) {
   const { update, remove } = useActionItemActions()
   return (
     <ActionItemRow
@@ -491,6 +514,7 @@ function ItemRow({ item, today, people, ticks, onDeleted }: { item: ActionItem; 
       people={people}
       onTick={(done) => ticks.tick(item, done)}
       onSave={(patch) => update.mutateAsync({ item, patch })}
+      onSelect={onSelect}
       onDelete={() => remove.mutateAsync(item).then(onDeleted)}
       focusInstead={focusTitle}
     />
