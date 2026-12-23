@@ -66,6 +66,42 @@ product names or acronyms, 25 Norwegian compound words or ids. With OpenVINO, a 
 listed word in a loop; such a part is transcribed again without the list, and a list the model
 refuses is left out for the rest of that track. Both are logged.
 
+The language is heard from up to three stretches of speech per track, the tracks in turn, and finding it
+ends as soon as two stretches (15 seconds of speech or more in all) agree and none differs: each costs a
+full pass of the model, 3 to 17 seconds on GitHub's 4-core machines. Until the first progress the live job
+has `activity: "preparing_transcription"` and `progress_known` is false.
+
+`POST /meetings/{id}/stop-transcription` stops the transcribe step of a meeting's first processing, or
+takes it out of the queue: the job fails at once with `stopped: true`, and the worker leaves it at its next
+report of progress, after the pass of the model it is in. The audio has no delete time until a transcription
+finishes, so it stays, and `retry` starts the step from its beginning.
+
+While a meeting records, the worker transcribes it between its jobs (`live.py`, setting `live_transcript`,
+OpenVINO only, and never when that would download a model). It reads what the recorder has written so far
+and never touches the recorder. A stretch of speech is transcribed when a pause of 5 seconds follows it, or
+at 25 seconds when somebody talks on; the last line is then left for the next stretch, because the cut may
+fall inside it. A quiet track waits for 2 minutes of recording first: only then is it clear that it is
+quiet, and not just a microphone nobody has spoken into. The lines go into `segments`, and how far each track is done into `live_transcripts`; the
+transcribe step goes on from there, a `retry` starts from the beginning. The worker runs at low priority
+while recording. When a track is 3 minutes behind and gets no closer for 2 minutes, or the model fails 3
+times or ended the worker, live work ends for that recording. `live_transcript` in `GET /recording/status`
+says which of these it is. Measured on the processor of GitHub's 4-core Windows machines, with 4 minutes
+of FLEURS (Norwegian, read) written in real time: lines came 23 to 27 seconds after they were said (34 at
+most), with the model busy 41 % of the time for one track with speech and 52 % for two. After the stop 8 to
+11 seconds were left, against 73 to 95 for the whole recording, with 9.4 to 9.7 % wrong words against 9.9 %.
+
+The interface offers two models by name (`ui/src/lib/speechModels.ts`). Measured on the processor of
+GitHub's Windows machines with 4 minutes each of AMI (English meeting) and FLEURS (Norwegian, read), single
+runs on different machines, so the speeds are only a rough comparison:
+
+| Model | Download | Speed, English / Norwegian | Word error rate, English / Norwegian |
+| --- | --- | --- | --- |
+| whisper-large-v3-turbo-int8-ov (default) | 828 MB | 5.2x / 4.0x | 24.5 % / 10.5 % |
+| whisper-small-int8-ov ("Faster") | 257 MB | 8.5x / 5.9x | 23.9 % / 27.3 % |
+| whisper-medium-int8-ov, not offered | 784 MB | 6.2x / 4.1x | 23.3 % / 13.7 % |
+
+whisper-base-int8-ov ended the process with an illegal instruction there, so it is not offered.
+
 The OpenVINO speech model (828 MB at the pinned revision) is downloaded once, the first time a
 transcribe step meets speech (a meeting with no speech finishes without it, also offline), into the
 Hugging Face cache (`~/.cache/huggingface/hub`, or `HF_HUB_CACHE`). The cache on this PC is always looked at first, without the network; a model with a file missing
@@ -84,9 +120,12 @@ fails). Most of the size is one file, the 645 MB encoder.
 
 ## Speaker labels
 
-Optional. With labelling on, the computer-audio track is split by voice on the CPU, and each of its
-transcript lines gets "Speaker 1", "Speaker 2" and so on; the microphone track is always "me". With it
-off, the computer audio stays "others". Rename a speaker once (`PUT /meetings/{id}/speakers/{label}`,
+Optional. With labelling on, both tracks are split by voice on the CPU, one after the other, and their
+transcript lines get "Speaker 1", "Speaker 2" and so on. On the microphone track the loudest voice is
+"me" (`POST /meetings/{id}/speakers/{label}/own` corrects it, and labelling again keeps the correction),
+and a voice heard mostly while the call has speech is taken for the call on loudspeakers and stays "me".
+`room_voices` is how many people shared the microphone besides the person: 0 skips that track, null finds
+out. With labelling off, the microphone is "me" and the computer audio "others". Rename a speaker once (`PUT /meetings/{id}/speakers/{label}`,
 or the transcript tab) and the name shows on every line, in search hits and in the next summary, where
 it is also used for action-item owners.
 
@@ -885,6 +924,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `stop_after_silence_min` | `0` | Stops a recording when the computer audio has been silent this many minutes, once it has carried a minute of sound (a call). `0` is off, otherwise 5 to 120: the others in a call are often quiet for a minute or two. The desktop app's notification says when a recording was stopped this way. A recording that never had computer audio, a paused one and one whose output device is lost are not stopped |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
 | `transcriber` | `openvino` | `openvino` or `faster-whisper` (see Transcription) |
+| `live_transcript` | `true` | Transcribe a recording while it runs, as far as this PC keeps up (`openvino` only, see Transcription) |
 | `openvino_model` | `OpenVINO/whisper-large-v3-turbo-int8-ov` | Hugging Face repo id (`owner/name`) or a local folder with an OpenVINO Whisper model |
 | `openvino_model_revision` | a fixed commit | Commit of the Hugging Face model; empty takes the latest. Change it together with `openvino_model` |
 | `openvino_device` | `GPU` | OpenVINO device: `GPU` (integrated graphics), `CPU` or `NPU` (the AI chip; its first load takes minutes). When the first-run setup is finished and this is still the default, it is set to the device that suits the PC: a graphics card OpenVINO can use, else the processor's built-in graphics, else `CPU` (`GET /speech/devices` lists them; the NPU is never picked) |

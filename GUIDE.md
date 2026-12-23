@@ -19,25 +19,53 @@ invented sample meetings.
 ## Before the first meeting: a summary engine
 
 The app transcribes on your PC by itself, but it needs a summary engine to write summaries and answer
-questions. The first screen asks you to choose one; you can change it later in Settings.
+questions. The first screen asks you to choose one, shows the steps for it and opens each page you need
+in your browser. You can change it later in Settings.
 
 **Claude with your own API key** (the quickest to set up, paid per use):
 
-1. Make an account in the Claude Console at [platform.claude.com](https://platform.claude.com).
-2. Under Billing, add credit. Use is charged from it, per meeting summarized.
-3. Under Limits, set a monthly spend limit, so a leaked key costs no more than that.
-4. Under API keys, create a key and copy it.
-5. In AfterWords, choose **Claude (API key)** and paste the key. It is kept in Windows Credential
-   Manager, and the app never shows it again.
+1. Sign in to the Claude Console at [platform.claude.com](https://platform.claude.com), or make an
+   account. Summaries are paid for with credit there, also when you have a Claude
+   subscription.
+2. Get credit. How depends on your Claude subscription:
+   - **Max or Ultra**: the plan has monthly API credits. On claude.ai, under
+     [Billing](https://claude.ai/settings/billing), find **API credits** and link your Console
+     organization. You can do it once you have had the plan for 7 days.
+   - **Team**: the plan has them too. An owner of the team links them for everyone.
+   - **Free, Pro, Enterprise or no subscription**: under
+     [Billing](https://platform.claude.com/spending/billing), buy credits, from 5 US dollars.
+3. Under [Spend limits](https://platform.claude.com/spending/spend-limits), set a monthly limit, so a
+   leaked key costs no more than that.
+4. Under [API keys](https://platform.claude.com/keys/api-keys), choose **Create key**, and
+   **Somewhere else** if you are asked where you will use it. You need a personal API key, not an Admin
+   key, so fill in:
+   - **Name**: AfterWords.
+   - **Expires**: Never, or a date. It cannot be changed later, and after the date you need a new key.
+   - **Linked account**: your own name, marked (you).
+   - **Scope**: a workspace, such as the default one. A key for the whole Organization does not work in
+     AfterWords.
+
+   Copy the key at once, since it is shown only this one time.
+5. In AfterWords, choose **Claude (API key)**, paste the key and choose **Save key**. The app checks
+   that the key works. It is kept in Windows Credential Manager, and the app never shows it again.
+
+**OpenAI or another service** (paid per use, some have a small free plan): choose the service's button,
+OpenAI, OpenRouter, Groq or Mistral, and follow its steps to a key. When the key is saved, the app picks
+a model that suits. **Another service** takes the address of any service that answers like OpenAI.
+**LM Studio** runs on your own PC and needs no key.
 
 **Ollama on this PC** (free, and the text never leaves the PC, but slower and it needs a strong PC):
 
-1. Install Ollama from [ollama.com](https://ollama.com) and start it.
-2. In a terminal, pull a model, for example `ollama pull qwen3:14b`.
-3. In AfterWords, choose **Ollama on this PC** and type the model's name.
+1. Install Ollama from [ollama.com](https://ollama.com/download/windows) and open it.
+2. In Ollama, choose the model `qwen3:14b` in the list next to the message field and send it any
+   message. That downloads the model, about 9 GB. In a terminal, `ollama pull qwen3:14b` does the same.
+3. In AfterWords, choose **Ollama on this PC**, then **Check again**, and pick the model.
 
-**An OpenAI-compatible service**: choose it and enter the service's address, the model and, if it
-needs one, a key. The service's own pages say what to use.
+**The model** is chosen from a list of what the service offers: click the field, or type to search.
+**Test** asks the model for one word, to check the key, the model and your credit.
+
+The first screen can also download the speech model (about 830 MB), so your first meeting does not have
+to wait for it.
 
 ## Record a meeting
 
@@ -47,11 +75,20 @@ needs one, a key. The service's own pages say what to use.
    or the chat, and so does **Copy recording notice** in a recorded meeting's ··· menu.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
    to keep a picture with them.
-3. Stop the recording. The app transcribes it on your PC and then asks your summary engine for a
+3. Read along in the transcript panel if you want. The text comes about half a minute behind, written on
+   your PC. A PC that cannot keep up stops trying and writes the rest after the meeting. To save power,
+   or if your calls stutter, turn off **Transcribe while recording** in Settings > Transcription. Until
+   the speech model is on your PC there is no live text, so download it during the setup.
+4. Stop the recording. The app transcribes what is left on your PC and then asks your summary engine for a
    summary. The status line shows which step it is on. A recording you have not named gets a title
    from its summary; click the title to change it.
 
-The first recording downloads the speech model once (about 830 MB). **New meeting** also offers
+Transcribing uses the PC's Intel graphics when it has them. Without, it can take as long as the meeting
+or longer, more so while other heavy programs run. **Stop transcribing** on the meeting's page puts it
+off: the recording is kept, and **Transcribe now** starts it again. In Settings > Transcription you can
+choose a faster speech model, which makes more mistakes, clearly more in Norwegian.
+
+The first recording downloads the speech model (about 830 MB) if you have not done it during the setup. **New meeting** also offers
 **Notes only**, a meeting without a recording, and **From an audio file**.
 
 While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
@@ -77,6 +114,11 @@ where you want it.
 
 **Redo summary** in the ··· menu writes a new summary, with the same or another engine. The summary
 template is edited in Settings > Templates; a change applies to the next summary.
+
+Beside the date is what the summary cost, for example "About $0.08". Click it to see the tokens and the
+model. Settings > **Usage and cost** has the totals for this month, last month, this year and in all.
+"About" means an estimate from the service's public prices, before tax; the service's own bill is what
+you pay. For a service whose price AfterWords does not know, you see the tokens only.
 
 **Participants** under the title shows who took part. Open it to give each speaker a name; a speaker
 still called "Speaker 1" shows as needing a name. The plus adds someone. The name then shows in the
@@ -109,7 +151,8 @@ deadline and text can be edited, and you can add items by hand. Drag the edge of
 make the column wider or narrower.
 
 The page can be filtered by owner and by meeting. The owner list of an item holds the people of its own
-meeting; type a name to find someone from another meeting, or to write a new one.
+meeting; type a name to find someone from another meeting, or to write a new one. **Reset filters** shows
+everything open again. To delete several items at once, pick **Select** in the menu at the end of a row.
 
 ![The action items page](docs/images/action-items.png)
 
@@ -201,8 +244,11 @@ If a restore does not work, AfterWords says why and leaves everything as it was.
 ## Good to know
 
 - A transcript has mistakes. Read a summary before you send it to others.
-- **Label speakers** tells the other participants apart. It is optional, takes extra time and can
-  mix people up.
+- **Label speakers** tells the other participants apart, on the call and in the room with you. It is
+  optional, takes extra time and can mix people up. When several people share your microphone, fill in
+  **People in the room besides you**: counting voices by itself can take two people for one. The loudest
+  voice is taken to be you; if that is wrong, open **Participants** and choose **This is me** beside
+  your own.
 - Pictures in notes stay in the app for now. They are not part of exported files.
 - The audio is deleted 24 hours after it is transcribed unless you change that in Settings > Audio
   retention.

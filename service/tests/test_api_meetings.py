@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from fakes import SECRET_SPEECH, SECRET_SUMMARY, FakeEngine, make_deps
+from fakes import SECRET_SPEECH, SECRET_SUMMARY, FakeEngine, make_deps, queue_wav_meeting
 from meetingnotes import app, store
 from meetingnotes.models import STEPS
 from test_api import add_meeting, client_for, client_with_worker, wait_for_status
@@ -41,6 +41,8 @@ NEW_ROUTES = [
     ("PATCH", "/templates/1"),
     ("POST", "/templates/1/reset"),
 ]
+
+ME = {"label": "me", "display_name": None, "is_me": True, "added": False, "on_mic": True}
 
 
 def set_started(deps, meeting_id, started_at):
@@ -127,7 +129,7 @@ def test_meeting_detail_lists_speakers(deps):
     meeting_id = add_meeting(deps)
     with client_for(deps) as client:
         body = client.get(f"/meetings/{meeting_id}").json()
-    assert body["speakers"] == [{"label": "me", "display_name": None, "is_me": True, "added": False}]
+    assert body["speakers"] == [ME]
     assert body["meeting"]["tags"] == []
 
 
@@ -434,11 +436,11 @@ def test_rename_speaker_changes_the_transcript_and_can_be_reset(deps):
     meeting_id = add_meeting(deps)
     with client_for(deps) as client:
         response = client.put(f"/meetings/{meeting_id}/speakers/me", json={"display_name": " Host "})
-        assert response.json() == {"label": "me", "display_name": "Host", "is_me": True, "added": False}
+        assert response.json() == ME | {"display_name": "Host"}
         body = client.get(f"/meetings/{meeting_id}/transcript").json()
         assert body["segments"][0]["speaker"] == "Host"
         assert body["text"].splitlines()[0] == f"[00:00:00] Host: {SECRET_SPEECH}"
-        assert {"label": "me", "display_name": "Host", "is_me": True, "added": False} in body["speakers"]
+        assert (ME | {"display_name": "Host"}) in body["speakers"]
         client.put(f"/meetings/{meeting_id}/speakers/me", json={"display_name": None})
         assert client.get(f"/meetings/{meeting_id}/transcript").json()["segments"][0]["speaker"] == "me"
         assert client.get(f"/meetings/{meeting_id}/speakers").json()[0]["display_name"] is None
@@ -470,7 +472,7 @@ def test_someone_can_be_added_to_a_meeting_and_removed_again(deps):
         assert client.post("/meetings/99/speakers", json={"name": "Kari"}).status_code == 404
         # Named as the user's own speaker, the two become one.
         merged = client.put(f"/meetings/{meeting_id}/speakers/{added['label']}", json={"display_name": "me"})
-        assert merged.json() == {"label": "me", "display_name": "me", "is_me": True, "added": False}
+        assert merged.json() == ME | {"display_name": "me"}
         again = client.post(f"/meetings/{meeting_id}/speakers", json={"name": "Ola"}).json()[1]
         left = client.delete(f"/meetings/{meeting_id}/speakers/{again['label']}").json()
         assert [s["label"] for s in left] == ["me"]
@@ -708,3 +710,21 @@ def test_a_failed_redo_shows_on_the_meetings_job_and_the_meeting_stays_done(tmp_
         assert meeting["status"] == "done"
         assert meeting["job"]["kind"] == "redo" and meeting["job"]["error"] == "RuntimeError"
         assert client.get(f"/meetings/{meeting_id}/summary").json()["body_markdown"] == SECRET_SUMMARY
+
+
+def test_a_waiting_transcription_is_stopped_and_queued_again(deps):
+    conn = deps.connect()
+    try:
+        meeting, _ = queue_wav_meeting(deps, conn)
+    finally:
+        conn.close()
+    with client_for(deps) as client:
+        job = client.get(f"/meetings/{meeting.id}").json()["meeting"]["job"]
+        assert (job["can_stop"], job["stopped"]) == (True, False)
+        stopped = client.post(f"/meetings/{meeting.id}/stop-transcription").json()
+        assert (stopped["state"], stopped["stopped"], stopped["can_stop"]) == ("failed", True, False)
+        assert client.post(f"/meetings/{meeting.id}/stop-transcription").status_code == 409
+        assert client.get(f"/meetings/{meeting.id}").json()["meeting"]["has_audio"] is True
+        again = client.post(f"/meetings/{meeting.id}/retry").json()
+        assert (again["state"], again["stopped"], again["can_stop"]) == ("queued", False, True)
+        assert client.post("/meetings/99/stop-transcription").status_code == 404

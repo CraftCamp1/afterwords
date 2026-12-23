@@ -6,7 +6,7 @@ import { ENGINES_SECTION_ID } from '../../app/openSettings'
 import { Button } from '../../components/Button'
 import { Icon } from '../../components/Icon'
 import { ErrorState, Loading } from '../../components/States'
-import { ENGINE_ORDER, engineName, findEngine } from '../../lib/engines'
+import { choiceName, ENGINE_ORDER, findEngine } from '../../lib/engines'
 import { EngineLines, EngineSetup } from '../engines/EngineSetup'
 import engineStyles from '../engines/Engines.module.css'
 import { SelectField } from './fields'
@@ -42,7 +42,7 @@ export function EnginesSettings({ settings }: { settings: Settings }) {
               const status = findEngine(engines.data, name)
               if (!status) return []
               const mark = settings.default_engine === name ? ' (default)' : status.usable ? '' : ' (not set up)'
-              return [{ value: name, label: `${engineName(name, status)}${mark}` }]
+              return [{ value: name, label: `${choiceName(name, status)}${mark}` }]
             })}
           />
           <EngineCard key={shown.name} status={shown} isDefault={settings.default_engine === shown.name} />
@@ -54,7 +54,7 @@ export function EnginesSettings({ settings }: { settings: Settings }) {
 
 function EngineCard({ status, isDefault }: { status: EngineStatus; isDefault: boolean }) {
   const update = useUpdateSettings()
-  const name = engineName(status.name, status)
+  const name = choiceName(status.name, status)
   const titleId = `engine-${status.name}-title`
   return (
     <section id={`engine-${status.name}`} className={engineStyles.card} aria-labelledby={titleId}>

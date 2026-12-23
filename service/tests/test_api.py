@@ -23,6 +23,7 @@ ROUTES = [
     ("GET", "/meetings/1/transcript"),
     ("PUT", "/meetings/1/note"),
     ("POST", "/meetings/1/retry"),
+    ("POST", "/meetings/1/stop-transcription"),
     ("POST", "/recording/start"),
     ("POST", "/recording/pause"),
     ("POST", "/recording/resume"),
@@ -274,6 +275,7 @@ def test_recording_start_pause_resume_stop_is_processed_by_the_worker(deps):
         assert client.get("/recording/status").json() == {
             "active": False, "meeting_id": None, "state": "idle", "elapsed_ms": 0,
             "mic_active": False, "system_active": False, "save_problem": None, "low_space_min": None,
+            "live_transcript": "off",
         }
         assert client.post("/recording/stop").status_code == 409
         assert client.post("/recording/pause").status_code == 409

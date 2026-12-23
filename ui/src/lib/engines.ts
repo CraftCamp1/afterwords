@@ -20,6 +20,11 @@ export function engineName(name: EngineName, status: EngineStatus | undefined): 
   return FALLBACK_NAMES[name]
 }
 
+/** The engine's name where one is chosen: before a service is picked, its general name says little. */
+export function choiceName(name: EngineName, status: EngineStatus | undefined): string {
+  return name === 'openai' && status && !status.base_url ? 'OpenAI or another service' : engineName(name, status)
+}
+
 /**
  * The general engine's own name as typed, for its field. The list gives the name to show, which falls
  * back to the host name or a generic name when none was typed.

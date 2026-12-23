@@ -101,3 +101,36 @@
 .title:focus {
   outline: none;
 }
+
+.speechText {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.download {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.downloadStart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.downloadText {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+
+.ready {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--fs-ui);
+}

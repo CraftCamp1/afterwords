@@ -373,6 +373,31 @@ describe('action items page', () => {
   })
 })
 
+describe('resetting the filters', () => {
+  it('offers a reset only while a filter is used, and shows everything open again', async () => {
+    const { user } = renderApp('#/action-items')
+    await pageTitle()
+    await waitFor(() => box(OVERDUE))
+    const reset = () => screen.queryByRole('button', { name: 'Reset filters' })
+    expect(reset()).not.toBeInTheDocument()
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Owner' }), 'No owner')
+    expect(reset()).toBeInTheDocument()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Owner' }), 'Everyone')
+    expect(reset()).not.toBeInTheDocument()
+
+    const meeting = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Meeting' })
+    await user.selectOptions(meeting, meeting.options.item(1) ?? '')
+    await user.click(screen.getByRole('button', { name: 'All' }))
+    await user.click(screen.getByRole('button', { name: 'Reset filters' }))
+    expect(screen.getByRole('button', { name: 'Open' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('combobox', { name: 'Meeting' })).toHaveDisplayValue('All meetings')
+    expect(box(OVERDUE)).toBeInTheDocument()
+    expect(reset()).not.toBeInTheDocument()
+    expect(await pageTitle()).toHaveFocus()
+  })
+})
+
 describe('action items in the sidebar', () => {
   it('shows the open count and opens the page', async () => {
     const { db, user } = renderApp('#/meetings/1')
@@ -486,8 +511,13 @@ describe('deleting several action items', () => {
     await pageTitle()
     await waitFor(() => box(OVERDUE))
     const before = db.actionItems.length
-    await user.click(screen.getByRole('button', { name: 'Select several' }))
+    expect(screen.queryByRole('button', { name: 'Select several' })).not.toBeInTheDocument()
+    await user.click(more(OVERDUE))
+    await user.click(screen.getByRole('menuitem', { name: 'Select' }))
     const bar = screen.getByRole('group', { name: 'Selected action items' })
+    expect(box(`Select: ${OVERDUE}`)).toBeChecked()
+    await waitFor(() => expect(box(`Select: ${OVERDUE}`)).toHaveFocus())
+    await user.click(box(`Select: ${OVERDUE}`))
     expect(within(bar).getByRole('button', { name: 'Delete' })).toBeDisabled()
     await user.click(box(`Select: ${OVERDUE}`))
     await user.click(box(`Select: ${NO_DATE}`))
@@ -505,7 +535,8 @@ describe('deleting several action items', () => {
     await pageTitle()
     await waitFor(() => box(OVERDUE))
     const before = db.actionItems.length
-    await user.click(screen.getByRole('button', { name: 'Select several' }))
+    await user.click(more(OVERDUE))
+    await user.click(screen.getByRole('menuitem', { name: 'Select' }))
     const bar = screen.getByRole('group', { name: 'Selected action items' })
     await user.click(within(bar).getByRole('button', { name: 'Select all' }))
     expect(screen.getAllByRole('checkbox').every((c) => (c as HTMLInputElement).checked)).toBe(true)

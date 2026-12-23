@@ -46,7 +46,7 @@ class Settings:
     # The Code tab on meetings; it only shows while a code folder is linked. 0.1.2 saved this as
     # show_code_tab, on by default, in every settings file: that one is not read, so it is off for all.
     code_tab: bool = False
-    # Longer computer audio is not labelled (the meeting is still processed), to bound the CPU time.
+    # Longer audio is not labelled (the meeting is still processed), to bound the CPU time.
     speaker_labels_max_minutes: int = 180
     # "sherpa-onnx" needs no account; "pyannote" needs the speakers extra and a Hugging Face token.
     speaker_backend: str = "sherpa-onnx"
@@ -67,6 +67,8 @@ class Settings:
 
     # "openvino" or "faster-whisper".
     transcriber: str = "openvino"
+    # Transcribe a recording while it runs, as far as this PC keeps up (openvino only).
+    live_transcript: bool = True
     # Hugging Face repo id or a local folder with an OpenVINO Whisper model.
     openvino_model: str = "OpenVINO/whisper-large-v3-turbo-int8-ov"
     # Commit of a Hugging Face model; empty takes the latest. Change it together with openvino_model.

@@ -42,6 +42,8 @@ import type {
   Summary,
   Tag,
   Template,
+  SpeechModelStatus,
+  UsageTotals,
 } from '../api/types'
 import { daysProblem } from '../lib/retention'
 import { matchSpans, parsePhrases, type Phrase, type TextPart } from '../lib/search'
@@ -54,6 +56,7 @@ import {
   DEFAULT_RESOLVE_PROMPT,
   DEFAULT_SUMMARY_PROMPT,
   destinationKey,
+  engineModelList,
   engineStatuses,
   isLoopback,
   measuredStep,
@@ -68,11 +71,32 @@ import {
   type MockMeeting,
   type MockRepo,
   type MockSpace,
+  type MockUse,
 } from './data'
+
+const MOCK_PRICES_CHECKED = '2026-12-22'
+
+function usageTotals(uses: readonly MockUse[]): UsageTotals {
+  const sum = (of: (u: MockUse) => number) => uses.reduce((total, u) => total + of(u), 0)
+  const count = (basis: MockUse['basis']) => uses.filter((u) => u.basis === basis).length
+  return {
+    answers: uses.length,
+    input_tokens: sum((u) => u.input),
+    output_tokens: sum((u) => u.output),
+    cost_usd: sum((u) => u.cost ?? 0),
+    estimated: count('list'),
+    reported: count('reported'),
+    local: count('local'),
+    unpriced: count('unknown'),
+    uncounted: 0,
+  }
+}
 
 const STEPS = ['transcribe', 'label', 'merge', 'summarize', 'cleanup']
 /** How long a mock step takes, so progress visibly moves. */
 const STEP_MS = 20_000
+/** How long a transcription gets ready before it counts. */
+const PREPARE_MS = 1_500
 const REDO_MS = 4_000
 const DOWNLOAD_MS = 3_000
 const COMPARE_MS = 6_000
@@ -245,6 +269,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     labels_state: m.labels_state,
     labels_reason: m.labels_reason,
     other_voices: m.other_voices ?? null,
+    room_voices: m.room_voices ?? null,
     label_speakers_editable: labelsEditable(m),
     has_audio: m.has_audio,
     series_id: m.series_id ?? null,
@@ -423,9 +448,23 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       default_engine: db.settings.default_engine,
       any_ready: engines.some((e) => e.usable),
       engines,
-      speech_model: db.speechModelPresent
-        ? { present: true, download_bytes: 0 }
-        : { present: false, download_bytes: SPEECH_MODEL_BYTES },
+      speech_model: speechModel(),
+    }
+  }
+  const speechModel = (): SpeechModelStatus => {
+    const started = db.speechDownloadStarted
+    const progress = started == null ? null : (Date.now() - started) / SPEECH_DOWNLOAD_MS
+    if (progress != null && progress >= 1) {
+      db.speechModelPresent = true
+      db.speechDownloadStarted = null
+    }
+    const downloading = db.speechDownloadStarted != null
+    return {
+      present: db.speechModelPresent,
+      download_bytes: db.speechModelPresent ? 0 : SPEECH_MODEL_BYTES,
+      downloading,
+      progress: downloading ? progress : null,
+      error: db.speechModelPresent || downloading ? null : db.speechDownloadError,
     }
   }
   const engineModel = (name: EngineName) => engineOf(name).model || (name === 'claude_api' ? 'claude-sonnet' : name)
@@ -434,10 +473,30 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     db.revision += 1
   }
 
+  const LIVE_LINES: [atS: number, track: 'mic' | 'system', text: string][] = [
+    [5, 'mic', 'Hei, da er vi i gang. Vi tar kapasiteten først.'],
+    [9, 'system', 'Vi har to servere som er nesten fulle, så vi bør flytte noe før jul.'],
+    [13, 'mic', 'Da setter vi av mandag til det.'],
+  ]
+
+  /** As the service: lines come while the recording runs, a little behind. */
+  const liveTranscript = (rec: NonNullable<typeof db.recording>): RecordingStatus['live_transcript'] => {
+    if (rec.liveEnded) return 'ended'
+    if (!db.settings.live_transcript || db.settings.transcriber !== 'openvino' || !db.speechModelPresent) return 'off'
+    const m = find(rec.meetingId)
+    const elapsed = ((rec.pausedAt ?? Date.now()) - rec.startedAt - rec.pausedMs) / 1000
+    for (const [at, track, text] of m ? LIVE_LINES.slice(m.segments.length) : []) {
+      if (elapsed < at) break
+      m?.segments.push({ id: db.nextId++, start_ms: (at - 4) * 1000, end_ms: at * 1000, text, track, speaker: track === 'mic' ? 'me' : 'others' })
+      bump()
+    }
+    return m?.segments.length ? 'on' : 'starting'
+  }
+
   const recordingStatus = (): RecordingStatus => {
     const rec = db.recording
     if (!rec) {
-      return { active: false, meeting_id: null, state: 'idle', elapsed_ms: 0, mic_active: false, system_active: false, save_problem: null, low_space_min: null }
+      return { active: false, meeting_id: null, state: 'idle', elapsed_ms: 0, mic_active: false, system_active: false, save_problem: null, low_space_min: null, live_transcript: 'off' }
     }
     const now = rec.pausedAt ?? Date.now()
     return {
@@ -449,6 +508,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       system_active: rec.state === 'recording' && !rec.systemSilent,
       save_problem: rec.saveProblem ?? null,
       low_space_min: rec.lowSpaceMin ?? null,
+      live_transcript: liveTranscript(rec),
     }
   }
 
@@ -464,6 +524,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
 
   const downloadsSpeakerModels = (job: Job) =>
     job.step === 'label' && db.settings.speaker_backend !== 'pyannote' && !db.speakerModelsPresent
+
+  const canStop = (job: Job) =>
+    job.kind === 'process' && job.step === 'transcribe' && (job.state === 'queued' || job.state === 'running')
 
   /** Moves running mock jobs along: process jobs loop through their steps, redo jobs finish. */
   const advanceJobs = () => {
@@ -522,8 +585,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const index = Math.floor(elapsed / STEP_MS) % 2
       job.step_index = index
       job.step = STEPS[index] ?? 'transcribe'
-      job.progress_known = measuredStep(job.step)
-      job.progress = (elapsed % STEP_MS) / STEP_MS
+      const preparing = job.step === 'transcribe' && elapsed % STEP_MS < PREPARE_MS
+      job.activity = preparing ? 'preparing_transcription' : null
+      job.progress_known = measuredStep(job.step) && !preparing
+      job.progress = preparing ? 0 : (elapsed % STEP_MS) / STEP_MS
+      job.can_stop = canStop(job)
     }
   }
 
@@ -1007,17 +1073,21 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     bump()
   }
 
-  /** Mock labelling: computer-audio lines take turns between two voices. */
+  /** Mock labelling: the call's lines take turns between two voices, and so do the microphone's when
+   *  someone else was in the room. */
   const finishLabels = (job: Job) => {
     const meeting = find(job.meeting_id)
     if (!meeting) return
     let turn = 0
+    let own = 0
     for (const segment of meeting.segments) {
-      if (segment.track !== 'system') continue
-      segment.speaker = `Speaker ${(turn++ % 2) + 1}`
+      if (segment.track === 'system') segment.speaker = `Speaker ${(turn++ % 2) + 1}`
+      else if (meeting.room_voices) segment.speaker = own++ % 2 ? 'Speaker 3' : 'me'
     }
+    if (own > 1 && !meeting.speakers.some((s) => s.label === 'Speaker 3'))
+      meeting.speakers.push({ label: 'Speaker 3', display_name: null, is_me: false, added: false, on_mic: true })
     for (const label of ['Speaker 1', 'Speaker 2']) {
-      if (!meeting.speakers.some((s) => s.label === label)) meeting.speakers.push({ label, display_name: null, is_me: false, added: false })
+      if (!meeting.speakers.some((s) => s.label === label)) meeting.speakers.push({ label, display_name: null, is_me: false, added: false, on_mic: false })
     }
     meeting.status = 'done'
     meeting.label_speakers = true
@@ -1307,8 +1377,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       attempts: 0,
       engine: null,
       applies_choices: false,
+      can_stop: false,
+      stopped: false,
       ...partial,
     }
+    job.can_stop = canStop(job)
     db.jobs.push(job)
     db.jobStarted.set(job.id, Date.now())
     return job
@@ -1918,7 +1991,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
       const body = (await request.json()) as Partial<
-        Pick<MockMeeting, 'title' | 'space' | 'engine' | 'started_at' | 'label_speakers' | 'keep'> & { archived: boolean }
+        Pick<MockMeeting, 'title' | 'space' | 'engine' | 'started_at' | 'label_speakers' | 'room_voices' | 'keep'> & { archived: boolean }
       >
       if (db.noRetention && (body.archived !== undefined || body.keep !== undefined)) {
         return json({ detail: [{ loc: ['body', 'archived'], msg: 'Extra inputs are not permitted', type: 'extra_forbidden' }] }, 422)
@@ -1931,6 +2004,10 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (body.label_speakers !== undefined) {
         if (!labelsEditable(m)) return problem(409, `meeting ${m.id} is past the label step; add speaker labels instead`)
         m.label_speakers = body.label_speakers
+      }
+      if (body.room_voices !== undefined) {
+        if (!labelsEditable(m)) return problem(409, `meeting ${m.id} is past the label step; add speaker labels instead`)
+        m.room_voices = body.room_voices
       }
       if (body.title !== undefined) {
         if (!body.title.trim()) return json({ detail: [{ loc: ['body', 'title'], msg: 'String should have at least 1 character', type: 'string_too_short' }] }, 422)
@@ -1958,6 +2035,17 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       db.actionItems = db.actionItems.filter((i) => i.meeting_id !== m.id)
       bump()
       return new HttpResponse(null, { status: 204 })
+    }),
+
+    http.post(url('/meetings/:id/stop-transcription'), ({ params }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const job = ownJob(m.id)
+      if (!job || !canStop(job)) return problem(409, `meeting ${m.id} is not being transcribed`)
+      Object.assign(job, { state: 'failed', stopped: true, can_stop: false, error: 'Stopped by you. The recording is kept.' })
+      m.status = 'failed'
+      bump()
+      return json(job)
     }),
 
     http.post(url('/meetings/:id/retry'), ({ params }) => {
@@ -2011,6 +2099,45 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       m.tagIds = m.tagIds.filter((t) => t !== Number(params.tagId))
       bump()
       return json(meetingOut(m).tags)
+    }),
+
+    http.get(url('/meetings/:id/usage'), ({ params }) => {
+      if (!find(params.id)) return problem(404, `meeting ${String(params.id)} not found`)
+      const uses = db.usage.filter((u) => u.meetingId === Number(params.id))
+      const ids = [...new Set(uses.flatMap((u) => (u.summaryId == null ? [] : [u.summaryId])))]
+      return json({
+        total: usageTotals(uses),
+        summaries: ids.map((id) => ({ summary_id: id, ...usageTotals(uses.filter((u) => u.summaryId === id)) })),
+        prices_checked: MOCK_PRICES_CHECKED,
+      })
+    }),
+
+    http.get(url('/usage'), ({ request }) => {
+      const query = new URL(request.url).searchParams
+      const since = Date.parse(query.get('since') ?? '')
+      const until = Date.parse(query.get('until') ?? '')
+      // NaN compares as false, so a missing end leaves nothing out.
+      const uses = db.usage.filter((u) => !(u.at.getTime() < since) && !(u.at.getTime() >= until))
+      const nameOf = (u: MockUse) => `${u.engineName} ${u.model}`
+      const models = uses
+        .filter((u, i) => uses.findIndex((other) => nameOf(other) === nameOf(u)) === i)
+        .map((u) => ({
+          engine: u.engine,
+          engine_display_name: u.engineName,
+          model: u.model,
+          ...usageTotals(uses.filter((other) => nameOf(other) === nameOf(u))),
+        }))
+      const purposes = (['summary', 'compare', 'ask', 'code_insights'] as const).flatMap((purpose) => {
+        const group = uses.filter((u) => u.purpose === purpose)
+        return group.length > 0 ? [{ purpose, runs: new Set(group.map((u) => u.run)).size, ...usageTotals(group) }] : []
+      })
+      return json({
+        total: usageTotals(uses),
+        models: models.sort((a, b) => b.cost_usd - a.cost_usd),
+        purposes,
+        first_at: db.usage[0] ? iso(new Date(Math.min(...db.usage.map((u) => u.at.getTime())))) : null,
+        prices_checked: MOCK_PRICES_CHECKED,
+      })
     }),
 
     http.get(url('/meetings/:id/summary'), ({ params }) => {
@@ -2093,6 +2220,25 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json({ segments, text: segments.map((s) => `${s.speaker ?? ''}: ${s.text}`).join('\n'), speakers: m.speakers })
     }),
 
+    http.post(url('/meetings/:id/speakers/:label/own'), ({ params }) => {
+      const m = find(params.id)
+      const speaker = m?.speakers.find((s) => s.label === params.label)
+      const me = m?.speakers.find((s) => s.is_me)
+      if (!m || !speaker) return problem(404, `meeting ${String(params.id)} has no such speaker`)
+      if (!me || !speaker.on_mic || speaker.is_me) return problem(409, 'only a voice heard on your microphone can be you')
+      let n = 1
+      while (m.speakers.some((s) => s.label === `Speaker ${n}`)) n += 1
+      const other = `Speaker ${n}`
+      for (const segment of m.segments) {
+        if (segment.speaker === me.label) segment.speaker = other
+        else if (segment.speaker === speaker.label) segment.speaker = me.label
+      }
+      m.speakers = [...m.speakers.filter((s) => s !== speaker), { label: other, display_name: null, is_me: false, added: false, on_mic: true }]
+      m.aliases = { ...m.aliases, [speaker.label]: me.label }
+      bump()
+      return json(m.speakers)
+    }),
+
     http.get(url('/meetings/:id/speakers/:label/clip'), ({ params }) => {
       const m = find(params.id)
       const speaker = m?.speakers.find((s) => s.label === params.label)
@@ -2141,7 +2287,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         return problem(409, 'the meeting already has someone of that name')
       let n = 1
       while (m.speakers.some((s) => s.label === `Added ${n}`)) n += 1
-      m.speakers.push({ label: `Added ${n}`, display_name: name.trim(), is_me: false, added: true })
+      m.speakers.push({ label: `Added ${n}`, display_name: name.trim(), is_me: false, added: true, on_mic: false })
       return json(m.speakers, 201)
     }),
 
@@ -2153,14 +2299,14 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const lines = m.segments.filter((s) => s.speaker === speaker.label)
       for (const segment of lines) segment.speaker = 'others'
       m.speakers = m.speakers.filter((s) => s !== speaker)
-      if (lines.length > 0 && !m.speakers.some((s) => s.label === 'others')) m.speakers.push({ label: 'others', display_name: null, is_me: false, added: false })
+      if (lines.length > 0 && !m.speakers.some((s) => s.label === 'others')) m.speakers.push({ label: 'others', display_name: null, is_me: false, added: false, on_mic: false })
       return json(m.speakers)
     }),
 
     http.post(url('/meetings/:id/speaker-labels'), async ({ params, request }) => {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
-      const body = (await request.json().catch(() => null)) as { with_summary?: boolean; other_voices?: number | null } | null
+      const body = (await request.json().catch(() => null)) as { with_summary?: boolean; other_voices?: number | null; room_voices?: number | null } | null
       const last = latestJob(m.id)
       if (m.status !== 'done' || last?.state === 'running' || last?.state === 'queued')
         return problem(409, `meeting ${m.id} is not processed yet`)
@@ -2170,6 +2316,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const job = newJob(m.id, { kind: 'label', step: 'label', with_summary: withSummary, step_count: withSummary ? 3 : 2 })
       m.status = 'queued'
       m.other_voices = body?.other_voices ?? null
+      m.room_voices = body?.room_voices ?? null
       bump()
       return json(job, 202)
     }),
@@ -2180,10 +2327,10 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const last = latestJob(m.id)
       if (last?.state === 'running' || last?.state === 'queued') return problem(409, `meeting ${m.id} has a job running`)
       for (const segment of m.segments) {
-        if (segment.track === 'system') segment.speaker = 'others'
+        segment.speaker = segment.track === 'system' ? 'others' : 'me'
       }
       m.speakers = m.speakers.filter((s) => !s.label.startsWith('Speaker'))
-      if (!m.speakers.some((s) => s.label === 'others')) m.speakers.push({ label: 'others', display_name: null, is_me: false, added: false })
+      if (!m.speakers.some((s) => s.label === 'others')) m.speakers.push({ label: 'others', display_name: null, is_me: false, added: false, on_mic: false })
       m.label_speakers = false
       m.labels_state = null
       m.labels_reason = null
@@ -2616,6 +2763,27 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (name === 'claude_api') db.engines.claudeApi.keySet = false
       else db.engines.openai.keySet = false
       return json(engineOf(name))
+    }),
+
+    http.get(url('/engines/:name/models'), ({ params }) => {
+      const name = engineName(params.name)
+      if (!name) return problem(422, 'unknown engine')
+      const status = engineOf(name)
+      const reason =
+        db.engines.noModels[name] ??
+        (name === 'ollama' && !db.engines.ollamaRunning
+          ? `Ollama is not running at ${db.settings.ollama_url}. Start it and try again.`
+          : status.uses_key && !status.key_set && !status.is_local
+            ? `No API key is set for ${status.display_name ?? name}. Add it in settings.`
+            : null)
+      return json({ models: reason ? [] : engineModelList(db.engines, name), reason })
+    }),
+
+    http.get(url('/speech-model'), () => json(speechModel())),
+
+    http.post(url('/speech-model/download'), () => {
+      if (!db.speechModelPresent && !db.speechDownloadError) db.speechDownloadStarted ??= Date.now()
+      return json(speechModel())
     }),
 
     http.post(url('/engines/:name/test'), async ({ params }) => {

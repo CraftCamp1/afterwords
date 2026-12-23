@@ -10,6 +10,7 @@ import type {
   Comparison,
   Decision,
   Disagreement,
+  EngineModel,
   EngineName,
   EngineStatus,
   Job,
@@ -21,6 +22,7 @@ import type {
   LineRange,
   NoteSource,
   OtherNote,
+  PurposeUsage,
   Question,
   Segment,
   RetentionRun,
@@ -82,6 +84,7 @@ export interface MockMeeting {
   labels_state: 'done' | 'skipped' | 'failed' | null
   labels_reason: string | null
   other_voices?: number | null
+  room_voices?: number | null
   has_audio: boolean
   tagIds: number[]
   series_id?: number | null
@@ -124,6 +127,22 @@ export type MockActionItem = Omit<ActionItem, 'meeting_title' | 'meeting_started
 
 export type MockSpace = Pick<SpaceInfo, 'key' | 'name' | 'export_dir'>
 
+/** One answer of an engine. cost null: the price is not known. */
+export interface MockUse {
+  at: Date
+  meetingId: number | null
+  summaryId: number | null
+  run: string
+  purpose: PurposeUsage['purpose']
+  engine: EngineName
+  engineName: string
+  model: string
+  input: number
+  output: number
+  cost: number | null
+  basis: 'list' | 'reported' | 'local' | 'unknown'
+}
+
 export interface MockDb {
   revision: number
   meetings: MockMeeting[]
@@ -131,6 +150,8 @@ export interface MockDb {
   /** In the order they were added. */
   spaces: MockSpace[]
   summaries: Summary[]
+  /** What engines' answers used, oldest first. */
+  usage: MockUse[]
   /** Every comparison version, oldest first. */
   comparisons: Comparison[]
   /** Questions about meetings, oldest first. */
@@ -146,6 +167,10 @@ export interface MockDb {
   speakerModelsPresent: boolean
   /** Whether the speech model was downloaded already; a new install and a new PC have it not. */
   speechModelPresent: boolean
+  /** When the download asked for on the setup page began. */
+  speechDownloadStarted: number | null
+  /** Why the next such download fails. */
+  speechDownloadError: string | null
   words: string[]
   templates: Template[]
   devices: AudioDevices
@@ -160,6 +185,8 @@ export interface MockDb {
     /** A microphone that is open but gives no sound, such as one muted on the headset. */
     micSilent?: boolean
     saveProblem?: 'disk_full' | 'other'
+    /** For trying a PC that does not keep up. */
+    liveEnded?: boolean
     /** About how many minutes fitted at the start, on an almost full disk. */
     lowSpaceMin?: number
   } | null
@@ -681,7 +708,7 @@ function addKickoffComparison(db: MockDb, meeting: MockMeeting, created: Date) {
 }
 
 function speakers(labels: string[]): Speaker[] {
-  return labels.map((label) => ({ label, display_name: null, is_me: label === 'me', added: false }))
+  return labels.map((label) => ({ label, display_name: null, is_me: label === 'me', added: false, on_mic: label === 'me' }))
 }
 
 type RepoBase = Pick<MockRepo, 'id' | 'name' | 'path' | 'space' | 'index_state' | 'last_indexed_at' | 'file_count' | 'symbol_count'>
@@ -1023,8 +1050,9 @@ export const DEFAULT_SETTINGS: Settings = {
   delete_after_days: null,
   default_language: 'en',
   transcriber: 'openvino',
+  live_transcript: true,
   openvino_model: 'OpenVINO/whisper-large-v3-turbo-int8-ov',
-  openvino_model_revision: '',
+  openvino_model_revision: 'b568445dd5dc8c695bde596f8acbb4694fd6ba64',
   openvino_device: 'GPU',
   whisper_model: 'large-v3-turbo',
   whisper_detect_model: '',
@@ -1080,11 +1108,13 @@ export interface MockEngines {
   openai: { baseUrl: string; name: string; model: string; contextTokens: number; keySet: boolean; serverUp: boolean }
   /** For trying Test: a fixed outcome per engine, instead of one that follows whether it is ready. */
   tests: Partial<Record<EngineName, { ok: boolean; reason: string | null; elapsedMs: number }>>
+  /** Why the model list fails, per engine; without it the list follows the service. */
+  noModels: Partial<Record<EngineName, string>>
   /** How long a mock test takes to answer. */
   testDelayMs: number
 }
 
-const KEY_CHECKED_LATER = 'The key is checked at the first summary, or by a test.'
+const KEY_CHECKED_LATER = 'Test checks the key and your credit.'
 
 export function createEngines(scenario: Scenario): MockEngines {
   const engines: MockEngines = {
@@ -1101,6 +1131,7 @@ export function createEngines(scenario: Scenario): MockEngines {
       serverUp: true,
     },
     tests: {},
+    noModels: {},
     testDelayMs: 600,
   }
   if (scenario === 'localgeneral') {
@@ -1111,6 +1142,38 @@ export function createEngines(scenario: Scenario): MockEngines {
     engines.openai = { ...engines.openai, baseUrl: '', model: '', keySet: false }
   }
   return engines
+}
+
+/** What a service offers, in the order the service sends it. */
+export function engineModelList(engines: MockEngines, name: EngineName): EngineModel[] {
+  const model = (id: string, label = id, context: number | null = null, recommended = false): EngineModel => ({
+    id,
+    name: label,
+    context_tokens: context,
+    recommended,
+  })
+  if (name === 'ollama') return [model('qwen3:14b', 'qwen3:14b', null, true), model('gemma4:12b')]
+  if (name === 'claude_api') {
+    return [
+      model('claude-sonnet-5-5', 'Claude Sonnet 5.5', 1_000_000, true),
+      model('claude-sonnet-5-6', 'Claude Sonnet 5.6', 1_000_000),
+      model('claude-opus-5-6', 'Claude Opus 5.6', 1_000_000),
+      model('claude-haiku-5-5', 'Claude Haiku 5.5', 1_000_000),
+    ]
+  }
+  switch (hostOf(engines.openai.baseUrl)) {
+    case 'api.openai.com':
+      return [
+        model('gpt-6.2-sol', 'gpt-6.2-sol', 1_050_000, true),
+        model('gpt-6.3-astra', 'gpt-6.3-astra', 1_050_000),
+        model('gpt-6.1-terra', 'gpt-6.1-terra', 1_050_000),
+        model('gpt-6-luna', 'gpt-6-luna', 1_050_000),
+      ]
+    case 'api.groq.com':
+      return [model('openai/gpt-oss-120b', 'openai/gpt-oss-120b', 131_072, true), model('openai/gpt-oss-20b', 'openai/gpt-oss-20b', 131_072)]
+    default:
+      return [model('example-large'), model('example-small', 'Example Small', 16_000)]
+  }
 }
 
 function hostOf(url: string): string | null {
@@ -1203,15 +1266,13 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
     },
     !host
       ? 'No service address is set.'
-      : !o.model
-        ? 'No model is chosen.'
-        : local
-          ? o.serverUp
-            ? null
-            : `No server answers at ${o.baseUrl}. Start it and try again.`
-          : o.keySet
-            ? null
-            : `No API key is set for ${host}.`,
+      : !local && !o.keySet
+        ? `No API key is set for ${host}.`
+        : local && !o.serverUp
+          ? `No server answers at ${o.baseUrl}. Start it and try again.`
+          : !o.model
+            ? 'No model is chosen.'
+            : null,
     local ? null : KEY_CHECKED_LATER,
   )
   return [ollama, claudeApi, openai]
@@ -1355,6 +1416,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       { key: 'personal', name: 'Personal', export_dir: '' },
     ],
     summaries: [],
+    usage: [],
     comparisons: [],
     questions: [],
     jobs: [],
@@ -1364,6 +1426,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     speakersToken: false,
     speakerModelsPresent: false,
     speechModelPresent: scenario !== 'firstrun' && scenario !== 'newpc',
+    speechDownloadStarted: null,
+    speechDownloadError: null,
     words: ['Kubernetes', 'Grafana', 'OpenVINO', 'Logseq'],
     templates: [
       { id: 1, name: 'summary', kind: 'summary', prompt: DEFAULT_SUMMARY_PROMPT, is_default: true, has_default: true },
@@ -1457,6 +1521,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       attempts: 1,
       engine: null,
       applies_choices: false,
+    can_stop: false,
+    stopped: false,
       ...partial,
     }
     db.jobs.push(j)
@@ -1724,6 +1790,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
   addQuestions(db, now, job)
   addActionItems(db, now)
 
+  addUsage(db, now)
+
   if (scenario === 'retention') addOldMeetings(db, now, add)
   if (scenario === 'standup') addStandups(db, now)
 
@@ -1798,4 +1866,29 @@ function addStandups(db: MockDb, now: Date) {
     { id: 1, meeting_id: 3, said_on: yesterday, person: 'Kari', part: 'next', text: 'Finish the export dialog' },
     { id: 2, meeting_id: 3, said_on: yesterday, person: 'Ola', part: 'blocker', text: 'Waiting for the test database' },
   )
+}
+
+/** Use of three engines over some months: a priced service, one on this PC and one with no known price. */
+function addUsage(db: MockDb, now: Date) {
+  const claude = { engine: 'claude_api' as const, engineName: 'Claude (API key)', model: 'claude-sonnet-5-5', basis: 'list' as const }
+  const ollama = { engine: 'ollama' as const, engineName: 'Ollama on this PC', model: 'qwen3:14b', basis: 'local' as const }
+  const other = { engine: 'openai' as const, engineName: 'llm.example.test', model: 'example-large', basis: 'unknown' as const }
+  const count = (at: Date, by: typeof claude | typeof ollama | typeof other, purpose: MockUse['purpose'], input: number, output: number, meetingId: number | null = null, summaryId: number | null = null) => {
+    const cost = by.basis === 'list' ? (input * 2 + output * 10) / 1_000_000 : by.basis === 'local' ? 0 : null
+    db.usage.push({ ...by, at, purpose, input, output, cost, meetingId, summaryId, run: String(db.usage.length) })
+  }
+  for (let back = 3; back >= 1; back--) {
+    const day = new Date(now.getFullYear(), now.getMonth() - back, 12, 10)
+    for (let i = 0; i < 6 + back; i++) count(day, claude, 'summary', 15_400 + i * 1_310, 4_100 + i * 230)
+    for (let i = 0; i < 4; i++) count(day, claude, 'ask', 14_200, 640)
+    count(day, ollama, 'summary', 6_100, 1_250)
+  }
+  const summaries = db.summaries.filter((s) => s.engine !== 'edited')
+  for (const [i, s] of summaries.entries()) {
+    // The same day for all, so this month is never empty on its first days.
+    count(now, s.engine === 'claude_api' ? { ...claude, model: s.model } : ollama, 'summary', 17_850 + i * 940, 4_420 + i * 170, s.meeting_id, s.id)
+  }
+  count(now, { ...claude, model: 'claude-sonnet' }, 'ask', 18_300, 710, 1)
+  count(now, { ...claude, model: 'claude-sonnet' }, 'compare', 21_400, 5_900, 10)
+  count(now, other, 'ask', 9_800, 520, 3)
 }

@@ -20,7 +20,7 @@ export function SpeakersSettings({ settings }: { settings: Settings }) {
       title="Speaker labels"
       settings={settings}
       keys={['label_speakers_default', 'speaker_labels_max_minutes', 'speaker_backend']}
-      description="Splits the computer audio by voice, so lines say Speaker 1, Speaker 2 instead of others. Done on this PC."
+      description="Splits the call and your microphone by voice, so people on a call or in the same room become Speaker 1, Speaker 2. Done on this PC."
     >
       {(d) => (
         <div className={styles.grid}>
@@ -53,7 +53,7 @@ export function SpeakersSettings({ settings }: { settings: Settings }) {
               ))}
             </fieldset>
             <NumberField
-              label="Longest computer audio to label (minutes)"
+              label="Longest audio to label (minutes)"
               hint="Longer meetings get no labels."
               value={d.get('speaker_labels_max_minutes')}
               onChange={(v) => d.set('speaker_labels_max_minutes', v)}

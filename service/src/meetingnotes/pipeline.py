@@ -2,12 +2,13 @@
 import json
 import logging
 import sqlite3
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from meetingnotes import coderepos, decisions, runtime, standups, store
+from meetingnotes import coderepos, decisions, runtime, standups, store, usage
 from meetingnotes.config import Settings
 from meetingnotes.core import ask as ask_notes
 from meetingnotes.core import code_insights as insights
@@ -16,19 +17,36 @@ from meetingnotes.core import titles
 from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import merge_tracks
-from meetingnotes.core.speakers import assign_speakers, drop_minor_speakers, fill_gaps, final_labels
+from meetingnotes.core.prices import CallUsage
+from meetingnotes.core.speakers import (
+    assign_speakers,
+    drop_minor_speakers,
+    echoed_voices,
+    fill_gaps,
+    final_labels,
+    own_voice,
+)
 from meetingnotes.core.summarize import describe_meeting
 from meetingnotes.core.summarize import summarize as summarize_segments
 from meetingnotes.models import (
     ASK_STEP,
     CODE_INSIGHTS_STEP,
     COMPARE_STEP,
+    ME_LABEL,
     OTHERS_LABEL,
     Job,
     Meeting,
+    Segment,
     Track,
 )
-from meetingnotes.ports import Diarizer, Progress, SummaryEngine, TrackTranscript, Transcriber
+from meetingnotes.ports import (
+    Diarizer,
+    LiveTranscriber,
+    Progress,
+    SummaryEngine,
+    TrackTranscript,
+    Transcriber,
+)
 
 log = logging.getLogger(__name__)
 
@@ -91,8 +109,11 @@ def writer(settings: Settings, engine: str) -> dict[str, str | None]:
     }
 
 
-def engine_for_job(ctx: PipelineContext, job: Job | None, meeting: Meeting) -> SummaryEngine:
-    """The job's engine, refused (nothing sent) when it now points somewhere else than when queued."""
+def engine_for_job(
+    ctx: PipelineContext, job: Job | None, meeting: Meeting, purpose: usage.Purpose
+) -> SummaryEngine:
+    """The job's engine, refused (nothing sent) when it now points somewhere else than when queued. What
+    its answers use is kept as used for purpose."""
     name = (job.engine if job else None) or meeting.engine
     if runtime.installed_build():
         from meetingnotes.engines.status import included
@@ -103,7 +124,23 @@ def engine_for_job(ctx: PipelineContext, job: Job | None, meeting: Meeting) -> S
     if fixed is not None and destination_now(ctx.settings, name) != fixed:
         log.warning("job %d not sent: the engine's address changed after it was queued", job.id)
         raise PipelineError(DESTINATION_CHANGED)
-    return ctx.engine_for(name)
+    engine = ctx.engine_for(name)
+    run = uuid.uuid4().hex
+
+    def keep(used: CallUsage) -> None:
+        usage.record(
+            ctx.conn,
+            used,
+            purpose=purpose,
+            engine=engine.name,
+            engine_display_name=writer(ctx.settings, engine.name)["engine_display_name"],
+            meeting_id=meeting.id,
+            job_id=job.id if job is not None else None,
+            run=run,
+        )
+
+    engine.on_usage = keep
+    return engine
 
 
 class NoAudioError(PipelineError):
@@ -134,26 +171,45 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         store.update_meeting(ctx.conn, meeting_id, language=language)
 
     hotwords = store.get_words(ctx.conn)
+    # Only a transcriber that can follow a recording can also start inside a track.
+    follows = isinstance(ctx.transcriber, LiveTranscriber)
+    live = store.live_transcript(ctx.conn, meeting_id) if follows else None
+    done_ms = {"mic": live.mic_ms, "system": live.system_ms} if live else {}
     count = len(existing)
     for i, (track, path) in enumerate(existing.items()):
 
         def track_progress(p: float, i: int = i) -> None:
             on_progress((i + min(max(p, 0.0), 1.0)) / count)
 
-        result = ctx.transcriber.transcribe(
-            path, track, language=language, hotwords=hotwords, on_progress=track_progress
+        # What was written while recording is kept. Lines from after it are of a run that was cut off.
+        until = done_ms.get(track, 0)
+        kept = (
+            [s for s in store.get_segments(ctx.conn, meeting_id, track=track) if s.start_ms < until]
+            if until
+            else []
         )
-        store.replace_segments(ctx.conn, meeting_id, result.segments, track=track)
-        log.info("meeting %d track %s: %d segments", meeting_id, track, len(result.segments))
+        start = {"start_s": until / 1000} if until else {}
+        result = ctx.transcriber.transcribe(
+            path, track, language=language, hotwords=hotwords, on_progress=track_progress, **start
+        )
+        store.replace_segments(ctx.conn, meeting_id, kept + result.segments, track=track)
+        log.info(
+            "meeting %d track %s: %d segments, %d of them from while recording",
+            meeting_id,
+            track,
+            len(kept) + len(result.segments),
+            len(kept),
+        )
 
     delete_after = ctx.now() + timedelta(hours=ctx.settings.audio_retention_hours)
     store.update_meeting(ctx.conn, meeting_id, audio_delete_after=iso(delete_after))
+    store.forget_live_transcript(ctx.conn, meeting_id)
     on_progress(1.0)
 
 
 def label(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
-    """Speakers for the computer-audio lines. In a meeting's first processing a failure only notes the
-    reason on the meeting, so the transcript and summary still come; a label job fails with it."""
+    """Speakers for the lines of the call and the room. In a meeting's first processing a failure only
+    notes the reason on the meeting, so the transcript and summary still come; a label job fails with it."""
     meeting = store.get_meeting(ctx.conn, meeting_id)
     job = store.latest_job(ctx.conn, meeting_id)
     asked = job is not None and job.kind == "label"
@@ -181,42 +237,114 @@ def label(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
 
 
 def label_speakers(ctx: PipelineContext, meeting: Meeting, on_progress: Progress) -> int:
-    """Label the computer-audio segments in place. Returns the number of speakers found."""
-    path = track_paths(meeting.audio_dir).get("system")
+    """Label the voices of the call, and those sharing the person's microphone, in place. Returns the
+    number of speakers found besides the person."""
     if meeting.audio_deleted_at:
         raise NoAudioError("the audio was deleted, so speaker labels can no longer be added")
-    if path is None or not path.is_file():
-        raise LabelsSkipped("the meeting has no computer-audio track")
-    minutes = audio_minutes(path)
+    paths = {t: p for t, p in track_paths(meeting.audio_dir).items() if p.is_file()}
+    if not paths:
+        raise LabelsSkipped("the meeting has no audio")
     limit = ctx.settings.speaker_labels_max_minutes
+    minutes = max(audio_minutes(path) for path in paths.values())
     if minutes > limit:
         raise LabelsSkipped(
-            f"the computer audio is {minutes:.0f} minutes long, more than the {limit}-minute limit "
+            f"the audio is {minutes:.0f} minutes long, more than the {limit}-minute limit "
             "(speaker_labels_max_minutes)"
         )
-    segments = store.get_segments(ctx.conn, meeting.id, track="system", raw_labels=True)
-    if not segments:
+    call, mic = (
+        store.get_segments(ctx.conn, meeting.id, track=track, raw_labels=True) if track in paths else []
+        for track in ("system", "mic")
+    )
+    # One line, or nobody else in the room, leaves nothing to tell apart on the microphone.
+    room = len(mic) > 1 and meeting.room_voices != 0
+    # So that saying nobody else was there also takes back those found before.
+    labels = {} if room else {s.id: ME_LABEL for s in mic if s.id is not None}
+    if not call and not room:
+        store.set_segment_speakers(ctx.conn, meeting.id, labels)
         return 0
     if ctx.diarizer is None:
         raise PipelineError("speaker labelling is not set up in this service")
-    turns = ctx.diarizer.diarize(
-        path, on_progress=lambda p: on_progress(min(max(p, 0.0), 1.0) * 0.95), speakers=meeting.other_voices
-    )
-    weights = [s.end_ms - s.start_ms for s in segments]
+    parts = int(bool(call)) + int(room)
+
+    def part(i: int) -> Progress:
+        return lambda p: on_progress((i + min(max(p, 0.0), 1.0)) / parts * 0.95)
+
+    # Both are found before anything is stored, so a failure leaves the transcript as it was.
+    reserved = store.used_labels(ctx.conn, meeting.id)
+    if call:
+        found = _found_voices(ctx.diarizer, paths["system"], call, meeting.other_voices, part(0))
+        taken = reserved | {s.speaker for s in mic if s.speaker}
+        labels |= _named(call, fill_gaps(found), taken, OTHERS_LABEL)
+    if room:
+        found = _room_voices(ctx.diarizer, paths["mic"], mic, call, meeting.room_voices, part(parts - 1))
+        taken = reserved | {s.speaker for s in call if s.speaker} | set(labels.values())
+        labels |= _named(mic, found, taken, ME_LABEL)
+    store.set_segment_speakers(ctx.conn, meeting.id, labels)
+    return len(set(labels.values()) - {ME_LABEL, OTHERS_LABEL})
+
+
+def _found_voices(
+    diarizer: Diarizer, path: Path, segments: list[Segment], count: int | None, on_progress: Progress
+) -> list[str | None]:
+    turns = diarizer.diarize(path, on_progress=on_progress, speakers=count)
     found = assign_speakers(segments, turns)
     # A number the person gave is kept: a quiet participant is not a fragment.
-    if meeting.other_voices is None:
-        found = drop_minor_speakers(found, weights)
-    found = fill_gaps(found)
-    labels = final_labels(
-        [s.speaker for s in segments], found, weights, reserved=store.used_labels(ctx.conn, meeting.id)
-    )
-    store.set_segment_speakers(
-        ctx.conn,
-        meeting.id,
-        {s.id: label or OTHERS_LABEL for s, label in zip(segments, labels, strict=True) if s.id is not None},
-    )
-    return len({label for label in labels if label})
+    return drop_minor_speakers(found, _weights(segments)) if count is None else found
+
+
+def _room_voices(
+    diarizer: Diarizer,
+    path: Path,
+    mic: list[Segment],
+    call: list[Segment],
+    others: int | None,
+    on_progress: Progress,
+) -> list[str | None]:
+    """The voice of each microphone line, with None for the person's own."""
+    count = None if others is None else others + 1
+    found = _found_voices(diarizer, path, mic, count, on_progress)
+    echoes = echoed_voices(mic, found, call)
+    if echoes and count is not None:
+        # The call took the place of someone in the room; look for that many more.
+        found = _found_voices(diarizer, path, mic, count + len(echoes), lambda p: on_progress(1.0))
+        echoes = echoed_voices(mic, found, call)
+    # A line of the call stays the person's own, as it is without labels.
+    heard = [None if voice in echoes else voice for voice in found]
+    in_room = fill_gaps(heard)
+    me = own_voice([s.speaker for s in mic], in_room, _weights(mic), voice_loudness(path, mic, heard))
+    return [
+        None if voice in echoes or room_voice == me else room_voice
+        for voice, room_voice in zip(found, in_room, strict=True)
+    ]
+
+
+def _weights(segments: list[Segment]) -> list[int]:
+    return [s.end_ms - s.start_ms for s in segments]
+
+
+def _named(
+    segments: list[Segment], found: list[str | None], reserved: set[str], fallback: str
+) -> dict[int, str]:
+    labels = final_labels([s.speaker for s in segments], found, _weights(segments), reserved=reserved)
+    return {s.id: label or fallback for s, label in zip(segments, labels, strict=True) if s.id is not None}
+
+
+def voice_loudness(path: Path, segments: list[Segment], found: list[str | None]) -> dict[str, float]:
+    """How loud each voice typically is: the middle of its lines, so one shout does not decide."""
+    import numpy as np
+    import soundfile as sf
+
+    lines: dict[str, list[float]] = {}
+    with sf.SoundFile(str(path)) as audio:
+        for segment, voice in zip(segments, found, strict=True):
+            start = segment.start_ms * audio.samplerate // 1000
+            frames = (segment.end_ms - segment.start_ms) * audio.samplerate // 1000
+            if voice is None or frames <= 0 or start >= audio.frames:
+                continue
+            audio.seek(start)
+            sound = audio.read(frames, dtype="float32")
+            lines.setdefault(voice, []).append(float(np.sqrt(np.mean(np.square(sound)))))
+    return {voice: float(np.median(levels)) for voice, levels in lines.items()}
 
 
 def audio_minutes(path: Path) -> float:
@@ -259,7 +387,7 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     meeting = store.get_meeting(ctx.conn, meeting_id)
     template_id, template = store.get_template(ctx.conn, "summary")
     notes = store.get_note(ctx.conn, meeting_id)
-    engine = engine_for_job(ctx, job, meeting)
+    engine = engine_for_job(ctx, job, meeting, "summary")
     about = describe_meeting(
         None if titles.is_default(meeting.title) else meeting.title,
         meeting_date(meeting.started_at),
@@ -343,7 +471,7 @@ def compare(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> Non
     own = store.get_note(ctx.conn, meeting_id)
     others = [(n.id, n.author, n.body_markdown) for n in store.list_other_notes(ctx.conn, meeting_id)]
     notes = compare_notes.label_notes(own, others)
-    engine = engine_for_job(ctx, job, meeting)
+    engine = engine_for_job(ctx, job, meeting, "compare")
     output_tokens = compare_notes.COMPARE_OUTPUT_TOKENS
     request = compare_notes.build_request(
         template, notes, store.get_segments(ctx.conn, meeting_id), engine.input_limit(output_tokens)
@@ -404,7 +532,7 @@ def apply_choices(ctx: PipelineContext, job: Job, on_progress: Progress) -> None
     ]
     changed = [r for i, r in enumerate(resolutions) if chosen.get(i) != before.get(i)]
     template_id, template = store.get_template(ctx.conn, "resolve")
-    engine = engine_for_job(ctx, job, meeting)
+    engine = engine_for_job(ctx, job, meeting, "compare")
     output_tokens = compare_notes.COMPARE_OUTPUT_TOKENS
     system, user = compare_notes.build_choices_request(
         template, base.body_markdown, resolutions, engine.input_limit(output_tokens)
@@ -462,7 +590,7 @@ def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     ]
     match = ask_notes.match_expression(ask_notes.search_terms(question.question))
     ranked = store.rank_segments(ctx.conn, meeting_id, match, ASK_SEARCH_HITS) if match else []
-    engine = engine_for_job(ctx, job, meeting)
+    engine = engine_for_job(ctx, job, meeting, "ask")
     request = ask_notes.build_request(
         template,
         question.question,
@@ -530,7 +658,7 @@ def code_insights(ctx: PipelineContext, meeting_id: int, on_progress: Progress) 
         on_progress(1.0)
         return
     meeting = store.get_meeting(ctx.conn, meeting_id)
-    engine = engine_for_job(ctx, job, meeting)
+    engine = engine_for_job(ctx, job, meeting, "code_insights")
     run = store.get_code_match_run(ctx.conn, meeting_id)
     if run is None or store.code_matches_stale(ctx.conn, meeting_id, run):
         coderepos.refresh_matches(ctx.conn, meeting_id)
