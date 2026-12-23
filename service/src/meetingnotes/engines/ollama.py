@@ -2,11 +2,14 @@
 import ipaddress
 import logging
 import time
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 import httpx
 
-from meetingnotes.engines import EngineConfigError, EngineError
+from meetingnotes.core.prices import CallUsage, count
+from meetingnotes.engines import EngineConfigError, EngineError, catalog, report_usage
+from meetingnotes.engines.catalog import ModelChoice
 
 log = logging.getLogger(__name__)
 
@@ -71,12 +74,24 @@ class OllamaEngine:
         self.model = model.strip()
         self.num_ctx = num_ctx
         self.max_input_chars = input_chars(num_ctx)
+        self.on_usage: Callable[[CallUsage], None] | None = None
         self._timeout = httpx.Timeout(timeout_s, connect=5.0)
         # trust_env=False: an HTTP(S)_PROXY setting must not route a transcript through a proxy.
         self._client = client or httpx.Client(timeout=self._timeout, trust_env=False)
 
     def input_limit(self, max_output_tokens: int | None = None) -> int:
         return input_chars(self.num_ctx, max_output_tokens)
+
+    def models(self) -> list[ModelChoice]:
+        """The models downloaded in Ollama."""
+        try:
+            response = self._client.get(f"{self.base_url}/api/tags", timeout=self._timeout)
+            response.raise_for_status()
+            data = response.json()
+        except (httpx.HTTPError, ValueError):
+            raise EngineError(f"Ollama is not running at {self.base_url}. Start it and try again.") from None
+        items = data.get("models") if isinstance(data, dict) else None
+        return catalog.from_ollama_tags(items if isinstance(items, list) else [])
 
     def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str:
         if not self.model:
@@ -99,6 +114,7 @@ class OllamaEngine:
         }
         started = time.monotonic()
         response = self._post(body)
+        report_usage(self.on_usage, lambda: self._usage(response))
         text = self._parse(response)
         elapsed = time.monotonic() - started
         log.info("ollama call done: %d chars in, %d chars out, %.1f s", size, len(text), elapsed)
@@ -124,6 +140,22 @@ class OllamaEngine:
         if response.status_code != 200:
             raise EngineError(f"Ollama returned HTTP {response.status_code}: {_error_text(response)}")
         return response
+
+    def _usage(self, response: httpx.Response) -> CallUsage:
+        try:
+            data = response.json()
+        except ValueError:
+            data = None
+        data = data if isinstance(data, dict) else {}
+        # Ollama passes a model with a "cloud" tag on to its own paid service.
+        cloud = self.model.lower().endswith((":cloud", "-cloud"))
+        return CallUsage(
+            self.model,
+            count(data.get("prompt_eval_count")),
+            count(data.get("eval_count")),
+            None if cloud else 0.0,
+            "unknown" if cloud else "local",
+        )
 
     @staticmethod
     def _parse(response: httpx.Response) -> str:

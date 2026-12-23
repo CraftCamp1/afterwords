@@ -229,6 +229,9 @@ class UnknownTranscriber:
     def model_presence(self) -> ModelPresence:
         return ModelPresence(present=True)
 
+    def download_model(self, on_progress: Progress | None = None) -> None:
+        pass
+
     def prepare(self, on_progress: Progress | None = None) -> None:
         pass
 

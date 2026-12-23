@@ -3602,6 +3602,153 @@
         }
       }
     },
+    "/meetings/{meeting_id}/usage": {
+      "get": {
+        "tags": [
+          "summaries"
+        ],
+        "summary": "Meeting Usage",
+        "description": "The tokens and the cost of what engines wrote for this meeting.",
+        "operationId": "getMeetingUsage",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetingUsage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/usage": {
+      "get": {
+        "tags": [
+          "summaries"
+        ],
+        "summary": "Get Usage",
+        "description": "The tokens and the cost of everything engines wrote in a period, deleted meetings included.",
+        "operationId": "getUsage",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inclusive, with a UTC offset",
+              "title": "Since"
+            },
+            "description": "Inclusive, with a UTC offset"
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exclusive, with a UTC offset",
+              "title": "Until"
+            },
+            "description": "Exclusive, with a UTC offset"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/meetings/{meeting_id}/transcript": {
       "get": {
         "tags": [
@@ -6862,6 +7009,64 @@
         }
       }
     },
+    "/engines/{name}/models": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "List Engine Models",
+        "description": "The models the engine's service offers for summaries, the suggested one first. Contacts the\nservice with the stored key and no meeting text, so it also tells whether the key is accepted.",
+        "operationId": "listEngineModels",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ollama",
+                "claude_api",
+                "openai"
+              ],
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineModels"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/engines/{name}/test": {
       "post": {
         "tags": [
@@ -7015,6 +7220,100 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/speech-model": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get Speech Model",
+        "description": "Whether the speech model is on this PC, and how far its download is. Cheap to poll.",
+        "operationId": "getSpeechModel",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechModelStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/speech-model/download": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Download Speech Model",
+        "description": "Download the speech model from Hugging Face now instead of at the first transcription. Does\nnothing when it is already here or already downloading.",
+        "operationId": "downloadSpeechModel",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechModelStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -12496,6 +12795,73 @@
         ],
         "title": "EngineKey"
       },
+      "EngineModel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The value for the engine's model setting"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "context_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Tokens",
+            "description": "The most the model reads at once, when known"
+          },
+          "recommended": {
+            "type": "boolean",
+            "title": "Recommended",
+            "description": "The one to suggest; at most one, listed first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "context_tokens",
+          "recommended"
+        ],
+        "title": "EngineModel"
+      },
+      "EngineModels": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/EngineModel"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why the models could not be listed, in one sentence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "models",
+          "reason"
+        ],
+        "title": "EngineModels"
+      },
       "EnginePatch": {
         "properties": {
           "model": {
@@ -14128,6 +14494,34 @@
         ],
         "title": "MeetingStandup"
       },
+      "MeetingUsage": {
+        "properties": {
+          "total": {
+            "$ref": "#/components/schemas/UsageTotals",
+            "description": "Everything engines were asked about this meeting"
+          },
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryUsage"
+            },
+            "type": "array",
+            "title": "Summaries",
+            "description": "Each summary version whose use was counted, with its title and the check against earlier decisions. Versions edited by hand or from older versions of the app are left out"
+          },
+          "prices_checked": {
+            "type": "string",
+            "format": "date",
+            "title": "Prices Checked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "summaries",
+          "prices_checked"
+        ],
+        "title": "MeetingUsage"
+      },
       "MentionedLabel": {
         "properties": {
           "label": {
@@ -14153,6 +14547,88 @@
           "name"
         ],
         "title": "MentionedLabel"
+      },
+      "ModelUsage": {
+        "properties": {
+          "answers": {
+            "type": "integer",
+            "title": "Answers"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd",
+            "description": "US dollars, before tax"
+          },
+          "estimated": {
+            "type": "integer",
+            "title": "Estimated",
+            "description": "Answers whose cost is from the app's price list, so an estimate"
+          },
+          "reported": {
+            "type": "integer",
+            "title": "Reported",
+            "description": "Answers whose cost the service gave itself"
+          },
+          "local": {
+            "type": "integer",
+            "title": "Local",
+            "description": "Answers from an engine on this PC, which cost nothing"
+          },
+          "unpriced": {
+            "type": "integer",
+            "title": "Unpriced",
+            "description": "Answers from a service whose price the app does not know"
+          },
+          "uncounted": {
+            "type": "integer",
+            "title": "Uncounted",
+            "description": "Answers without token counts"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "engine_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Display Name",
+            "description": "The engine's name when it answered"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answers",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd",
+          "estimated",
+          "reported",
+          "local",
+          "unpriced",
+          "uncounted",
+          "engine",
+          "engine_display_name",
+          "model"
+        ],
+        "title": "ModelUsage"
       },
       "NewMeeting": {
         "properties": {
@@ -14515,6 +14991,82 @@
           "detail"
         ],
         "title": "Problem"
+      },
+      "PurposeUsage": {
+        "properties": {
+          "answers": {
+            "type": "integer",
+            "title": "Answers"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd",
+            "description": "US dollars, before tax"
+          },
+          "estimated": {
+            "type": "integer",
+            "title": "Estimated",
+            "description": "Answers whose cost is from the app's price list, so an estimate"
+          },
+          "reported": {
+            "type": "integer",
+            "title": "Reported",
+            "description": "Answers whose cost the service gave itself"
+          },
+          "local": {
+            "type": "integer",
+            "title": "Local",
+            "description": "Answers from an engine on this PC, which cost nothing"
+          },
+          "unpriced": {
+            "type": "integer",
+            "title": "Unpriced",
+            "description": "Answers from a service whose price the app does not know"
+          },
+          "uncounted": {
+            "type": "integer",
+            "title": "Uncounted",
+            "description": "Answers without token counts"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "compare",
+              "ask",
+              "code_insights"
+            ],
+            "title": "Purpose"
+          },
+          "runs": {
+            "type": "integer",
+            "title": "Runs",
+            "description": "How many summaries, comparisons, questions or code insights; one can take several answers, and a try that failed after an answer counts too"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answers",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd",
+          "estimated",
+          "reported",
+          "local",
+          "unpriced",
+          "uncounted",
+          "purpose",
+          "runs"
+        ],
+        "title": "PurposeUsage"
       },
       "Question": {
         "properties": {
@@ -17011,6 +17563,38 @@
             ],
             "title": "Download Bytes",
             "description": "Bytes the first transcription downloads once from Hugging Face (the whole model; files already there are skipped); 0 when present, null when the size is not known (a model other than the default)"
+          },
+          "downloading": {
+            "type": "boolean",
+            "title": "Downloading",
+            "description": "POST /speech-model/download is running; a transcription's own download is not shown here",
+            "default": false
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress",
+            "description": "How far that download is, null until the first bytes are counted"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the last such download failed, in one sentence"
           }
         },
         "type": "object",
@@ -17433,6 +18017,70 @@
         ],
         "title": "SummaryEdit"
       },
+      "SummaryUsage": {
+        "properties": {
+          "answers": {
+            "type": "integer",
+            "title": "Answers"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd",
+            "description": "US dollars, before tax"
+          },
+          "estimated": {
+            "type": "integer",
+            "title": "Estimated",
+            "description": "Answers whose cost is from the app's price list, so an estimate"
+          },
+          "reported": {
+            "type": "integer",
+            "title": "Reported",
+            "description": "Answers whose cost the service gave itself"
+          },
+          "local": {
+            "type": "integer",
+            "title": "Local",
+            "description": "Answers from an engine on this PC, which cost nothing"
+          },
+          "unpriced": {
+            "type": "integer",
+            "title": "Unpriced",
+            "description": "Answers from a service whose price the app does not know"
+          },
+          "uncounted": {
+            "type": "integer",
+            "title": "Uncounted",
+            "description": "Answers without token counts"
+          },
+          "summary_id": {
+            "type": "integer",
+            "title": "Summary Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answers",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd",
+          "estimated",
+          "reported",
+          "local",
+          "unpriced",
+          "uncounted",
+          "summary_id"
+        ],
+        "title": "SummaryUsage"
+      },
       "SummaryVersion": {
         "properties": {
           "id": {
@@ -17777,6 +18425,116 @@
           "text"
         ],
         "title": "TranscriptLine"
+      },
+      "Usage": {
+        "properties": {
+          "total": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelUsage"
+            },
+            "type": "array",
+            "title": "Models",
+            "description": "The most expensive first"
+          },
+          "purposes": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeUsage"
+            },
+            "type": "array",
+            "title": "Purposes"
+          },
+          "first_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First At",
+            "description": "When the first answer of all was counted, whatever the period; earlier ones, from older versions of the app, are not known. Null when none was"
+          },
+          "prices_checked": {
+            "type": "string",
+            "format": "date",
+            "title": "Prices Checked",
+            "description": "The day the app's price list was compared with the services'"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "models",
+          "purposes",
+          "first_at",
+          "prices_checked"
+        ],
+        "title": "Usage"
+      },
+      "UsageTotals": {
+        "properties": {
+          "answers": {
+            "type": "integer",
+            "title": "Answers"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd",
+            "description": "US dollars, before tax"
+          },
+          "estimated": {
+            "type": "integer",
+            "title": "Estimated",
+            "description": "Answers whose cost is from the app's price list, so an estimate"
+          },
+          "reported": {
+            "type": "integer",
+            "title": "Reported",
+            "description": "Answers whose cost the service gave itself"
+          },
+          "local": {
+            "type": "integer",
+            "title": "Local",
+            "description": "Answers from an engine on this PC, which cost nothing"
+          },
+          "unpriced": {
+            "type": "integer",
+            "title": "Unpriced",
+            "description": "Answers from a service whose price the app does not know"
+          },
+          "uncounted": {
+            "type": "integer",
+            "title": "Uncounted",
+            "description": "Answers without token counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answers",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd",
+          "estimated",
+          "reported",
+          "local",
+          "unpriced",
+          "uncounted"
+        ],
+        "title": "UsageTotals",
+        "description": "What the engines' answers used. cost_usd leaves out the answers whose price is not known, and the\ntokens leave out answers that came without counts; unpriced and uncounted say how many those are."
       },
       "ValidationIssue": {
         "properties": {

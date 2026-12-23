@@ -42,6 +42,8 @@ import type {
   Summary,
   Tag,
   Template,
+  SpeechModelStatus,
+  UsageTotals,
 } from '../api/types'
 import { daysProblem } from '../lib/retention'
 import { matchSpans, parsePhrases, type Phrase, type TextPart } from '../lib/search'
@@ -54,6 +56,7 @@ import {
   DEFAULT_RESOLVE_PROMPT,
   DEFAULT_SUMMARY_PROMPT,
   destinationKey,
+  engineModelList,
   engineStatuses,
   isLoopback,
   measuredStep,
@@ -68,7 +71,26 @@ import {
   type MockMeeting,
   type MockRepo,
   type MockSpace,
+  type MockUse,
 } from './data'
+
+const MOCK_PRICES_CHECKED = '2026-12-22'
+
+function usageTotals(uses: readonly MockUse[]): UsageTotals {
+  const sum = (of: (u: MockUse) => number) => uses.reduce((total, u) => total + of(u), 0)
+  const count = (basis: MockUse['basis']) => uses.filter((u) => u.basis === basis).length
+  return {
+    answers: uses.length,
+    input_tokens: sum((u) => u.input),
+    output_tokens: sum((u) => u.output),
+    cost_usd: sum((u) => u.cost ?? 0),
+    estimated: count('list'),
+    reported: count('reported'),
+    local: count('local'),
+    unpriced: count('unknown'),
+    uncounted: 0,
+  }
+}
 
 const STEPS = ['transcribe', 'label', 'merge', 'summarize', 'cleanup']
 /** How long a mock step takes, so progress visibly moves. */
@@ -424,9 +446,23 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       default_engine: db.settings.default_engine,
       any_ready: engines.some((e) => e.usable),
       engines,
-      speech_model: db.speechModelPresent
-        ? { present: true, download_bytes: 0 }
-        : { present: false, download_bytes: SPEECH_MODEL_BYTES },
+      speech_model: speechModel(),
+    }
+  }
+  const speechModel = (): SpeechModelStatus => {
+    const started = db.speechDownloadStarted
+    const progress = started == null ? null : (Date.now() - started) / SPEECH_DOWNLOAD_MS
+    if (progress != null && progress >= 1) {
+      db.speechModelPresent = true
+      db.speechDownloadStarted = null
+    }
+    const downloading = db.speechDownloadStarted != null
+    return {
+      present: db.speechModelPresent,
+      download_bytes: db.speechModelPresent ? 0 : SPEECH_MODEL_BYTES,
+      downloading,
+      progress: downloading ? progress : null,
+      error: db.speechModelPresent || downloading ? null : db.speechDownloadError,
     }
   }
   const engineModel = (name: EngineName) => engineOf(name).model || (name === 'claude_api' ? 'claude-sonnet' : name)
@@ -2022,6 +2058,45 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json(meetingOut(m).tags)
     }),
 
+    http.get(url('/meetings/:id/usage'), ({ params }) => {
+      if (!find(params.id)) return problem(404, `meeting ${String(params.id)} not found`)
+      const uses = db.usage.filter((u) => u.meetingId === Number(params.id))
+      const ids = [...new Set(uses.flatMap((u) => (u.summaryId == null ? [] : [u.summaryId])))]
+      return json({
+        total: usageTotals(uses),
+        summaries: ids.map((id) => ({ summary_id: id, ...usageTotals(uses.filter((u) => u.summaryId === id)) })),
+        prices_checked: MOCK_PRICES_CHECKED,
+      })
+    }),
+
+    http.get(url('/usage'), ({ request }) => {
+      const query = new URL(request.url).searchParams
+      const since = Date.parse(query.get('since') ?? '')
+      const until = Date.parse(query.get('until') ?? '')
+      // NaN compares as false, so a missing end leaves nothing out.
+      const uses = db.usage.filter((u) => !(u.at.getTime() < since) && !(u.at.getTime() >= until))
+      const nameOf = (u: MockUse) => `${u.engineName} ${u.model}`
+      const models = uses
+        .filter((u, i) => uses.findIndex((other) => nameOf(other) === nameOf(u)) === i)
+        .map((u) => ({
+          engine: u.engine,
+          engine_display_name: u.engineName,
+          model: u.model,
+          ...usageTotals(uses.filter((other) => nameOf(other) === nameOf(u))),
+        }))
+      const purposes = (['summary', 'compare', 'ask', 'code_insights'] as const).flatMap((purpose) => {
+        const group = uses.filter((u) => u.purpose === purpose)
+        return group.length > 0 ? [{ purpose, runs: new Set(group.map((u) => u.run)).size, ...usageTotals(group) }] : []
+      })
+      return json({
+        total: usageTotals(uses),
+        models: models.sort((a, b) => b.cost_usd - a.cost_usd),
+        purposes,
+        first_at: db.usage[0] ? iso(new Date(Math.min(...db.usage.map((u) => u.at.getTime())))) : null,
+        prices_checked: MOCK_PRICES_CHECKED,
+      })
+    }),
+
     http.get(url('/meetings/:id/summary'), ({ params }) => {
       const s = db.summaries.filter((x) => x.meeting_id === Number(params.id)).at(-1)
       return s ? json(summaryOut(s)) : problem(404, `meeting ${String(params.id)} has no summary yet`)
@@ -2645,6 +2720,27 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (name === 'claude_api') db.engines.claudeApi.keySet = false
       else db.engines.openai.keySet = false
       return json(engineOf(name))
+    }),
+
+    http.get(url('/engines/:name/models'), ({ params }) => {
+      const name = engineName(params.name)
+      if (!name) return problem(422, 'unknown engine')
+      const status = engineOf(name)
+      const reason =
+        db.engines.noModels[name] ??
+        (name === 'ollama' && !db.engines.ollamaRunning
+          ? `Ollama is not running at ${db.settings.ollama_url}. Start it and try again.`
+          : status.uses_key && !status.key_set && !status.is_local
+            ? `No API key is set for ${status.display_name ?? name}. Add it in settings.`
+            : null)
+      return json({ models: reason ? [] : engineModelList(db.engines, name), reason })
+    }),
+
+    http.get(url('/speech-model'), () => json(speechModel())),
+
+    http.post(url('/speech-model/download'), () => {
+      if (!db.speechModelPresent && !db.speechDownloadError) db.speechDownloadStarted ??= Date.now()
+      return json(speechModel())
     }),
 
     http.post(url('/engines/:name/test'), async ({ params }) => {

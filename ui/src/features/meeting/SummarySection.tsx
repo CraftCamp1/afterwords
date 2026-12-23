@@ -15,6 +15,7 @@ import type { MeetingState } from '../../lib/status'
 import bar from './MeetingTopBar.module.css'
 import { SectionHead } from './SectionHead'
 import head from './SectionHead.module.css'
+import { SummaryCost } from './SummaryCost'
 import styles from './SummarySection.module.css'
 import { TriggerText } from './TriggerText'
 
@@ -186,6 +187,7 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
                 }))}
               />
             )}
+            <SummaryCost meetingId={meeting.id} summary={shown} />
             {canEdit && (
               <Button ref={pencil} size="sm" variant="ghost" icon="edit" onClick={() => setEditing(true)}>
                 Edit the summary

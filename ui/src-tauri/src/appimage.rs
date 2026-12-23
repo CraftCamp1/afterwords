@@ -1,6 +1,6 @@
 //! What an AppImage's start script sets so the app finds the libraries inside the image. The service is
 //! not built with those libraries and must not see them: it uses the system's sound library, graphics
-//! driver and git.
+//! driver and git. Neither must the person's browser.
 
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};

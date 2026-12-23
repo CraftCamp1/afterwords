@@ -13,8 +13,11 @@ nothing from it: no meetings, no statistics, no crash reports.
   is carried from one meeting to the next.
 - Your notes, transcripts, summaries, action items, the search index and the settings, in one folder
   (`%LOCALAPPDATA%\MeetingNotes`, on Linux `~/.local/share/MeetingNotes`).
-- Keys, in Windows Credential Manager, or on Linux in the desktop's password store. They stay there after uninstalling: remove them in Settings
-  first, or delete the `MeetingNotes` entries there.
+- What each answer from a summary engine used: the time, the model, the number of tokens and the cost. It
+  holds no meeting text. It stays when a meeting is deleted, no longer linked to it, so the totals stay
+  right.
+- Keys, in Windows Credential Manager, or on Linux in the desktop's password store. They stay there after
+  uninstalling: remove them in Settings first, or delete the `MeetingNotes` entries there.
 
 The app does not encrypt these files itself. Anyone who can sign in to your Windows account, or who
 gets hold of the disk, can read them. Turn on device encryption (Settings > Privacy & security >
@@ -30,7 +33,8 @@ installed.
 | The new summary, as text | The summary engine you chose | Right after it is written, to give a recording you have not named a title |
 | Your question, earlier questions and answers, your notes, the summary and the transcript (or parts of it), as text | The summary engine you chose | When you ask a question about a meeting |
 | Pieces of code from folders you linked, and the summary | The summary engine you chose | Only when you press "Write code insights" |
-| A request for the speech model files | Hugging Face | Once, the first time a meeting is transcribed |
+| Your engine key, to ask which models it can use, with no meeting text | The summary engine you chose | When you save the key, and when you open the list of models |
+| A request for the speech model files | Hugging Face | Once, when you choose Download now in the setup or the first time a meeting is transcribed |
 | A request for the speaker model files | GitHub | Once, the first time you use "Label speakers" |
 | A request for the latest version number, and the installer when you choose Restart and update | GitHub | Once a day while the app runs, and when you press Check for updates |
 | Pages you export, and backups (which include the audio) | The folder or Logseq graph you chose, which may be a shared or synced drive | When you export or back up, and by itself on the backup schedule (weekly unless you change it) |

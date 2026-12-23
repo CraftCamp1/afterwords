@@ -86,24 +86,64 @@ decisions. Under the title are its tags, its series and who took part.</li>
 <picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/front-page-dark.webp"/><img src="images/guide/front-page-light.webp" width="2560" height="1600" loading="lazy" alt="The front page with the latest meetings and open action items"/></picture>
 <h2 id="before-the-first-meeting-a-summary-engine">Before the first meeting: a summary engine</h2>
 <p>The app transcribes on your PC by itself, but it needs a summary engine to write summaries and answer
-questions. The first screen asks you to choose one; you can change it later in Settings.</p>
+questions. The first screen asks you to choose one, shows the steps for it and opens each page you need
+in your browser. You can change it later in Settings.</p>
 <p><strong>Claude with your own API key</strong> (the quickest to set up, paid per use):</p>
 <ol>
-<li>Make an account in the Claude Console at <a href="https://platform.claude.com">platform.claude.com</a>.</li>
-<li>Under Billing, add credit. Use is charged from it, per meeting summarized.</li>
-<li>Under Limits, set a monthly spend limit, so a leaked key costs no more than that.</li>
-<li>Under API keys, create a key and copy it.</li>
-<li>In AfterWords, choose <strong>Claude (API key)</strong> and paste the key. It is kept in Windows Credential
-Manager (on Linux, the desktop&#x27;s password store), and the app never shows it again.</li>
+<li>
+<p>Sign in to the Claude Console at <a href="https://platform.claude.com">platform.claude.com</a>, or make an
+account. Summaries are paid for with credit there, also when you have a Claude
+subscription.</p>
+</li>
+<li>
+<p>Get credit. How depends on your Claude subscription:</p>
+<ul>
+<li><strong>Max or Ultra</strong>: the plan has monthly API credits. On claude.ai, under
+<a href="https://claude.ai/settings/billing">Billing</a>, find <strong>API credits</strong> and link your Console
+organization. You can do it once you have had the plan for 7 days.</li>
+<li><strong>Team</strong>: the plan has them too. An owner of the team links them for everyone.</li>
+<li><strong>Free, Pro, Enterprise or no subscription</strong>: under
+<a href="https://platform.claude.com/spending/billing">Billing</a>, buy credits, from 5 US dollars.</li>
+</ul>
+</li>
+<li>
+<p>Under <a href="https://platform.claude.com/spending/spend-limits">Spend limits</a>, set a monthly limit, so a
+leaked key costs no more than that.</p>
+</li>
+<li>
+<p>Under <a href="https://platform.claude.com/keys/api-keys">API keys</a>, choose <strong>Create key</strong>, and
+<strong>Somewhere else</strong> if you are asked where you will use it. You need a personal API key, not an Admin
+key, so fill in:</p>
+<ul>
+<li><strong>Name</strong>: AfterWords.</li>
+<li><strong>Expires</strong>: Never, or a date. It cannot be changed later, and after the date you need a new key.</li>
+<li><strong>Linked account</strong>: your own name, marked (you).</li>
+<li><strong>Scope</strong>: a workspace, such as the default one. A key for the whole Organization does not work in
+AfterWords.</li>
+</ul>
+<p>Copy the key at once, since it is shown only this one time.</p>
+</li>
+<li>
+<p>In AfterWords, choose <strong>Claude (API key)</strong>, paste the key and choose <strong>Save key</strong>. The app checks
+that the key works. It is kept in Windows Credential Manager (on Linux, the desktop&#x27;s
+password store), and the app never shows it again.</p>
+</li>
 </ol>
+<p><strong>OpenAI or another service</strong> (paid per use, some have a small free plan): choose the service&#x27;s button,
+OpenAI, OpenRouter, Groq or Mistral, and follow its steps to a key. When the key is saved, the app picks
+a model that suits. <strong>Another service</strong> takes the address of any service that answers like OpenAI.
+<strong>LM Studio</strong> runs on your own PC and needs no key.</p>
 <p><strong>Ollama on this PC</strong> (free, and the text never leaves the PC, but slower and it needs a strong PC):</p>
 <ol>
-<li>Install Ollama from <a href="https://ollama.com">ollama.com</a> and start it.</li>
-<li>In a terminal, pull a model, for example <code>ollama pull qwen3:14b</code>.</li>
-<li>In AfterWords, choose <strong>Ollama on this PC</strong> and type the model&#x27;s name.</li>
+<li>Install Ollama from <a href="https://ollama.com/download/windows">ollama.com</a> and open it.</li>
+<li>In Ollama, choose the model <code>qwen3:14b</code> in the list next to the message field and send it any
+message. That downloads the model, about 9 GB. In a terminal, <code>ollama pull qwen3:14b</code> does the same.</li>
+<li>In AfterWords, choose <strong>Ollama on this PC</strong>, then <strong>Check again</strong>, and pick the model.</li>
 </ol>
-<p><strong>An OpenAI-compatible service</strong>: choose it and enter the service&#x27;s address, the model and, if it
-needs one, a key. The service&#x27;s own pages say what to use.</p>
+<p><strong>The model</strong> is chosen from a list of what the service offers: click the field, or type to search.
+<strong>Test</strong> asks the model for one word, to check the key, the model and your credit.</p>
+<p>The first screen can also download the speech model (about 830 MB), so your first meeting does not have
+to wait for it.</p>
 <h2 id="record-a-meeting">Record a meeting</h2>
 <ol>
 <li>Choose <strong>New recording</strong> in the side menu. When the side menu is hidden, the button is at the top of
@@ -116,7 +156,7 @@ to keep a picture with them.</li>
 summary. The status line shows which step it is on. A recording you have not named gets a title
 from its summary; click the title to change it.</li>
 </ol>
-<p>The first recording downloads the speech model once (about 830 MB). <strong>New meeting</strong> also offers
+<p>The first recording downloads the speech model (about 830 MB) if you have not done it during the setup. <strong>New meeting</strong> also offers
 <strong>Notes only</strong>, a meeting without a recording, and <strong>From an audio file</strong>.</p>
 <p>While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
 another program, a small recording window stays on top of the screen with the same buttons. Drag it
@@ -126,6 +166,10 @@ where you want it.</p>
 <table><thead><tr><th>Tab or button</th><th>What it holds</th></tr></thead><tbody><tr><td>Summary</td><td>The summary. The pencil beside its date lets you correct it; earlier versions are kept.</td></tr><tr><td>Action items</td><td>The meeting&#x27;s action items, to tick, edit or add to.</td></tr><tr><td>Combined summary</td><td>Your notes and notes from others, combined into one text.</td></tr><tr><td>Decisions</td><td>The decisions found in the summary, to put in the decision log.</td></tr><tr><td>Standup</td><td>For a standup series: each person&#x27;s done, next and blockers, see &quot;Standup log&quot; below.</td></tr><tr><td>Code</td><td>Off until you turn it on, see &quot;Code insights&quot; below.</td></tr><tr><td>Differences</td><td>Where the notes disagree, once notes have been compared.</td></tr><tr><td>Notes</td><td>Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large.</td></tr><tr><td>Ask</td><td>Ask a question about this meeting. The answer points to the lines it builds on.</td></tr><tr><td>Transcript</td><td>Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line.</td></tr></tbody></table>
 <p><strong>Redo summary</strong> in the … menu writes a new summary, with the same or another engine. The summary
 template is edited in Settings &gt; Templates; a change applies to the next summary.</p>
+<p>Beside the date is what the summary cost, for example &quot;About $0.08&quot;. Click it to see the tokens and the
+model. Settings &gt; <strong>Usage and cost</strong> has the totals for this month, last month, this year and in all.
+&quot;About&quot; means an estimate from the service&#x27;s public prices, before tax; the service&#x27;s own bill is what
+you pay. For a service whose price AfterWords does not know, you see the tokens only.</p>
 <p><strong>Participants</strong> under the title shows who took part. Open it to give each speaker a name; a speaker
 still called &quot;Speaker 1&quot; shows as needing a name. The plus adds someone. The name then shows in the
 summary, action items and decisions too. Give two speakers the same name to make them one. If the
