@@ -20,8 +20,8 @@ LGPL = re.compile(r"\b(LGPL|GNU (Library|Lesser) General Public License)\b")
 CLASSIFIER = "License :: "
 NOT_TEXT = {".py", ".pyc", ".pyd", ".dll", ".so"}
 WINDOWS = sys.platform == "win32"
-SITE = "Lib/site-packages" if WINDOWS else "lib/python3.13/site-packages"
-PYTHON_LICENCE = "LICENSE.txt" if WINDOWS else "lib/python3.13/LICENSE.txt"
+SITE = "Lib/site-packages" if WINDOWS else "lib/python3.14/site-packages"
+PYTHON_LICENCE = "LICENSE.txt" if WINDOWS else "lib/python3.14/LICENSE.txt"
 TARGET = "x86_64-pc-windows-msvc" if WINDOWS else "x86_64-unknown-linux-gnu"
 ONNXRUNTIME = "onnxruntime.dll" if WINDOWS else "libonnxruntime.so"
 APP = "afterwords.exe" if WINDOWS else "afterwords"

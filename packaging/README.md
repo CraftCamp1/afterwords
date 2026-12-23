@@ -27,7 +27,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 
 The steps:
 
-1. Downloads the pinned python-build-standalone archive (CPython 3.13, `install_only`, x86_64
+1. Downloads the pinned python-build-standalone archive (CPython 3.14, `install_only`, x86_64
    Windows) from the project's GitHub releases into `out\downloads`, once, and checks its SHA-256
    against the value in the script.
 2. Builds the service wheel offline, with the build backend pinned by hash in

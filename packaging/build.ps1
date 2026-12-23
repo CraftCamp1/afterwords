@@ -17,10 +17,10 @@ $ProgressPreference = 'SilentlyContinue'
 
 # python-build-standalone, the same minor version as the development environment. The SHA-256 is the
 # digest GitHub lists for the release asset.
-$PythonVersion = '3.13.18'
+$PythonVersion = '3.14.10'
 $PythonRelease = '20261201'
 $PythonArchive = "cpython-$PythonVersion+$PythonRelease-x86_64-pc-windows-msvc-install_only.tar.gz"
-$PythonSha256 = 'f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10'
+$PythonSha256 = 'f47ace812a8d49a9a81e833e1b53c7115bc64d9202c71ac8a72fb20e49a68517'
 $PythonUrl = "https://github.com/astral-sh/python-build-standalone/releases/download/$PythonRelease/" +
   [uri]::EscapeDataString($PythonArchive)
 

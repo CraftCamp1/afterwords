@@ -163,7 +163,7 @@ def check_linux(runtime: Path) -> bool:
 
 
 def main(runtime: Path) -> int:
-    site = runtime / ("Lib/site-packages" if WINDOWS else "lib/python3.13/site-packages")
+    site = runtime / ("Lib/site-packages" if WINDOWS else "lib/python3.14/site-packages")
     failed = False
     present = [name for name in FORBIDDEN if (site / name).exists()]
     files = [p for p in runtime.rglob("*") if p.name.lower() in FORBIDDEN_FILES]
