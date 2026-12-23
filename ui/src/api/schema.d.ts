@@ -760,7 +760,8 @@ export interface paths {
         post: operations["addSpeakerLabels"];
         /**
          * Remove Speaker Labels
-         * @description Put the computer-audio lines back under "others" and turn labelling off for the meeting.
+         * @description Put the call's lines back under "others" and the microphone's under "me", and turn labelling
+         *     off for the meeting.
          *     Renames of the removed speakers are lost; the summary is not changed.
          */
         delete: operations["removeSpeakerLabels"];
@@ -794,6 +795,28 @@ export interface paths {
          *     being processed.
          */
         delete: operations["removeSpeaker"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/speakers/{label}/own": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Own Speaker
+         * @description Says that a voice from the person's microphone is the person, when labelling took someone
+         *     else in the room for them: the two trade lines. The summary is not changed. 409 for a voice
+         *     that is not on the microphone, or while the meeting is being processed.
+         */
+        post: operations["setOwnSpeaker"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2400,9 +2423,14 @@ export interface components {
             with_summary: boolean;
             /**
              * Other Voices
-             * @description How many people besides the person were heard; null lets the labelling find out
+             * @description How many people besides the person were in the call; null lets the labelling find out
              */
             other_voices?: number | null;
+            /**
+             * Room Voices
+             * @description How many people shared the person's microphone, besides them; null lets the labelling find out
+             */
+            room_voices?: number | null;
         };
         /** ApplyChoicesRequest */
         ApplyChoicesRequest: {
@@ -3975,6 +4003,11 @@ export interface components {
              */
             other_voices?: number | null;
             /**
+             * Room Voices
+             * @description How many people shared the person's microphone, besides them; null: labelling finds out
+             */
+            room_voices?: number | null;
+            /**
              * Recorded
              * @description False for a meeting created without a recording (createMeeting): it is done from the start and never has audio, a transcript or a process job. Always sent
              * @default true
@@ -4073,6 +4106,11 @@ export interface components {
              * @description Only until processing reaches the label step (label_speakers_editable)
              */
             label_speakers?: boolean;
+            /**
+             * Room Voices
+             * @description How many people share the person's microphone, besides them; null lets labelling find out. Only until processing reaches the label step
+             */
+            room_voices?: number | null;
             /**
              * Archived
              * @description Archive or un-archive by hand. A meeting un-archived by hand is never archived by the archive rule again
@@ -5211,6 +5249,12 @@ export interface components {
              * @default false
              */
             added: boolean;
+            /**
+             * On Mic
+             * @description Heard on the person's microphone: them or someone beside them
+             * @default false
+             */
+            on_mic: boolean;
         };
         /** SpeakerAdd */
         SpeakerAdd: {
@@ -8435,6 +8479,65 @@ export interface operations {
         };
     };
     removeSpeaker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                label: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Speaker"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    setOwnSpeaker: {
         parameters: {
             query?: never;
             header?: never;

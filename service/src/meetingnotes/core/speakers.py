@@ -1,7 +1,7 @@
 """Which speaker said each transcript segment, from the speaker turns found in the same audio."""
 
 from collections import defaultdict
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 from meetingnotes.models import ME_LABEL, OTHERS_LABEL, Segment
 from meetingnotes.ports import SpeakerTurn
@@ -15,6 +15,9 @@ SPEAKER_PREFIX = "Speaker "
 # than MIN_SPEAKER_MS in total, and less than MINOR_SHARE of what the longest one said, is not told apart.
 MIN_SPEAKER_MS = 30_000
 MINOR_SHARE = 0.1
+# The microphone also picks up a call played on loudspeakers. A voice heard there this much of its time
+# while the call had speech is the call, not someone in the room.
+ECHO_SHARE = 0.7
 
 
 def assign_speakers(
@@ -133,3 +136,54 @@ def final_labels(
         mapping[new] = f"{SPEAKER_PREFIX}{number}"
         taken.add(mapping[new])
     return [mapping[new] if new is not None else None for new in found]
+
+
+def echoed_voices(
+    segments: Sequence[Segment], found: Sequence[str | None], call: Sequence[Segment]
+) -> set[str]:
+    """The voices on the microphone that are the call coming out of the loudspeakers."""
+    spoken = _joined([(s.start_ms, s.end_ms) for s in call])
+    total: dict[str, int] = defaultdict(int)
+    during: dict[str, int] = defaultdict(int)
+    for segment, label in zip(segments, found, strict=True):
+        if label is None:
+            continue
+        total[label] += segment.end_ms - segment.start_ms
+        during[label] += sum(
+            max(min(segment.end_ms, end) - max(segment.start_ms, start), 0) for start, end in spoken
+        )
+    return {label for label, ms in total.items() if ms > 0 and during[label] >= ms * ECHO_SHARE}
+
+
+def _joined(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    joined: list[tuple[int, int]] = []
+    for start, end in sorted(spans):
+        if joined and start <= joined[-1][1]:
+            joined[-1] = (joined[-1][0], max(joined[-1][1], end))
+        else:
+            joined.append((start, end))
+    return joined
+
+
+def own_voice(
+    previous: Sequence[str | None],
+    found: Sequence[str | None],
+    weights: Sequence[int],
+    loudness: Mapping[str, float],
+) -> str | None:
+    """Which voice on the microphone is the person who recorded.
+
+    When the microphone was told apart before, the one with most of the lines that were theirs, so a
+    correction made by hand stays. Otherwise the loudest: the microphone is on their PC.
+    """
+    voices = sorted({label for label in found if label is not None})
+    if not voices:
+        return None
+    if any(label not in (None, ME_LABEL) for label in previous):
+        mine: dict[str, int] = defaultdict(int)
+        for old, new, weight in zip(previous, found, weights, strict=True):
+            if old == ME_LABEL and new is not None:
+                mine[new] += max(weight, 1)
+        if mine:
+            return max(voices, key=lambda label: mine[label])
+    return max(voices, key=lambda label: loudness.get(label, 0.0))
