@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from meetingnotes.core.prices import CallUsage
 from meetingnotes.models import Segment, Track
 
 Progress = Callable[[float], None]
@@ -74,6 +75,8 @@ class SummaryEngine(Protocol):
     model: str
     is_local: bool
     max_input_chars: int
+    # Told what each answer used, also one that is then refused as cut off or empty: it is paid for too.
+    on_usage: Callable[[CallUsage], None] | None
 
     def input_limit(self, max_output_tokens: int | None = None) -> int:
         """The input that fits with room for an answer of max_output_tokens (None: the usual room)."""

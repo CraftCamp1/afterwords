@@ -6,6 +6,13 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Each new summary shows what it cost, or its tokens when the engine runs on your PC. Settings > Usage and
+  cost has the totals for this month, last month, this year and in all, by model and by what it was for.
+  Costs marked "About" are estimates from the services' public prices; a service whose price AfterWords
+  does not know shows its tokens. Summaries made before this version are not counted.
+
 ### Changed
 
 - Quit closes the window at once, and the rest shuts down in the background. Before, a closing message
