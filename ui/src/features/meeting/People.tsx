@@ -1,12 +1,12 @@
 import { useState, type CSSProperties } from 'react'
 import { errorText } from '../../api/errors'
-import { useMeeting, usePlaySpeakerClip, useRemoveSpeaker, useRenameSpeaker } from '../../api/queries'
+import { useMeeting, usePlaySpeakerClip, useRemoveSpeaker, useRenameSpeaker, useSetOwnSpeaker } from '../../api/queries'
 import { stopClip } from '../../lib/playClip'
 import type { MeetingDetail } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
 import { personColor } from '../../lib/personColor'
-import { isRemovable, nameOf, needsName } from '../../lib/speakers'
+import { canBeOwn, isRemovable, nameOf, needsName } from '../../lib/speakers'
 import styles from './People.module.css'
 import { RemoveSpeakerDialog } from './TranscriptDrawer'
 
@@ -37,11 +37,12 @@ export function PeopleList({ meetingId, speakers }: { meetingId: number; speaker
 function Person({ meetingId, speaker }: { meetingId: number; speaker: Speaker }) {
   const rename = useRenameSpeaker(meetingId)
   const remove = useRemoveSpeaker(meetingId)
+  const own = useSetOwnSpeaker(meetingId)
   const play = usePlaySpeakerClip(meetingId)
   const hasAudio = useMeeting(meetingId).data?.meeting.has_audio ?? false
   const [removing, setRemoving] = useState(false)
   const name = nameOf(speaker)
-  const problem = rename.error ?? remove.error ?? play.error
+  const problem = rename.error ?? remove.error ?? own.error ?? play.error
 
   return (
     <div className={styles.row}>
@@ -59,6 +60,18 @@ function Person({ meetingId, speaker }: { meetingId: number; speaker: Speaker })
             title={play.isPending ? 'Stop' : 'Play a clip'}
           >
             <Icon name={play.isPending ? 'stop' : 'play'} size={14} />
+          </button>
+        )}
+        {canBeOwn(speaker) && (
+          <button
+            type="button"
+            className={cx(styles.own, 'press')}
+            disabled={own.isPending}
+            onClick={() => own.mutate(speaker.label)}
+            aria-label={`${name} is me`}
+            title="This voice is you. The two trade lines; redo the summary to correct it too."
+          >
+            This is me
           </button>
         )}
         {isRemovable(speaker) && (

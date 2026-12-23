@@ -249,6 +249,10 @@ class Meeting(BaseModel):
     other_voices: int | None = Field(
         default=None, description="How many people besides the person labelling looks for; null: it finds out"
     )
+    room_voices: int | None = Field(
+        default=None,
+        description="How many people shared the person's microphone, besides them; null: labelling finds out",
+    )
     # Fields added after the interface was built have defaults, so its existing mocks still type-check;
     # responses always carry them.
     recorded: bool = Field(
@@ -333,6 +337,7 @@ class Speaker(BaseModel):
     display_name: str | None
     is_me: bool
     added: bool = Field(False, description="Added by hand, with no lines of their own in the transcript")
+    on_mic: bool = Field(False, description="Heard on the person's microphone: them or someone beside them")
 
 
 class MentionedLabel(BaseModel):
@@ -411,6 +416,11 @@ class MeetingPatch(Request):
     engine: EngineName | MISSING = MISSING
     label_speakers: bool | MISSING = Field(
         default=MISSING, description="Only until processing reaches the label step (label_speakers_editable)"
+    )
+    room_voices: Annotated[int, Field(ge=0, le=MAX_OTHER_VOICES)] | None | MISSING = Field(
+        default=MISSING,
+        description="How many people share the person's microphone, besides them; null lets labelling find"
+        " out. Only until processing reaches the label step",
     )
     archived: bool | MISSING = Field(
         default=MISSING,
@@ -753,7 +763,14 @@ class AddSpeakerLabels(Request):
         default=None,
         ge=1,
         le=MAX_OTHER_VOICES,
-        description="How many people besides the person were heard; null lets the labelling find out",
+        description="How many people besides the person were in the call; null lets the labelling find out",
+    )
+    room_voices: int | None = Field(
+        default=None,
+        ge=0,
+        le=MAX_OTHER_VOICES,
+        description="How many people shared the person's microphone, besides them; null lets the labelling"
+        " find out",
     )
 
 

@@ -65,6 +65,8 @@ class Meeting:
     labels_reason: str | None = None
     # The voices besides the person's own that labelling looks for; None lets it find the number.
     other_voices: int | None = None
+    # The people who shared the person's microphone, besides them; None lets labelling find the number.
+    room_voices: int | None = None
     # False for a meeting made without a recording: it never has audio, a transcript or a process job.
     recorded: bool = True
     archived_at: str | None = None
@@ -158,6 +160,8 @@ class Speaker:
     is_me: bool
     # Added by hand: someone who was there without lines of their own in the transcript.
     added: bool = False
+    # Has lines from the person's own microphone: them, or someone in the same room.
+    on_mic: bool = False
 
 
 @dataclass(frozen=True)
