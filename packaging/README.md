@@ -163,8 +163,7 @@ installer goes to anyone:
 | `runtime\` | CPython with the service and the extras above |
 | `THIRD_PARTY_NOTICES.txt` | Licences of everything bundled |
 
-Left out on purpose: `transcribe` (faster-whisper brings PyAV, with GPL codecs, and ctranslate2),
-and `speakers` (torch, and pyannote needs a Hugging Face account). The own-key Claude engine, an
+The own-key Claude engine, an
 OpenAI-compatible service and Ollama work. The speech model (about 830 MB) and the speaker label models are downloaded on first use.
 
 ## Installing over an older version

@@ -105,9 +105,8 @@ const INSIGHTS_MS = 4_000
 // As the service: only matches this strong are sent for code insights.
 const STRONG_MATCH = 0.75
 const MAX_QUESTION_CHARS = 2000
-const SPEAKER_MODEL = 'pyannote/speaker-diarization-community-1'
-const OPEN_SPEAKER_MODEL = 'pyannote segmentation 3.0 + 3D-Speaker ERes2Net'
-const OPEN_SPEAKER_BYTES = 33_443_708
+const SPEAKER_MODEL = 'pyannote segmentation 3.0 + 3D-Speaker ERes2Net'
+const SPEAKER_BYTES = 33_443_708
 const EXPORT_PARTS: readonly ExportPart[] = ['summary', 'combined', 'notes', 'other_notes', 'transcript']
 const MAX_AUTHOR_CHARS = 100
 const MAX_NOTE_CHARS = 100_000
@@ -297,36 +296,17 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     return job.step === 'transcribe' || (job.step === 'label' && job.state !== 'running')
   }
 
-  const speakersStatus = () =>
-    db.settings.speaker_backend === 'pyannote'
-      ? {
-          usable: db.speakersToken,
-          reason: db.speakersToken ? null : 'No Hugging Face token is set. Set one in Settings or with `meetingnotes speakers set-token`.',
-          installed: true,
-          token_set: db.speakersToken,
-          models_present: false,
-          model: SPEAKER_MODEL,
-          model_pages: [`https://huggingface.co/${SPEAKER_MODEL}`],
-          token_page: 'https://huggingface.co/settings/tokens',
-          note: null,
-          backend: 'pyannote' as const,
-          download_bytes: 0,
-        }
-      : {
-          usable: true,
-          reason: null,
-          installed: true,
-          token_set: db.speakersToken,
-          models_present: db.speakerModelsPresent,
-          model: OPEN_SPEAKER_MODEL,
-          model_pages: [],
-          token_page: 'https://huggingface.co/settings/tokens',
-          note: db.speakerModelsPresent
-            ? 'The models are on this PC; labelling runs without the internet.'
-            : 'The first labelling downloads the speaker models once (about 33 MB, from GitHub). The audio stays on this PC.',
-          backend: 'sherpa-onnx' as const,
-          download_bytes: db.speakerModelsPresent ? 0 : OPEN_SPEAKER_BYTES,
-        }
+  const speakersStatus = () => ({
+    usable: true,
+    reason: null,
+    installed: true,
+    models_present: db.speakerModelsPresent,
+    model: SPEAKER_MODEL,
+    note: db.speakerModelsPresent
+      ? 'The models are on this PC; labelling runs without the internet.'
+      : 'The first labelling downloads the speaker models once (about 33 MB, from GitHub). The audio stays on this PC.',
+    download_bytes: db.speakerModelsPresent ? 0 : SPEAKER_BYTES,
+  })
 
   const find = (id: unknown) => db.meetings.find((m) => m.id === Number(id))
 
@@ -482,7 +462,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   /** As the service: lines come while the recording runs, a little behind. */
   const liveTranscript = (rec: NonNullable<typeof db.recording>): RecordingStatus['live_transcript'] => {
     if (rec.liveEnded) return 'ended'
-    if (!db.settings.live_transcript || db.settings.transcriber !== 'openvino' || !db.speechModelPresent) return 'off'
+    if (!db.settings.live_transcript || !db.speechModelPresent) return 'off'
     const m = find(rec.meetingId)
     const elapsed = ((rec.pausedAt ?? Date.now()) - rec.startedAt - rec.pausedMs) / 1000
     for (const [at, track, text] of m ? LIVE_LINES.slice(m.segments.length) : []) {
@@ -523,7 +503,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   }
 
   const downloadsSpeakerModels = (job: Job) =>
-    job.step === 'label' && db.settings.speaker_backend !== 'pyannote' && !db.speakerModelsPresent
+    job.step === 'label' && !db.speakerModelsPresent
 
   const canStop = (job: Job) =>
     job.kind === 'process' && job.step === 'transcribe' && (job.state === 'queued' || job.state === 'running')
@@ -2339,19 +2319,6 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     }),
 
     http.get(url('/speakers'), () => json(speakersStatus())),
-
-    http.put(url('/speakers/token'), async ({ request }) => {
-      const body = (await request.json()) as { token?: string }
-      if (!/^hf_[A-Za-z0-9]{8,250}$/.test(body.token ?? ''))
-        return json({ detail: [{ loc: ['body', 'token'], msg: 'Value error, a Hugging Face token starts with hf_', type: 'value_error' }] }, 422)
-      db.speakersToken = true
-      return json(speakersStatus())
-    }),
-
-    http.delete(url('/speakers/token'), () => {
-      db.speakersToken = false
-      return json(speakersStatus())
-    }),
 
     http.get(url('/spaces'), () => json(db.spaces.map(spaceOut))),
 

@@ -23,8 +23,7 @@ appimage_runtime_sha256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a
 apprun_sha256=f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f
 python_url="https://github.com/astral-sh/python-build-standalone/releases/download/$python_release/${python_archive/+/%2B}"
 
-# transcribe (PyAV with GPL codecs) and speakers (torch, needs an account) stay out, as on Windows.
-# audio holds nothing for Linux: the recorder uses the system's libpulse.
+# The extra audio holds nothing for Linux: the recorder uses the system's libpulse.
 extras=(openvino secrets claude-api)
 
 linux="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

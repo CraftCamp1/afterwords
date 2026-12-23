@@ -42,7 +42,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 
 # service/
-uv sync --frozen --extra audio --extra transcribe --extra openvino --extra claude-api --extra secrets
+uv sync --frozen --extra audio --extra openvino --extra claude-api --extra secrets
 uv run --frozen ruff check src tests
 uv run --frozen pytest -q
 ```
