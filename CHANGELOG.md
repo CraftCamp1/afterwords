@@ -11,6 +11,11 @@ What changed in each release of AfterWords, newest first. The format follows
 - Quit closes the window at once, and the rest shuts down in the background. Before, a closing message
   with grey placeholder lines showed over the page. Installing an update and other waits show the logo.
 
+### Fixed
+
+- A recording without a name gets its title from the summary also with models that think before they
+  answer, such as OpenAI's reasoning models. Before, those recordings often kept the date as their title.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

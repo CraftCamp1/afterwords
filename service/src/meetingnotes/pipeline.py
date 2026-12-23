@@ -279,10 +279,9 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     log.info("meeting %d summarized with %s (%d chars)", meeting_id, engine.name, len(body))
     if titles.is_default(meeting.title):
         try:
+            # No cap on the answer: a thinking model spends it before it writes, and gives no title.
             answer = engine.complete(
-                system=titles.TITLE_SYSTEM,
-                user=titles.title_message(body),
-                max_output_tokens=titles.OUTPUT_TOKENS,
+                system=titles.TITLE_SYSTEM, user=titles.title_message(body, engine.input_limit())
             )
             title = titles.parse(answer)
             named = title is not None and store.replace_title(ctx.conn, meeting_id, meeting.title, title)
