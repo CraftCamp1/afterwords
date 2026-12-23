@@ -39,7 +39,14 @@ from meetingnotes.models import (
     Segment,
     Track,
 )
-from meetingnotes.ports import Diarizer, Progress, SummaryEngine, TrackTranscript, Transcriber
+from meetingnotes.ports import (
+    Diarizer,
+    LiveTranscriber,
+    Progress,
+    SummaryEngine,
+    TrackTranscript,
+    Transcriber,
+)
 
 log = logging.getLogger(__name__)
 
@@ -164,20 +171,39 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         store.update_meeting(ctx.conn, meeting_id, language=language)
 
     hotwords = store.get_words(ctx.conn)
+    # Only a transcriber that can follow a recording can also start inside a track.
+    follows = isinstance(ctx.transcriber, LiveTranscriber)
+    live = store.live_transcript(ctx.conn, meeting_id) if follows else None
+    done_ms = {"mic": live.mic_ms, "system": live.system_ms} if live else {}
     count = len(existing)
     for i, (track, path) in enumerate(existing.items()):
 
         def track_progress(p: float, i: int = i) -> None:
             on_progress((i + min(max(p, 0.0), 1.0)) / count)
 
-        result = ctx.transcriber.transcribe(
-            path, track, language=language, hotwords=hotwords, on_progress=track_progress
+        # What was written while recording is kept. Lines from after it are of a run that was cut off.
+        until = done_ms.get(track, 0)
+        kept = (
+            [s for s in store.get_segments(ctx.conn, meeting_id, track=track) if s.start_ms < until]
+            if until
+            else []
         )
-        store.replace_segments(ctx.conn, meeting_id, result.segments, track=track)
-        log.info("meeting %d track %s: %d segments", meeting_id, track, len(result.segments))
+        start = {"start_s": until / 1000} if until else {}
+        result = ctx.transcriber.transcribe(
+            path, track, language=language, hotwords=hotwords, on_progress=track_progress, **start
+        )
+        store.replace_segments(ctx.conn, meeting_id, kept + result.segments, track=track)
+        log.info(
+            "meeting %d track %s: %d segments, %d of them from while recording",
+            meeting_id,
+            track,
+            len(kept) + len(result.segments),
+            len(kept),
+        )
 
     delete_after = ctx.now() + timedelta(hours=ctx.settings.audio_retention_hours)
     store.update_meeting(ctx.conn, meeting_id, audio_delete_after=iso(delete_after))
+    store.forget_live_transcript(ctx.conn, meeting_id)
     on_progress(1.0)
 
 
@@ -381,10 +407,9 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     log.info("meeting %d summarized with %s (%d chars)", meeting_id, engine.name, len(body))
     if titles.is_default(meeting.title):
         try:
+            # No cap on the answer: a thinking model spends it before it writes, and gives no title.
             answer = engine.complete(
-                system=titles.TITLE_SYSTEM,
-                user=titles.title_message(body),
-                max_output_tokens=titles.OUTPUT_TOKENS,
+                system=titles.TITLE_SYSTEM, user=titles.title_message(body, engine.input_limit())
             )
             title = titles.parse(answer)
             named = title is not None and store.replace_title(ctx.conn, meeting_id, meeting.title, title)

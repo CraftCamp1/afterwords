@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from fakes import SECRET_SPEECH, SECRET_SUMMARY, FakeEngine, make_deps
+from fakes import SECRET_SPEECH, SECRET_SUMMARY, FakeEngine, make_deps, queue_wav_meeting
 from meetingnotes import app, store
 from meetingnotes.models import STEPS
 from test_api import add_meeting, client_for, client_with_worker, wait_for_status
@@ -710,3 +710,21 @@ def test_a_failed_redo_shows_on_the_meetings_job_and_the_meeting_stays_done(tmp_
         assert meeting["status"] == "done"
         assert meeting["job"]["kind"] == "redo" and meeting["job"]["error"] == "RuntimeError"
         assert client.get(f"/meetings/{meeting_id}/summary").json()["body_markdown"] == SECRET_SUMMARY
+
+
+def test_a_waiting_transcription_is_stopped_and_queued_again(deps):
+    conn = deps.connect()
+    try:
+        meeting, _ = queue_wav_meeting(deps, conn)
+    finally:
+        conn.close()
+    with client_for(deps) as client:
+        job = client.get(f"/meetings/{meeting.id}").json()["meeting"]["job"]
+        assert (job["can_stop"], job["stopped"]) == (True, False)
+        stopped = client.post(f"/meetings/{meeting.id}/stop-transcription").json()
+        assert (stopped["state"], stopped["stopped"], stopped["can_stop"]) == ("failed", True, False)
+        assert client.post(f"/meetings/{meeting.id}/stop-transcription").status_code == 409
+        assert client.get(f"/meetings/{meeting.id}").json()["meeting"]["has_audio"] is True
+        again = client.post(f"/meetings/{meeting.id}/retry").json()
+        assert (again["state"], again["stopped"], again["can_stop"]) == ("queued", False, True)
+        assert client.post("/meetings/99/stop-transcription").status_code == 404

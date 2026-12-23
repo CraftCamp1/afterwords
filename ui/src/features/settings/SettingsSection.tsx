@@ -13,6 +13,8 @@ export interface Draft {
   set: <K extends SettingsKey>(key: K, value: Settings[K]) => void
   /** For choices: saved at once. */
   choose: <K extends SettingsKey>(key: K, value: Settings[K]) => void
+  /** One choice that sets several keys, saved at once. */
+  chooseAll: (values: Partial<Settings>) => void
   /** Saves what waits, for blur. */
   commit: () => void
   /** Drops a change that may not be saved, such as a number out of range. */
@@ -69,18 +71,21 @@ export function SettingsSection({ id, title, description, settings, keys, childr
   // The waiting save runs with the draft of the latest render.
   const typing = useTypingSave(() => save(draft))
 
+  const chooseAll = (values: Partial<Settings>) => {
+    const next = { ...draft, ...values }
+    setDraft(next)
+    typing.cancel()
+    save(next)
+  }
+
   const api: Draft = {
     get: (key) => draft[key] ?? settings[key],
     set: (key, value) => {
       setDraft({ ...draft, [key]: value })
       typing.schedule()
     },
-    choose: (key, value) => {
-      const next = { ...draft, [key]: value }
-      setDraft(next)
-      typing.cancel()
-      save(next)
-    },
+    choose: (key, value) => chooseAll({ [key]: value }),
+    chooseAll,
     commit: typing.flush,
     discard: (key) => {
       typing.cancel()

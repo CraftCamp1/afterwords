@@ -305,10 +305,13 @@ def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> i
     shown = [s for s in standing if engine.is_local or allowed(s[2])][: text.MAX_JUDGED]
     answers: dict[int, tuple[text.Judged, int | None]] = {}
     if lines and shown:
+        user = text.judge_message([c.text for c in lines], [body for _, body, _ in shown])
+        # No cap on the answer when the input fits: a thinking model spends it before it writes.
+        fits = len(text.JUDGE_SYSTEM) + len(user) <= engine.input_limit()
         reply = engine.complete(
             system=text.JUDGE_SYSTEM,
-            user=text.judge_message([c.text for c in lines], [body for _, body, _ in shown]),
-            max_output_tokens=text.MAX_JUDGED * 12,
+            user=user,
+            max_output_tokens=None if fits else text.MAX_JUDGED * 12,
         )
         answers = text.parse_judgement(reply, len(lines), len(shown))
     # "new" is only known when the engine saw every standing decision.
