@@ -1,8 +1,7 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { useUsage } from '../../api/queries'
 import type { Usage } from '../../api/types'
 import { ErrorState, Loading } from '../../components/States'
-import { cx } from '../../lib/cx'
 import { formatDate } from '../../lib/format'
 import {
   averageText,
@@ -17,7 +16,7 @@ import {
   type PeriodId,
 } from '../../lib/usage'
 import { useToday } from '../../lib/useToday'
-import controls from '../../styles/controls.module.css'
+import { SelectField } from './fields'
 import page from './SettingsPage.module.css'
 import styles from './UsageSettings.module.css'
 
@@ -27,6 +26,7 @@ export function UsageSettings() {
   const today = useToday()
   const all = periods(today)
   const period = all.find((p) => p.id === chosen) ?? all[0]
+  const total = useUsage(period).data?.total
   return (
     <section id="usage" className={page.section} aria-labelledby="usage-title">
       <h2 id="usage-title" className={page.sectionTitle} tabIndex={-1}>
@@ -36,39 +36,25 @@ export function UsageSettings() {
         What your summary engines have used. Services charge by the token, a short piece of text: for the tokens
         sent to them and for the ones they write, a model’s own thinking included.
       </p>
-      <fieldset className={styles.periods}>
-        <legend className="visually-hidden">Period</legend>
-        {all.map((p) => (
-          <PeriodCard key={p.id} period={p} chosen={p.id === chosen} onChoose={() => setChosen(p.id)} />
-        ))}
-      </fieldset>
-      {period && <Details period={period} />}
+      {/* The amount is outside the details, so a screen reader hears it change with the period. */}
+      <div className={styles.period}>
+        <SelectField
+          label="Period"
+          value={chosen}
+          onChange={(id) => setChosen(id as PeriodId)}
+          options={all.map((p) => ({ value: p.id, label: p.label }))}
+        />
+      </div>
+      <p className={styles.total} role="status">
+        {total && (
+          <>
+            <span className={styles.amount}>{costText(total)}</span>
+            <span className={styles.quiet}>{tokensText(total)}</span>
+          </>
+        )}
+      </p>
+      <Details period={period} />
     </section>
-  )
-}
-
-function PeriodCard({ period, chosen, onChoose }: { period: Period; chosen: boolean; onChoose: () => void }) {
-  const total = useUsage(period).data?.total
-  const id = useId()
-  return (
-    <label className={cx(styles.period, chosen && styles.chosen)}>
-      <input
-        type="radio"
-        className={controls.radio}
-        name="usage-period"
-        checked={chosen}
-        onChange={onChoose}
-        aria-labelledby={`${id}-name`}
-        aria-describedby={`${id}-cost ${id}-tokens`}
-      />
-      <span id={`${id}-name`}>{period.label}</span>
-      <span id={`${id}-cost`} className={styles.amount}>
-        {total ? costText(total) : '…'}
-      </span>
-      <span id={`${id}-tokens`} className={styles.quiet}>
-        {total ? tokensText(total) : ''}
-      </span>
-    </label>
   )
 }
 

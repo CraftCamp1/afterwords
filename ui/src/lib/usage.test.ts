@@ -71,7 +71,7 @@ describe('cost in words', () => {
 describe('periods', () => {
   it('go by the calendar month and year, also in January', () => {
     const [month, last, year, all] = periods(new Date(2027, 0, 15, 13, 5))
-    expect([month?.since, month?.until]).toEqual([new Date(2027, 0, 1), null])
+    expect([month.since, month.until]).toEqual([new Date(2027, 0, 1), null])
     expect([last?.since, last?.until]).toEqual([new Date(2026, 11, 1), new Date(2027, 0, 1)])
     expect([year?.since, year?.until]).toEqual([new Date(2027, 0, 1), null])
     expect([all?.since, all?.until]).toEqual([null, null])

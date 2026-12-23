@@ -41,21 +41,24 @@ function renderApp(hash: string, prepare?: (db: Db) => void, scenario: Scenario 
 const summary = () => screen.findByRole('region', { name: 'Summary' })
 
 describe('usage and cost in settings', () => {
-  it('shows a total for each period and the details of the chosen one', async () => {
+  it('shows the total and the details of the chosen period', async () => {
     const user = renderApp('#/settings/usage')
     const section = await screen.findByRole('region', { name: 'Usage and cost' })
-    const month = await within(section).findByRole('radio', { name: 'This month' })
-    expect(month).toBeChecked()
-    await waitFor(() => expect(month).toHaveAccessibleDescription(/^About \$\d+\.\d\d [\d,]+ tokens$/))
+    const period = within(section).getByRole('combobox', { name: 'Period' })
+    expect(period).toHaveDisplayValue('This month')
+    const total = await within(section).findByText(/^About \$\d+\.\d\d$/, { selector: '[role=status] *' })
+    const thisMonth = total.parentElement?.textContent
+    expect(thisMonth).toMatch(/^About \$\d+\.\d\d[\d,]+ tokens$/)
     const models = await within(section).findByRole('table', { name: 'By model' })
     expect(within(models).getByRole('row', { name: /^example-large/ })).toHaveTextContent('Price not known')
     expect(within(models).getByRole('row', { name: /^qwen3/ })).toHaveTextContent('No charge')
     expect(within(section).getByText('1 request has no known price and is not in the amount.')).toBeVisible()
 
-    await user.click(within(section).getByRole('radio', { name: 'Last month' }))
+    await user.selectOptions(period, 'Last month')
     await waitFor(() => expect(within(section).queryByRole('row', { name: /^example-large/ })).toBeNull())
     const purposes = await within(section).findByRole('table', { name: 'By what it was for' })
     expect(within(purposes).getByRole('row', { name: /^Questions/ })).toHaveTextContent('4')
+    expect(within(section).getByText(/tokens$/, { selector: '[role=status] *' }).parentElement?.textContent).not.toBe(thisMonth)
   })
 
   it('says so when nothing is counted yet', async () => {

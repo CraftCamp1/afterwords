@@ -62,7 +62,7 @@ export interface Period {
 }
 
 /** Calendar periods in the PC's own time zone, as the services' bills go by month. */
-export function periods(today: Date): Period[] {
+export function periods(today: Date): [Period, ...Period[]] {
   const y = today.getFullYear()
   const m = today.getMonth()
   return [
