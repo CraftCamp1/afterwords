@@ -8,6 +8,9 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ### Added
 
+- The transcript is written while you record, about half a minute behind, once the speech model is on the
+  PC. It stays on the PC. A PC that cannot keep up stops trying and writes the rest afterwards. Settings >
+  Transcription turns it off.
 - **Stop transcribing** on a meeting that is being transcribed or waits for it. The recording is kept, and
   **Transcribe now** starts it again later.
 - While transcribing, the meeting page says about how long is left.

@@ -91,6 +91,16 @@ class Segment:
 
 
 @dataclass(frozen=True)
+class LiveTranscript:
+    """How far a recording is transcribed while it runs."""
+
+    state: Literal["on", "off"]
+    mic_ms: int
+    system_ms: int
+    busy: bool
+
+
+@dataclass(frozen=True)
 class Job:
     id: int
     meeting_id: int

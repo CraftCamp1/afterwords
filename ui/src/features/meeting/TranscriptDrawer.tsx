@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef } from 'react'
 import { errorText } from '../../api/errors'
 import { useMeeting, useRemoveSpeaker, useTranscript } from '../../api/queries'
-import type { Job, Meeting, Speaker } from '../../api/types'
+import type { Job, Meeting, RecordingStatus, Speaker } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { Icon } from '../../components/Icon'
@@ -22,12 +22,14 @@ interface Props {
   focusLine: number | null
   searchPhrases: readonly Phrase[]
   liveJob: Job | undefined
+  /** How the transcript of a running recording comes along; an older service does not say. */
+  live?: RecordingStatus['live_transcript']
   /** Lies over the page (narrow window) instead of beside it. */
   overlay: boolean
   onClose: () => void
 }
 
-export function TranscriptDrawer({ meetingId, focusLine, searchPhrases, liveJob, overlay, onClose }: Props) {
+export function TranscriptDrawer({ meetingId, focusLine, searchPhrases, liveJob, live, overlay, onClose }: Props) {
   const detail = useMeeting(meetingId)
   const ref = useRef<HTMLElement>(null)
   const onCloseRef = useRef(onClose)
@@ -73,6 +75,7 @@ export function TranscriptDrawer({ meetingId, focusLine, searchPhrases, liveJob,
         focusLine={focusLine}
         searchPhrases={searchPhrases}
         liveJob={liveJob}
+        live={live}
         onClose={close}
       />
     </aside>
@@ -85,11 +88,15 @@ function Content({
   focusLine,
   searchPhrases,
   liveJob,
+  live,
   onClose,
 }: Omit<Props, 'meetingId' | 'overlay'> & { meeting: Meeting; recording: boolean }) {
-  const transcript = useTranscript(meeting.id, !recording)
+  const transcript = useTranscript(meeting.id, true)
   const state = meetingState(meeting, liveJob)
   const speakers = transcript.data?.speakers ?? []
+  const job = liveJob ?? meeting.job
+  // Lines from while recording are there before the transcribe step has done the rest.
+  const unfinished = job?.kind === 'process' && job.step === 'transcribe' && job.state !== 'done'
 
   return (
     <>
@@ -115,7 +122,11 @@ function Content({
           <SpeakerLabels meeting={meeting} state={state} />
         </div>
         {recording ? (
-          <p className={styles.note}>The transcript is written after you stop recording.</p>
+          <LiveLines
+            live={live}
+            segments={transcript.data?.segments ?? []}
+            searchPhrases={searchPhrases}
+          />
         ) : transcript.isPending ? (
           <Loading label="Loading the transcript" />
         ) : transcript.isError ? (
@@ -129,9 +140,45 @@ function Content({
                 : 'The transcript appears here when transcription is done.'}
           </p>
         ) : (
-          <Lines segments={transcript.data.segments} focusLine={focusLine} searchPhrases={searchPhrases} />
+          <>
+            {unfinished && <p className={styles.note}>The rest of the recording is still to be transcribed.</p>}
+            <Lines segments={transcript.data.segments} focusLine={focusLine} searchPhrases={searchPhrases} />
+          </>
         )}
       </div>
+    </>
+  )
+}
+
+const LIVE_NOTES: Record<NonNullable<Props['live']>, string> = {
+  off: 'The transcript is written after you stop recording.',
+  starting: 'The transcript appears here while you record, about half a minute behind.',
+  on: 'Live, about half a minute behind. The last part is added after you stop.',
+  ended: 'This PC could not keep up with the recording. The rest is written after you stop.',
+}
+
+/** The transcript of a running recording. It follows the newest line unless the person scrolled up. */
+function LiveLines({ live = 'off', segments, searchPhrases }: Pick<Props, 'live' | 'searchPhrases'> & { segments: readonly Line[] }) {
+  const end = useRef<HTMLDivElement>(null)
+  const following = useRef(true)
+  useEffect(() => {
+    const pane = end.current ? scrollPane(end.current) : null
+    if (!pane) return
+    const onScroll = () => {
+      following.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 40
+    }
+    pane.addEventListener('scroll', onScroll)
+    return () => pane.removeEventListener('scroll', onScroll)
+  }, [])
+  useEffect(() => {
+    const pane = end.current ? scrollPane(end.current) : null
+    if (pane && following.current) pane.scrollTop = pane.scrollHeight
+  }, [segments.length])
+  return (
+    <>
+      <p className={styles.note}>{LIVE_NOTES[live]}</p>
+      {segments.length > 0 && <Lines segments={segments} focusLine={null} searchPhrases={searchPhrases} />}
+      <div ref={end} />
     </>
   )
 }
@@ -198,10 +245,15 @@ function Lines({
   )
 }
 
+function scrollPane(inside: HTMLElement): HTMLElement | null {
+  let pane = inside.parentElement
+  while (pane && !/(auto|scroll)/.test(getComputedStyle(pane).overflowY)) pane = pane.parentElement
+  return pane
+}
+
 /** Scrolls only the drawer; scrollIntoView would move the whole window too. */
 function scrollToMiddle(line: HTMLElement) {
-  let pane = line.parentElement
-  while (pane && !/(auto|scroll)/.test(getComputedStyle(pane).overflowY)) pane = pane.parentElement
+  const pane = scrollPane(line)
   if (!pane) return
   const offset = line.getBoundingClientRect().top - pane.getBoundingClientRect().top
   pane.scrollTop += offset - (pane.clientHeight - line.offsetHeight) / 2
