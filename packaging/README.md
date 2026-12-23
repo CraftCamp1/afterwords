@@ -72,16 +72,23 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
    `ui/src-tauri/tauri.conf.json`, `ui/src-tauri/Cargo.toml` and `ui/src-tauri/Cargo.lock` (the
    `meetingnotes-shell` package; the build stops if it was missed), and move the "Unreleased" notes in
    `CHANGELOG.md` under a heading for it with the date, such as `## [0.2.0] - 2027-01-15`.
-2. Run the checks under "Before each shared build" below.
-3. Merge `dev` into `main`, tag that commit (`git tag v0.2.0`) and push the tag.
-4. The workflow checks that the tag is on `main` and matches the versions and the changelog, runs
+2. Compare `README.md`, `GUIDE.md` and the download page (`site/`) with the changelog section for this
+   version, and update what no longer fits, on `dev`: the text, the privacy table on the page (from
+   `PRIVACY.md`), and the pictures when the app looks different. The commands are `docs:images`,
+   `site:images` and `site:guide`, see `ui/README.md`.
+3. Run the checks under "Before each shared build" below.
+4. Merge `dev` into `main`, tag that commit (`git tag v0.2.0`) and push the tag.
+5. The workflow checks that the tag is on `main` and matches the versions and the changelog, runs
    `build.ps1` on a Windows runner, writes `SHA256SUMS.txt`, tests the installer (below), signs it with
    the updater key, writes `latest.json`, attests the installer's build provenance and opens a draft
    release with the changelog section as its notes.
-5. Install the draft's installer on a clean PC, then publish the release. Publish it as a normal
+6. Install the draft's installer on a clean PC, then publish the release. Publish it as a normal
    release, not a pre-release: installed apps read `latest.json` from the latest release, and GitHub
    leaves pre-releases out of that.
-6. Check the attestation: `gh attestation verify AfterWords_0.2.0_x64-setup.exe --repo miapb/afterwords`.
+7. Check the attestation: `gh attestation verify AfterWords_0.2.0_x64-setup.exe --repo miapb/afterwords`.
+8. Publishing also puts the download page online from `main` (`.github/workflows/pages.yml`). Check that
+   the run went through and open <https://miapb.github.io/afterwords/>. To update the page between
+   releases, start the Download page workflow by hand, on `main`.
 
 ### The installer test
 

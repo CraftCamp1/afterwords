@@ -1,14 +1,14 @@
 name: Download page
 
 # Puts site/ from main on GitHub Pages: https://miapb.github.io/afterwords/
-# It runs only when the maintainer starts it (Actions > Download page > Run workflow), so merging a
-# change to site/ never puts it online by itself. It takes the page from main whichever branch it is
-# started on, so the guide and the privacy text describe the released app and not what is being built on
-# dev. Before the first run, choose "GitHub Actions" as the source under Settings > Pages.
-#
-# The download button needs no run after a release: the page asks GitHub for the newest installer. Run it
-# to bring the guide and the pictures up to date.
+# It runs when a release is published, and when the maintainer starts it (Actions > Download page > Run
+# workflow), so merging a change to site/ never puts it online by itself. It takes the page from main
+# whichever branch it is started on, so the guide and the privacy text describe the released app and not
+# what is being built on dev. Before the first run, choose "GitHub Actions" as the source under
+# Settings > Pages.
 on:
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -19,7 +19,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A release runs on its tag, and the github-pages environment only accepts branches. So a release starts
+  # this workflow again, on main.
+  start:
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   deploy:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
