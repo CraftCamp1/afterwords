@@ -245,6 +245,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     labels_state: m.labels_state,
     labels_reason: m.labels_reason,
     other_voices: m.other_voices ?? null,
+    room_voices: m.room_voices ?? null,
     label_speakers_editable: labelsEditable(m),
     has_audio: m.has_audio,
     series_id: m.series_id ?? null,
@@ -1007,17 +1008,21 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     bump()
   }
 
-  /** Mock labelling: computer-audio lines take turns between two voices. */
+  /** Mock labelling: the call's lines take turns between two voices, and so do the microphone's when
+   *  someone else was in the room. */
   const finishLabels = (job: Job) => {
     const meeting = find(job.meeting_id)
     if (!meeting) return
     let turn = 0
+    let own = 0
     for (const segment of meeting.segments) {
-      if (segment.track !== 'system') continue
-      segment.speaker = `Speaker ${(turn++ % 2) + 1}`
+      if (segment.track === 'system') segment.speaker = `Speaker ${(turn++ % 2) + 1}`
+      else if (meeting.room_voices) segment.speaker = own++ % 2 ? 'Speaker 3' : 'me'
     }
+    if (own > 1 && !meeting.speakers.some((s) => s.label === 'Speaker 3'))
+      meeting.speakers.push({ label: 'Speaker 3', display_name: null, is_me: false, added: false, on_mic: true })
     for (const label of ['Speaker 1', 'Speaker 2']) {
-      if (!meeting.speakers.some((s) => s.label === label)) meeting.speakers.push({ label, display_name: null, is_me: false, added: false })
+      if (!meeting.speakers.some((s) => s.label === label)) meeting.speakers.push({ label, display_name: null, is_me: false, added: false, on_mic: false })
     }
     meeting.status = 'done'
     meeting.label_speakers = true
@@ -1918,7 +1923,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
       const body = (await request.json()) as Partial<
-        Pick<MockMeeting, 'title' | 'space' | 'engine' | 'started_at' | 'label_speakers' | 'keep'> & { archived: boolean }
+        Pick<MockMeeting, 'title' | 'space' | 'engine' | 'started_at' | 'label_speakers' | 'room_voices' | 'keep'> & { archived: boolean }
       >
       if (db.noRetention && (body.archived !== undefined || body.keep !== undefined)) {
         return json({ detail: [{ loc: ['body', 'archived'], msg: 'Extra inputs are not permitted', type: 'extra_forbidden' }] }, 422)
@@ -1931,6 +1936,10 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (body.label_speakers !== undefined) {
         if (!labelsEditable(m)) return problem(409, `meeting ${m.id} is past the label step; add speaker labels instead`)
         m.label_speakers = body.label_speakers
+      }
+      if (body.room_voices !== undefined) {
+        if (!labelsEditable(m)) return problem(409, `meeting ${m.id} is past the label step; add speaker labels instead`)
+        m.room_voices = body.room_voices
       }
       if (body.title !== undefined) {
         if (!body.title.trim()) return json({ detail: [{ loc: ['body', 'title'], msg: 'String should have at least 1 character', type: 'string_too_short' }] }, 422)
@@ -2093,6 +2102,25 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json({ segments, text: segments.map((s) => `${s.speaker ?? ''}: ${s.text}`).join('\n'), speakers: m.speakers })
     }),
 
+    http.post(url('/meetings/:id/speakers/:label/own'), ({ params }) => {
+      const m = find(params.id)
+      const speaker = m?.speakers.find((s) => s.label === params.label)
+      const me = m?.speakers.find((s) => s.is_me)
+      if (!m || !speaker) return problem(404, `meeting ${String(params.id)} has no such speaker`)
+      if (!me || !speaker.on_mic || speaker.is_me) return problem(409, 'only a voice heard on your microphone can be you')
+      let n = 1
+      while (m.speakers.some((s) => s.label === `Speaker ${n}`)) n += 1
+      const other = `Speaker ${n}`
+      for (const segment of m.segments) {
+        if (segment.speaker === me.label) segment.speaker = other
+        else if (segment.speaker === speaker.label) segment.speaker = me.label
+      }
+      m.speakers = [...m.speakers.filter((s) => s !== speaker), { label: other, display_name: null, is_me: false, added: false, on_mic: true }]
+      m.aliases = { ...m.aliases, [speaker.label]: me.label }
+      bump()
+      return json(m.speakers)
+    }),
+
     http.get(url('/meetings/:id/speakers/:label/clip'), ({ params }) => {
       const m = find(params.id)
       const speaker = m?.speakers.find((s) => s.label === params.label)
@@ -2141,7 +2169,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         return problem(409, 'the meeting already has someone of that name')
       let n = 1
       while (m.speakers.some((s) => s.label === `Added ${n}`)) n += 1
-      m.speakers.push({ label: `Added ${n}`, display_name: name.trim(), is_me: false, added: true })
+      m.speakers.push({ label: `Added ${n}`, display_name: name.trim(), is_me: false, added: true, on_mic: false })
       return json(m.speakers, 201)
     }),
 
@@ -2153,14 +2181,14 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const lines = m.segments.filter((s) => s.speaker === speaker.label)
       for (const segment of lines) segment.speaker = 'others'
       m.speakers = m.speakers.filter((s) => s !== speaker)
-      if (lines.length > 0 && !m.speakers.some((s) => s.label === 'others')) m.speakers.push({ label: 'others', display_name: null, is_me: false, added: false })
+      if (lines.length > 0 && !m.speakers.some((s) => s.label === 'others')) m.speakers.push({ label: 'others', display_name: null, is_me: false, added: false, on_mic: false })
       return json(m.speakers)
     }),
 
     http.post(url('/meetings/:id/speaker-labels'), async ({ params, request }) => {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
-      const body = (await request.json().catch(() => null)) as { with_summary?: boolean; other_voices?: number | null } | null
+      const body = (await request.json().catch(() => null)) as { with_summary?: boolean; other_voices?: number | null; room_voices?: number | null } | null
       const last = latestJob(m.id)
       if (m.status !== 'done' || last?.state === 'running' || last?.state === 'queued')
         return problem(409, `meeting ${m.id} is not processed yet`)
@@ -2170,6 +2198,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const job = newJob(m.id, { kind: 'label', step: 'label', with_summary: withSummary, step_count: withSummary ? 3 : 2 })
       m.status = 'queued'
       m.other_voices = body?.other_voices ?? null
+      m.room_voices = body?.room_voices ?? null
       bump()
       return json(job, 202)
     }),
@@ -2180,10 +2209,10 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const last = latestJob(m.id)
       if (last?.state === 'running' || last?.state === 'queued') return problem(409, `meeting ${m.id} has a job running`)
       for (const segment of m.segments) {
-        if (segment.track === 'system') segment.speaker = 'others'
+        segment.speaker = segment.track === 'system' ? 'others' : 'me'
       }
       m.speakers = m.speakers.filter((s) => !s.label.startsWith('Speaker'))
-      if (!m.speakers.some((s) => s.label === 'others')) m.speakers.push({ label: 'others', display_name: null, is_me: false, added: false })
+      if (!m.speakers.some((s) => s.label === 'others')) m.speakers.push({ label: 'others', display_name: null, is_me: false, added: false, on_mic: false })
       m.label_speakers = false
       m.labels_state = null
       m.labels_reason = null

@@ -3,7 +3,9 @@
 import logging
 import sqlite3
 
+import numpy as np
 import pytest
+import soundfile as sf
 
 from fakes import SECRET_SPEECH, FakeDiarizer, FakeEngine, FakeTranscriber, make_ctx, summary_count, write_wav
 from meetingnotes import jobqueue, pipeline, store
@@ -129,12 +131,6 @@ def test_long_audio_is_skipped_with_a_clear_reason_and_no_diarizer_run(conn, tmp
     assert diarizer.calls == [] and meeting.status == "done"
     assert meeting.labels_state == "skipped"
     assert "1-minute limit (speaker_labels_max_minutes)" in meeting.labels_reason
-
-
-def test_meeting_without_computer_audio_is_skipped(conn, tmp_path):
-    _, meeting = process(conn, tmp_path, diarizer=FakeDiarizer(TURNS), tracks=("mic",))
-    assert meeting.labels_state == "skipped"
-    assert meeting.labels_reason == "the meeting has no computer-audio track"
 
 
 def test_silent_computer_audio_needs_no_diarizer(conn, tmp_path):
@@ -330,7 +326,7 @@ def test_label_job_whose_audio_went_while_queued_fails_with_the_reason(conn, tmp
     "setup, message",
     [
         ("unprocessed", "once processing is done"),
-        ("mic only", "no computer audio"),
+        ("no audio", "no audio to label"),
         ("too long", "1-minute limit"),
         ("queued", "once processing is done"),
         ("unreadable", "not a readable audio file"),
@@ -339,8 +335,10 @@ def test_label_job_whose_audio_went_while_queued_fails_with_the_reason(conn, tmp
 def test_adding_labels_is_refused_when_it_cannot_run(conn, tmp_path, setup, message):
     if setup == "unprocessed":
         meeting = meeting_with_audio(conn, tmp_path / "a")
-    elif setup == "mic only":
-        _, meeting = process(conn, tmp_path, label=False, tracks=("mic",))
+    elif setup == "no audio":
+        meeting = processed_without_labels(conn, tmp_path)
+        for track in ("mic", "system"):
+            (tmp_path / "a" / f"{track}.wav").unlink()
     else:
         meeting = processed_without_labels(conn, tmp_path)
         if setup == "queued":
@@ -411,7 +409,7 @@ def test_migration_4_keeps_jobs_and_their_links(tmp_path, monkeypatch):
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 27
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 28
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     job = store.get_job(conn, 5)
     assert (job.kind, job.engine, job.with_summary, job.state) == ("redo", "claude_api", False, "done")
@@ -524,11 +522,205 @@ def test_two_processes_opening_an_old_database_at_once_both_succeed(tmp_path, mo
         c.execute("PRAGMA foreign_keys = ON")
 
     # The second has read version 3 and is about to migrate when the first finishes migrating.
-    assert migrate(OtherProcessFirst(second, lambda: migrate(first))) == 27
+    assert migrate(OtherProcessFirst(second, lambda: migrate(first))) == 28
 
     for c in (first, second):
-        assert c.execute("PRAGMA user_version").fetchone()[0] == 27
+        assert c.execute("PRAGMA user_version").fetchone()[0] == 28
         assert c.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert second.execute("SELECT labels_state FROM meetings WHERE id = 1").fetchone()[0] is None
     first.close()
     second.close()
+
+
+# Several people at one microphone
+
+
+ROOM = [
+    Segment(0, 2000, "shall we start", "mic"),
+    Segment(2500, 4500, "yes, let us", "mic"),
+    Segment(5000, 7000, "first point then", "mic"),
+]
+ROOM_TURNS = [
+    SpeakerTurn(0, 2100, "SPEAKER_00"),
+    SpeakerTurn(2400, 4600, "SPEAKER_01"),
+    SpeakerTurn(4900, 7100, "SPEAKER_00"),
+]
+
+
+class TrackDiarizer:
+    """Turns per track, or per track and number of voices asked for."""
+
+    def __init__(self, **turns):
+        self.turns = turns
+        self.calls = []
+
+    def diarize(self, audio_path, *, on_progress=None, speakers=None):
+        self.calls.append((audio_path.name, speakers))
+        turns = self.turns.get(audio_path.stem, [])
+        return turns(speakers) if callable(turns) else turns
+
+
+def write_levels(path, levels):
+    """A track with one loudness per stretch: (start_ms, end_ms, level)."""
+    audio = np.zeros(16_000 * max(end for _, end, _ in levels) // 1000, dtype=np.float32)
+    for start, end, level in levels:
+        audio[16 * start : 16 * end] = level
+    sf.write(str(path), audio, 16_000)
+
+
+def room_meeting(conn, tmp_path, diarizer, *, call=(), levels=(0.3, 0.1, 0.3), **fields):
+    speech = {"mic": ROOM, "system": list(call)}
+    ctx = make_ctx(conn, transcriber=FakeTranscriber(speech), diarizer=diarizer)
+    meeting = meeting_with_audio(conn, tmp_path / "a", label_speakers=True, **fields)
+    write_levels(
+        tmp_path / "a" / "mic.wav",
+        [(s.start_ms, s.end_ms, level) for s, level in zip(ROOM, levels, strict=True)],
+    )
+    assert runner(ctx).run_next()
+    return store.get_meeting(conn, meeting.id)
+
+
+def relabel(conn, meeting, diarizer, **kwargs):
+    jobqueue.add_speaker_labels(conn, meeting.id, **kwargs)
+    assert runner(make_ctx(conn, diarizer=diarizer)).run_next()
+
+
+def mic_speakers(conn, meeting):
+    return [s.speaker for s in store.get_segments(conn, meeting.id, track="mic")]
+
+
+def test_two_people_at_one_microphone_are_told_apart_and_the_loudest_is_the_user(conn, tmp_path):
+    diarizer = TrackDiarizer(mic=ROOM_TURNS)
+    meeting = room_meeting(conn, tmp_path, diarizer)
+    assert diarizer.calls == [("mic.wav", None)]
+    assert mic_speakers(conn, meeting) == ["me", "Speaker 1", "me"]
+    assert meeting.labels_state == "done"
+    assert [(s.label, s.on_mic) for s in store.list_speakers(conn, meeting.id)] == [
+        ("me", True),
+        ("Speaker 1", True),
+    ]
+
+
+def test_the_user_can_be_the_one_who_spoke_least(conn, tmp_path):
+    meeting = room_meeting(conn, tmp_path, TrackDiarizer(mic=ROOM_TURNS), levels=(0.1, 0.3, 0.1))
+    assert mic_speakers(conn, meeting) == ["Speaker 1", "me", "Speaker 1"]
+
+
+def test_one_voice_at_the_microphone_stays_the_user(conn, tmp_path):
+    one = [SpeakerTurn(0, 7100, "SPEAKER_00")]
+    meeting = room_meeting(conn, tmp_path, TrackDiarizer(mic=one))
+    assert mic_speakers(conn, meeting) == ["me"] * 3
+
+
+def test_a_silent_microphone_run_keeps_the_user(conn, tmp_path):
+    assert mic_speakers(conn, room_meeting(conn, tmp_path, TrackDiarizer(mic=[]))) == ["me"] * 3
+
+
+def test_nobody_else_in_the_room_leaves_the_microphone_alone(conn, tmp_path):
+    diarizer = TrackDiarizer(mic=ROOM_TURNS)
+    meeting = room_meeting(conn, tmp_path, diarizer, room_voices=0)
+    assert diarizer.calls == [] and mic_speakers(conn, meeting) == ["me"] * 3
+
+
+def test_labelling_again_with_nobody_else_in_the_room_takes_the_found_ones_back(conn, tmp_path):
+    call = [Segment(8000, 9500, "hi from the call", "system")]
+    diarizer = TrackDiarizer(mic=ROOM_TURNS, system=[SpeakerTurn(8000, 9500, "SPEAKER_00")])
+    meeting = room_meeting(conn, tmp_path, diarizer, call=call)
+    relabel(conn, meeting, diarizer, room_voices=0)
+    assert [s for _, s in speakers_of(conn, meeting.id)] == ["me", "me", "me", "Speaker 1"]
+
+
+def test_a_name_given_to_the_users_voice_becomes_theirs(conn, tmp_path):
+    meeting = room_meeting(conn, tmp_path, TrackDiarizer(mic=ROOM_TURNS))
+    store.rename_speaker(conn, meeting.id, "Speaker 1", "Nora")
+    store.set_own_speaker(conn, meeting.id, "Speaker 1")
+    assert mic_speakers(conn, meeting) == ["Speaker 2", "Nora", "Speaker 2"]
+
+
+def test_the_number_of_people_in_the_room_counts_the_user_in(conn, tmp_path):
+    diarizer = TrackDiarizer(mic=ROOM_TURNS)
+    room_meeting(conn, tmp_path, diarizer, room_voices=1)
+    assert diarizer.calls == [("mic.wav", 2)]
+
+
+def test_room_and_call_voices_never_share_a_number(conn, tmp_path):
+    call = [Segment(8000, 9500, "hi from the call", "system")]
+    diarizer = TrackDiarizer(mic=ROOM_TURNS, system=[SpeakerTurn(8000, 9500, "SPEAKER_00")])
+    meeting = room_meeting(conn, tmp_path, diarizer, call=call)
+    assert speakers_of(conn, meeting.id) == [
+        ("mic", "me"),
+        ("mic", "Speaker 2"),
+        ("mic", "me"),
+        ("system", "Speaker 1"),
+    ]
+    relabel(conn, meeting, diarizer)
+    assert mic_speakers(conn, meeting) == ["me", "Speaker 2", "me"]
+
+
+def test_the_call_on_loudspeakers_is_not_someone_in_the_room(conn, tmp_path):
+    call = [Segment(2400, 4600, "yes, let us", "system")]
+    diarizer = TrackDiarizer(mic=ROOM_TURNS, system=[SpeakerTurn(2400, 4600, "SPEAKER_00")])
+    meeting = room_meeting(conn, tmp_path, diarizer, call=call, levels=(0.1, 0.3, 0.1))
+    assert mic_speakers(conn, meeting) == ["me"] * 3
+
+
+def test_the_call_on_loudspeakers_does_not_take_the_place_of_someone_in_the_room(conn, tmp_path):
+    call = [Segment(2400, 4600, "yes, let us", "system")]
+
+    def mic(speakers):
+        if speakers == 2:
+            return ROOM_TURNS
+        return [*ROOM_TURNS[:2], SpeakerTurn(4900, 7100, "SPEAKER_02")]
+
+    diarizer = TrackDiarizer(mic=mic, system=[SpeakerTurn(2400, 4600, "SPEAKER_00")])
+    meeting = room_meeting(conn, tmp_path, diarizer, call=call, levels=(0.3, 0.1, 0.2), room_voices=1)
+    assert [c for c in diarizer.calls if c[0] == "mic.wav"] == [("mic.wav", 2), ("mic.wav", 3)]
+    assert mic_speakers(conn, meeting) == ["me", "me", "Speaker 2"]
+
+
+def test_a_wrong_guess_of_who_the_user_is_can_be_corrected_and_stays_so(conn, tmp_path):
+    diarizer = TrackDiarizer(mic=ROOM_TURNS)
+    meeting = room_meeting(conn, tmp_path, diarizer)
+    store.rename_speaker(conn, meeting.id, "me", "Nora")
+    store.set_own_speaker(conn, meeting.id, "Speaker 1")
+    # A new number for the other one: "Speaker 1" in the summary was the user all along.
+    assert mic_speakers(conn, meeting) == ["Speaker 2", "Nora", "Speaker 2"]
+    assert store.speaker_names(conn, meeting.id).in_text("Speaker 1 agreed") == "Nora agreed"
+    relabel(conn, meeting, diarizer)
+    assert mic_speakers(conn, meeting) == ["Speaker 2", "Nora", "Speaker 2"]
+
+
+def test_only_a_voice_on_the_microphone_can_be_the_user(conn, tmp_path):
+    call = [Segment(8000, 9500, "hi from the call", "system")]
+    diarizer = TrackDiarizer(mic=ROOM_TURNS, system=[SpeakerTurn(8000, 9500, "SPEAKER_00")])
+    meeting = room_meeting(conn, tmp_path, diarizer, call=call)
+    before = speakers_of(conn, meeting.id)
+    for label in ("Speaker 1", "me"):
+        with pytest.raises(ValueError, match="your microphone"):
+            store.set_own_speaker(conn, meeting.id, label)
+    with pytest.raises(KeyError):
+        store.set_own_speaker(conn, meeting.id, "Speaker 9")
+    assert speakers_of(conn, meeting.id) == before
+
+
+def test_removing_labels_makes_the_microphone_the_user_again(conn, tmp_path):
+    meeting = room_meeting(conn, tmp_path, TrackDiarizer(mic=ROOM_TURNS))
+    jobqueue.remove_speaker_labels(conn, meeting.id)
+    assert mic_speakers(conn, meeting) == ["me"] * 3
+    assert [s.label for s in store.list_speakers(conn, meeting.id)] == ["me"]
+
+
+def test_a_failure_on_the_microphone_leaves_the_call_unlabelled_too(conn, tmp_path):
+    def broken(speakers):
+        raise RuntimeError("x")
+
+    call = [Segment(8000, 9500, "hi from the call", "system")]
+    diarizer = TrackDiarizer(mic=broken, system=[SpeakerTurn(8000, 9500, "SPEAKER_00")])
+    meeting = room_meeting(conn, tmp_path, diarizer, call=call)
+    assert meeting.labels_state == "failed"
+    assert {s for _, s in speakers_of(conn, meeting.id)} == {"me", "others"}
+
+
+def test_a_recording_without_a_computer_audio_track_labels_the_room(conn, tmp_path):
+    meeting = room_meeting(conn, tmp_path, TrackDiarizer(mic=ROOM_TURNS), tracks=("mic",))
+    assert mic_speakers(conn, meeting) == ["me", "Speaker 1", "me"]
