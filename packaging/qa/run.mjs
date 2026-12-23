@@ -93,10 +93,13 @@ const api = async (method, path, body) => {
 }
 const go = async (hash) => { await page.evaluate((h) => { location.hash = h }, hash); await sleep(700) }
 const py = (...args) => execFileSync(join(appDir(), 'runtime', 'python.exe'), ['-B', ...args], { encoding: 'utf8', timeout: 180_000 })
-const trayQuit = async () => {
+const trayQuit = async (film) => {
   ok(ps(`${WIN}[W]::Tray(${pid}); Start-Sleep -Milliseconds 1200`) === 'True', 'no tray window'); desktop('tray-menu')
   // Up from nothing picks the last item, Quit.
-  ps(`${WIN}[W]::Key(${pid},0x26); Start-Sleep -Milliseconds 400; [W]::Key(${pid},0x0D)`)
+  const f = join(process.env.RUNNER_TEMP, 'film')
+  ps(`${WIN}Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; [W]::Key(${pid},0x26); Start-Sleep -Milliseconds 400; [W]::Key(${pid},0x0D)
+    foreach($n in 1..${film ? 8 : 0}){ if(${film ? 1 : 0}){ $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$b.Size); $i.Save("${f}$n.jpg",[Drawing.Imaging.ImageFormat]::Jpeg); Start-Sleep -Milliseconds 120 } }`)
+  if (film) for (let n = 1; n <= 8; n++) print(`${film}-${n}`, readFileSync(`${f}${n}.jpg`))
 }
 const box = () => ps(`${WIN}[W]::Box(${pid})`)
 const log = () => { const f = join(LOGS, 'meetingnotes.log'); return existsSync(f) ? readFileSync(f, 'utf8') : '' }
@@ -236,7 +239,7 @@ async function setup() {
     const r = page.getByRole('radio').nth(i); await r.click(); await sleep(700); await page.mouse.move(700, 500); await shot(`setup-${i + 1}`)
     const name = await r.evaluate((el) => document.getElementById(el.getAttribute('aria-labelledby')).textContent)
     const services = page.getByRole('main').getByRole('button').or(page.getByRole('main').getByRole('radio')).filter({ hasText: /^(OpenAI|OpenRouter|Groq|Mistral|LM Studio.*)$/ })
-    const got = []; for (let k = 0; k < await services.count(); k++) { await services.nth(k).click(); await sleep(500); got.push(await services.nth(k).innerText() + ': ' + (await page.locator('a[target=_blank]').evaluateAll((a) => a.map((x) => x.href))).join(' ')); await shot(`setup-${i + 1}-${k + 1}`) }
+    const got = []; for (let k = 0; k < await services.count(); k++) { const c0 = Date.now(); await services.nth(k).click(); await until('the choice', 15, async () => (await page.getByRole('heading', { name: /^Set up/ }).innerText()).includes((await services.nth(k).innerText()).replace(' (this PC)', ''))); got.push((await services.nth(k).innerText()) + ` (${Date.now() - c0} ms)` + ': ' + (await page.locator('a[target=_blank]').evaluateAll((a) => a.map((x) => x.href))).join(' ')); await shot(`setup-${i + 1}-${k + 1}`) }
     return name + ' ' + got.join(' || ')
   })
   await t('a page of the guide opens in the browser', async () => {
@@ -244,16 +247,16 @@ async function setup() {
     const claude = page.getByRole('radio', { name: /Claude/ }); await claude.click(); await sleep(500)
     const link = page.locator('a[target=_blank]').first(), url = await link.getAttribute('href'); await link.click(); await sleep(6000); desktop('browser')
     const seen = ps(`(Get-CimInstance Win32_Process | ? { $_.Name -match 'msedge.exe|chrome.exe|firefox.exe' } | % CommandLine) -join "\`n"`)
-    ok(!(await page.getByText('The browser did not open').count()), 'the app says it did not open'); ok(seen.includes(new URL(url).host), 'no browser with ' + url + ': ' + seen.slice(0, 300)); return url
+    ok(!(await page.getByText('The browser did not open').count()), 'the app says it did not open'); ok(seen.includes(new URL(url).host), 'no browser with ' + url + ': ' + seen.slice(0, 300)); ps('Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force'); return url
   })
   await t('a wrong key says so in plain words', async () => {
-    await page.getByLabel(/API key/).first().fill('sk-ant-not-a-real-key-0000'); await page.getByRole('button', { name: 'Save key' }).click(); await sleep(9000); await shot('wrong-key')
+    await page.locator('input[type=password]').first().fill('sk-ant-not-a-real-key-0000'); await page.getByRole('button', { name: 'Save key' }).click(); await sleep(9000); await shot('wrong-key')
     const text = await page.getByRole('main').innerText(); console.log('   ', text.match(/[^\n]*(not accept|refused|wrong|invalid|rejected)[^\n]*/gi)?.join(' | ')); ok(/not accept|refused|wrong|invalid|rejected/i.test(text), 'nothing about it')
   })
   await t('the speech model is downloaded with its progress shown', async () => {
     await page.getByRole('button', { name: 'Download now' }).click(); const seen = new Set(), t0 = Date.now()
     await until('the model', 600, async () => { const x = (await page.getByRole('main').innerText()).match(/Downloading[^\n]*|The speech model is on this PC[^\n]*|Not downloaded[^\n]*/); if (x) { if (!seen.has(x[0]) && seen.size === 3) await shot('download'); seen.add(x[0]) } ok(!/Not downloaded/.test(x?.[0]), x?.[0]); return /on this PC/.test(x?.[0]) })
-    ok(seen.size > 4, [...seen].join(' ; ')); return `${Math.round((Date.now() - t0) / 1000)} s, ${seen.size} different texts, such as "${[...seen][3]}"`
+    ok(seen.size > 4, [...seen].join(' ; ')); return `${Math.round((Date.now() - t0) / 1000)} s, ${seen.size} different texts, ${[...seen].map((x) => x.slice(0, 32)).join(' ; ')}`
   })
   await t('setup can be finished with a service, and does not come back', async () => {
     await api('PATCH', '/engines/openai', { base_url: 'http://127.0.0.1:8766/v1', model: 'invented' }); await page.reload(); await sleep(2500)
@@ -262,7 +265,7 @@ async function setup() {
     await shot('ready'); await page.getByRole('button', { name: 'Finish' }).click(); await sleep(1500); await shot('finished'); ok(!(await page.getByRole('heading', { name: 'Choose a summary engine' }).count()), 'still there')
   })
   await t('Quit from the tray with the window open', async () => {
-    await go('#/'); await sleep(500); const t0 = Date.now(); await trayQuit(); await sleep(150); desktop('quit-1'); await sleep(500); desktop('quit-2')
+    await go('#/'); await sleep(500); const t0 = Date.now(); await trayQuit('quit')
     await until('the app to end', 40, () => !appPid()); await sleep(500); desktop('quit-after'); browser = null
     ok(!ps(`(Get-Process python -ErrorAction SilentlyContinue | ? Path -like '*AfterWords*').Count`).replace('0', ''), 'its service is still there'); return `${Date.now() - t0} ms, with the pictures`
   })

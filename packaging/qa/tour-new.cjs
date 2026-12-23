@@ -39,7 +39,7 @@ module.exports.tourNew = async function (p, shot, api, { rec, long, only }) {
     eq(await there(), 1, 'open')
     const seen = await b.evaluate(async (el) => { el.click(); const out = []; const t0 = performance.now(); while (performance.now() - t0 < 600) { await new Promise(requestAnimationFrame); const h = [...document.querySelectorAll('h2,h3')].find((x) => x.textContent === 'Transcript'); out.push(h ? Math.round(h.getBoundingClientRect().left) : null) } return out })
     const gone = seen.indexOf(null); ok(gone > 1, 'gone at once or never: ' + seen.slice(0, 8)); ok(new Set(seen.slice(0, gone)).size > 2, 'it did not move')
-    await b.click(); await sleep(50); await b.click(); await sleep(50); await b.click(); await sleep(700); eq(await there(), 1, 'after three quick clicks')
+    const c = () => b.evaluate((el) => el.click()); await c(); await sleep(50); await c(); await sleep(50); await c(); await sleep(700); eq(await there(), 1, 'after three quick clicks')
     return `${gone} frames`
   })
   const panel = async () => { if (!(await p.locator('aside[aria-label=Transcript]:not([inert])').count())) { await p.getByRole('button', { name: 'Transcript', exact: true }).click(); await sleep(600) } }
