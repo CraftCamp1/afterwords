@@ -14,11 +14,24 @@ What changed in each release of AfterWords, newest first. The format follows
 - **People in the room besides you** tells the labelling how many to look for. It is the surest way to
   get the right number; empty finds out by itself, and 0 leaves your microphone as only you.
 - **This is me** beside a participant, for when someone else in the room was taken for you.
+- Action items have a Reset filters button while the list is filtered.
 
 ### Changed
 
+- "Select several" is gone from the top of Action items. Select, in the menu at the end of a row, starts
+  selecting items to delete.
+- The Transcript and Ask panels move out as smoothly as they move in.
 - Quit closes the window at once, and the rest shuts down in the background. Before, a closing message
   with grey placeholder lines showed over the page. Installing an update and other waits show the logo.
+
+### Fixed
+
+- A meeting recorded with a very quiet microphone could lose many of its words, or come out as having no
+  speech at all. AfterWords now looks for speech in quiet recordings at a higher level too.
+- In Norwegian, the transcript could end with "Teksting av" and a name that nobody said. Such invented
+  subtitle credits are left out.
+- A name changed under Participants is saved when you click outside the list to close it. Before, only
+  Enter or moving to another field saved it.
 
 ## [0.2.0] - 2026-12-22
 
