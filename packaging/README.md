@@ -86,9 +86,9 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
    release, not a pre-release: installed apps read `latest.json` from the latest release, and GitHub
    leaves pre-releases out of that.
 7. Check the attestation: `gh attestation verify AfterWords_0.2.0_x64-setup.exe --repo miapb/afterwords`.
-8. When `site/` changed, run the Download page workflow on `main` (Actions > Download page > Run
-   workflow), then open <https://miapb.github.io/afterwords/>. The download button finds the new
-   installer without this.
+8. Publishing also puts the download page online from `main` (`.github/workflows/pages.yml`). Check that
+   the run went through and open <https://miapb.github.io/afterwords/>. To update the page between
+   releases, start the Download page workflow by hand, on `main`.
 
 ### The installer test
 
