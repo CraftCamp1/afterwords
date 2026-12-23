@@ -10,6 +10,7 @@ import type {
   Comparison,
   Decision,
   Disagreement,
+  EngineModel,
   EngineName,
   EngineStatus,
   Job,
@@ -146,6 +147,10 @@ export interface MockDb {
   speakerModelsPresent: boolean
   /** Whether the speech model was downloaded already; a new install and a new PC have it not. */
   speechModelPresent: boolean
+  /** When the download asked for on the setup page began. */
+  speechDownloadStarted: number | null
+  /** Why the next such download fails. */
+  speechDownloadError: string | null
   words: string[]
   templates: Template[]
   devices: AudioDevices
@@ -1080,11 +1085,13 @@ export interface MockEngines {
   openai: { baseUrl: string; name: string; model: string; contextTokens: number; keySet: boolean; serverUp: boolean }
   /** For trying Test: a fixed outcome per engine, instead of one that follows whether it is ready. */
   tests: Partial<Record<EngineName, { ok: boolean; reason: string | null; elapsedMs: number }>>
+  /** Why the model list fails, per engine; without it the list follows the service. */
+  noModels: Partial<Record<EngineName, string>>
   /** How long a mock test takes to answer. */
   testDelayMs: number
 }
 
-const KEY_CHECKED_LATER = 'The key is checked at the first summary, or by a test.'
+const KEY_CHECKED_LATER = 'Test checks the key and your credit.'
 
 export function createEngines(scenario: Scenario): MockEngines {
   const engines: MockEngines = {
@@ -1101,6 +1108,7 @@ export function createEngines(scenario: Scenario): MockEngines {
       serverUp: true,
     },
     tests: {},
+    noModels: {},
     testDelayMs: 600,
   }
   if (scenario === 'localgeneral') {
@@ -1111,6 +1119,38 @@ export function createEngines(scenario: Scenario): MockEngines {
     engines.openai = { ...engines.openai, baseUrl: '', model: '', keySet: false }
   }
   return engines
+}
+
+/** What a service offers, in the order the service sends it. */
+export function engineModelList(engines: MockEngines, name: EngineName): EngineModel[] {
+  const model = (id: string, label = id, context: number | null = null, recommended = false): EngineModel => ({
+    id,
+    name: label,
+    context_tokens: context,
+    recommended,
+  })
+  if (name === 'ollama') return [model('qwen3:14b', 'qwen3:14b', null, true), model('gemma4:12b')]
+  if (name === 'claude_api') {
+    return [
+      model('claude-sonnet-5-5', 'Claude Sonnet 5.5', 1_000_000, true),
+      model('claude-sonnet-5-6', 'Claude Sonnet 5.6', 1_000_000),
+      model('claude-opus-5-6', 'Claude Opus 5.6', 1_000_000),
+      model('claude-haiku-5-5', 'Claude Haiku 5.5', 1_000_000),
+    ]
+  }
+  switch (hostOf(engines.openai.baseUrl)) {
+    case 'api.openai.com':
+      return [
+        model('gpt-6.2-sol', 'gpt-6.2-sol', 1_050_000, true),
+        model('gpt-6.3-astra', 'gpt-6.3-astra', 1_050_000),
+        model('gpt-6.1-terra', 'gpt-6.1-terra', 1_050_000),
+        model('gpt-6-luna', 'gpt-6-luna', 1_050_000),
+      ]
+    case 'api.groq.com':
+      return [model('openai/gpt-oss-120b', 'openai/gpt-oss-120b', 131_072, true), model('openai/gpt-oss-20b', 'openai/gpt-oss-20b', 131_072)]
+    default:
+      return [model('example-large'), model('example-small', 'Example Small', 16_000)]
+  }
 }
 
 function hostOf(url: string): string | null {
@@ -1203,15 +1243,13 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
     },
     !host
       ? 'No service address is set.'
-      : !o.model
-        ? 'No model is chosen.'
-        : local
-          ? o.serverUp
-            ? null
-            : `No server answers at ${o.baseUrl}. Start it and try again.`
-          : o.keySet
-            ? null
-            : `No API key is set for ${host}.`,
+      : !local && !o.keySet
+        ? `No API key is set for ${host}.`
+        : local && !o.serverUp
+          ? `No server answers at ${o.baseUrl}. Start it and try again.`
+          : !o.model
+            ? 'No model is chosen.'
+            : null,
     local ? null : KEY_CHECKED_LATER,
   )
   return [ollama, claudeApi, openai]
@@ -1364,6 +1402,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     speakersToken: false,
     speakerModelsPresent: false,
     speechModelPresent: scenario !== 'firstrun' && scenario !== 'newpc',
+    speechDownloadStarted: null,
+    speechDownloadError: null,
     words: ['Kubernetes', 'Grafana', 'OpenVINO', 'Logseq'],
     templates: [
       { id: 1, name: 'summary', kind: 'summary', prompt: DEFAULT_SUMMARY_PROMPT, is_default: true, has_default: true },

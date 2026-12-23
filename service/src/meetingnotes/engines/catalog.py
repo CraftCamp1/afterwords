@@ -36,6 +36,11 @@ _NOT_AT_OPENAI = re.compile(
 )
 
 
+# OpenAI's list does not say it; its model pages give all of GPT-6 the same window.
+_GPT_6 = re.compile(r"^gpt-6([.-]|$)")
+GPT_6_CONTEXT = 1_050_000
+
+
 @dataclass(frozen=True)
 class ModelChoice:
     id: str
@@ -85,11 +90,7 @@ def from_openai_list(items: list, host: str) -> list[ModelChoice]:
             ModelChoice(
                 id=item["id"],
                 name=name[:MAX_NAME_CHARS] if isinstance(name, str) and name.strip() else item["id"],
-                context_tokens=next(
-                    (n for f in ("context_length", "context_window", "max_context_length")
-                     if (n := _number(item.get(f)))),
-                    None,
-                ),
+                context_tokens=_context(item, host),
                 recommended=item["id"] == suggested,
             ),
         )
@@ -134,6 +135,13 @@ def _can_chat(item: dict, host: str) -> bool:
     aliases = item.get("aliases")
     named_latest = isinstance(aliases, list) and any(str(a).endswith("-latest") for a in aliases)
     return model_id.endswith("-latest") or not named_latest
+
+
+def _context(item: dict, host: str) -> int | None:
+    if host == OPENAI_HOST and _GPT_6.match(item["id"]):
+        return GPT_6_CONTEXT
+    fields = ("context_length", "context_window", "max_context_length")
+    return next((n for field in fields if (n := _number(item.get(field)))), None)
 
 
 def _is_id(value: object) -> bool:

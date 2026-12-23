@@ -86,24 +86,36 @@ decisions. Under the title are its tags, its series and who took part.</li>
 <picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/front-page-dark.webp"/><img src="images/guide/front-page-light.webp" width="2560" height="1600" loading="lazy" alt="The front page with the latest meetings and open action items"/></picture>
 <h2 id="before-the-first-meeting-a-summary-engine">Before the first meeting: a summary engine</h2>
 <p>The app transcribes on your PC by itself, but it needs a summary engine to write summaries and answer
-questions. The first screen asks you to choose one; you can change it later in Settings.</p>
+questions. The first screen asks you to choose one, shows the steps for it and opens each page you need
+in your browser. You can change it later in Settings.</p>
 <p><strong>Claude with your own API key</strong> (the quickest to set up, paid per use):</p>
 <ol>
-<li>Make an account in the Claude Console at <a href="https://platform.claude.com">platform.claude.com</a>.</li>
-<li>Under Billing, add credit. Use is charged from it, per meeting summarized.</li>
-<li>Under Limits, set a monthly spend limit, so a leaked key costs no more than that.</li>
-<li>Under API keys, create a key and copy it.</li>
-<li>In AfterWords, choose <strong>Claude (API key)</strong> and paste the key. It is kept in Windows Credential
-Manager, and the app never shows it again.</li>
+<li>Sign in to the Claude Console at <a href="https://platform.claude.com">platform.claude.com</a>, or make an
+account. This is not the same as a Claude subscription.</li>
+<li>Under <a href="https://platform.claude.com/spending/billing">Billing</a>, buy credits. The smallest amount is
+5 US dollars. Use is charged from it, per meeting summarized.</li>
+<li>Under <a href="https://platform.claude.com/spending/spend-limits">Spend limits</a>, set a monthly limit, so a
+leaked key costs no more than that.</li>
+<li>Under <a href="https://platform.claude.com/keys/api-keys">API keys</a>, choose <strong>Create key</strong>. Its scope is a
+workspace, not the whole organization. Copy the key.</li>
+<li>In AfterWords, choose <strong>Claude (API key)</strong>, paste the key and choose <strong>Save key</strong>. The app checks
+that the key works. It is kept in Windows Credential Manager, and the app never shows it again.</li>
 </ol>
+<p><strong>OpenAI or another service</strong> (paid per use, some have a small free plan): choose the service&#x27;s button,
+OpenAI, OpenRouter, Groq or Mistral, and follow its steps to a key. When the key is saved, the app picks
+a model that suits. <strong>Another service</strong> takes the address of any service that answers like OpenAI.
+<strong>LM Studio</strong> runs on your own PC and needs no key.</p>
 <p><strong>Ollama on this PC</strong> (free, and the text never leaves the PC, but slower and it needs a strong PC):</p>
 <ol>
-<li>Install Ollama from <a href="https://ollama.com">ollama.com</a> and start it.</li>
-<li>In a terminal, pull a model, for example <code>ollama pull qwen3:14b</code>.</li>
-<li>In AfterWords, choose <strong>Ollama on this PC</strong> and type the model&#x27;s name.</li>
+<li>Install Ollama from <a href="https://ollama.com/download/windows">ollama.com</a> and open it.</li>
+<li>In Ollama, choose the model <code>qwen3:14b</code> in the list next to the message field and send it any
+message. That downloads the model, about 9 GB. In a terminal, <code>ollama pull qwen3:14b</code> does the same.</li>
+<li>In AfterWords, choose <strong>Ollama on this PC</strong>, then <strong>Check again</strong>, and pick the model.</li>
 </ol>
-<p><strong>An OpenAI-compatible service</strong>: choose it and enter the service&#x27;s address, the model and, if it
-needs one, a key. The service&#x27;s own pages say what to use.</p>
+<p><strong>The model</strong> is chosen from a list of what the service offers: click the field, or type to search.
+<strong>Test</strong> asks the model for one word, to check the key, the model and your credit.</p>
+<p>The first screen can also download the speech model (about 830 MB), so your first meeting does not have
+to wait for it.</p>
 <h2 id="record-a-meeting">Record a meeting</h2>
 <ol>
 <li>Choose <strong>New recording</strong> in the side menu. When the side menu is hidden, the button is at the top of
@@ -116,7 +128,7 @@ to keep a picture with them.</li>
 summary. The status line shows which step it is on. A recording you have not named gets a title
 from its summary; click the title to change it.</li>
 </ol>
-<p>The first recording downloads the speech model once (about 830 MB). <strong>New meeting</strong> also offers
+<p>The first recording downloads the speech model (about 830 MB) if you have not done it during the setup. <strong>New meeting</strong> also offers
 <strong>Notes only</strong>, a meeting without a recording, and <strong>From an audio file</strong>.</p>
 <p>While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
 another program, a small recording window stays on top of the screen with the same buttons. Drag it

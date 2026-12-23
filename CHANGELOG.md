@@ -6,6 +6,20 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Setting up a summary engine shows the steps for each service: where to make an account, add credit, set
+  a spend limit and create a key, with a button that opens each page in your browser.
+- The model is picked from a list of what the service offers, with a recommended one, instead of typed.
+  With a new key for OpenAI, OpenRouter, Groq or Mistral, the recommended model is chosen by itself.
+- Saving a key checks that it works.
+- The first screen can download the speech model, so the first meeting does not have to wait for it.
+
+### Changed
+
+- The download of the speech model shows its progress from the start, and every second.
+- No credit left, a reached spend limit and a key of the wrong kind each say so, with what to do.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

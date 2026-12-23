@@ -131,7 +131,7 @@ describe('the key field', () => {
     expect(await within(section).findByText('A key is saved.')).toBeInTheDocument()
     expect(within(section).queryByLabelText('API key')).not.toBeInTheDocument()
     expect(within(section).getByRole('button', { name: 'Replace' })).toHaveFocus()
-    expect(within(section).getByText('Key saved.')).toBeInTheDocument()
+    expect(await within(section).findByText('The key works.')).toBeInTheDocument()
     expect(db.engines.claudeApi.keySet).toBe(true)
     expect(document.body.innerHTML).not.toContain(FAKE_KEY)
     expect(cached(client)).not.toContain(FAKE_KEY)
@@ -149,7 +149,7 @@ describe('the key field', () => {
     db.engines.claudeApi = { ...db.engines.claudeApi, keySet: false, keyFromEnv: true }
     const section = await card('Claude (API key)')
     expect(within(section).getByText('Uses the key in ANTHROPIC_API_KEY.')).toBeInTheDocument()
-    expect(within(section).getByText(/monthly spend limit in the Anthropic Console/)).toBeInTheDocument()
+    expect(within(section).getByText(/Use a key made for this app alone, with a monthly spend limit/)).toBeInTheDocument()
     expect(within(section).queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
     await user.click(within(section).getByRole('button', { name: 'Save a key' }))
     expect(within(section).getByLabelText('New API key')).toHaveFocus()
@@ -258,11 +258,118 @@ describe('the general engine fields', () => {
   })
 })
 
+describe('the steps and the models of a service', () => {
+  const OPENAI = 'OpenAI or another service'
+  const modelField = () => screen.getByRole('combobox', { name: 'Model' })
+
+  it('gives the steps for a Claude key with a link to each page, folded away once a key is saved', async () => {
+    const { user } = renderApp('firstrun', '#/')
+    await user.click(await screen.findByRole('radio', { name: 'Claude (API key)' }, WAIT))
+    const guide = screen.getByText('How to get a key, step by step').closest('details')
+    expect(guide).toHaveAttribute('open')
+    const link = screen.getByRole('link', { name: /^Open API keys/ })
+    expect(link).toHaveAttribute('href', 'https://platform.claude.com/keys/api-keys')
+    await user.type(screen.getByLabelText('API key'), FAKE_KEY)
+    await user.click(screen.getByRole('button', { name: 'Save key' }))
+    expect(await screen.findByText('The key works.')).toBeInTheDocument()
+    expect(screen.getByText('How to get a key, step by step').closest('details')).not.toHaveAttribute('open')
+  })
+
+  it('sets up OpenAI from the service button to a chosen model, with nothing to type but the key', async () => {
+    const { db, user } = renderApp('firstrun', '#/')
+    await user.click(await screen.findByRole('radio', { name: OPENAI }, WAIT))
+    expect(screen.getByText('Choose a service to see the steps.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('API key')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'OpenAI' }))
+    await user.type(await screen.findByLabelText('API key'), FAKE_KEY)
+    await user.click(screen.getByRole('button', { name: 'Save key' }))
+    expect(await screen.findByText('The key works. gpt-6.2-sol is chosen as the model.')).toBeInTheDocument()
+    expect(db.engines.openai).toMatchObject({
+      baseUrl: 'https://api.openai.com/v1',
+      name: 'OpenAI',
+      model: 'gpt-6.2-sol',
+      contextTokens: 200_000,
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Finish' })).not.toHaveAttribute('aria-disabled'))
+  })
+
+  it('says why a saved key does not work', async () => {
+    const { db, user } = renderApp('firstrun', '#/')
+    db.engines.noModels.claude_api = 'Claude: the key was refused (HTTP 401). Check the API key in settings.'
+    await user.click(await screen.findByRole('radio', { name: 'Claude (API key)' }, WAIT))
+    await user.type(screen.getByLabelText('API key'), FAKE_KEY)
+    await user.click(screen.getByRole('button', { name: 'Save key' }))
+    expect(await screen.findByText(/^Key saved, but the check failed: Claude: the key was refused/)).toBeInTheDocument()
+  })
+
+  it('lists the models when the field is opened, and saves the one picked', async () => {
+    const { db, user } = renderApp('default', '#/settings')
+    db.engines.claudeApi.keySet = true
+    await card('Claude (API key)')
+    await screen.findByText('A key is saved.')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    await user.click(modelField())
+    const list = await screen.findByRole('listbox', { name: 'Models' })
+    const options = within(list).getAllByRole('option')
+    expect(options[0]).toHaveTextContent('Claude Sonnet 5.5 Recommended claude-sonnet-5-5')
+    expect(options[0]).toHaveAttribute('aria-selected', 'true')
+    await user.click(within(list).getByRole('option', { name: /Opus/ }))
+    await waitFor(() => expect(db.engines.claudeApi.model).toBe('claude-opus-5-6'))
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(modelField()).toHaveValue('claude-opus-5-6')
+  })
+
+  it('searches the models by typing, picks with the keyboard and takes the size the service says', async () => {
+    const { db, user } = renderApp('default', '#/settings')
+    await card('llm.example.test')
+    await user.click(modelField())
+    await screen.findByRole('listbox', { name: 'Models' })
+    await user.clear(modelField())
+    await user.type(modelField(), 'small{ArrowDown}{Enter}')
+    await waitFor(() => expect(db.engines.openai).toMatchObject({ model: 'example-small', contextTokens: 16_000 }))
+  })
+
+  it('still takes a typed name when the list fails', async () => {
+    const { db, user } = renderApp('default', '#/settings')
+    db.engines.noModels.openai = 'llm.example.test has no list of models at this address (HTTP 404).'
+    await card('llm.example.test')
+    await user.click(modelField())
+    expect(await screen.findByText(/^No list of models: .*You can type the model's name instead\.$/)).toBeInTheDocument()
+    await user.clear(modelField())
+    await user.type(modelField(), 'my-model{Enter}')
+    await waitFor(() => expect(db.engines.openai).toMatchObject({ model: 'my-model', contextTokens: 32768 }))
+  })
+
+  it('leaves the old model behind when another service is chosen, and warns about the key first', async () => {
+    const { db, user } = renderApp('default', '#/settings')
+    const section = await card('llm.example.test')
+    expect(within(section).getByText(/Choosing another service removes the key saved here/)).toBeInTheDocument()
+    await user.click(within(section).getByRole('button', { name: 'Groq' }))
+    await waitFor(() => expect(db.engines.openai).toMatchObject({ name: 'Groq', model: '', keySet: false }))
+    await user.click(await screen.findByRole('button', { name: 'Another service' }))
+    const address = screen.getByLabelText('Address')
+    await user.clear(address)
+    await user.type(address, 'https://llm.example.test/v1{Enter}')
+    await waitFor(() => expect(db.engines.openai).toMatchObject({ baseUrl: 'https://llm.example.test/v1', name: '' }))
+  })
+
+  it('looks for Ollama again on request', async () => {
+    const { db, user } = renderApp('firstrun', '#/')
+    await user.click(await screen.findByRole('radio', { name: 'Ollama on this PC' }, WAIT))
+    expect(screen.getByRole('link', { name: /^Open the download page/ })).toBeInTheDocument()
+    db.engines.ollamaRunning = true
+    await user.click(screen.getByRole('button', { name: 'Check again' }))
+    await user.click(modelField())
+    await user.click(await screen.findByRole('option', { name: /^qwen3:14b/ }))
+    await waitFor(() => expect(db.settings.ollama_model).toBe('qwen3:14b'))
+  })
+})
+
 describe('first-run setup', () => {
   it('lists the engines that need no other install first, and Ollama last as a separate install', async () => {
     renderApp('firstrun', '#/')
     const choices = await screen.findAllByRole('radio', undefined, WAIT)
-    const names = ['Claude (API key)', 'OpenAI-compatible service', 'Ollama on this PC']
+    const names = ['Claude (API key)', 'OpenAI or another service', 'Ollama on this PC']
     expect(choices).toHaveLength(names.length)
     names.forEach((name, i) => expect(choices[i]).toHaveAccessibleName(name))
     expect(choices.at(-1)).toHaveAccessibleDescription(/Needs a separate install/)

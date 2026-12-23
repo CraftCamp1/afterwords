@@ -34,6 +34,7 @@ def test_openai_models_are_the_chat_ones_newest_first_with_one_suggested():
     models = openai(handler, url="https://api.openai.com/v1").models()
     assert ids(models) == ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"]
     assert [c.id for c in models if c.recommended] == ["gpt-6.2-sol"]
+    assert {c.context_tokens for c in models} == {1_050_000}
     (request,) = seen
     assert request.method == "GET" and str(request.url) == "https://api.openai.com/v1/models"
     assert request.headers["authorization"] == f"Bearer {KEY}" and not request.content

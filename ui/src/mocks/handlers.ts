@@ -42,6 +42,7 @@ import type {
   Summary,
   Tag,
   Template,
+  SpeechModelStatus,
 } from '../api/types'
 import { daysProblem } from '../lib/retention'
 import { matchSpans, parsePhrases, type Phrase, type TextPart } from '../lib/search'
@@ -54,6 +55,7 @@ import {
   DEFAULT_RESOLVE_PROMPT,
   DEFAULT_SUMMARY_PROMPT,
   destinationKey,
+  engineModelList,
   engineStatuses,
   isLoopback,
   measuredStep,
@@ -423,9 +425,23 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       default_engine: db.settings.default_engine,
       any_ready: engines.some((e) => e.usable),
       engines,
-      speech_model: db.speechModelPresent
-        ? { present: true, download_bytes: 0 }
-        : { present: false, download_bytes: SPEECH_MODEL_BYTES },
+      speech_model: speechModel(),
+    }
+  }
+  const speechModel = (): SpeechModelStatus => {
+    const started = db.speechDownloadStarted
+    const progress = started == null ? null : (Date.now() - started) / SPEECH_DOWNLOAD_MS
+    if (progress != null && progress >= 1) {
+      db.speechModelPresent = true
+      db.speechDownloadStarted = null
+    }
+    const downloading = db.speechDownloadStarted != null
+    return {
+      present: db.speechModelPresent,
+      download_bytes: db.speechModelPresent ? 0 : SPEECH_MODEL_BYTES,
+      downloading,
+      progress: downloading ? progress : null,
+      error: db.speechModelPresent || downloading ? null : db.speechDownloadError,
     }
   }
   const engineModel = (name: EngineName) => engineOf(name).model || (name === 'claude_api' ? 'claude-sonnet' : name)
@@ -2616,6 +2632,27 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (name === 'claude_api') db.engines.claudeApi.keySet = false
       else db.engines.openai.keySet = false
       return json(engineOf(name))
+    }),
+
+    http.get(url('/engines/:name/models'), ({ params }) => {
+      const name = engineName(params.name)
+      if (!name) return problem(422, 'unknown engine')
+      const status = engineOf(name)
+      const reason =
+        db.engines.noModels[name] ??
+        (name === 'ollama' && !db.engines.ollamaRunning
+          ? `Ollama is not running at ${db.settings.ollama_url}. Start it and try again.`
+          : status.uses_key && !status.key_set && !status.is_local
+            ? `No API key is set for ${status.display_name ?? name}. Add it in settings.`
+            : null)
+      return json({ models: reason ? [] : engineModelList(db.engines, name), reason })
+    }),
+
+    http.get(url('/speech-model'), () => json(speechModel())),
+
+    http.post(url('/speech-model/download'), () => {
+      if (!db.speechModelPresent && !db.speechDownloadError) db.speechDownloadStarted ??= Date.now()
+      return json(speechModel())
     }),
 
     http.post(url('/engines/:name/test'), async ({ params }) => {
