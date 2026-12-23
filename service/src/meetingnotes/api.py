@@ -208,8 +208,11 @@ def _job(job: models.Job, *, activity: str | None = None) -> m.Job:
             "step_count": len(steps),
             # A speech model download without bytes counted yet (or a library that cannot count them).
             "progress_known": job.step in models.MEASURED_STEPS
+            and activity != "preparing_transcription"
             and not (activity == "downloading_speech_model" and job.progress == 0),
             "activity": activity,
+            "can_stop": jobqueue.can_stop(job),
+            "stopped": job.state == "failed" and job.error == jobqueue.STOPPED,
             "applies_choices": job.applies_choices,
         }
     )
@@ -841,6 +844,9 @@ def create_app(
                 return "downloading_speaker_model"
             if speech_download and _transcribing(job):
                 return "downloading_speech_model"
+            if _transcribing(job) and job.progress == 0:
+                # Loading the model, finding speech and the language: nothing to count yet.
+                return "preparing_transcription"
             return None
 
         return m.StateSnapshot(
@@ -1028,6 +1034,23 @@ def create_app(
         meeting_or_404(meeting_id)
         try:
             job = jobqueue.retry(conn(), meeting_id, deps.settings)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return _job(job)
+
+    @app.post(
+        "/meetings/{meeting_id}/stop-transcription",
+        operation_id="stopTranscription",
+        tags=["meetings"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def stop_transcription(meeting_id: m.DbId) -> m.Job:
+        """Stop transcribing a recorded meeting, or take it out of the queue. The recording is kept, and
+        retryMeeting starts the transcription again from its beginning. 409 when it is not being
+        transcribed (see can_stop on its job)."""
+        meeting_or_404(meeting_id)
+        try:
+            job = jobqueue.stop_transcription(conn(), meeting_id)
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         return _job(job)

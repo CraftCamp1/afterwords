@@ -138,4 +138,17 @@ describe('processing status', () => {
     expect(listed).not.toHaveTextContent('%')
     expect(within(listed as HTMLElement).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
   })
+
+  it('stops a transcription, keeps the recording and starts it again', async () => {
+    const user = userEvent.setup()
+    renderApp('default', '#/meetings/2')
+    await user.click(await screen.findByRole('button', { name: 'Stop transcribing' }, WAIT))
+    const status = await screen.findByRole('region', { name: 'Status' }, WAIT)
+    expect(status).toHaveTextContent('Transcription stopped. The recording is kept')
+    expect(await screen.findByText('This recording has not been transcribed.', undefined, WAIT)).toBeInTheDocument()
+    expect(within(await screen.findByRole('region', { name: 'All meetings' })).getByText('Transcription stopped')).toBeInTheDocument()
+    await user.click(within(status).getByRole('button', { name: 'Transcribe now' }))
+    expect(await screen.findByRole('button', { name: 'Stop transcribing' }, WAIT)).toBeInTheDocument()
+    expect(screen.queryByText(/Transcription stopped/)).toBeNull()
+  })
 })

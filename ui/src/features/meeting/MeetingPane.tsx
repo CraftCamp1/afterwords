@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { use, useEffect, useId, useRef, useState } from 'react'
 import { ApiError, errorText } from '../../api/errors'
-import { useActionItems, useCodeMatches, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSeries, useSettings, useSetup, useUpdateMeeting } from '../../api/queries'
+import { useActionItems, useCodeMatches, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSeries, useSettings, useSetup, useStopTranscription, useUpdateMeeting } from '../../api/queries'
 import type { EngineName, Job, MeetingDetail, MeetingsQuery, RecordingStatus } from '../../api/types'
+import { OpenSettingsContext } from '../../app/openSettings'
 import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
 import { Tabs, type TabItem } from '../../components/Tabs'
@@ -37,6 +38,7 @@ import { SummarySection } from './SummarySection'
 import { TitleEditor } from './TitleEditor'
 import { COMPARISON_TOGGLE_ID } from './transcriptToggle'
 import { useShownComparison } from './useShownComparison'
+import { useTimeLeft } from './useTimeLeft'
 
 type View = 'comparison' | 'ask'
 /** The parts of a meeting that each have a tab; the comparison's tab opens its view. */
@@ -175,6 +177,9 @@ function MeetingView({
 }: Props & { detail: MeetingDetail }) {
   const { meeting } = detail
   const state = meetingState(meeting, liveJob, speechModelBytes(useSetup().data))
+  // An older service does not say.
+  const canStop = (state.kind === 'processing' || state.kind === 'queued') && ((liveJob ?? meeting.job)?.can_stop ?? false)
+  const left = useTimeLeft(liveJob)
   const liveRecording = recording?.active && recording.meeting_id === meeting.id ? recording : undefined
   const rename = useUpdateMeeting(meeting.id)
   const update = useUpdateMeeting(meeting.id)
@@ -303,7 +308,7 @@ function MeetingView({
           <TitleEditor title={meeting.title} onSave={(title) => rename.mutateAsync({ title })} />
           <div className={styles.meta}>
             <StartTimeEditor startedAt={meeting.started_at} onSave={(started_at) => update.mutateAsync({ started_at })} />
-            <StatusMeta state={state} paused={liveRecording?.state === 'paused'} />
+            <StatusMeta state={state} paused={liveRecording?.state === 'paused'} left={left} />
             {liveRecording?.state === 'recording' && <Tracks status={liveRecording} />}
             {!meeting.recorded ? (
               <span>No recording</span>
@@ -327,7 +332,9 @@ function MeetingView({
               <ProgressBar value={state.progress} label="Processing progress" working={!state.measured} />
             </div>
           )}
-          {state.kind === 'failed' && <FailureLine detail={detail} state={state} />}
+          {canStop && <StopTranscription meetingId={meeting.id} waiting={state.kind === 'queued'} />}
+          {state.kind === 'failed' && state.stopped && <StoppedLine meetingId={meeting.id} />}
+          {state.kind === 'failed' && !state.stopped && <FailureLine detail={detail} state={state} />}
           {(actionError ?? update.error) && (
             <p className={styles.problem} role="alert">
               {actionError ?? `Not saved: ${errorText(update.error)}`}
@@ -420,7 +427,7 @@ function MeetingView({
   )
 }
 
-function StatusMeta({ state, paused }: { state: MeetingState; paused: boolean }) {
+function StatusMeta({ state, paused, left }: { state: MeetingState; paused: boolean; left: string | null }) {
   switch (state.kind) {
     case 'recording':
       return paused ? (
@@ -444,7 +451,7 @@ function StatusMeta({ state, paused }: { state: MeetingState; paused: boolean })
     case 'processing': {
       const what = state.redo ? 'Redoing the summary' : state.labels ? `Adding speaker labels: ${state.step.toLowerCase()}` : state.step
       const detail = state.detail ? state.detail.charAt(0).toLowerCase() + state.detail.slice(1) : ''
-      return <span className="num">{workingText(what, detail, state.measured)}</span>
+      return <span className="num">{workingText(what, [detail, left].filter(Boolean).join(', '), state.measured)}</span>
     }
     default:
       return null
@@ -460,6 +467,38 @@ function Tracks({ status }: { status: RecordingStatus }) {
       <span className={styles.warmDot} aria-hidden="true" />
       {text}
     </span>
+  )
+}
+
+/** Transcribing can take longer than the meeting on a PC without fitting graphics, so it can be put off. */
+function StopTranscription({ meetingId, waiting }: { meetingId: number; waiting: boolean }) {
+  const stop = useStopTranscription(meetingId)
+  return (
+    <div className={styles.stop}>
+      <Button size="sm" onClick={() => stop.mutate()} disabled={stop.isPending}>
+        {stop.isPending ? 'Stopping…' : waiting ? 'Do not transcribe now' : 'Stop transcribing'}
+      </Button>
+      {stop.error && <p className={styles.problem}>{errorText(stop.error)}</p>}
+    </div>
+  )
+}
+
+function StoppedLine({ meetingId }: { meetingId: number }) {
+  const retry = useRetryMeeting(meetingId)
+  const openSettings = use(OpenSettingsContext)
+  return (
+    <section className={styles.failure} aria-label="Status">
+      <p>Transcription stopped. The recording is kept, so you can transcribe it later, from the beginning.</p>
+      <div className={styles.failureActions}>
+        <Button size="sm" variant="accent" onClick={() => retry.mutate()} disabled={retry.isPending}>
+          {retry.isPending ? 'Starting…' : 'Transcribe now'}
+        </Button>
+        <Button size="sm" onClick={() => openSettings('transcription')}>
+          Change speech model
+        </Button>
+      </div>
+      {retry.error && <p className={styles.problem}>{errorText(retry.error)}</p>}
+    </section>
   )
 }
 

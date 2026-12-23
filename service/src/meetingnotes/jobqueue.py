@@ -1,4 +1,5 @@
 """Runs queued jobs one at a time, step by step, resuming at the stored step after a restart."""
+import contextlib
 import logging
 import re
 import sqlite3
@@ -68,6 +69,14 @@ SAFE_ERRORS = (
 
 # Server-supplied text (Ollama) can name a model file under the user's profile.
 _PATH = re.compile(r"(?:\b[A-Za-z]:[\\/]|\\\\|(?<![\w:/.])/(?=[\w.-]+/))[^\s'\"<>|]*")
+
+
+# The error of a job the person stopped, so a stop is told apart from a fault.
+STOPPED = "Stopped by you. The recording is kept."
+
+
+class JobStopped(Exception):
+    """The person stopped the job while the worker was on it; its row already says so."""
 
 
 def redact_paths(text: str) -> str:
@@ -158,10 +167,19 @@ class JobRunner:
             insights = job.kind == "code_insights"
             self._fail(job, job.step, gave_up, INSIGHTS_GAVE_UP if insights else QUESTION_GAVE_UP)
             return
-        job = store.start_job_attempt(conn, job.id)
-        # A side job leaves the meeting as it is: its transcript and summary stay usable meanwhile.
-        if job.kind not in SIDE_JOB_KINDS:
-            store.update_meeting(conn, job.meeting_id, status="processing")
+        # Together, so a stop comes before both or after both.
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            job = store.start_job_attempt(conn, job.id)
+            # A side job leaves the meeting as it is: its transcript and summary stay usable meanwhile.
+            if job.state == "running" and job.kind not in SIDE_JOB_KINDS:
+                store.update_meeting(conn, job.meeting_id, status="processing")
+            conn.execute("COMMIT")
+        except BaseException:
+            self._rollback()
+            raise
+        if job.state != "running":
+            return
         step = job.step
         steps = job.steps
         try:
@@ -170,8 +188,17 @@ class JobRunner:
             for index in range(steps.index(step), len(steps)):
                 step = steps[index]
                 self._run_step(job, step, steps, index)
+        except JobStopped:
+            self._rollback()
+            if step == "transcribe":
+                # Stopped as it finished: the audio is still needed to start again.
+                with contextlib.suppress(KeyError):
+                    store.update_meeting(conn, job.meeting_id, audio_delete_after=None)
+            log.info("job %d meeting %d stopped by the person at %s", job.id, job.meeting_id, step)
         except Exception as exc:
             self._rollback()
+            if self._was_stopped(job):
+                return
             fallback = INSIGHTS_FAILED if job.kind == "code_insights" else QUESTION_FAILED
             self._fail(job, step, error_text(exc), question_error(exc, fallback))
         except BaseException:
@@ -179,6 +206,13 @@ class JobRunner:
             self._rollback()
             store.update_job(conn, job.id, attempts=job.attempts - 1)
             raise
+
+    def _was_stopped(self, job: Job) -> bool:
+        """Also true once it is queued again: this run is over, the next one starts from the queue."""
+        try:
+            return store.get_job(self.ctx.conn, job.id).state != "running"
+        except KeyError:
+            return True
 
     def _rollback(self) -> None:
         if self.ctx.conn.in_transaction:
@@ -215,6 +249,8 @@ class JobRunner:
 
         def on_progress(p: float) -> None:
             nonlocal last_written
+            if self._was_stopped(job):
+                raise JobStopped
             p = min(max(p, 0.0), 1.0)
             # Only a reset to 0 may go back: labelling starts again after a model download.
             if p - last_written >= PROGRESS_WRITE_DELTA or (p == 0.0 and last_written > 0.0):
@@ -228,7 +264,9 @@ class JobRunner:
         seconds = time.perf_counter() - t0
 
         # Timing and resume point in one transaction, so a crash between them cannot log a step twice.
-        conn.execute("BEGIN")
+        conn.execute("BEGIN IMMEDIATE")
+        if self._was_stopped(job):
+            raise JobStopped
         store.record_step_run(conn, job.id, step, started_at, seconds)
         if index + 1 < len(steps):
             store.update_job(conn, job.id, step=steps[index + 1], progress=0.0)
@@ -275,6 +313,35 @@ def retry(conn: sqlite3.Connection, meeting_id: int, settings: Settings | None =
     with store.transaction(conn):
         job = store.update_job(conn, latest.id, **fields)
         store.update_meeting(conn, meeting_id, status="queued")
+    return job
+
+
+def can_stop(job: Job | None) -> bool:
+    """Only a meeting's first processing, and only until its transcript is there: the later steps are
+    short, or an engine that has been sent the text already."""
+    return (
+        job is not None
+        and job.kind == "process"
+        and job.step == "transcribe"
+        and job.state in ("queued", "running")
+    )
+
+
+def stop_transcription(conn: sqlite3.Connection, meeting_id: int) -> Job:
+    """The job fails with STOPPED at once; the worker leaves it at its next report of progress. The
+    audio stays, since only a finished transcription sets when it may go. `retry` starts it again."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        store.get_meeting(conn, meeting_id)
+        job = store.latest_job(conn, meeting_id, with_side_jobs=False)
+        if job is None or not can_stop(job):
+            raise ValueError(f"meeting {meeting_id} is not being transcribed")
+        job = store.update_job(conn, job.id, state="failed", error=STOPPED)
+        store.update_meeting(conn, meeting_id, status="failed")
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
     return job
 
 

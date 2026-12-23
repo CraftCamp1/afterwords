@@ -23,6 +23,7 @@ ROUTES = [
     ("GET", "/meetings/1/transcript"),
     ("PUT", "/meetings/1/note"),
     ("POST", "/meetings/1/retry"),
+    ("POST", "/meetings/1/stop-transcription"),
     ("POST", "/recording/start"),
     ("POST", "/recording/pause"),
     ("POST", "/recording/resume"),

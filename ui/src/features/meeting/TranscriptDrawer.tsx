@@ -122,9 +122,11 @@ function Content({
           <ErrorState error={transcript.error} onRetry={() => void transcript.refetch()} />
         ) : transcript.data.segments.length === 0 ? (
           <p className={styles.note}>
-            {meeting.status === 'done' || meeting.status === 'failed' || state.kind === 'comparing'
-              ? 'No speech was found in this recording.'
-              : 'The transcript appears here when transcription is done.'}
+            {state.kind === 'failed' && meeting.job?.step === 'transcribe'
+              ? 'This recording has not been transcribed.'
+              : meeting.status === 'done' || meeting.status === 'failed' || state.kind === 'comparing'
+                ? 'No speech was found in this recording.'
+                : 'The transcript appears here when transcription is done.'}
           </p>
         ) : (
           <Lines segments={transcript.data.segments} focusLine={focusLine} searchPhrases={searchPhrases} />

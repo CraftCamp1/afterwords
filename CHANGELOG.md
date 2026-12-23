@@ -6,8 +6,20 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Stop transcribing** on a meeting that is being transcribed or waits for it. The recording is kept, and
+  **Transcribe now** starts it again later.
+- While transcribing, the meeting page says about how long is left.
+- Settings > Transcription has two speech models to choose from: best quality, and a faster one for PCs
+  that are slow at it. The model's full name is under Advanced.
+
 ### Changed
 
+- Transcribing starts sooner, most of all on a PC without Intel graphics: finding out the language took
+  up to six rounds of the speech model, and now takes two when they agree.
+- The progress counts transcribing as most of the work, so it no longer stays near 0 %. Before the first
+  percent it says that it is getting ready.
 - Quit closes the window at once, and the rest shuts down in the background. Before, a closing message
   with grey placeholder lines showed over the page. Installing an update and other waits show the logo.
 

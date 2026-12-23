@@ -649,6 +649,81 @@
         }
       }
     },
+    "/meetings/{meeting_id}/stop-transcription": {
+      "post": {
+        "tags": [
+          "meetings"
+        ],
+        "summary": "Stop Transcription",
+        "description": "Stop transcribing a recorded meeting, or take it out of the queue. The recording is kept, and\nretryMeeting starts the transcription again from its beginning. 409 when it is not being\ntranscribed (see can_stop on its job).",
+        "operationId": "stopTranscription",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/meetings/{meeting_id}/note": {
       "put": {
         "tags": [
@@ -13097,7 +13172,8 @@
                 "type": "string",
                 "enum": [
                   "downloading_speaker_model",
-                  "downloading_speech_model"
+                  "downloading_speech_model",
+                  "preparing_transcription"
                 ]
               },
               {
@@ -13105,7 +13181,7 @@
               }
             ],
             "title": "Activity",
-            "description": "What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker models once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false). Always sent"
+            "description": "What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker models once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language (progress_known is false). Always sent"
           },
           "error": {
             "anyOf": [
@@ -13150,6 +13226,18 @@
             ],
             "title": "Destination",
             "description": "Where this job sends the text, fixed when it was queued (and again by a retry): scheme://host:port. Null when not known"
+          },
+          "can_stop": {
+            "type": "boolean",
+            "title": "Can Stop",
+            "description": "Whether stopTranscription can stop this job now. Always sent",
+            "default": false
+          },
+          "stopped": {
+            "type": "boolean",
+            "title": "Stopped",
+            "description": "A failed job that the person stopped (stopTranscription), not a fault. Always sent",
+            "default": false
           },
           "applies_choices": {
             "type": "boolean",

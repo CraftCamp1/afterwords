@@ -265,6 +265,7 @@ def test_meeting_language_is_the_one_with_most_speech_across_tracks(wav):
     transcriber = make(Factory(pipeline), regions)
 
     assert transcriber.detect_meeting_language([wav(60, name="mic.wav"), wav(60, name="system.wav")]) == "no"
+    assert len(pipeline.detect_calls) == 4
 
 
 def test_detection_reads_at_most_three_windows_per_track_with_one_token(wav):
@@ -274,6 +275,31 @@ def test_detection_reads_at_most_three_windows_per_track_with_one_token(wav):
 
     assert len(pipeline.detect_calls) == 3
     assert all(kwargs["max_new_tokens"] == 1 for _, kwargs in pipeline.detect_calls)
+
+
+def test_detection_ends_once_two_long_windows_agree(wav):
+    regions = [(0.0, 10.0), (20.0, 30.0), (40.0, 50.0)]
+    agreeing, split = FakePipeline(languages=["no"]), FakePipeline(languages=["no", "en", "no"])
+
+    # Two tracks, so each is heard once.
+    paths = [wav(60, name="mic.wav"), wav(60, name="system.wav")]
+    assert make(Factory(agreeing), regions).detect_meeting_language(paths) == "no"
+    assert len(agreeing.detect_calls) == 2
+    assert make(Factory(split), regions).detect_meeting_language(paths) == "no"
+    assert len(split.detect_calls) == 6
+
+
+def test_speech_found_while_detecting_is_used_again_for_the_same_file_only(wav):
+    looked = []
+    transcriber = make(Factory())
+    transcriber._speech_regions = lambda audio: looked.append(len(audio)) or [(0.0, 2.0)]
+    mic, other = wav(4, name="mic.wav"), wav(5, name="other.wav")
+    transcriber.detect_meeting_language([mic])
+    transcriber.transcribe(mic, "mic", language="en")
+    assert len(looked) == 1
+    transcriber.transcribe(other, "system", language="en")
+    transcriber.transcribe(mic, "mic", language="en")
+    assert len(looked) == 3
 
 
 def test_detection_hears_at_most_30_s_of_a_long_stretch_of_speech(wav):
@@ -1237,8 +1263,16 @@ def test_live_jobs_say_when_the_transcribe_step_downloads_the_speech_model(deps)
         (live,) = client.get("/events/state").json()["jobs"]
         assert live["activity"] == "downloading_speech_model" and live["progress_known"] is False
         deps.transcriber.model_present = True
+        # Loading the model and finding the language: nothing to count yet.
         (live,) = client.get("/events/state").json()["jobs"]
-        assert live["activity"] is None
+        assert live["activity"] == "preparing_transcription" and live["progress_known"] is False
+        conn = deps.connect()
+        try:
+            store.update_job(conn, job.id, progress=0.01)
+        finally:
+            conn.close()
+        (live,) = client.get("/events/state").json()["jobs"]
+        assert live["activity"] is None and live["progress_known"] is True
 
 
 def test_setup_says_whether_the_first_transcription_downloads_the_speech_model(deps):

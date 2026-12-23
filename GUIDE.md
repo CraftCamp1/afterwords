@@ -51,6 +51,11 @@ needs one, a key. The service's own pages say what to use.
    summary. The status line shows which step it is on. A recording you have not named gets a title
    from its summary; click the title to change it.
 
+Transcribing uses the PC's Intel graphics when it has them. Without, it can take as long as the meeting
+or longer, more so while other heavy programs run. **Stop transcribing** on the meeting's page puts it
+off: the recording is kept, and **Transcribe now** starts it again. In Settings > Transcription you can
+choose a faster speech model, which makes more mistakes, clearly more in Norwegian.
+
 The first recording downloads the speech model once (about 830 MB). **New meeting** also offers
 **Notes only**, a meeting without a recording, and **From an audio file**.
 
