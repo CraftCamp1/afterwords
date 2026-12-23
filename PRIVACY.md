@@ -13,6 +13,9 @@ nothing from it: no meetings, no statistics, no crash reports.
   is carried from one meeting to the next.
 - Your notes, transcripts, summaries, action items, the search index and the settings, in one folder
   (`%LOCALAPPDATA%\MeetingNotes`).
+- What each answer from a summary engine used: the time, the model, the number of tokens and the cost. It
+  holds no meeting text. It stays when a meeting is deleted, no longer linked to it, so the totals stay
+  right.
 - Keys, in Windows Credential Manager. They stay there after uninstalling: remove them in Settings
   first, or delete the `MeetingNotes` entries in Credential Manager.
 

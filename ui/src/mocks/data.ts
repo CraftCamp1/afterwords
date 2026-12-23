@@ -21,6 +21,7 @@ import type {
   LineRange,
   NoteSource,
   OtherNote,
+  PurposeUsage,
   Question,
   Segment,
   RetentionRun,
@@ -125,6 +126,22 @@ export type MockActionItem = Omit<ActionItem, 'meeting_title' | 'meeting_started
 
 export type MockSpace = Pick<SpaceInfo, 'key' | 'name' | 'export_dir'>
 
+/** One answer of an engine. cost null: the price is not known. */
+export interface MockUse {
+  at: Date
+  meetingId: number | null
+  summaryId: number | null
+  run: string
+  purpose: PurposeUsage['purpose']
+  engine: EngineName
+  engineName: string
+  model: string
+  input: number
+  output: number
+  cost: number | null
+  basis: 'list' | 'reported' | 'local' | 'unknown'
+}
+
 export interface MockDb {
   revision: number
   meetings: MockMeeting[]
@@ -132,6 +149,8 @@ export interface MockDb {
   /** In the order they were added. */
   spaces: MockSpace[]
   summaries: Summary[]
+  /** What engines' answers used, oldest first. */
+  usage: MockUse[]
   /** Every comparison version, oldest first. */
   comparisons: Comparison[]
   /** Questions about meetings, oldest first. */
@@ -1359,6 +1378,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       { key: 'personal', name: 'Personal', export_dir: '' },
     ],
     summaries: [],
+    usage: [],
     comparisons: [],
     questions: [],
     jobs: [],
@@ -1730,6 +1750,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
   addQuestions(db, now, job)
   addActionItems(db, now)
 
+  addUsage(db, now)
+
   if (scenario === 'retention') addOldMeetings(db, now, add)
   if (scenario === 'standup') addStandups(db, now)
 
@@ -1804,4 +1826,29 @@ function addStandups(db: MockDb, now: Date) {
     { id: 1, meeting_id: 3, said_on: yesterday, person: 'Kari', part: 'next', text: 'Finish the export dialog' },
     { id: 2, meeting_id: 3, said_on: yesterday, person: 'Ola', part: 'blocker', text: 'Waiting for the test database' },
   )
+}
+
+/** Use of three engines over some months: a priced service, one on this PC and one with no known price. */
+function addUsage(db: MockDb, now: Date) {
+  const claude = { engine: 'claude_api' as const, engineName: 'Claude (API key)', model: 'claude-sonnet-5-5', basis: 'list' as const }
+  const ollama = { engine: 'ollama' as const, engineName: 'Ollama on this PC', model: 'qwen3:14b', basis: 'local' as const }
+  const other = { engine: 'openai' as const, engineName: 'llm.example.test', model: 'example-large', basis: 'unknown' as const }
+  const count = (at: Date, by: typeof claude | typeof ollama | typeof other, purpose: MockUse['purpose'], input: number, output: number, meetingId: number | null = null, summaryId: number | null = null) => {
+    const cost = by.basis === 'list' ? (input * 2 + output * 10) / 1_000_000 : by.basis === 'local' ? 0 : null
+    db.usage.push({ ...by, at, purpose, input, output, cost, meetingId, summaryId, run: String(db.usage.length) })
+  }
+  for (let back = 3; back >= 1; back--) {
+    const day = new Date(now.getFullYear(), now.getMonth() - back, 12, 10)
+    for (let i = 0; i < 6 + back; i++) count(day, claude, 'summary', 15_400 + i * 1_310, 4_100 + i * 230)
+    for (let i = 0; i < 4; i++) count(day, claude, 'ask', 14_200, 640)
+    count(day, ollama, 'summary', 6_100, 1_250)
+  }
+  const summaries = db.summaries.filter((s) => s.engine !== 'edited')
+  for (const [i, s] of summaries.entries()) {
+    // The same day for all, so this month is never empty on its first days.
+    count(now, s.engine === 'claude_api' ? { ...claude, model: s.model } : ollama, 'summary', 17_850 + i * 940, 4_420 + i * 170, s.meeting_id, s.id)
+  }
+  count(now, { ...claude, model: 'claude-sonnet' }, 'ask', 18_300, 710, 1)
+  count(now, { ...claude, model: 'claude-sonnet' }, 'compare', 21_400, 5_900, 10)
+  count(now, other, 'ask', 9_800, 520, 3)
 }

@@ -2,12 +2,13 @@
 import json
 import logging
 import sqlite3
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from meetingnotes import coderepos, decisions, runtime, standups, store
+from meetingnotes import coderepos, decisions, runtime, standups, store, usage
 from meetingnotes.config import Settings
 from meetingnotes.core import ask as ask_notes
 from meetingnotes.core import code_insights as insights
@@ -16,6 +17,7 @@ from meetingnotes.core import titles
 from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import merge_tracks
+from meetingnotes.core.prices import CallUsage
 from meetingnotes.core.speakers import (
     assign_speakers,
     drop_minor_speakers,
@@ -107,8 +109,11 @@ def writer(settings: Settings, engine: str) -> dict[str, str | None]:
     }
 
 
-def engine_for_job(ctx: PipelineContext, job: Job | None, meeting: Meeting) -> SummaryEngine:
-    """The job's engine, refused (nothing sent) when it now points somewhere else than when queued."""
+def engine_for_job(
+    ctx: PipelineContext, job: Job | None, meeting: Meeting, purpose: usage.Purpose
+) -> SummaryEngine:
+    """The job's engine, refused (nothing sent) when it now points somewhere else than when queued. What
+    its answers use is kept as used for purpose."""
     name = (job.engine if job else None) or meeting.engine
     if runtime.installed_build():
         from meetingnotes.engines.status import included
@@ -119,7 +124,23 @@ def engine_for_job(ctx: PipelineContext, job: Job | None, meeting: Meeting) -> S
     if fixed is not None and destination_now(ctx.settings, name) != fixed:
         log.warning("job %d not sent: the engine's address changed after it was queued", job.id)
         raise PipelineError(DESTINATION_CHANGED)
-    return ctx.engine_for(name)
+    engine = ctx.engine_for(name)
+    run = uuid.uuid4().hex
+
+    def keep(used: CallUsage) -> None:
+        usage.record(
+            ctx.conn,
+            used,
+            purpose=purpose,
+            engine=engine.name,
+            engine_display_name=writer(ctx.settings, engine.name)["engine_display_name"],
+            meeting_id=meeting.id,
+            job_id=job.id if job is not None else None,
+            run=run,
+        )
+
+    engine.on_usage = keep
+    return engine
 
 
 class NoAudioError(PipelineError):
@@ -366,7 +387,7 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     meeting = store.get_meeting(ctx.conn, meeting_id)
     template_id, template = store.get_template(ctx.conn, "summary")
     notes = store.get_note(ctx.conn, meeting_id)
-    engine = engine_for_job(ctx, job, meeting)
+    engine = engine_for_job(ctx, job, meeting, "summary")
     about = describe_meeting(
         None if titles.is_default(meeting.title) else meeting.title,
         meeting_date(meeting.started_at),
@@ -451,7 +472,7 @@ def compare(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> Non
     own = store.get_note(ctx.conn, meeting_id)
     others = [(n.id, n.author, n.body_markdown) for n in store.list_other_notes(ctx.conn, meeting_id)]
     notes = compare_notes.label_notes(own, others)
-    engine = engine_for_job(ctx, job, meeting)
+    engine = engine_for_job(ctx, job, meeting, "compare")
     output_tokens = compare_notes.COMPARE_OUTPUT_TOKENS
     request = compare_notes.build_request(
         template, notes, store.get_segments(ctx.conn, meeting_id), engine.input_limit(output_tokens)
@@ -512,7 +533,7 @@ def apply_choices(ctx: PipelineContext, job: Job, on_progress: Progress) -> None
     ]
     changed = [r for i, r in enumerate(resolutions) if chosen.get(i) != before.get(i)]
     template_id, template = store.get_template(ctx.conn, "resolve")
-    engine = engine_for_job(ctx, job, meeting)
+    engine = engine_for_job(ctx, job, meeting, "compare")
     output_tokens = compare_notes.COMPARE_OUTPUT_TOKENS
     system, user = compare_notes.build_choices_request(
         template, base.body_markdown, resolutions, engine.input_limit(output_tokens)
@@ -570,7 +591,7 @@ def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     ]
     match = ask_notes.match_expression(ask_notes.search_terms(question.question))
     ranked = store.rank_segments(ctx.conn, meeting_id, match, ASK_SEARCH_HITS) if match else []
-    engine = engine_for_job(ctx, job, meeting)
+    engine = engine_for_job(ctx, job, meeting, "ask")
     request = ask_notes.build_request(
         template,
         question.question,
@@ -638,7 +659,7 @@ def code_insights(ctx: PipelineContext, meeting_id: int, on_progress: Progress) 
         on_progress(1.0)
         return
     meeting = store.get_meeting(ctx.conn, meeting_id)
-    engine = engine_for_job(ctx, job, meeting)
+    engine = engine_for_job(ctx, job, meeting, "code_insights")
     run = store.get_code_match_run(ctx.conn, meeting_id)
     if run is None or store.code_matches_stale(ctx.conn, meeting_id, run):
         coderepos.refresh_matches(ctx.conn, meeting_id)

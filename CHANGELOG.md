@@ -16,6 +16,10 @@ What changed in each release of AfterWords, newest first. The format follows
 - While transcribing, the meeting page says about how long is left.
 - Settings > Transcription has two speech models to choose from: best quality, and a faster one for PCs
   that are slow at it. The model's full name is under Advanced.
+- Each new summary shows what it cost, or its tokens when the engine runs on your PC. Settings > Usage and
+  cost has the totals for this month, last month, this year and in all, by model and by what it was for.
+  Costs marked "About" are estimates from the services' public prices; a service whose price AfterWords
+  does not know shows its tokens. Summaries made before this version are not counted.
 - People in the same room are told apart too. With **Label speakers** on, your microphone is split by
   voice as the call is, so someone beside you becomes "Speaker 1" instead of being taken for you.
   Before, everything the microphone heard counted as you.
