@@ -21,6 +21,7 @@ from meetingnotes.core.compare import (
 )
 from meetingnotes.core.summarize import SummarizeError
 from meetingnotes.engines import EngineError
+from meetingnotes.live import LiveTranscript
 from meetingnotes.models import (
     ASK_STEP,
     CODE_INSIGHTS_STEP,
@@ -130,6 +131,7 @@ class JobRunner:
         self._is_recording = is_recording or (lambda: store.any_meeting_recording(ctx.conn))
         self._set_low_priority = set_low_priority or priority.set_low_priority
         self._low = False
+        self._live = LiveTranscript(ctx)
 
     def check_priority(self) -> None:
         low = bool(self._is_recording())
@@ -154,6 +156,7 @@ class JobRunner:
                 if not worked:
                     # Audio comes due while the queue is empty too, not only in a job's cleanup step.
                     cleanup(self.ctx, 0, lambda p: None)
+                    worked = self._transcribe_live()
             except Exception as exc:
                 # A database error outside a step; wait and try again rather than end the worker.
                 log.error("worker loop error: %s", type(exc).__name__)
@@ -161,6 +164,15 @@ class JobRunner:
             if not worked:
                 self.check_priority()
                 stop.wait(idle_seconds)
+
+    def _transcribe_live(self) -> bool:
+        if not self._is_recording():
+            return False
+        # Never at the recording's or the call's expense.
+        self.check_priority()
+        if self._before_job:
+            self._before_job()
+        return self._live.step()
 
     def _run(self, job: Job) -> None:
         conn = self.ctx.conn
@@ -320,6 +332,8 @@ def retry(conn: sqlite3.Connection, meeting_id: int, settings: Settings | None =
     with store.transaction(conn):
         job = store.update_job(conn, latest.id, **fields)
         store.update_meeting(conn, meeting_id, status="queued")
+        # From the beginning, as the person may have chosen another speech model since.
+        store.forget_live_transcript(conn, meeting_id)
     return job
 
 

@@ -57,7 +57,7 @@ from meetingnotes.core import action_items, code_insights, code_match, pictures
 from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
-from meetingnotes.core.merge import format_transcript
+from meetingnotes.core.merge import format_transcript, with_track_labels
 from meetingnotes.core.prices import PRICES_CHECKED
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.standup import Update
@@ -66,6 +66,7 @@ from meetingnotes.engines import catalog
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
 from meetingnotes.pipeline import iso, track_paths
+from meetingnotes.ports import LiveTranscriber
 from meetingnotes.recorder import RecorderStateError
 from meetingnotes.speech_download import DownloadState, SpeechModelDownload
 from meetingnotes.worker_process import WorkerProcess
@@ -837,6 +838,19 @@ def create_app(
             raise HTTPException(409, "no recording is running")
         return state.session
 
+    def live_transcript(meeting_id: int) -> str:
+        live = store.live_transcript(conn(), meeting_id)
+        if live is not None and live.state == "off":
+            return "ended"
+        transcriber = deps.transcriber
+        if (
+            not deps.settings.live_transcript
+            or not isinstance(transcriber, LiveTranscriber)
+            or not transcriber.model_presence().present
+        ):
+            return "off"
+        return "on" if store.has_transcript(conn(), meeting_id) else "starting"
+
     def recording_status() -> m.RecordingStatus:
         session = state.session
         if session is None:
@@ -845,6 +859,7 @@ def create_app(
             active=True,
             meeting_id=session.meeting_id,
             low_space_min=session.low_space_min,
+            live_transcript=live_transcript(session.meeting_id),
             **asdict(session.status()),
         )
 
@@ -1886,7 +1901,7 @@ def create_app(
     )
     async def transcript(meeting_id: m.DbId) -> m.Transcript:
         meeting_or_404(meeting_id)
-        segments = store.get_segments(conn(), meeting_id)
+        segments = with_track_labels(store.get_segments(conn(), meeting_id))
         return m.Transcript(
             segments=[m.Segment.model_validate(asdict(s)) for s in segments],
             text=format_transcript(segments),

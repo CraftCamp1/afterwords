@@ -473,10 +473,30 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     db.revision += 1
   }
 
+  const LIVE_LINES: [atS: number, track: 'mic' | 'system', text: string][] = [
+    [5, 'mic', 'Hei, da er vi i gang. Vi tar kapasiteten først.'],
+    [9, 'system', 'Vi har to servere som er nesten fulle, så vi bør flytte noe før jul.'],
+    [13, 'mic', 'Da setter vi av mandag til det.'],
+  ]
+
+  /** As the service: lines come while the recording runs, a little behind. */
+  const liveTranscript = (rec: NonNullable<typeof db.recording>): RecordingStatus['live_transcript'] => {
+    if (rec.liveEnded) return 'ended'
+    if (!db.settings.live_transcript || db.settings.transcriber !== 'openvino' || !db.speechModelPresent) return 'off'
+    const m = find(rec.meetingId)
+    const elapsed = ((rec.pausedAt ?? Date.now()) - rec.startedAt - rec.pausedMs) / 1000
+    for (const [at, track, text] of m ? LIVE_LINES.slice(m.segments.length) : []) {
+      if (elapsed < at) break
+      m?.segments.push({ id: db.nextId++, start_ms: (at - 4) * 1000, end_ms: at * 1000, text, track, speaker: track === 'mic' ? 'me' : 'others' })
+      bump()
+    }
+    return m?.segments.length ? 'on' : 'starting'
+  }
+
   const recordingStatus = (): RecordingStatus => {
     const rec = db.recording
     if (!rec) {
-      return { active: false, meeting_id: null, state: 'idle', elapsed_ms: 0, mic_active: false, system_active: false, save_problem: null, low_space_min: null }
+      return { active: false, meeting_id: null, state: 'idle', elapsed_ms: 0, mic_active: false, system_active: false, save_problem: null, low_space_min: null, live_transcript: 'off' }
     }
     const now = rec.pausedAt ?? Date.now()
     return {
@@ -488,6 +508,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       system_active: rec.state === 'recording' && !rec.systemSilent,
       save_problem: rec.saveProblem ?? null,
       low_space_min: rec.lowSpaceMin ?? null,
+      live_transcript: liveTranscript(rec),
     }
   }
 

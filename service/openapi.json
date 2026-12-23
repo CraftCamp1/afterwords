@@ -15725,6 +15725,18 @@
             ],
             "title": "Low Space Min",
             "description": "Set when the disk was low on space as this recording started: about how many minutes fit from its start. null when a long meeting fits"
+          },
+          "live_transcript": {
+            "type": "string",
+            "enum": [
+              "off",
+              "starting",
+              "on",
+              "ended"
+            ],
+            "title": "Live Transcript",
+            "description": "The transcript while recording: off (turned off, or the speech model is not on this PC yet), starting (no line yet), on, or ended (this PC did not keep up; the rest is transcribed after the recording). Always sent",
+            "default": "off"
           }
         },
         "type": "object",
@@ -16813,6 +16825,11 @@
             ],
             "title": "Transcriber"
           },
+          "live_transcript": {
+            "type": "boolean",
+            "title": "Live Transcript",
+            "description": "Transcribe a recording while it runs, as far as this PC keeps up (openvino only)"
+          },
           "openvino_model": {
             "type": "string",
             "title": "Openvino Model"
@@ -16902,6 +16919,7 @@
           "stop_after_silence_min",
           "default_language",
           "transcriber",
+          "live_transcript",
           "openvino_model",
           "openvino_model_revision",
           "openvino_device",
@@ -17009,6 +17027,10 @@
               "faster-whisper"
             ],
             "title": "Transcriber"
+          },
+          "live_transcript": {
+            "type": "boolean",
+            "title": "Live Transcript"
           },
           "openvino_model": {
             "type": "string",

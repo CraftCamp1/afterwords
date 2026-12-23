@@ -919,6 +919,12 @@ class RecordingStatus(BaseModel):
         description="Set when the disk was low on space as this recording started: about how many minutes"
         " fit from its start. null when a long meeting fits",
     )
+    live_transcript: Literal["off", "starting", "on", "ended"] = Field(
+        default="off",
+        description="The transcript while recording: off (turned off, or the speech model is not on this PC"
+        " yet), starting (no line yet), on, or ended (this PC did not keep up; the rest is transcribed"
+        " after the recording). Always sent",
+    )
 
 
 class SourceLevel(BaseModel):
@@ -1061,6 +1067,9 @@ class SettingsOut(BaseModel):
     )
     default_language: str
     transcriber: TranscriberName
+    live_transcript: bool = Field(
+        description="Transcribe a recording while it runs, as far as this PC keeps up (openvino only)"
+    )
     openvino_model: str
     openvino_model_revision: str
     openvino_device: str
@@ -1100,6 +1109,7 @@ class SettingsPatch(Request):
     )
     default_language: LanguageCode | MISSING = MISSING
     transcriber: TranscriberName | MISSING = MISSING
+    live_transcript: bool | MISSING = MISSING
     openvino_model: ModelRef | MISSING = MISSING
     openvino_model_revision: SettingText | MISSING = MISSING
     openvino_device: DeviceName | MISSING = MISSING
