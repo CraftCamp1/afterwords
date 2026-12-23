@@ -1,22 +1,33 @@
-"""Checks the bundled runtime: no left-out package, every DLL it imports found, and where the size goes.
+"""Checks the bundled runtime: no left-out package, every library it imports found, and where the size goes.
 
-    runtime/python.exe -I -B check_runtime.py <runtime folder>
+    runtime/python.exe -I -B check_runtime.py <runtime folder>    (runtime/bin/python3 on Linux)
 
 Exits 1 when a left-out package is in the tree or a binary imports a Visual C++ runtime DLL that is
-neither bundled next to it nor next to python.exe (a clean Windows may not have it).
+neither bundled next to it nor next to python.exe (a clean Windows may not have it). On Linux it exits 1
+when a binary needs a library that is neither in the tree nor on every desktop, or a newer glibc than
+the oldest supported system has.
 """
 
 import os
+import re
 import struct
+import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
 
 FORBIDDEN = ("av", "ctranslate2", "faster_whisper", "torch", "torchaudio", "pyannote", "claude_agent_sdk")
-FORBIDDEN_FILES = ("claude.exe",)
+FORBIDDEN_FILES = ("claude.exe", "claude")
 # Installed by the Visual C++ Redistributable, not by Windows itself.
 VC_REDIST = ("msvcp140", "vcruntime140", "concrt140", "vcomp140", "vccorlib140", "mfc140")
 BINARY = {".dll", ".pyd", ".exe"}
+# Part of glibc or the compiler runtime, which every Linux desktop has.
+LINUX_SYSTEM = re.compile(r"^(ld-linux-x86-64|lib(c|m|mvec|dl|rt|pthread|util|gcc_s|stdc\+\+))\.so\.\d+$")
+# Comes with the graphics driver. Without it OpenVINO leaves the GPU out and uses the processor.
+LINUX_OPTIONAL = {"libOpenCL.so.1"}
+# Ubuntu 24.04, which the release is built on: the app does not start on anything older.
+LINUX_NEWEST = {"GLIBC": (2, 39), "GLIBCXX": (3, 4, 33)}
+WINDOWS = sys.platform == "win32"
 SYSTEM32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
 
 
@@ -73,15 +84,8 @@ def folder_sizes(root: Path) -> dict[Path, int]:
     return sizes
 
 
-def main(runtime: Path) -> int:
-    site = runtime / "Lib" / "site-packages"
-    failed = False
-    present = [name for name in FORBIDDEN if (site / name).exists()]
-    files = [p for p in runtime.rglob("*") if p.name.lower() in FORBIDDEN_FILES]
-    if present or files:
-        print(f"Left-out parts found: {present + [str(p) for p in files]}", file=sys.stderr)
-        failed = True
-
+def check_windows(runtime: Path) -> bool:
+    ok = True
     binaries = [p for p in runtime.rglob("*") if p.suffix.lower() in BINARY and p.is_file()]
     bundled = defaultdict(list)
     for p in binaries:
@@ -112,9 +116,63 @@ def main(runtime: Path) -> int:
         elsewhere = ", ".join(p.relative_to(runtime).as_posix() for p in bundled.get(dll, [])) or "nowhere"
         print(f"NOT BESIDE {dll} (Visual C++ runtime; in the tree: {elsewhere}), imported by {len(users)}: "
               + ", ".join(users[:6]))
-        failed = True
+        ok = False
     for dll, users in sorted(unresolved.items()):
         print(f"not found anywhere: {dll}, imported by {', '.join(users[:4])}")
+    return ok
+
+def check_linux(runtime: Path) -> bool:
+    ok = True
+    binaries = []
+    for path in runtime.rglob("*"):
+        if path.is_file() and not path.is_symlink():
+            with path.open("rb") as f:
+                if f.read(4) == b"\x7fELF":
+                    binaries.append(path)
+    bundled = {p.name for p in runtime.rglob("*.so*")}
+    from_system: set[str] = set()
+    missing: dict[str, list[str]] = defaultdict(list)
+    newest = dict.fromkeys(LINUX_NEWEST, (0,))
+    for binary in binaries:
+        where = binary.relative_to(runtime).as_posix()
+        # -W keeps long names whole.
+        read = subprocess.run(
+            ["readelf", "-W", "-d", "-V", str(binary)],
+            capture_output=True, check=True, text=True, env={**os.environ, "LC_ALL": "C"},
+        ).stdout
+        for name in re.findall(r"\(NEEDED\)\s+Shared library: \[(.+?)\]", read):
+            if name in bundled:
+                continue
+            if LINUX_SYSTEM.match(name) or name in LINUX_OPTIONAL:
+                from_system.add(name)
+            else:
+                missing[name].append(where)
+        for kind, number in re.findall(r"Name: (GLIBC|GLIBCXX)_([\d.]+)", read):
+            version = tuple(int(n) for n in number.split("."))
+            newest[kind] = max(newest[kind], version)
+            if version > LINUX_NEWEST[kind]:
+                print(f"TOO NEW {kind} {number}, needed by {where}")
+                ok = False
+    print(f"{len(binaries)} binaries scanned")
+    print("System libraries used: " + ", ".join(sorted(from_system)))
+    print("Newest needed: " + ", ".join(f"{k} {'.'.join(map(str, v))}" for k, v in newest.items()))
+    for name, users in sorted(missing.items()):
+        print(f"NOT BUNDLED {name}, needed by {len(users)}: " + ", ".join(users[:6]))
+        ok = False
+    return ok
+
+
+def main(runtime: Path) -> int:
+    site = runtime / ("Lib/site-packages" if WINDOWS else "lib/python3.13/site-packages")
+    failed = False
+    present = [name for name in FORBIDDEN if (site / name).exists()]
+    files = [p for p in runtime.rglob("*") if p.name.lower() in FORBIDDEN_FILES]
+    if present or files:
+        print(f"Left-out parts found: {present + [str(p) for p in files]}", file=sys.stderr)
+        failed = True
+
+    if not (check_windows(runtime) if WINDOWS else check_linux(runtime)):
+        failed = True
 
     sizes = sorted(folder_sizes(site).items(), key=lambda kv: kv[1], reverse=True)
     total = sum(p.stat().st_size for p in runtime.rglob("*") if p.is_file())

@@ -1,7 +1,7 @@
 # Third-party notices
 
 Parts made by others that the app uses for voice detection and speaker labels, and what the Windows
-installer bundles. Python packages are installed from PyPI by `uv sync`. The voice detection model
+installer and the Linux AppImage bundle. Python packages are installed from PyPI by `uv sync`. The voice detection model
 ships with the app; the speaker label model files are downloaded at first use and are not distributed
 with the app.
 
@@ -55,3 +55,14 @@ crates `cargo metadata` lists as normal dependencies for Windows (build-time mac
 npm packages that are not dev dependencies (type-only `@types` left out), each with its licence and
 the licence files in its folder. Four crates ship no licence file (`alloc-stdlib`, `selectors`,
 `webview2-com`, `webview2-com-sys`); their licence is listed by name.
+
+## Linux AppImage
+
+The same as the Windows installer (without the Visual C++ runtime, and with the crates for Linux), and:
+
+| Name | Source | Licence | How it reaches the PC |
+| --- | --- | --- | --- |
+| libedit, ncurses and libuuid, built into CPython | https://github.com/astral-sh/python-build-standalone | BSD-3-Clause, X11, BSD-3-Clause. Its Berkeley DB module (Sleepycat licence) is left out | In the AppImage |
+| WebKitGTK, GTK, GStreamer and the libraries they need | Ubuntu 24.04 packages, not changed apart from their library search path | Per package, many LGPL, as separate files that can be replaced. `THIRD_PARTY_NOTICES.txt` lists every package with its version, and their copyright files are in `usr/share/doc`. JBIG-KIT (GPL) and the TIFF loader that needs it are left out | In the AppImage |
+| The AppImage start file | https://github.com/AppImage/type2-runtime | MIT, with squashfuse (BSD-2-Clause), libfuse (LGPL-2.1), zstd (BSD-3-Clause), zlib and musl (MIT) | The start of the file |
+| AppRun, which starts the app inside the image | https://github.com/AppImage/AppImageKit | MIT | In the AppImage |

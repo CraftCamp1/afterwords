@@ -47,7 +47,8 @@ in your browser. You can change it later in Settings.
 
    Copy the key at once, since it is shown only this one time.
 5. In AfterWords, choose **Claude (API key)**, paste the key and choose **Save key**. The app checks
-   that the key works. It is kept in Windows Credential Manager, and the app never shows it again.
+   that the key works. It is kept in Windows Credential Manager (on Linux, the desktop's
+   password store), and the app never shows it again.
 
 **OpenAI or another service** (paid per use, some have a small free plan): choose the service's button,
 OpenAI, OpenRouter, Groq or Mistral, and follow its steps to a key. When the key is saved, the app picks

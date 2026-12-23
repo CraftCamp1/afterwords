@@ -68,6 +68,8 @@ fn launch(url: &str) -> bool {
     };
     let mut command = std::process::Command::new(opener);
     command.arg(url);
+    #[cfg(target_os = "linux")]
+    crate::appimage::clean_environment(&mut command);
     started(command)
 }
 

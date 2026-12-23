@@ -1,0 +1,29 @@
+{
+  "bundle": {
+    "active": true,
+    "targets": ["appimage"],
+    "category": "Productivity",
+    "shortDescription": "Meeting recording, transcripts and summaries on your own computer",
+    "resources": {
+      "../../packaging/out/stage/THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt"
+    },
+    "linux": {
+      "appimage": {
+        "files": {
+          "/usr/lib/gstreamer-1.0/libgstapp.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstapp.so",
+          "/usr/lib/gstreamer-1.0/libgstaudioconvert.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstaudioconvert.so",
+          "/usr/lib/gstreamer-1.0/libgstaudioresample.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstaudioresample.so",
+          "/usr/lib/gstreamer-1.0/libgstautodetect.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstautodetect.so",
+          "/usr/lib/gstreamer-1.0/libgstcoreelements.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstcoreelements.so",
+          "/usr/lib/gstreamer-1.0/libgstgio.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstgio.so",
+          "/usr/lib/gstreamer-1.0/libgstinterleave.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstinterleave.so",
+          "/usr/lib/gstreamer-1.0/libgstplayback.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstplayback.so",
+          "/usr/lib/gstreamer-1.0/libgstpulseaudio.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstpulseaudio.so",
+          "/usr/lib/gstreamer-1.0/libgsttypefindfunctions.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgsttypefindfunctions.so",
+          "/usr/lib/gstreamer-1.0/libgstvolume.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstvolume.so",
+          "/usr/lib/gstreamer-1.0/libgstwavparse.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstwavparse.so"
+        }
+      }
+    }
+  }
+}

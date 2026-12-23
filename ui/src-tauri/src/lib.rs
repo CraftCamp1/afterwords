@@ -1,4 +1,6 @@
 mod api;
+#[cfg(target_os = "linux")]
+mod appimage;
 mod config;
 mod dialog;
 mod job;
@@ -381,7 +383,14 @@ fn update_and_restart(app: &AppHandle) {
     log::logger().flush();
     match update::install(&pending, &bytes) {
         // Reached only where the installer does not end the app itself (not on Windows).
-        Ok(()) => app.restart(),
+        Ok(()) => {
+            #[cfg(target_os = "linux")]
+            if appimage::start_after_exit() {
+                app.exit(0);
+                return;
+            }
+            app.restart()
+        }
         Err(message) => {
             if let Some(tray) = &tray {
                 tray.set_visible(true);
