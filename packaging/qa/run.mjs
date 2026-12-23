@@ -286,6 +286,7 @@ async function setup() {
 
 const TALK = ['Good morning. Let us go through the opening of the bakery in Bergen, and see what is missing before January.', 'Good morning. The second oven comes from the supplier in Voss, and it arrives on Thursday afternoon.', 'That is good. We open on the twelfth of January, and I will call the oven supplier tomorrow to be sure.', 'Then I will order the flour. We need two hundred kilos for the first week, and some rye for the dark bread.', 'Agreed. Who prints the menus? The prices changed again last week, so the old ones cannot be used.', 'I will do that on Friday, when the prices are ready. Anna can help me with the pictures.', 'We also need someone at the counter for the first two weekends. I can take the Saturday myself.', 'Then I take the Sunday. The electrician comes on Monday to look at the lights over the counter.']
 async function live() {
+  console.log('processor:', ps('(Get-CimInstance Win32_Processor | Select-Object -First 1 | ForEach-Object { "$($_.Name), $($_.NumberOfLogicalProcessors) threads" })'))
   ps(MIC); step('Install'); execFileSync(setupIn('new'), ['/S'], { timeout: 600_000 }); console.log(py(join(here, 'seed.py'), DATA).trim()); await start()
   await api('PATCH', '/engines/openai', { base_url: 'http://127.0.0.1:8766/v1', model: 'invented' }); await api('POST', '/setup', { default_engine: 'openai' })
   await api('PATCH', '/settings', { openvino_device: 'CPU', label_speakers_default: true, audio_retention_hours: 24 })
