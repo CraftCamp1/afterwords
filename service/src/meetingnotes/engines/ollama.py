@@ -2,11 +2,13 @@
 import ipaddress
 import logging
 import time
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 import httpx
 
-from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError
+from meetingnotes.core.prices import CallUsage, count
+from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, report_usage
 
 log = logging.getLogger(__name__)
 
@@ -71,6 +73,7 @@ class OllamaEngine:
         self.model = model.strip()
         self.num_ctx = num_ctx
         self.max_input_chars = input_chars(num_ctx)
+        self.on_usage: Callable[[CallUsage], None] | None = None
         self._timeout = httpx.Timeout(timeout_s, connect=5.0)
         # trust_env=False: an HTTP(S)_PROXY setting must not route a transcript through a proxy.
         self._client = client or httpx.Client(timeout=self._timeout, trust_env=False)
@@ -99,6 +102,7 @@ class OllamaEngine:
         }
         started = time.monotonic()
         response = self._post(body)
+        report_usage(self.on_usage, lambda: self._usage(response))
         text = self._parse(response)
         elapsed = time.monotonic() - started
         log.info("ollama call done: %d chars in, %d chars out, %.1f s", size, len(text), elapsed)
@@ -124,6 +128,22 @@ class OllamaEngine:
         if response.status_code != 200:
             raise EngineError(f"Ollama returned HTTP {response.status_code}: {_error_text(response)}")
         return response
+
+    def _usage(self, response: httpx.Response) -> CallUsage:
+        try:
+            data = response.json()
+        except ValueError:
+            data = None
+        data = data if isinstance(data, dict) else {}
+        # Ollama passes a model with a "cloud" tag on to its own paid service.
+        cloud = self.model.lower().endswith((":cloud", "-cloud"))
+        return CallUsage(
+            self.model,
+            count(data.get("prompt_eval_count")),
+            count(data.get("eval_count")),
+            None if cloud else 0.0,
+            "unknown" if cloud else "local",
+        )
 
     @staticmethod
     def _parse(response: httpx.Response) -> str:

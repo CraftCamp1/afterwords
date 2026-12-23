@@ -78,6 +78,11 @@ where you want it.
 **Redo summary** in the ··· menu writes a new summary, with the same or another engine. The summary
 template is edited in Settings > Templates; a change applies to the next summary.
 
+Beside the date is what the summary cost, for example "About $0.08". Click it to see the tokens and the
+model. Settings > **Usage and cost** has the totals for this month, last month, this year and in all.
+"About" means an estimate from the service's public prices, before tax; the service's own bill is what
+you pay. For a service whose price AfterWords does not know, you see the tokens only.
+
 **Participants** under the title shows who took part. Open it to give each speaker a name; a speaker
 still called "Speaker 1" shows as needing a name. The plus adds someone. The name then shows in the
 summary, action items and decisions too. Give two speakers the same name to make them one. If the
