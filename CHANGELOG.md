@@ -6,6 +6,11 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Quit closes the window at once, and the rest shuts down in the background. Before, a closing message
+  with grey placeholder lines showed over the page. Installing an update and other waits show the logo.
+
 ### Fixed
 
 - A meeting recorded with a very quiet microphone could lose many of its words, or come out as having no
