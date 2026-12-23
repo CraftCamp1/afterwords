@@ -9,10 +9,10 @@ permissions:
 jobs:
   model:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: { model: [whisper-large-v3-turbo-int8-ov, whisper-medium-int8-ov, whisper-small-int8-ov, whisper-base-int8-ov] }
+      matrix: { machine: [1, 2, 3] }
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -23,4 +23,4 @@ jobs:
       - run: |
           cd service && uv sync --frozen --quiet --extra openvino && uv pip install --quiet jiwer
           uv run --no-sync python ../.github/bench/prepare.py
-          uv run --no-sync python ../.github/bench/models.py "OpenVINO/${{ matrix.model }}"
+          uv run --no-sync python ../.github/bench/models.py
