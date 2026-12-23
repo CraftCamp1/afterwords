@@ -9,6 +9,7 @@ import soundfile as sf
 
 from meetingnotes import runtime
 from meetingnotes.config import Settings
+from meetingnotes.core.invented import is_invented_credit
 from meetingnotes.core.language import normalize_language
 from meetingnotes.models import Segment, Track
 from meetingnotes.pipeline import PipelineError
@@ -184,7 +185,9 @@ def collect_segments(
     for item in raw:
         text = item.text.strip()
         start_ms = round(item.start * 1000)
-        if text:
+        if is_invented_credit(text):
+            log.info("left out a subtitle credit the speech model invented")
+        elif text:
             segments.append(Segment(start_ms, max(start_ms, round(item.end * 1000)), text, track))
         if on_progress and duration_s > 0:
             fraction = min(1.0, item.end / duration_s)

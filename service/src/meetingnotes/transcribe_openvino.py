@@ -13,6 +13,7 @@ import numpy as np
 
 from meetingnotes.config import Settings
 from meetingnotes.core.language import normalize_language
+from meetingnotes.core.speech_level import quiet_gain
 from meetingnotes.core.speech_timestamps import SpeechOptions, speech_timestamps
 from meetingnotes.core.speech_windows import MAX_WINDOW_S, Region, map_chunks, plan_windows
 from meetingnotes.models import Track
@@ -187,7 +188,14 @@ class OpenVinoTranscriber:
     def _windows(self, audio: np.ndarray) -> list[Region]:
         self._fetch_model_early(audio)
         duration = len(audio) / SAMPLE_RATE
-        windows = plan_windows(self._speech_regions(audio), duration)
+        regions = self._speech_regions(audio)
+        gain = quiet_gain(audio)
+        if gain > 1.0:
+            # Only voice detection hears the raised copy; the model levels its input itself. What was
+            # found at the recorded level always stays.
+            log.info("quiet track: raised %.0f times to find the speech", gain)
+            regions = regions + self._speech_regions(np.clip(audio * np.float32(gain), -1.0, 1.0))
+        windows = plan_windows(regions, duration)
         log.info("speech windows: %.0f s of %.0f s", sum(e - s for s, e in windows), duration)
         return windows
 

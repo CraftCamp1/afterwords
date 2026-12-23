@@ -13,7 +13,8 @@ app: each person has their own database and their own engine key.
 
 ![A meeting in AfterWords, with sample data](docs/images/meeting.png)
 
-How to use it is in [GUIDE.md](GUIDE.md).
+The [download page](https://miapb.github.io/afterwords/) shows what it does and how to get started. How
+to use it is in [GUIDE.md](GUIDE.md).
 
 ## What you need
 
@@ -29,6 +30,7 @@ There is no Mac or Linux version.
 ## Install
 
 1. Download `AfterWords_<version>_x64-setup.exe` from the
+   [download page](https://miapb.github.io/afterwords/) or the
    [latest release](https://github.com/miapb/afterwords/releases/latest).
 2. Optional but recommended: check that the file is the one the release built (see below).
 3. Run the installer. It installs for your user only and needs no administrator rights, and nothing
