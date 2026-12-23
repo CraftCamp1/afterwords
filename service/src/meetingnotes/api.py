@@ -969,6 +969,7 @@ def create_app(
         found = meeting_or_404(meeting_id)
         changes: dict[str, Any] = body.model_dump()
         label_speakers = changes.pop("label_speakers", None)
+        room = {"room_voices": changes.pop("room_voices")} if "room_voices" in changes else {}
         if "archived" in changes:
             archive = changes.pop("archived")
             if archive != (found.archived_at is not None):
@@ -986,7 +987,10 @@ def create_app(
         db = conn()
         db.execute("BEGIN IMMEDIATE")
         try:
-            if label_speakers is not None and not store.set_label_speakers(db, meeting_id, label_speakers):
+            too_late = label_speakers is not None and not store.set_label_speakers(
+                db, meeting_id, label_speakers
+            )
+            if too_late or (room and not store.set_room_voices(db, meeting_id, room["room_voices"])):
                 raise HTTPException(
                     409,
                     f"meeting {meeting_id} is past the label step; "
@@ -999,7 +1003,7 @@ def create_app(
         except BaseException:
             db.execute("ROLLBACK")
             raise
-        names = sorted(changes) + (["label_speakers"] if label_speakers is not None else [])
+        names = sorted([*changes, *room]) + (["label_speakers"] if label_speakers is not None else [])
         log.info("meeting %d updated: %s", meeting_id, ", ".join(names))
         return one_meeting(meeting_id)
 
@@ -1851,6 +1855,7 @@ def create_app(
                 max_minutes=deps.settings.speaker_labels_max_minutes,
                 settings=deps.settings,
                 other_voices=body.other_voices if body else None,
+                room_voices=body.room_voices if body else None,
             )
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
@@ -1864,7 +1869,8 @@ def create_app(
         responses=NOT_FOUND_OR_CONFLICT,
     )
     async def remove_speaker_labels(meeting_id: m.DbId) -> m.Meeting:
-        """Put the computer-audio lines back under "others" and turn labelling off for the meeting.
+        """Put the call's lines back under "others" and the microphone's under "me", and turn labelling
+        off for the meeting.
         Renames of the removed speakers are lost; the summary is not changed."""
         meeting_or_404(meeting_id)
         try:
@@ -1913,6 +1919,29 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         return m.Speaker.model_validate(asdict(speaker))
+
+    @app.post(
+        "/meetings/{meeting_id}/speakers/{label}/own",
+        operation_id="setOwnSpeaker",
+        tags=["transcript"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def set_own_speaker(meeting_id: m.DbId, label: str) -> list[m.Speaker]:
+        """Says that a voice from the person's microphone is the person, when labelling took someone
+        else in the room for them: the two trade lines. The summary is not changed. 409 for a voice
+        that is not on the microphone, or while the meeting is being processed."""
+        meeting_or_404(meeting_id)
+        latest = store.latest_job(conn(), meeting_id)
+        if latest is not None and latest.state in ("queued", "running"):
+            raise HTTPException(409, f"meeting {meeting_id} is being processed; try again when it is done")
+        try:
+            store.set_own_speaker(conn(), meeting_id, label)
+        except KeyError:
+            raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d: another voice is the user now", meeting_id)
+        return _speakers(conn(), meeting_id)
 
     @app.get(
         "/meetings/{meeting_id}/speakers/{label}/clip",
