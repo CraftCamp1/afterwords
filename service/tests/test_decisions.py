@@ -501,3 +501,37 @@ def test_with_an_empty_log_every_line_of_the_first_meeting_is_logged(deps):
             assert len(titles) == 2
         finally:
             conn.close()
+
+
+def test_correcting_a_meetings_date_moves_what_it_put_in_the_log(deps):
+    agreed = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00")
+    later = add_meeting(deps, SECOND, "2026-11-27T09:00:00+00:00")
+    imported = add_meeting(deps, SECOND, "2026-12-23T09:00:00+00:00")
+    with client_for(deps) as client:
+        series = client.post("/series", json={"name": "Customer X"}).json()["id"]
+        for meeting in (agreed, later, imported):
+            client.put(f"/meetings/{meeting}/series", json={"series_id": series})
+        conn = deps.connect()
+        try:
+            first = decisions.record(conn, agreed, kind="agreed", body="Delivery by 20 December.")
+            decisions.record(
+                conn, imported, kind="changed", body="Delivery 15 January.", decision_id=first.decision_id
+            )
+            decisions.record(
+                conn, later, kind="dropped", body="No delivery.", decision_id=first.decision_id
+            )
+        finally:
+            conn.close()
+        assert client.get(f"/series/{series}/decisions").json()[0]["status"] == "changed"
+
+        # An imported recording gets the day of the import until the person corrects it.
+        moved = client.patch(f"/meetings/{imported}", json={"started_at": "2026-11-24T09:00:00Z"})
+        assert moved.status_code == 200
+        decision = client.get(f"/series/{series}/decisions").json()[0]
+        assert sorted(v["decided_on"] for v in decision["versions"]) == [
+            "2026-11-20",
+            "2026-11-24",
+            "2026-11-27",
+        ]
+        # The meeting of the 27th has the last word now.
+        assert decision["status"] == "dropped"

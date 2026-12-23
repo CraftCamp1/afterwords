@@ -21,6 +21,8 @@ What changed in each release of AfterWords, newest first. The format follows
   Enter or moving to another field saved it.
 - With Ollama, a summary or an answer that stopped at the length limit was shown as if it were whole. It
   now says that it was cut off, as with the other engines.
+- Correcting a meeting's date also moves its decisions in the decision log and its updates in the standup
+  log. Before, they kept the old date, and a decision could show the wrong status.
 
 ## [0.2.0] - 2026-12-22
 
