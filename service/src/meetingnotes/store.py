@@ -31,6 +31,7 @@ from meetingnotes.models import (
     ExportRecord,
     Job,
     KnownPerson,
+    LiveTranscript,
     LogseqPageRecord,
     Meeting,
     MentionedLabel,
@@ -49,6 +50,7 @@ from meetingnotes.models import (
     Summary,
     Tag,
     Template,
+    Track,
 )
 
 log = logging.getLogger(__name__)
@@ -435,6 +437,57 @@ def get_segments(
     if track:
         sql, args = sql + " AND s.track = ?", (meeting_id, track)
     return [Segment(**dict(r)) for r in conn.execute(sql + " ORDER BY s.start_ms, s.id", args)]
+
+
+def live_transcript(conn: sqlite3.Connection, meeting_id: int) -> LiveTranscript | None:
+    row = conn.execute(
+        "SELECT state, mic_ms, system_ms, busy FROM live_transcripts WHERE meeting_id = ?", (meeting_id,)
+    ).fetchone()
+    return LiveTranscript(**(dict(row) | {"busy": bool(row["busy"])})) if row else None
+
+
+def _live_row(conn: sqlite3.Connection, meeting_id: int) -> None:
+    # Nothing for a meeting that was deleted meanwhile.
+    conn.execute(
+        "INSERT OR IGNORE INTO live_transcripts (meeting_id) SELECT id FROM meetings WHERE id = ?",
+        (meeting_id,),
+    )
+
+
+def set_live_busy(conn: sqlite3.Connection, meeting_id: int, busy: bool) -> None:
+    with transaction(conn):
+        _live_row(conn, meeting_id)
+        conn.execute("UPDATE live_transcripts SET busy = ? WHERE meeting_id = ?", (int(busy), meeting_id))
+
+
+def add_live_segments(
+    conn: sqlite3.Connection, meeting_id: int, track: Track, segments: list[Segment], done_ms: int
+) -> None:
+    """Lines of a running recording, and how far its track is done with them, in one transaction."""
+    column = {"mic": "mic_ms", "system": "system_ms"}[track]
+    with transaction(conn):
+        _live_row(conn, meeting_id)
+        conn.executemany(
+            "INSERT INTO segments (meeting_id, start_ms, end_ms, text, track) VALUES (?, ?, ?, ?, ?)",
+            [(meeting_id, s.start_ms, s.end_ms, s.text, track) for s in segments],
+        )
+        conn.execute(f"UPDATE live_transcripts SET {column} = ? WHERE meeting_id = ?", (done_ms, meeting_id))
+        if segments:
+            conn.execute("UPDATE revision SET value = value + 1 WHERE id = 1")
+
+
+def end_live_transcript(conn: sqlite3.Connection, meeting_id: int) -> None:
+    """No more live work on this recording. What it wrote stays, and the transcribe step goes on from it."""
+    with transaction(conn):
+        _live_row(conn, meeting_id)
+        conn.execute(
+            "UPDATE live_transcripts SET state = 'off', busy = 0 WHERE meeting_id = ?", (meeting_id,)
+        )
+
+
+def forget_live_transcript(conn: sqlite3.Connection, meeting_id: int) -> None:
+    """The next transcription of the meeting is of the whole recording."""
+    conn.execute("DELETE FROM live_transcripts WHERE meeting_id = ?", (meeting_id,))
 
 
 def list_speakers(conn: sqlite3.Connection, meeting_id: int) -> list[Speaker]:

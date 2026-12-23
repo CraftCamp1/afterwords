@@ -27,6 +27,11 @@ def merge_tracks(tracks: list[TrackTranscript]) -> list[Segment]:
     return [item[3] for item in keyed]
 
 
+def with_track_labels(segments: list[Segment]) -> list[Segment]:
+    """Lines not merged yet, such as those of a running recording, named by their track."""
+    return [s if s.speaker else replace(s, speaker=_DEFAULT_LABELS[s.track]) for s in segments]
+
+
 def format_timestamp(ms: int) -> str:
     seconds = max(ms, 0) // 1000
     return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"

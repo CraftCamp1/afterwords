@@ -75,7 +75,11 @@ to wait for it.
    or the chat, and so does **Copy recording notice** in a recorded meeting's ··· menu.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
    to keep a picture with them.
-3. Stop the recording. The app transcribes it on your PC and then asks your summary engine for a
+3. Read along in the transcript panel if you want. The text comes about half a minute behind, written on
+   your PC. A PC that cannot keep up stops trying and writes the rest after the meeting. To save power,
+   or if your calls stutter, turn off **Transcribe while recording** in Settings > Transcription. Until
+   the speech model is on your PC there is no live text, so download it during the setup.
+4. Stop the recording. The app transcribes what is left on your PC and then asks your summary engine for a
    summary. The status line shows which step it is on. A recording you have not named gets a title
    from its summary; click the title to change it.
 

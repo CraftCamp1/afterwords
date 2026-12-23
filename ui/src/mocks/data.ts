@@ -185,6 +185,8 @@ export interface MockDb {
     /** A microphone that is open but gives no sound, such as one muted on the headset. */
     micSilent?: boolean
     saveProblem?: 'disk_full' | 'other'
+    /** For trying a PC that does not keep up. */
+    liveEnded?: boolean
     /** About how many minutes fitted at the start, on an almost full disk. */
     lowSpaceMin?: number
   } | null
@@ -1048,6 +1050,7 @@ export const DEFAULT_SETTINGS: Settings = {
   delete_after_days: null,
   default_language: 'en',
   transcriber: 'openvino',
+  live_transcript: true,
   openvino_model: 'OpenVINO/whisper-large-v3-turbo-int8-ov',
   openvino_model_revision: 'b568445dd5dc8c695bde596f8acbb4694fd6ba64',
   openvino_device: 'GPU',

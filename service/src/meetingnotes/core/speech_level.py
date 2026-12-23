@@ -18,9 +18,16 @@ STEP = 16
 
 def quiet_gain(audio: np.ndarray) -> float:
     """1.0 for a track that is loud enough, more for a quiet one."""
+    return gain_for(loud_level(audio))
+
+
+def loud_level(audio: np.ndarray) -> float:
     if audio.size == 0:
-        return 1.0
-    level = float(np.percentile(np.abs(audio[::STEP]), LOUD_PERCENTILE))
+        return 0.0
+    return float(np.percentile(np.abs(audio[::STEP]), LOUD_PERCENTILE))
+
+
+def gain_for(level: float) -> float:
     if level <= 0.0:
         return 1.0
     return min(MAX_GAIN, max(1.0, TARGET_LEVEL / level))

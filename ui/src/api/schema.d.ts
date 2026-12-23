@@ -4723,6 +4723,13 @@ export interface components {
              * @description Set when the disk was low on space as this recording started: about how many minutes fit from its start. null when a long meeting fits
              */
             low_space_min?: number | null;
+            /**
+             * Live Transcript
+             * @description The transcript while recording: off (turned off, or the speech model is not on this PC yet), starting (no line yet), on, or ended (this PC did not keep up; the rest is transcribed after the recording). Always sent
+             * @default off
+             * @enum {string}
+             */
+            live_transcript: "off" | "starting" | "on" | "ended";
         };
         /** RecordingStopped */
         RecordingStopped: {
@@ -5167,6 +5174,11 @@ export interface components {
              * @enum {string}
              */
             transcriber: "openvino" | "faster-whisper";
+            /**
+             * Live Transcript
+             * @description Transcribe a recording while it runs, as far as this PC keeps up (openvino only)
+             */
+            live_transcript: boolean;
             /** Openvino Model */
             openvino_model: string;
             /** Openvino Model Revision */
@@ -5256,6 +5268,8 @@ export interface components {
              * @enum {string}
              */
             transcriber?: "openvino" | "faster-whisper";
+            /** Live Transcript */
+            live_transcript?: boolean;
             /** Openvino Model */
             openvino_model?: string;
             /** Openvino Model Revision */

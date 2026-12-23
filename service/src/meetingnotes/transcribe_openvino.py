@@ -6,6 +6,7 @@ import re
 import threading
 import zlib
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from itertools import zip_longest
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -16,9 +17,9 @@ from meetingnotes.config import Settings
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.speech_level import quiet_gain
 from meetingnotes.core.speech_timestamps import SpeechOptions, speech_timestamps
-from meetingnotes.core.speech_windows import MAX_WINDOW_S, Region, map_chunks, plan_windows
-from meetingnotes.models import Track
-from meetingnotes.ports import ModelPresence, Progress, TrackTranscript
+from meetingnotes.core.speech_windows import MAX_GAP_S, MAX_WINDOW_S, Region, map_chunks, plan_windows
+from meetingnotes.models import Segment, Track
+from meetingnotes.ports import LivePiece, ModelPresence, Progress, TrackTranscript
 from meetingnotes.silero import speech_probabilities
 from meetingnotes.transcribe import (
     SAMPLE_RATE,
@@ -45,6 +46,10 @@ AGREEING_SPEECH_S = 15.0
 # Pauses shorter than this stay inside a region, so a region ends only at a real pause.
 MIN_SILENCE_MS = 2000
 SPEECH_PAD_MS = 400
+# While recording: speech without a pause is written once there is this much of it, and this much
+# silence is kept before what comes next, as a word may have begun in it.
+LIVE_CUT_S = 25.0
+LIVE_TAIL_S = 2.0
 # The word list goes in front of every window and shares the model's 448 tokens with the text:
 # at about 380 the text was cut short, at about 440 the pipeline refuses the call.
 HOTWORD_TOKENS = 150
@@ -146,8 +151,7 @@ class OpenVinoTranscriber:
                 continue
             windows = self._found[file_key(path)] = self._windows(audio)
             heard.append(detection_samples(audio, windows))
-        # The tracks in turn, so that both are heard before it can end early.
-        votes = self._votes([sample for turn in zip_longest(*heard) for sample in turn if sample])
+        votes = self._votes(in_turn(heard))
         language = max(votes, key=lambda k: votes[k]) if votes else self._settings.default_language
         log.info("meeting language %s from %d tracks", language, len(paths))
         return language
@@ -160,14 +164,19 @@ class OpenVinoTranscriber:
         language: str | None = None,
         hotwords: list[str] | None = None,
         on_progress: Progress | None = None,
+        start_s: float = 0.0,
     ) -> TrackTranscript:
         self._start_call()
-        audio = load_audio(audio_path)
+        whole = load_audio(audio_path)
+        audio = whole[round(start_s * SAMPLE_RATE) :]
         fallback = normalize_language(language) if language else self._settings.default_language
         if is_silent(audio):
             return empty_transcript(track, fallback, on_progress)
         windows = self._found.pop(file_key(audio_path), None)
-        if windows is None:
+        if start_s:
+            # How quiet the track is shows in all of it: the rest may be only a pause at the end.
+            windows = self._raised_windows(audio, quiet_gain(whole))
+        elif windows is None:
             windows = self._windows(audio)
         if language is None:
             votes = self._votes(detection_samples(audio, windows))
@@ -180,7 +189,7 @@ class OpenVinoTranscriber:
         report = rising(on_progress) if on_progress else None
         at_position = (lambda seconds: report(seconds / duration)) if report else None
         raw = self._run(audio, windows, language, hotwords or [], at_position)
-        segments = collect_segments(raw, track, duration, report)
+        segments = moved(collect_segments(raw, track, duration, report), round(start_s * 1000))
         log.info(
             "transcribed track %s: %d segments in %d windows, language %s",
             track,
@@ -189,6 +198,55 @@ class OpenVinoTranscriber:
             language,
         )
         return TrackTranscript(track=track, language=language, segments=segments)
+
+    def live_language(self, tracks: list[tuple[np.ndarray, float]], speech_s: float) -> str | None:
+        heard = [
+            detection_samples(audio, self._raised_windows(audio, gain))
+            for audio, gain in tracks
+            if not is_silent(audio)
+        ]
+        samples = in_turn(heard)
+        if not samples or sum(seconds for _, seconds in samples) < speech_s:
+            return None
+        votes = self._votes(samples)
+        return max(votes, key=lambda k: votes[k]) if votes else None
+
+    def transcribe_next(
+        self,
+        audio: np.ndarray,
+        track: Track,
+        *,
+        language: str,
+        hotwords: list[str] | None = None,
+        gain: float = 1.0,
+    ) -> LivePiece:
+        """The first stretch of speech that has ended, or, when somebody talks on, its first lines: the
+        last line is left for the next call, since a cut may have fallen inside it. That is also how
+        the model itself moves on through long audio, so the text is the same as afterwards."""
+        duration = len(audio) / SAMPLE_RATE
+        windows = [] if is_silent(audio) else self._raised_windows(audio, gain)
+        if not windows:
+            return LivePiece([], max(0.0, duration - LIVE_TAIL_S), transcribed=False)
+        start, end = windows[0]
+        talks_on = end - start > MAX_WINDOW_S
+        # Speech that follows within the gap would have joined this window.
+        ended = len(windows) > 1 or duration - end >= MAX_GAP_S
+        if not talks_on and not ended and end - start < LIVE_CUT_S:
+            return LivePiece([], max(0.0, start - LIVE_TAIL_S), transcribed=False)
+        end = min(end, start + MAX_WINDOW_S)
+        raw = list(self._run(audio, [(start, end)], normalize_language(language), hotwords or []))
+        if (talks_on or not ended) and len(raw) > 1 and raw[-1].start > start:
+            end = raw[-1].start
+            raw = raw[:-1]
+        return LivePiece(collect_segments(raw, track, duration, None), end, transcribed=True)
+
+    def _raised_windows(self, audio: np.ndarray, gain: float) -> list[Region]:
+        regions = self._speech_regions(audio)
+        if gain > 1.0:
+            # Only voice detection hears the raised copy; the model levels its input itself. What was
+            # found at the recorded level always stays.
+            regions = regions + self._speech_regions(np.clip(audio * np.float32(gain), -1.0, 1.0))
+        return plan_windows(regions, len(audio) / SAMPLE_RATE)
 
     def _start_call(self) -> None:
         with self._lock:
@@ -201,14 +259,10 @@ class OpenVinoTranscriber:
     def _windows(self, audio: np.ndarray) -> list[Region]:
         self._fetch_model_early(audio)
         duration = len(audio) / SAMPLE_RATE
-        regions = self._speech_regions(audio)
         gain = quiet_gain(audio)
         if gain > 1.0:
-            # Only voice detection hears the raised copy; the model levels its input itself. What was
-            # found at the recorded level always stays.
             log.info("quiet track: raised %.0f times to find the speech", gain)
-            regions = regions + self._speech_regions(np.clip(audio * np.float32(gain), -1.0, 1.0))
-        windows = plan_windows(regions, duration)
+        windows = self._raised_windows(audio, gain)
         log.info("speech windows: %.0f s of %.0f s", sum(e - s for s, e in windows), duration)
         return windows
 
@@ -451,6 +505,17 @@ def detection_samples(audio: np.ndarray, windows: list[Region]) -> list[tuple[np
     # Longer audio with one new token never finishes: the pipeline cannot move past its first 30 s.
     most = round(MAX_WINDOW_S * SAMPLE_RATE)
     return [(window_audio(audio, w)[:most], w[1] - w[0]) for w in windows[:DETECT_WINDOWS]]
+
+
+def in_turn(heard: list[list[tuple[np.ndarray, float]]]) -> list[tuple[np.ndarray, float]]:
+    """The tracks' samples in turn, so that both are heard before detection can end early."""
+    return [sample for turn in zip_longest(*heard) for sample in turn if sample]
+
+
+def moved(segments: list[Segment], by_ms: int) -> list[Segment]:
+    if not by_ms:
+        return segments
+    return [replace(s, start_ms=s.start_ms + by_ms, end_ms=s.end_ms + by_ms) for s in segments]
 
 
 def window_audio(audio: np.ndarray, window: Region) -> np.ndarray:

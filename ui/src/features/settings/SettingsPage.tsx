@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useDevices, useSettings, useSpeechDevices } from '../../api/queries'
 import type { Settings } from '../../api/types'
 import { Advanced } from '../../components/Advanced'
+import { Checkbox } from '../../components/Checkbox'
 import { ErrorState, Loading } from '../../components/States'
 import controls from '../../styles/controls.module.css'
 import { hasRetention } from '../../lib/retention'
@@ -173,6 +174,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
         keys={[
           'default_language',
           'transcriber',
+          'live_transcript',
           'openvino_device',
           'openvino_model',
           'openvino_model_revision',
@@ -203,6 +205,14 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
             {d.get('transcriber') === 'openvino' ? (
               <>
                 <SpeechModelField draft={d} />
+                <div className={styles.wide}>
+                  <Checkbox
+                    label="Transcribe while recording"
+                    hint="The text follows about half a minute behind. If this PC cannot keep up, the rest is written afterwards. Turn it off if your calls stutter."
+                    checked={d.get('live_transcript')}
+                    onChange={(v) => d.choose('live_transcript', v)}
+                  />
+                </div>
                 <Advanced>
                   <TextField
                     label="Model name"
