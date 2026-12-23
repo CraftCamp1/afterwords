@@ -38,6 +38,7 @@ import { PANE_LIMITS, usePaneWidths } from '../lib/paneWidths'
 import { hasRetention } from '../lib/retention'
 import { parsePhrases, type HitFocus } from '../lib/search'
 import { liveJobsByMeeting } from '../lib/status'
+import { useLeaving } from '../lib/useLeaving'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { useStoredFlag } from '../lib/useStoredFlag'
 import { cx } from '../lib/cx'
@@ -57,6 +58,9 @@ const opensLine = (tab: HitFocus['tab'] | undefined): tab is 'comparison' | 'ask
 
 const ARCHIVED_ONLY = { archived: 'only' } as const
 const SIDE_OUT_MS = 200
+// How long the panel beside the page takes to move out, as in TranscriptDrawer.module.css.
+const DRAWER_OUT_MS = 200
+const nothing = () => undefined
 
 export function App() {
   const [route, navigate] = useRoute()
@@ -141,7 +145,12 @@ export function App() {
     route.view === 'meetings' && selectedId != null && focus?.tab === 'ask' && focus.line == null && selected != null && selected.status !== 'recording'
   const transcriptShown = drawerShown && !askShown
   const drawerBeside = (askShown || drawerShown) && !drawerOverlay
-  const { rootRef: appRef, layout: paneBounds, preview: previewPane, commit: commitPane } = usePaneWidths(!sidebarOverlay && !folded, drawerBeside)
+  const leavingPanel = useLeaving(askShown ? 'ask' : transcriptShown ? 'transcript' : null, `${route.view} ${selectedId}`, DRAWER_OUT_MS)
+  const { rootRef: appRef, layout: paneBounds, preview: previewPane, commit: commitPane } = usePaneWidths(
+    !sidebarOverlay && !folded,
+    // The panel keeps its width while it moves out.
+    drawerBeside || (leavingPanel !== null && !drawerOverlay),
+  )
 
   // A transcript hit opens the drawer at its line, as does a line opened from the comparison or ask view.
   const lineFocus = focus?.tab === 'transcript' || (opensLine(focus?.tab) && focus.line != null) ? focus : null
@@ -477,20 +486,21 @@ export function App() {
                 onCommit={(width) => commitPane('drawer', width)}
               />
             )}
-            {askShown && (
+            {(askShown || leavingPanel === 'ask') && selectedId != null && (
               <AskPanel
                 key={selectedId}
                 meetingId={selectedId}
                 queueBusy={live.snapshot?.jobs.some((j) => j.state === 'running') ?? false}
                 overlay={drawerOverlay}
-                onClose={() => showView(null)}
+                leaving={leavingPanel === 'ask'}
+                onClose={leavingPanel === 'ask' ? nothing : () => showView(null)}
                 onOpenLine={(line) => {
                   focusTranscript.current = true
                   openMeeting(selectedId, { tab: 'transcript', line })
                 }}
               />
             )}
-            {transcriptShown && (
+            {(transcriptShown || leavingPanel === 'transcript') && selectedId != null && (
               <TranscriptDrawer
                 key={selectedId}
                 meetingId={selectedId}
@@ -499,7 +509,8 @@ export function App() {
                 liveJob={liveJobs.get(selectedId)}
                 live={live.snapshot?.recording.live_transcript}
                 overlay={drawerOverlay}
-                onClose={() => setDrawerOpen(false)}
+                leaving={leavingPanel === 'transcript'}
+                onClose={leavingPanel === 'transcript' ? nothing : () => setDrawerOpen(false)}
               />
             )}
           </main>

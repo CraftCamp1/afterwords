@@ -31,6 +31,8 @@ interface Props {
   queueBusy: boolean
   /** Lies over the page (narrow window) instead of beside it. */
   overlay: boolean
+  /** Closed, and on its way out: seen, but no longer there to use. */
+  leaving: boolean
   onClose: () => void
   onOpenLine: (segmentId: number) => void
 }
@@ -39,7 +41,7 @@ interface Props {
  * Questions about this one meeting, answered from its own material, as a chat beside the page: newest
  * at the bottom, the field under it. It has the transcript's place while it is open.
  */
-export function AskPanel({ meetingId, queueBusy, overlay, onClose, onOpenLine }: Props) {
+export function AskPanel({ meetingId, queueBusy, overlay, leaving, onClose, onOpenLine }: Props) {
   const thread = useQuestions(meetingId, true)
   const { ask, retry, remove } = useQuestionActions(meetingId)
   const engines = useEngines().data
@@ -76,8 +78,8 @@ export function AskPanel({ meetingId, queueBusy, overlay, onClose, onOpenLine }:
   useKeptAtBottom(scroll, loaded, questions, ask.isPending ? ask.variables.question : null)
 
   useEffect(() => {
-    if (loaded) field.current?.focus()
-  }, [loaded])
+    if (loaded && !leaving) field.current?.focus()
+  }, [loaded, leaving])
 
   // A click on the page closes it, also when it stands beside the page.
   const onCloseRef = useRef(onClose)
@@ -148,8 +150,10 @@ export function AskPanel({ meetingId, queueBusy, overlay, onClose, onOpenLine }:
   return (
     <aside
       ref={panel}
-      className={drawer.drawer}
+      className={cx(drawer.drawer, leaving && drawer.leaving)}
       aria-labelledby={headingId}
+      aria-hidden={leaving || undefined}
+      inert={leaving}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.defaultPrevented || !overlay) return
         event.preventDefault()

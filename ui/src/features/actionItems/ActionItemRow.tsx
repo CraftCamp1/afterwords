@@ -28,6 +28,8 @@ interface RowProps {
   people: readonly PersonChoice[]
   onTick: (done: boolean) => void
   onSave: (patch: ActionItemPatch) => Promise<unknown>
+  /** Starts selecting several, where the list can. */
+  onSelect?: () => void
   onDelete: () => Promise<unknown>
   /** Where focus goes when an edit took the item out of the list. */
   focusInstead: () => void
@@ -35,7 +37,7 @@ interface RowProps {
 
 const menuId = (id: number) => `action-item-more-${id}`
 
-export function ActionItemRow({ item, done, today, showMeeting, people, onTick, onSave, onDelete, focusInstead }: RowProps) {
+export function ActionItemRow({ item, done, today, showMeeting, people, onTick, onSave, onSelect, onDelete, focusInstead }: RowProps) {
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -64,6 +66,7 @@ export function ActionItemRow({ item, done, today, showMeeting, people, onTick, 
 
   const menu: MenuItem[] = [
     { key: 'edit', label: 'Edit', onSelect: () => setEditing(true) },
+    ...(onSelect ? [{ key: 'select', label: 'Select', onSelect }] : []),
     {
       key: 'delete',
       label: 'Delete',
