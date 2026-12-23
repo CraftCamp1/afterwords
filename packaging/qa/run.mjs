@@ -191,7 +191,7 @@ async function update() {
   step('Through the app')
   const results = await tour(page, shot)
   failures += results.filter(([good]) => !good).length
-  failures += (await tourNew(page, shot, api, { only: /Reset|Select|panel|under Participants|just before|model is picked/ })).filter(([good]) => !good).length
+  failures += (await tourNew(page, shot, api, { only: /Reset|Select|panel|under Participants|just before|model is picked|tagged|changed meeting/ })).filter(([good]) => !good).length
 
   step('Window sizes')
   for (const [w, h] of [[960, 740], [720, 600]]) await t(`${w}x${h}`, async () => {
@@ -251,7 +251,7 @@ async function setup() {
     const r = page.getByRole('radio').nth(i); await r.click(); await sleep(700); await page.mouse.move(700, 500); await shot(`setup-${i + 1}`)
     const name = await r.evaluate((el) => document.getElementById(el.getAttribute('aria-labelledby')).textContent)
     const services = page.getByRole('main').getByRole('button').or(page.getByRole('main').getByRole('radio')).filter({ hasText: /^(OpenAI|OpenRouter|Groq|Mistral|LM Studio.*)$/ })
-    const got = []; for (let k = 0; k < await services.count(); k++) { const c0 = Date.now(); await services.nth(k).click(); await until('the choice', 15, async () => (await page.getByRole('heading', { name: /^Set up/ }).innerText()).includes((await services.nth(k).innerText()).replace(' (this PC)', ''))); got.push((await services.nth(k).innerText()) + ` (${Date.now() - c0} ms)` + ': ' + (await page.locator('a[target=_blank]').evaluateAll((a) => a.map((x) => x.href))).join(' ')); await shot(`setup-${i + 1}-${k + 1}`) }
+    const got = []; for (let k = 0; k < await services.count(); k++) { const c0 = Date.now(); await services.nth(k).click(); await until('the choice', 15, async () => (await page.getByRole('heading', { name: /^Set up/ }).innerText()).includes((await services.nth(k).innerText()).replace(' (this PC)', ''))); const ms = Date.now() - c0; ok(ms < 1500, `choice ${k + 1} showed after ${ms} ms`); got.push((await services.nth(k).innerText()) + ` (${Date.now() - c0} ms)` + ': ' + (await page.locator('a[target=_blank]').evaluateAll((a) => a.map((x) => x.href))).join(' ')); await shot(`setup-${i + 1}-${k + 1}`) }
     return name + ' ' + got.join(' || ')
   })
   await t('a page of the guide opens in the browser', async () => {

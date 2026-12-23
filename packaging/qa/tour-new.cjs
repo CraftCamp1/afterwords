@@ -88,6 +88,46 @@ module.exports.tourNew = async function (p, shot, api, { rec, long, only }) {
     await go('#/settings/engines'); const f = p.getByLabel('Model', { exact: true }).first(); await f.click(); await sleep(700); await shot('models')
     await p.getByRole('option', { name: /invented-large/ }).click(); await until('the model to be saved', 8, async () => (await api('GET', '/engines')).find((e) => e.name === 'openai').model === 'invented-large')
   })
+  await t('more tagged meetings than fit: the lists scroll, the window never does', async () => {
+    const tag = (await api('GET', '/tags'))[0].id, plus = (i) => new Date(Date.now() - i * 864e5).toISOString()
+    const old = (await api('GET', '/meetings')).at(-1).id; await api('PUT', `/meetings/${old}/tags/${tag}`).catch(() => {})
+    const long = () => p.evaluate(() => { const e = [...document.querySelectorAll('#sidebar *')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.scrollHeight - a.scrollHeight)[0]; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, list: Math.round(e.scrollTop), more: e.scrollHeight - e.clientHeight } })
+    const at = async () => ({ ...await p.evaluate(() => { const d = document.documentElement; return { top: Math.max(d.scrollTop, document.body.scrollTop, document.getElementById('root').scrollTop), extra: d.scrollHeight - innerHeight, bar: innerWidth - d.clientWidth } }), ...await long() })
+    for (const hash of ['#/', '#/action-items', '#/settings', '#/meetings/1']) {
+      await go(hash); const b = await long(); await p.mouse.move(b.x, b.y); for (let i = 0; i < 40; i++) await p.mouse.wheel(0, 400); await sleep(500)
+      const v = await at(); if (hash === '#/') await shot('list-end'); ok(v.more > 0, 'the list fits, so this proves nothing: ' + JSON.stringify(v)); ok(v.list >= v.more - 2, 'the list is not at its end ' + JSON.stringify(v)); eq([v.top, v.extra, v.bar], [0, 0, 0], hash)
+      for (let i = 0; i < 40; i++) await p.mouse.wheel(0, -400); await sleep(200)
+    }
+    return JSON.stringify(await at())
+  })
+  await t('a changed meeting date moves its decisions and standup updates', async () => {
+    const list = await api('GET', '/meetings'), pick = list.filter((m) => m.title === 'Weekly sync' && m.id >= 5).slice(0, 2).map((m) => m.id)
+    const s = await api('POST', '/series', { name: 'Shop standup', kind: 'standup' }); const [a, b] = pick
+    for (const id of pick) await api('PUT', `/meetings/${id}/series`, { series_id: s.id })
+    await api('POST', `/meetings/${a}/decisions`, { kind: 'agreed', text: 'Buy the oven in Voss' }); const [d] = await api('GET', `/series/${s.id}/decisions`)
+    await api('POST', `/meetings/${b}/decisions`, { kind: 'dropped', text: 'Not from Voss after all', decision_id: d.id })
+    await api('PUT', `/meetings/${a}/standup`, { updates: [{ person: 'Eva Prøve', part: 'done', text: 'Painted the counter' }] })
+    const set = async (id, day) => { await api('PATCH', `/meetings/${id}`, { started_at: `${day}T10:00:00+01:00` }) }
+    const look = async () => { const v = (await api('GET', `/series/${s.id}/decisions`))[0], l = (await api('GET', '/standups')).find((x) => x.series_id === s.id); return [v.versions.map((x) => `${x.kind} ${x.decided_on}`).join(', '), l.entries[0].said_on] }
+    await set(a, '2026-11-02'); await set(b, '2026-11-09'); eq(await look(), ['dropped 2026-11-09, agreed 2026-11-02', '2026-11-02'], 'in order')
+    await set(a, '2026-11-16'); eq(await look(), ['agreed 2026-11-16, dropped 2026-11-09', '2026-11-16'], 'after the change')
+    await go('#/decisions'); await sleep(800); await shot('decision-log')
+  })
+  await t('the Ask panel slides out, then is gone', async () => {
+    await go('#/meetings/1'); const tr = p.getByRole('button', { name: 'Transcript', exact: true }); if (await p.locator('aside[aria-label=Transcript]:not([inert])').count()) { await tr.click(); await sleep(500) } const x = p.getByRole('button', { name: 'Ask', exact: true }).first(); await x.click(); const head = p.locator('aside h2', { hasText: /^Ask$/ }); await head.waitFor(); await sleep(600); await shot('ask')
+    const seen = await x.evaluate(async (el) => { el.click(); const out = []; const t0 = performance.now(); while (performance.now() - t0 < 700) { await new Promise(requestAnimationFrame); const h = [...document.querySelectorAll('h2')].find((h) => h.textContent.trim() === 'Ask'); out.push(h ? Math.round(h.getBoundingClientRect().left) : null) } return out })
+    const gone = seen.indexOf(null); ok(gone > 1, 'gone at once or never: ' + seen.slice(0, 8)); ok(new Set(seen.slice(0, gone)).size > 2, 'it did not move'); return `${gone} frames`
+  })
+  await t('a summary Ollama cut off is an error, and the old summary stays', async () => {
+    const before = (await api('GET', `/meetings/${rec}`)).summary.body_markdown, seen = []
+    const srv = require('node:http').createServer((q, r) => { let b = ''; q.on('data', (x) => { b += x }).on('end', () => { seen.push(q.url); r.setHeader('Content-Type', 'application/json'); r.end(JSON.stringify(q.url === '/api/tags' ? { models: [{ name: 'invented:latest', model: 'invented:latest', size: 1e9, details: {} }] } : { model: 'invented', done: true, done_reason: 'length', prompt_eval_count: 900, eval_count: 2048, message: { role: 'assistant', content: '## Summary\nThis stops in the mid' } })) }) })
+    await new Promise((y, n) => srv.once('error', n).listen(11434, '127.0.0.1', y))
+    try {
+      await api('PATCH', '/engines/ollama', { model: 'invented' }); await api('POST', `/meetings/${rec}/summaries`, { engine: 'ollama' }); await sleep(1000); await until('the job to end', 90, async () => !(await api('GET', '/events/state')).jobs.some((j) => ['queued', 'running'].includes(j.status ?? 'running')))
+      const m = await api('GET', `/meetings/${rec}`); await go(`#/meetings/${rec}`); await sleep(1000); await shot('ollama-cut'); const text = await p.getByRole('main').innerText()
+      ok(seen.includes('/api/chat'), 'Ollama was not asked'); ok(!/stops in the mid/.test(m.summary.body_markdown), 'the cut answer was saved'); eq(m.summary.body_markdown, before, 'summary'); ok(/cut off/i.test(text + JSON.stringify(m)), 'nothing says so'); return text.match(/[^\n]*cut off[^\n]*/i)?.[0] ?? 'only in the API: ' + JSON.stringify(m).match(/.{80}cut off.{40}/i)?.[0]
+    } finally { srv.close() }
+  })
   let stopped
   await t('Stop transcribing keeps the recording, Transcribe now starts again', async () => {
     const m = await api('POST', '/meetings/import', { path: long, label_speakers: false }); stopped = m.id; await go(`#/meetings/${m.id}`)
