@@ -2,6 +2,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, copyFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { connect as tcp } from 'node:net'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -78,7 +79,18 @@ async function attach() {
   await until('the service', 180, async () => (await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('service_status'))).state === 'running')
   await sleep(2500)
 }
-async function start() { spawn(join(appDir(), 'afterwords.exe'), [], { stdio: 'ignore', detached: true }).unref(); await attach() }
+async function start(env = {}) { spawn(join(appDir(), 'afterwords.exe'), [], { stdio: 'ignore', detached: true, env: { ...process.env, ...env } }).unref(); await attach() }
+// A line of 20 MB/s for everything outside this machine, as at home rather than in a data centre.
+const SLOW = { HTTPS_PROXY: 'http://127.0.0.1:8799', HTTP_PROXY: 'http://127.0.0.1:8799', NO_PROXY: '127.0.0.1,localhost' }
+let passed = 0
+function slowLine() {
+  let budget = 0; const waiting = []; setInterval(() => { budget = Math.min(budget + 1_000_000, 2_000_000); while (budget > 0 && waiting.length) waiting.shift()() }, 50).unref()
+  createServer().on('connect', (req, client, head) => {
+    const [host, port] = req.url.split(':'); const far = tcp(port, host, () => { client.write('HTTP/1.1 200 OK\r\n\r\n'); far.write(head); client.pipe(far) })
+    far.on('data', (d) => { budget -= d.length; passed += d.length; if (budget <= 0) { far.pause(); waiting.push(() => far.resume()) } client.write(d) })
+    far.on('end', () => client.end()); for (const x of [far, client]) x.on('error', () => { far.destroy(); client.destroy() })
+  }).listen(8799, '127.0.0.1')
+}
 async function quit() {
   await browser.close().catch(() => {}); browser = null
   ps(`${WIN}[W]::End(${pid})`)
@@ -232,7 +244,7 @@ async function update() {
 const MIC = `foreach($r in 'HKCU:','HKLM:'){ $k="$r\\Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone"; foreach($p in $k,"$k\\NonPackaged"){ if(-not(Test-Path $p)){New-Item -Force $p|Out-Null}; Set-ItemProperty $p Value Allow } }`
 
 async function setup() {
-  step('A new install'); execFileSync(setupIn('new'), ['/S'], { timeout: 600_000 }); await start()
+  step('A new install'); execFileSync(setupIn('new'), ['/S'], { timeout: 600_000 }); slowLine(); await start(SLOW)
   await t('the setup page opens by itself', async () => { await page.getByRole('heading', { name: 'Choose a summary engine' }).waitFor({ timeout: 20_000 }); await shot('setup') })
   const engines = await page.getByRole('radio').count()
   for (let i = 0; i < engines; i++) await t(`setup, choice ${i + 1}`, async () => {
@@ -254,9 +266,9 @@ async function setup() {
     const text = await page.getByRole('main').innerText(); console.log('   ', text.match(/[^\n]*(not accept|refused|wrong|invalid|rejected)[^\n]*/gi)?.join(' | ')); ok(/not accept|refused|wrong|invalid|rejected/i.test(text), 'nothing about it')
   })
   await t('the speech model is downloaded with its progress shown', async () => {
-    await page.getByRole('button', { name: 'Download now' }).click(); const seen = new Set(), t0 = Date.now()
-    await until('the model', 600, async () => { const x = (await page.getByRole('main').innerText()).match(/Downloading[^\n]*|The speech model is on this PC[^\n]*|Not downloaded[^\n]*/); if (x) { if (!seen.has(x[0]) && seen.size === 3) await shot('download'); seen.add(x[0]) } ok(!/Not downloaded/.test(x?.[0]), x?.[0]); return /on this PC/.test(x?.[0]) })
-    ok(seen.size > 4, [...seen].join(' ; ')); return `${Math.round((Date.now() - t0) / 1000)} s, ${seen.size} different texts, ${[...seen].map((x) => x.slice(0, 32)).join(' ; ')}`
+    await page.getByRole('button', { name: 'Download now' }).click(); const seen = new Set(), t0 = Date.now(), line = []
+    await until('the model', 600, async () => { const x = (await page.getByRole('main').innerText()).match(/Downloading[^\n]*|The speech model is on this PC[^\n]*|Not downloaded[^\n]*/); if (x) { if (!seen.has(x[0]) && seen.size === 3) await shot('download'); seen.add(x[0]) } line.push(`${((Date.now() - t0) / 1000).toFixed(0)}s ${x?.[0].match(/\d+ of|on this/)?.[0]} (${Math.round(passed / 1e6)})`); ok(!/Not downloaded/.test(x?.[0]), x?.[0]); return /on this PC/.test(x?.[0]) })
+    console.log('    ' + line.filter((_, i) => i % 4 === 0).join(', ')); ok(seen.size > 15, [...seen].join(' ; ')); return `${Math.round((Date.now() - t0) / 1000)} s, ${seen.size} different texts`
   })
   await t('setup can be finished with a service, and does not come back', async () => {
     await api('PATCH', '/engines/openai', { base_url: 'http://127.0.0.1:8766/v1', model: 'invented' }); await page.reload(); await sleep(2500)
