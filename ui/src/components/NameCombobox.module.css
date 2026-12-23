@@ -24,6 +24,7 @@
 }
 
 .list {
+  position: relative;
   max-height: 228px;
   margin: 0;
   padding: 0;

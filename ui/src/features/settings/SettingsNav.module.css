@@ -1,5 +1,6 @@
 /* In the side menu, where the meeting list stands otherwise. */
 .nav {
+  position: relative;
   display: grid;
   align-content: start;
   gap: var(--space-4);
