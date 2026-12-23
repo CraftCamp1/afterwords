@@ -43,6 +43,7 @@ import type {
   Tag,
   Template,
   SpeechModelStatus,
+  UsageTotals,
 } from '../api/types'
 import { daysProblem } from '../lib/retention'
 import { matchSpans, parsePhrases, type Phrase, type TextPart } from '../lib/search'
@@ -70,7 +71,26 @@ import {
   type MockMeeting,
   type MockRepo,
   type MockSpace,
+  type MockUse,
 } from './data'
+
+const MOCK_PRICES_CHECKED = '2026-12-22'
+
+function usageTotals(uses: readonly MockUse[]): UsageTotals {
+  const sum = (of: (u: MockUse) => number) => uses.reduce((total, u) => total + of(u), 0)
+  const count = (basis: MockUse['basis']) => uses.filter((u) => u.basis === basis).length
+  return {
+    answers: uses.length,
+    input_tokens: sum((u) => u.input),
+    output_tokens: sum((u) => u.output),
+    cost_usd: sum((u) => u.cost ?? 0),
+    estimated: count('list'),
+    reported: count('reported'),
+    local: count('local'),
+    unpriced: count('unknown'),
+    uncounted: 0,
+  }
+}
 
 const STEPS = ['transcribe', 'label', 'merge', 'summarize', 'cleanup']
 /** How long a mock step takes, so progress visibly moves. */
@@ -2036,6 +2056,45 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       m.tagIds = m.tagIds.filter((t) => t !== Number(params.tagId))
       bump()
       return json(meetingOut(m).tags)
+    }),
+
+    http.get(url('/meetings/:id/usage'), ({ params }) => {
+      if (!find(params.id)) return problem(404, `meeting ${String(params.id)} not found`)
+      const uses = db.usage.filter((u) => u.meetingId === Number(params.id))
+      const ids = [...new Set(uses.flatMap((u) => (u.summaryId == null ? [] : [u.summaryId])))]
+      return json({
+        total: usageTotals(uses),
+        summaries: ids.map((id) => ({ summary_id: id, ...usageTotals(uses.filter((u) => u.summaryId === id)) })),
+        prices_checked: MOCK_PRICES_CHECKED,
+      })
+    }),
+
+    http.get(url('/usage'), ({ request }) => {
+      const query = new URL(request.url).searchParams
+      const since = Date.parse(query.get('since') ?? '')
+      const until = Date.parse(query.get('until') ?? '')
+      // NaN compares as false, so a missing end leaves nothing out.
+      const uses = db.usage.filter((u) => !(u.at.getTime() < since) && !(u.at.getTime() >= until))
+      const nameOf = (u: MockUse) => `${u.engineName} ${u.model}`
+      const models = uses
+        .filter((u, i) => uses.findIndex((other) => nameOf(other) === nameOf(u)) === i)
+        .map((u) => ({
+          engine: u.engine,
+          engine_display_name: u.engineName,
+          model: u.model,
+          ...usageTotals(uses.filter((other) => nameOf(other) === nameOf(u))),
+        }))
+      const purposes = (['summary', 'compare', 'ask', 'code_insights'] as const).flatMap((purpose) => {
+        const group = uses.filter((u) => u.purpose === purpose)
+        return group.length > 0 ? [{ purpose, runs: new Set(group.map((u) => u.run)).size, ...usageTotals(group) }] : []
+      })
+      return json({
+        total: usageTotals(uses),
+        models: models.sort((a, b) => b.cost_usd - a.cost_usd),
+        purposes,
+        first_at: db.usage[0] ? iso(new Date(Math.min(...db.usage.map((u) => u.at.getTime())))) : null,
+        prices_checked: MOCK_PRICES_CHECKED,
+      })
     }),
 
     http.get(url('/meetings/:id/summary'), ({ params }) => {

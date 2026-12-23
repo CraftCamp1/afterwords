@@ -45,6 +45,7 @@ from meetingnotes.models import (
     Track,
 )
 from meetingnotes.speakers import check_token_format
+from meetingnotes.usage import Purpose
 
 # A space's key, as getSpaces lists them. It stays the same when the space is renamed.
 SpaceName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,40}$")]
@@ -304,6 +305,59 @@ class Summary(BaseModel):
         " version's items are shown on their own (listActionItems), so these lines can be left out. Empty"
         " unless the meeting's items were taken from this very summary. Always sent",
     )
+
+
+class UsageTotals(BaseModel):
+    """What the engines' answers used. cost_usd leaves out the answers whose price is not known, and the
+    tokens leave out answers that came without counts; unpriced and uncounted say how many those are."""
+
+    answers: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float = Field(description="US dollars, before tax")
+    estimated: int = Field(description="Answers whose cost is from the app's price list, so an estimate")
+    reported: int = Field(description="Answers whose cost the service gave itself")
+    local: int = Field(description="Answers from an engine on this PC, which cost nothing")
+    unpriced: int = Field(description="Answers from a service whose price the app does not know")
+    uncounted: int = Field(description="Answers without token counts")
+
+
+class ModelUsage(UsageTotals):
+    engine: str
+    engine_display_name: str | None = Field(description="The engine's name when it answered")
+    model: str
+
+
+class PurposeUsage(UsageTotals):
+    purpose: Purpose
+    runs: int = Field(
+        description="How many summaries, comparisons, questions or code insights; one can take several"
+        " answers, and a try that failed after an answer counts too"
+    )
+
+
+class Usage(BaseModel):
+    total: UsageTotals
+    models: list[ModelUsage] = Field(description="The most expensive first")
+    purposes: list[PurposeUsage]
+    first_at: datetime | None = Field(
+        description="When the first answer of all was counted, whatever the period; earlier ones, from"
+        " older versions of the app, are not known. Null when none was"
+    )
+    prices_checked: date = Field(description="The day the app's price list was compared with the services'")
+
+
+class SummaryUsage(UsageTotals):
+    summary_id: int
+
+
+class MeetingUsage(BaseModel):
+    total: UsageTotals = Field(description="Everything engines were asked about this meeting")
+    summaries: list[SummaryUsage] = Field(
+        description="Each summary version whose use was counted, with its title and the check against"
+        " earlier decisions. Versions edited by hand or from older versions of the app are left out"
+    )
+    prices_checked: date
 
 
 class LineRange(BaseModel):

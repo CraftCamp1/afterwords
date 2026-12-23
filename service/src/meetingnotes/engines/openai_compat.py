@@ -7,7 +7,18 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, catalog
+from meetingnotes.core.prices import (
+    OPENAI_HOST,
+    OPENAI_PRICES,
+    OPENROUTER_HOST,
+    CallUsage,
+    CostBasis,
+    Tokens,
+    amount,
+    cost,
+    count,
+)
+from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, catalog, report_usage
 from meetingnotes.engines.catalog import ModelChoice
 from meetingnotes.engines.httpcall import (
     get_json,
@@ -24,7 +35,6 @@ log = logging.getLogger(__name__)
 
 # Hosts whose models refuse max_tokens and want max_completion_tokens, learnt from a 400 this run.
 COMPLETION_TOKEN_HOSTS: set[str] = set()
-OPENROUTER_HOST = "openrouter.ai"
 
 
 @dataclass(frozen=True)
@@ -98,6 +108,7 @@ class OpenAICompatibleEngine:
         self._key = (api_key or "").strip() or None
         self._timeout = httpx.Timeout(timeout_s, connect=10.0)
         self._sleep = sleep
+        self.on_usage: Callable[[CallUsage], None] | None = None
         # A local server is never reached through a proxy; a hosted one may need the PC's proxy.
         self._client = client or httpx.Client(timeout=self._timeout, trust_env=not self.is_local)
 
@@ -130,6 +141,7 @@ class OpenAICompatibleEngine:
             body["max_completion_tokens"] = body.pop("max_tokens")
             response = self._post(headers, body)
         self._check_status(response)
+        report_usage(self.on_usage, lambda: self._usage(response))
         text = self._parse(response)
         log.info(
             "openai-compatible call to %s done: %d chars in, %d chars out, %.1f s",
@@ -221,6 +233,46 @@ class OpenAICompatibleEngine:
                 " to the model's real one."
             )
         raise EngineError(f"{self.provider} returned {shown}")
+
+    def _usage(self, response: httpx.Response) -> CallUsage:
+        try:
+            data = response.json()
+        except ValueError:
+            data = None
+        data = data if isinstance(data, dict) else {}
+        used = data.get("usage")
+        used = used if isinstance(used, dict) else {}
+        prompt, output = count(used.get("prompt_tokens")), count(used.get("completion_tokens"))
+        price, basis = self._cost(data, used, prompt, output)
+        return CallUsage(self.model, prompt, output, price, basis)
+
+    def _cost(
+        self, data: dict, used: dict, prompt: int | None, output: int | None
+    ) -> tuple[float | None, CostBasis]:
+        if self.is_local:
+            return 0.0, "local"
+        price: float | None = None
+        if self.host == OPENROUTER_HOST:
+            # It answers with what it charged, in credits of one US dollar. With the person's own key at
+            # the model's maker, that maker's bill comes on top.
+            price = amount(used.get("cost"))
+            if price is not None and used.get("is_byok"):
+                details = used.get("cost_details")
+                details = details if isinstance(details, dict) else {}
+                upstream = amount(details.get("upstream_inference_cost"))
+                price = None if upstream is None else price + upstream
+            return price, "unknown" if price is None else "reported"
+        # The list holds the standard prices; a faster or slower tier has its own.
+        standard = data.get("service_tier") in (None, "default", "standard")
+        if self.host == OPENAI_HOST and standard and prompt is not None and output is not None:
+            details = used.get("prompt_tokens_details")
+            details = details if isinstance(details, dict) else {}
+            cached = min(count(details.get("cached_tokens")) or 0, prompt)
+            written = min(count(details.get("cache_write_tokens")) or 0, prompt - cached)
+            price = cost(
+                OPENAI_PRICES, [Tokens(self.model, prompt - cached - written, output, cached, written)]
+            )
+        return price, "unknown" if price is None else "list"
 
     def _parse(self, response: httpx.Response) -> str:
         try:

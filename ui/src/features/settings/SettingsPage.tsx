@@ -21,6 +21,7 @@ import { SettingsSection } from './SettingsSection'
 import { SpeakersSettings } from './SpeakersSettings'
 import { TagsSettings } from './TagsSettings'
 import { TemplatesSettings } from './TemplatesSettings'
+import { UsageSettings } from './UsageSettings'
 import { WordsSettings } from './WordsSettings'
 
 const SILENCE_MINUTES = [5, 10, 15, 30, 60]
@@ -90,6 +91,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
   ]
 
   if (id === 'templates') return <TemplatesSettings />
+  if (id === 'usage') return <UsageSettings />
   if (id === 'speakers') return <SpeakersSettings settings={settings} />
   if (id === 'words') return <WordsSettings />
   if (id === 'tags') return <TagsSettings />
