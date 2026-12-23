@@ -2095,6 +2095,15 @@ class PendingDecisions(BaseModel):
     count: int = Field(description="Found decisions nobody has said anything about yet")
 
 
+class EarlierMeeting(BaseModel):
+    meeting_id: DbId
+    title: str
+    started_at: datetime
+    to_decide: int = Field(
+        description="Found decisions nobody has said anything about yet; counted for the newest 30 meetings"
+    )
+
+
 class SetAsideDecision(Request):
     key: CandidateKey
     outcome: Literal["same", "ignored"] | None = Field(description="null asks about the line again")

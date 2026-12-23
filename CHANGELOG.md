@@ -39,6 +39,9 @@ What changed in each release of AfterWords, newest first. The format follows
   sections of the summary. Pick it with the arrow beside New recording, when you import an audio file, or
   with **Type** under a meeting's title. A series remembers its type, so its next meetings get it by
   themselves. Settings > Meeting types changes the instructions of each and makes your own types.
+- **Since last time**, at the top of a meeting in a series and while it is recorded: the action items still
+  open from its earlier meetings, to tick there, and the earlier meetings with decisions to go through.
+  It is read from what is already on the PC, so nothing is sent.
 - **New recording** has an arrow that records the next meeting straight into a series.
 - Settings > **Series** renames and deletes meeting series. Deleting one keeps its meetings; its decision
   log goes with it, and the question says how many decisions that is.

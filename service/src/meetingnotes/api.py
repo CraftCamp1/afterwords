@@ -2235,6 +2235,19 @@ def create_app(
         """The newest meetings with found decisions nobody has said anything about yet."""
         return [m.PendingDecisions.model_validate(asdict(p)) for p in decisions.pending(conn())]
 
+    @app.get(
+        "/meetings/{meeting_id}/earlier",
+        operation_id="listEarlierMeetings",
+        tags=["decisions"],
+        responses=NOT_FOUND,
+    )
+    async def list_earlier_meetings(meeting_id: m.DbId) -> list[m.EarlierMeeting]:
+        """The meetings held before this one in its series, newest first, without archived ones. Empty for
+        a meeting without a series."""
+        meeting_or_404(meeting_id)
+        found = decisions.earlier_meetings(conn(), meeting_id)
+        return [m.EarlierMeeting.model_validate(asdict(e)) for e in found]
+
     @app.put(
         "/series/{series_id}/type",
         operation_id="setSeriesType",
