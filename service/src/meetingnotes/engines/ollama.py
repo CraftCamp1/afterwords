@@ -8,7 +8,13 @@ from urllib.parse import urlsplit
 import httpx
 
 from meetingnotes.core.prices import CallUsage, count
-from meetingnotes.engines import EngineConfigError, EngineError, catalog, report_usage
+from meetingnotes.engines import (
+    AnswerCutOff,
+    EngineConfigError,
+    EngineError,
+    catalog,
+    report_usage,
+)
 from meetingnotes.engines.catalog import ModelChoice
 
 log = logging.getLogger(__name__)
@@ -171,6 +177,8 @@ class OllamaEngine:
         content = message.get("content") if isinstance(message, dict) else None
         if not isinstance(content, str) or not content.strip():
             raise EngineError("Ollama returned an empty answer")
+        if data.get("done_reason") == "length":
+            raise AnswerCutOff("Ollama stopped at its answer length limit; the answer was cut off")
         return content.strip()
 
 

@@ -265,6 +265,7 @@ def test_meeting_language_is_the_one_with_most_speech_across_tracks(wav):
     transcriber = make(Factory(pipeline), regions)
 
     assert transcriber.detect_meeting_language([wav(60, name="mic.wav"), wav(60, name="system.wav")]) == "no"
+    assert len(pipeline.detect_calls) == 4
 
 
 def test_detection_reads_at_most_three_windows_per_track_with_one_token(wav):
@@ -274,6 +275,32 @@ def test_detection_reads_at_most_three_windows_per_track_with_one_token(wav):
 
     assert len(pipeline.detect_calls) == 3
     assert all(kwargs["max_new_tokens"] == 1 for _, kwargs in pipeline.detect_calls)
+
+
+def test_detection_ends_once_two_long_windows_agree(wav):
+    regions = [(0.0, 10.0), (20.0, 30.0), (40.0, 50.0)]
+    agreeing, split = FakePipeline(languages=["no"]), FakePipeline(languages=["no", "en", "no"])
+
+    # Two tracks, so each is heard once.
+    paths = [wav(60, name="mic.wav"), wav(60, name="system.wav")]
+    assert make(Factory(agreeing), regions).detect_meeting_language(paths) == "no"
+    assert len(agreeing.detect_calls) == 2
+    assert make(Factory(split), regions).detect_meeting_language(paths) == "no"
+    assert len(split.detect_calls) == 6
+
+
+def test_speech_found_while_detecting_is_used_again_for_the_same_file_only(wav):
+    looked = []
+    transcriber = make(Factory())
+    transcriber.model_presence = lambda: ModelPresence(present=True)
+    transcriber._speech_regions = lambda audio: looked.append(len(audio)) or [(0.0, 2.0)]
+    mic, other = wav(4, name="mic.wav"), wav(5, name="other.wav")
+    transcriber.detect_meeting_language([mic])
+    transcriber.transcribe(mic, "mic", language="en")
+    assert len(looked) == 1
+    transcriber.transcribe(other, "system", language="en")
+    transcriber.transcribe(mic, "mic", language="en")
+    assert len(looked) == 3
 
 
 def test_detection_hears_at_most_30_s_of_a_long_stretch_of_speech(wav):
@@ -1237,8 +1264,16 @@ def test_live_jobs_say_when_the_transcribe_step_downloads_the_speech_model(deps)
         (live,) = client.get("/events/state").json()["jobs"]
         assert live["activity"] == "downloading_speech_model" and live["progress_known"] is False
         deps.transcriber.model_present = True
+        # Loading the model and finding the language: nothing to count yet.
         (live,) = client.get("/events/state").json()["jobs"]
-        assert live["activity"] is None
+        assert live["activity"] == "preparing_transcription" and live["progress_known"] is False
+        conn = deps.connect()
+        try:
+            store.update_job(conn, job.id, progress=0.01)
+        finally:
+            conn.close()
+        (live,) = client.get("/events/state").json()["jobs"]
+        assert live["activity"] is None and live["progress_known"] is True
 
 
 def test_setup_says_whether_the_first_transcription_downloads_the_speech_model(deps):
@@ -1248,6 +1283,68 @@ def test_setup_says_whether_the_first_transcription_downloads_the_speech_model(d
         assert client.get("/setup").json()["speech_model"]["present"] is True
         deps.transcriber.model_present = False
         assert client.get("/setup").json()["speech_model"]["download_bytes"] == 1000
+
+
+def sound(seconds):
+    return np.full(round(seconds * RATE), 0.3, dtype=np.float32)
+
+
+def test_live_a_finished_stretch_is_transcribed_on_its_own():
+    pipeline = FakePipeline(chunks=[[chunk(0.0, 1.5, " one "), chunk(1.5, 3.0, "two")]])
+    transcriber = make(Factory(pipeline), [(4.0, 7.0), (20.0, 22.0)])
+    piece = transcriber.transcribe_next(sound(23), "mic", language="en")
+    assert piece.segments == [Segment(4000, 5500, "one", "mic"), Segment(5500, 7000, "two", "mic")]
+    assert (piece.seconds, piece.transcribed) == (7.0, True)
+    assert [n for n, _ in pipeline.calls] == [3 * RATE]
+
+
+def test_live_waits_while_somebody_may_still_be_talking():
+    pipeline = FakePipeline()
+    transcriber = make(Factory(pipeline), [(10.0, 14.0)])
+    piece = transcriber.transcribe_next(sound(16), "mic", language="en")
+    assert (piece.segments, piece.seconds, piece.transcribed) == ([], 8.0, False)
+    assert pipeline.calls == []
+    assert transcriber.transcribe_next(sound(19), "mic", language="en").transcribed is True
+
+
+def test_live_talk_without_a_pause_comes_in_parts_cut_between_lines():
+    lines = [chunk(0.0, 12.0, "one"), chunk(12.0, 24.0, "two"), chunk(24.0, 30.0, "th")]
+    pipeline = FakePipeline(chunks=[lines])
+    piece = make(Factory(pipeline), [(1.0, 90.0)]).transcribe_next(sound(90), "system", language="en")
+    assert [s.text for s in piece.segments] == ["one", "two"]
+    assert piece.seconds == 25.0
+    assert [n for n, _ in pipeline.calls] == [30 * RATE]
+
+
+def test_live_talk_in_a_single_line_still_moves_on():
+    pipeline = FakePipeline(chunks=[[chunk(0.0, 26.0, "all")]])
+    piece = make(Factory(pipeline), [(0.0, 26.0)]).transcribe_next(sound(26), "mic", language="en")
+    assert ([s.text for s in piece.segments], piece.seconds) == (["all"], 26.0)
+
+
+def test_live_silence_is_passed_over_but_for_its_end():
+    transcriber = make(Factory(), [])
+    silent = np.zeros(20 * RATE, dtype=np.float32)
+    for audio in (silent, sound(20)):
+        piece = transcriber.transcribe_next(audio, "mic", language="en")
+        assert (piece.segments, piece.seconds, piece.transcribed) == ([], 18.0, False)
+
+
+def test_live_language_needs_the_speech_asked_for():
+    transcriber = make(Factory(FakePipeline(languages=("<|no|>",))), [(0.0, 8.0)])
+    assert transcriber.live_language([(sound(8), 1.0)], 15) is None
+    assert transcriber.live_language([(sound(8), 1.0), (sound(8), 1.0)], 15) == "no"
+    assert transcriber.live_language([(np.zeros(RATE, dtype=np.float32), 1.0)], 0) is None
+
+
+def test_a_transcription_can_start_inside_the_track(wav):
+    pipeline = FakePipeline(chunks=[[chunk(0.0, 1.0, "rest")]])
+    progress = []
+    result = make(Factory(pipeline), [(2.0, 4.0)]).transcribe(
+        wav(20), "mic", language="en", start_s=12.0, on_progress=progress.append
+    )
+    assert result.segments == [Segment(14_000, 15_000, "rest", "mic")]
+    assert progress[-1] == 1.0
 
 
 def test_a_quiet_track_is_searched_for_speech_again_at_a_higher_level(wav):
@@ -1283,3 +1380,38 @@ def test_a_subtitle_credit_the_model_invents_is_left_out(wav):
     result = make(Factory(pipeline)).transcribe(wav(), "mic", language="no")
 
     assert [s.text for s in result.segments] == ["Takk for i dag."]
+
+
+def test_live_a_quiet_track_is_raised_by_what_it_is_told():
+    peaks = []
+
+    def regions(track):
+        peaks.append(float(np.abs(track).max()))
+        return [(0.0, 8.0)] if peaks[-1] > 0.1 else []
+
+    transcriber = OpenVinoTranscriber(
+        Settings(),
+        pipeline_factory=Factory(FakePipeline(languages=("<|no|>",))),
+        speech_regions=regions,
+        resolve_model=lambda name, revision, on_progress=None: name,
+    )
+    quiet = sound(20) * np.float32(0.02)
+    assert transcriber.transcribe_next(quiet, "mic", language="no").transcribed is False
+    assert len(peaks) == 1
+    assert transcriber.transcribe_next(quiet, "mic", language="no", gain=30.0).transcribed is True
+    assert transcriber.live_language([(quiet, 1.0)], 5) is None
+    assert transcriber.live_language([(quiet, 30.0)], 5) == "no"
+
+
+def test_the_rest_of_a_loud_track_is_not_raised(tmp_path):
+    path = tmp_path / "mic.wav"
+    sf.write(path, np.concatenate([sound(10), sound(10) * np.float32(0.01)]), RATE, subtype="PCM_16")
+    looks = []
+    transcriber = OpenVinoTranscriber(
+        Settings(),
+        pipeline_factory=Factory(),
+        speech_regions=lambda track: looks.append(len(track) / RATE) or [],
+        resolve_model=lambda name, revision, on_progress=None: name,
+    )
+    transcriber.transcribe(path, "mic", language="en", start_s=12.0)
+    assert looks == [8.0]

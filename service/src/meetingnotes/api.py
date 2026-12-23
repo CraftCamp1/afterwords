@@ -57,7 +57,7 @@ from meetingnotes.core import action_items, code_insights, code_match, pictures
 from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
-from meetingnotes.core.merge import format_transcript
+from meetingnotes.core.merge import format_transcript, with_track_labels
 from meetingnotes.core.prices import PRICES_CHECKED
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.standup import Update
@@ -66,6 +66,7 @@ from meetingnotes.engines import catalog
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
 from meetingnotes.pipeline import iso, track_paths
+from meetingnotes.ports import LiveTranscriber
 from meetingnotes.recorder import RecorderStateError
 from meetingnotes.speech_download import DownloadState, SpeechModelDownload
 from meetingnotes.worker_process import WorkerProcess
@@ -221,8 +222,11 @@ def _job(job: models.Job, *, activity: str | None = None) -> m.Job:
             "step_count": len(steps),
             # A speech model download without bytes counted yet (or a library that cannot count them).
             "progress_known": job.step in models.MEASURED_STEPS
+            and activity != "preparing_transcription"
             and not (activity == "downloading_speech_model" and job.progress == 0),
             "activity": activity,
+            "can_stop": jobqueue.can_stop(job),
+            "stopped": job.state == "failed" and job.error == jobqueue.STOPPED,
             "applies_choices": job.applies_choices,
         }
     )
@@ -834,6 +838,19 @@ def create_app(
             raise HTTPException(409, "no recording is running")
         return state.session
 
+    def live_transcript(meeting_id: int) -> str:
+        live = store.live_transcript(conn(), meeting_id)
+        if live is not None and live.state == "off":
+            return "ended"
+        transcriber = deps.transcriber
+        if (
+            not deps.settings.live_transcript
+            or not isinstance(transcriber, LiveTranscriber)
+            or not transcriber.model_presence().present
+        ):
+            return "off"
+        return "on" if store.has_transcript(conn(), meeting_id) else "starting"
+
     def recording_status() -> m.RecordingStatus:
         session = state.session
         if session is None:
@@ -842,6 +859,7 @@ def create_app(
             active=True,
             meeting_id=session.meeting_id,
             low_space_min=session.low_space_min,
+            live_transcript=live_transcript(session.meeting_id),
             **asdict(session.status()),
         )
 
@@ -872,6 +890,9 @@ def create_app(
                 return "downloading_speaker_model"
             if speech_missing and _transcribing(job):
                 return "downloading_speech_model"
+            if _transcribing(job) and job.progress == 0:
+                # Loading the model, finding speech and the language: nothing to count yet.
+                return "preparing_transcription"
             return None
 
         def shown(job: models.Job) -> models.Job:
@@ -1026,7 +1047,10 @@ def create_app(
                     f"meeting {meeting_id} is past the label step; "
                     "use addSpeakerLabels or removeSpeakerLabels",
                 )
-            store.update_meeting(db, meeting_id, **changes)
+            updated = store.update_meeting(db, meeting_id, **changes)
+            if "started_at" in changes:
+                decisions.redate(db, updated)
+                standups.redate(db, updated)
             if "engine" in changes:
                 jobqueue.refresh_destination(db, meeting_id, deps.settings)
             db.execute("COMMIT")
@@ -1068,6 +1092,23 @@ def create_app(
         meeting_or_404(meeting_id)
         try:
             job = jobqueue.retry(conn(), meeting_id, deps.settings)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return _job(job)
+
+    @app.post(
+        "/meetings/{meeting_id}/stop-transcription",
+        operation_id="stopTranscription",
+        tags=["meetings"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def stop_transcription(meeting_id: m.DbId) -> m.Job:
+        """Stop transcribing a recorded meeting, or take it out of the queue. The recording is kept, and
+        retryMeeting starts the transcription again from its beginning. 409 when it is not being
+        transcribed (see can_stop on its job)."""
+        meeting_or_404(meeting_id)
+        try:
+            job = jobqueue.stop_transcription(conn(), meeting_id)
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         return _job(job)
@@ -1863,7 +1904,7 @@ def create_app(
     )
     async def transcript(meeting_id: m.DbId) -> m.Transcript:
         meeting_or_404(meeting_id)
-        segments = store.get_segments(conn(), meeting_id)
+        segments = with_track_labels(store.get_segments(conn(), meeting_id))
         return m.Transcript(
             segments=[m.Segment.model_validate(asdict(s)) for s in segments],
             text=format_transcript(segments),

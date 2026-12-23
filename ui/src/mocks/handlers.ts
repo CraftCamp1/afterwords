@@ -95,6 +95,8 @@ function usageTotals(uses: readonly MockUse[]): UsageTotals {
 const STEPS = ['transcribe', 'label', 'merge', 'summarize', 'cleanup']
 /** How long a mock step takes, so progress visibly moves. */
 const STEP_MS = 20_000
+/** How long a transcription gets ready before it counts. */
+const PREPARE_MS = 1_500
 const REDO_MS = 4_000
 const DOWNLOAD_MS = 3_000
 const COMPARE_MS = 6_000
@@ -471,10 +473,30 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     db.revision += 1
   }
 
+  const LIVE_LINES: [atS: number, track: 'mic' | 'system', text: string][] = [
+    [5, 'mic', 'Hei, da er vi i gang. Vi tar kapasiteten først.'],
+    [9, 'system', 'Vi har to servere som er nesten fulle, så vi bør flytte noe før jul.'],
+    [13, 'mic', 'Da setter vi av mandag til det.'],
+  ]
+
+  /** As the service: lines come while the recording runs, a little behind. */
+  const liveTranscript = (rec: NonNullable<typeof db.recording>): RecordingStatus['live_transcript'] => {
+    if (rec.liveEnded) return 'ended'
+    if (!db.settings.live_transcript || db.settings.transcriber !== 'openvino' || !db.speechModelPresent) return 'off'
+    const m = find(rec.meetingId)
+    const elapsed = ((rec.pausedAt ?? Date.now()) - rec.startedAt - rec.pausedMs) / 1000
+    for (const [at, track, text] of m ? LIVE_LINES.slice(m.segments.length) : []) {
+      if (elapsed < at) break
+      m?.segments.push({ id: db.nextId++, start_ms: (at - 4) * 1000, end_ms: at * 1000, text, track, speaker: track === 'mic' ? 'me' : 'others' })
+      bump()
+    }
+    return m?.segments.length ? 'on' : 'starting'
+  }
+
   const recordingStatus = (): RecordingStatus => {
     const rec = db.recording
     if (!rec) {
-      return { active: false, meeting_id: null, state: 'idle', elapsed_ms: 0, mic_active: false, system_active: false, save_problem: null, low_space_min: null }
+      return { active: false, meeting_id: null, state: 'idle', elapsed_ms: 0, mic_active: false, system_active: false, save_problem: null, low_space_min: null, live_transcript: 'off' }
     }
     const now = rec.pausedAt ?? Date.now()
     return {
@@ -486,6 +508,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       system_active: rec.state === 'recording' && !rec.systemSilent,
       save_problem: rec.saveProblem ?? null,
       low_space_min: rec.lowSpaceMin ?? null,
+      live_transcript: liveTranscript(rec),
     }
   }
 
@@ -501,6 +524,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
 
   const downloadsSpeakerModels = (job: Job) =>
     job.step === 'label' && db.settings.speaker_backend !== 'pyannote' && !db.speakerModelsPresent
+
+  const canStop = (job: Job) =>
+    job.kind === 'process' && job.step === 'transcribe' && (job.state === 'queued' || job.state === 'running')
 
   /** Moves running mock jobs along: process jobs loop through their steps, redo jobs finish. */
   const advanceJobs = () => {
@@ -559,8 +585,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const index = Math.floor(elapsed / STEP_MS) % 2
       job.step_index = index
       job.step = STEPS[index] ?? 'transcribe'
-      job.progress_known = measuredStep(job.step)
-      job.progress = (elapsed % STEP_MS) / STEP_MS
+      const preparing = job.step === 'transcribe' && elapsed % STEP_MS < PREPARE_MS
+      job.activity = preparing ? 'preparing_transcription' : null
+      job.progress_known = measuredStep(job.step) && !preparing
+      job.progress = preparing ? 0 : (elapsed % STEP_MS) / STEP_MS
+      job.can_stop = canStop(job)
     }
   }
 
@@ -1348,8 +1377,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       attempts: 0,
       engine: null,
       applies_choices: false,
+      can_stop: false,
+      stopped: false,
       ...partial,
     }
+    job.can_stop = canStop(job)
     db.jobs.push(job)
     db.jobStarted.set(job.id, Date.now())
     return job
@@ -2003,6 +2035,17 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       db.actionItems = db.actionItems.filter((i) => i.meeting_id !== m.id)
       bump()
       return new HttpResponse(null, { status: 204 })
+    }),
+
+    http.post(url('/meetings/:id/stop-transcription'), ({ params }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const job = ownJob(m.id)
+      if (!job || !canStop(job)) return problem(409, `meeting ${m.id} is not being transcribed`)
+      Object.assign(job, { state: 'failed', stopped: true, can_stop: false, error: 'Stopped by you. The recording is kept.' })
+      m.status = 'failed'
+      bump()
+      return json(job)
     }),
 
     http.post(url('/meetings/:id/retry'), ({ params }) => {
