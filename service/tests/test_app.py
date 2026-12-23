@@ -9,6 +9,7 @@ from meetingnotes import app, store
 from meetingnotes.app import AudioUnavailableError, RecordingBusyError, RecordingSession, build_deps
 from meetingnotes.config import ENV_DATA_DIR, Settings
 from meetingnotes.locks import FileLock
+from meetingnotes.recorder import DeviceLost, pulse
 from meetingnotes.transcribe_openvino import OpenVinoTranscriber
 
 
@@ -146,19 +147,51 @@ def test_recording_session_that_cannot_start_fails_the_meeting_and_frees_the_loc
     conn.close()
 
 
-def test_require_audio_explains_a_missing_audio_extra(monkeypatch):
+def test_recording_explains_a_missing_audio_extra(monkeypatch):
     monkeypatch.setattr(app.sys, "platform", "win32")
     monkeypatch.setitem(sys.modules, "pyaudiowpatch", None)
     with pytest.raises(AudioUnavailableError, match="uv sync --extra audio"):
-        app.wasapi_sources(Settings())
+        app.system_sources(Settings())
     with pytest.raises(AudioUnavailableError):
-        app.wasapi_devices()
+        app.system_devices()
 
 
-def test_require_audio_refuses_other_platforms(monkeypatch):
+def test_recording_explains_a_missing_libpulse(monkeypatch):
+    def missing():
+        raise OSError("libpulse.so.0: cannot open shared object file")
+
     monkeypatch.setattr(app.sys, "platform", "linux")
-    with pytest.raises(AudioUnavailableError, match="Windows"):
-        app.wasapi_sources(Settings())
+    monkeypatch.setattr(pulse, "library", missing)
+    with pytest.raises(AudioUnavailableError, match="libpulse"):
+        app.system_sources(Settings())
+    with pytest.raises(AudioUnavailableError, match="libpulse"):
+        app.system_devices()
+
+
+def test_recording_and_listing_explain_a_sound_server_that_does_not_answer(monkeypatch):
+    def silent():
+        raise DeviceLost("no sound server")
+
+    monkeypatch.setattr(app.sys, "platform", "linux")
+    monkeypatch.setattr(pulse, "library", lambda: None)
+    monkeypatch.setattr(pulse, "Connection", silent)
+    for use in (lambda: app.system_sources(Settings()), app.system_devices):
+        with pytest.raises(AudioUnavailableError, match="PipeWire or PulseAudio"):
+            use()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows keeps the user's folders private itself")
+def test_only_the_user_can_open_the_data_folder(tmp_path):
+    folder = tmp_path / "data"
+    folder.mkdir(mode=0o755)
+    build_deps(folder)
+    assert folder.stat().st_mode & 0o777 == 0o700
+
+
+def test_recording_refuses_other_platforms(monkeypatch):
+    monkeypatch.setattr(app.sys, "platform", "darwin")
+    with pytest.raises(AudioUnavailableError, match="Windows and Linux"):
+        app.system_sources(Settings())
 
 
 def test_file_lock_is_exclusive_until_released(tmp_path):

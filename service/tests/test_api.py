@@ -2,6 +2,7 @@ import io
 import json
 import logging
 import shutil
+import socket
 import threading
 import time
 
@@ -541,3 +542,18 @@ def test_the_live_state_uses_the_shared_connection_on_the_loop_only(deps, monkey
         assert client.get("/events/state").status_code == 200
         assert client.post("/meetings", json={"title": "x"}).status_code == 201
     assert threads["active_jobs"] == threads["create_notes_meeting"]
+
+
+def test_a_restarted_service_gets_its_port_back_but_never_one_in_use():
+    first = api.bind_loopback("127.0.0.1", 0)
+    first.listen()
+    port = first.getsockname()[1]
+    with pytest.raises(OSError):
+        api.bind_loopback("127.0.0.1", port)
+    page = socket.create_connection(("127.0.0.1", port))
+    served, _ = first.accept()
+    # The service closes first, so its side of the connection lingers.
+    served.close()
+    page.close()
+    first.close()
+    api.bind_loopback("127.0.0.1", port).close()

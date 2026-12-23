@@ -65,8 +65,7 @@ jobs:
       # The guide on the download page is written from GUIDE.md.
       - run: npm run site:guide -- --check
 
-  # The desktop shell is Windows-only too (windows-sys), so it is checked on Windows. Without this,
-  # Rust dependency updates would pass CI without the shell ever being compiled.
+  # The shell has its own code for Windows and for Linux, so it is compiled on both.
   tauri:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -86,7 +85,25 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
 
-  # The service is Windows-only (Credential Manager, Windows paths and audio): its tests need Windows.
+  tauri-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ui/src-tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ui/src-tauri
+      - run: mkdir -p ../dist && echo '<!doctype html>' > ../dist/index.html
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  # Paths, audio and the credential store differ by system, so the service is tested on both.
   service:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -107,4 +124,27 @@ jobs:
       # The extras the tests import; the speaker models (torch) are left out to keep CI small.
       - run: uv sync --frozen --extra audio --extra transcribe --extra openvino --extra claude-api --extra secrets
       - run: uv run --frozen ruff check src tests
+      - run: uv run --frozen pytest -q -p no:cacheprovider
+
+  service-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UV_PYTHON: "3.13"
+      # Runs the recorder tests that need a sound server.
+      AFTERWORDS_TEST_PULSE: "1"
+    defaults:
+      run:
+        working-directory: service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils
+      - run: pulseaudio --start --exit-idle-time=-1
+      - run: pip install --quiet uv==0.12.7
+      - run: uv sync --frozen --extra transcribe --extra openvino --extra claude-api --extra secrets
       - run: uv run --frozen pytest -q -p no:cacheprovider

@@ -2658,7 +2658,7 @@ def create_app(
         responses={409: _PROBLEM, 503: _PROBLEM},
     )
     def set_engine_key(name: m.KeyEngineName, body: m.EngineKey) -> m.EngineStatus:
-        """Store the engine's API key in the Windows Credential Manager. It is never returned. The
+        """Store the engine's API key in the credential store. It is never returned. The
         OpenAI-compatible engine's key belongs to its address (scheme, host and port): set the address
         first (409 otherwise)."""
         try:
@@ -2773,7 +2773,7 @@ def create_app(
 
     @app.put("/speakers/token", operation_id="setSpeakersToken", tags=["settings"], responses={503: _PROBLEM})
     def set_speakers_token(body: m.SpeakersToken) -> m.SpeakersStatus:
-        """Store the Hugging Face read token in the Windows Credential Manager. It is never returned."""
+        """Store the Hugging Face read token in the credential store. It is never returned."""
         try:
             speakers.save_token(body.token)
         except speakers.TokenStoreError as exc:
@@ -3086,7 +3086,7 @@ def create_app(
 
     @app.put("/logseq/token", operation_id="setLogseqToken", tags=["export"], responses={503: _PROBLEM})
     def set_logseq_token(body: m.LogseqToken) -> m.LogseqStatus:
-        """Store the token of Logseq's API server in the Windows Credential Manager. It is never
+        """Store the token of Logseq's API server in the credential store. It is never
         returned."""
         try:
             logseq_api.save_token(body.token)
@@ -3623,11 +3623,16 @@ def bind_loopback(host: str, port: int) -> socket.socket:
     if host != LOOPBACK:
         raise ValueError(f"the service listens on {LOOPBACK} only, not {host!r}")
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    if sys.platform == "win32":
-        # Stops another program from binding the same port and taking over the traffic.
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    windows = sys.platform == "win32"
+    # Windows: stops another program from binding the same port and taking over the traffic. Elsewhere:
+    # without it a restarted service cannot have its port again for a minute, while old connections expire.
+    option = socket.SO_EXCLUSIVEADDRUSE if windows else socket.SO_REUSEADDR
+    sock.setsockopt(socket.SOL_SOCKET, option, 1)
     try:
         sock.bind((host, port))
+        if not windows:
+            # Only a listening socket keeps the port to itself here, so before anyone is told of it.
+            sock.listen()
     except OSError:
         sock.close()
         raise

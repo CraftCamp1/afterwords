@@ -1451,7 +1451,7 @@ export interface paths {
         get?: never;
         /**
          * Set Engine Key
-         * @description Store the engine's API key in the Windows Credential Manager. It is never returned. The
+         * @description Store the engine's API key in the credential store. It is never returned. The
          *     OpenAI-compatible engine's key belongs to its address (scheme, host and port): set the address
          *     first (409 otherwise).
          */
@@ -1627,7 +1627,7 @@ export interface paths {
         get?: never;
         /**
          * Set Speakers Token
-         * @description Store the Hugging Face read token in the Windows Credential Manager. It is never returned.
+         * @description Store the Hugging Face read token in the credential store. It is never returned.
          */
         put: operations["setSpeakersToken"];
         post?: never;
@@ -1924,7 +1924,7 @@ export interface paths {
         get?: never;
         /**
          * Set Logseq Token
-         * @description Store the token of Logseq's API server in the Windows Credential Manager. It is never
+         * @description Store the token of Logseq's API server in the credential store. It is never
          *     returned.
          */
         put: operations["setLogseqToken"];
@@ -2517,7 +2517,7 @@ export interface components {
             system: string[];
             /**
              * Mic Device
-             * @description The configured microphone; empty is the Windows default
+             * @description The configured microphone; empty is the default of the system
              */
             mic_device: string;
             /** System Device */
@@ -3465,7 +3465,7 @@ export interface components {
         EngineKey: {
             /**
              * Key
-             * @description Write-only: kept in the Windows Credential Manager, never returned
+             * @description Write-only: kept in the credential store, never returned
              */
             key: string;
         };
@@ -4021,7 +4021,7 @@ export interface components {
         LogseqToken: {
             /**
              * Token
-             * @description Write-only: stored in the Windows Credential Manager and never returned
+             * @description Write-only: stored in the credential store and never returned
              */
             token: string;
         };
@@ -5534,7 +5534,7 @@ export interface components {
         SpeakersToken: {
             /**
              * Token
-             * @description Write-only: stored in the Windows Credential Manager and never returned
+             * @description Write-only: stored in the credential store and never returned
              */
             token: string;
         };

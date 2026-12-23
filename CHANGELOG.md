@@ -19,6 +19,8 @@ What changed in each release of AfterWords, newest first. The format follows
   cost has the totals for this month, last month, this year and in all, by model and by what it was for.
   Costs marked "About" are estimates from the services' public prices; a service whose price AfterWords
   does not know shows its tokens. Summaries made before this version are not counted.
+- AfterWords runs on Linux from the source code, with recording through PulseAudio or PipeWire. There
+  is no Linux installer yet.
 
 ### Changed
 

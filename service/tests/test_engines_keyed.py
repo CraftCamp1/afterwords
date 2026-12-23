@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from fakes import SECRET_SPEECH, SECRET_SUMMARY, FakeEngine
-from meetingnotes import cli, jobqueue, store
+from meetingnotes import cli, jobqueue, secrets, store
 from meetingnotes.config import Settings
 from meetingnotes.core import compare
 from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, get_engine
@@ -823,7 +823,7 @@ def run(deps, *argv, stdin=""):
 def test_cli_engines_set_key_list_use_and_delete(deps, fake_keyring, monkeypatch, capsys):
     monkeypatch.setattr(engine_status, "ollama_models", lambda url: [])
     code, out = run(deps, "engines", "set-key", "claude_api", stdin=KEY + "\n")
-    assert code == 0 and "Credential Manager" in out and KEY not in out
+    assert code == 0 and secrets.STORE in out and KEY not in out
     assert fake_keyring[("MeetingNotes", "engine_key_claude_api")] == KEY
     code, out = run(deps, "engines", "list")
     assert code == 0 and "claude_api: Claude (API key)" in out and "Anthropic (api.anthropic.com)" in out
