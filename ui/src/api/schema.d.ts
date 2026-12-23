@@ -704,6 +704,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meetings/{meeting_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Meeting Usage
+         * @description The tokens and the cost of what engines wrote for this meeting.
+         */
+        get: operations["getMeetingUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Usage
+         * @description The tokens and the cost of everything engines wrote in a period, deleted meetings included.
+         */
+        get: operations["getUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/{meeting_id}/transcript": {
         parameters: {
             query?: never;
@@ -4051,6 +4091,21 @@ export interface components {
              */
             logged: components["schemas"]["StandupUpdate"][];
         };
+        /** MeetingUsage */
+        MeetingUsage: {
+            /** @description Everything engines were asked about this meeting */
+            total: components["schemas"]["UsageTotals"];
+            /**
+             * Summaries
+             * @description Each summary version whose use was counted, with its title and the check against earlier decisions. Versions edited by hand or from older versions of the app are left out
+             */
+            summaries: components["schemas"]["SummaryUsage"][];
+            /**
+             * Prices Checked
+             * Format: date
+             */
+            prices_checked: string;
+        };
         /** MentionedLabel */
         MentionedLabel: {
             /** Label */
@@ -4060,6 +4115,54 @@ export interface components {
              * @description Who it is now, once made one with someone; null when not known
              */
             name: string | null;
+        };
+        /** ModelUsage */
+        ModelUsage: {
+            /** Answers */
+            answers: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Cost Usd
+             * @description US dollars, before tax
+             */
+            cost_usd: number;
+            /**
+             * Estimated
+             * @description Answers whose cost is from the app's price list, so an estimate
+             */
+            estimated: number;
+            /**
+             * Reported
+             * @description Answers whose cost the service gave itself
+             */
+            reported: number;
+            /**
+             * Local
+             * @description Answers from an engine on this PC, which cost nothing
+             */
+            local: number;
+            /**
+             * Unpriced
+             * @description Answers from a service whose price the app does not know
+             */
+            unpriced: number;
+            /**
+             * Uncounted
+             * @description Answers without token counts
+             */
+            uncounted: number;
+            /** Engine */
+            engine: string;
+            /**
+             * Engine Display Name
+             * @description The engine's name when it answered
+             */
+            engine_display_name: string | null;
+            /** Model */
+            model: string;
         };
         /** NewMeeting */
         NewMeeting: {
@@ -4216,6 +4319,55 @@ export interface components {
         Problem: {
             /** Detail */
             detail: string;
+        };
+        /** PurposeUsage */
+        PurposeUsage: {
+            /** Answers */
+            answers: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Cost Usd
+             * @description US dollars, before tax
+             */
+            cost_usd: number;
+            /**
+             * Estimated
+             * @description Answers whose cost is from the app's price list, so an estimate
+             */
+            estimated: number;
+            /**
+             * Reported
+             * @description Answers whose cost the service gave itself
+             */
+            reported: number;
+            /**
+             * Local
+             * @description Answers from an engine on this PC, which cost nothing
+             */
+            local: number;
+            /**
+             * Unpriced
+             * @description Answers from a service whose price the app does not know
+             */
+            unpriced: number;
+            /**
+             * Uncounted
+             * @description Answers without token counts
+             */
+            uncounted: number;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "summary" | "compare" | "ask" | "code_insights";
+            /**
+             * Runs
+             * @description How many summaries, comparisons, questions or code insights; one can take several answers, and a try that failed after an answer counts too
+             */
+            runs: number;
         };
         /** Question */
         Question: {
@@ -5446,6 +5598,47 @@ export interface components {
             /** Body Markdown */
             body_markdown: string;
         };
+        /** SummaryUsage */
+        SummaryUsage: {
+            /** Answers */
+            answers: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Cost Usd
+             * @description US dollars, before tax
+             */
+            cost_usd: number;
+            /**
+             * Estimated
+             * @description Answers whose cost is from the app's price list, so an estimate
+             */
+            estimated: number;
+            /**
+             * Reported
+             * @description Answers whose cost the service gave itself
+             */
+            reported: number;
+            /**
+             * Local
+             * @description Answers from an engine on this PC, which cost nothing
+             */
+            local: number;
+            /**
+             * Unpriced
+             * @description Answers from a service whose price the app does not know
+             */
+            unpriced: number;
+            /**
+             * Uncounted
+             * @description Answers without token counts
+             */
+            uncounted: number;
+            /** Summary Id */
+            summary_id: number;
+        };
         /** SummaryVersion */
         SummaryVersion: {
             /** Id */
@@ -5578,6 +5771,71 @@ export interface components {
              * @description The transcript's own text for the line, not the model's
              */
             text: string;
+        };
+        /** Usage */
+        Usage: {
+            total: components["schemas"]["UsageTotals"];
+            /**
+             * Models
+             * @description The most expensive first
+             */
+            models: components["schemas"]["ModelUsage"][];
+            /** Purposes */
+            purposes: components["schemas"]["PurposeUsage"][];
+            /**
+             * First At
+             * @description When the first answer of all was counted, whatever the period; earlier ones, from older versions of the app, are not known. Null when none was
+             */
+            first_at: string | null;
+            /**
+             * Prices Checked
+             * Format: date
+             * @description The day the app's price list was compared with the services'
+             */
+            prices_checked: string;
+        };
+        /**
+         * UsageTotals
+         * @description What the engines' answers used. cost_usd leaves out the answers whose price is not known, and the
+         *     tokens leave out answers that came without counts; unpriced and uncounted say how many those are.
+         */
+        UsageTotals: {
+            /** Answers */
+            answers: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Cost Usd
+             * @description US dollars, before tax
+             */
+            cost_usd: number;
+            /**
+             * Estimated
+             * @description Answers whose cost is from the app's price list, so an estimate
+             */
+            estimated: number;
+            /**
+             * Reported
+             * @description Answers whose cost the service gave itself
+             */
+            reported: number;
+            /**
+             * Local
+             * @description Answers from an engine on this PC, which cost nothing
+             */
+            local: number;
+            /**
+             * Unpriced
+             * @description Answers from a service whose price the app does not know
+             */
+            unpriced: number;
+            /**
+             * Uncounted
+             * @description Answers without token counts
+             */
+            uncounted: number;
         };
         /** ValidationIssue */
         ValidationIssue: {
@@ -8009,6 +8267,98 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getMeetingUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingUsage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getUsage: {
+        parameters: {
+            query?: {
+                /** @description Inclusive, with a UTC offset */
+                since?: string | null;
+                /** @description Exclusive, with a UTC offset */
+                until?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Usage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

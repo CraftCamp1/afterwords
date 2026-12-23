@@ -1,9 +1,15 @@
 """Summary engines. Each provider is one small module; add a new one to get_engine."""
+import logging
+from collections.abc import Callable
+
 from meetingnotes.config import Settings
+from meetingnotes.core.prices import CallUsage
 from meetingnotes.models import ENGINE_NAMES
 from meetingnotes.ports import SummaryEngine
 
-__all__ = ["ENGINE_NAMES", "AnswerCutOff", "EngineConfigError", "EngineError", "get_engine"]
+__all__ = ["ENGINE_NAMES", "AnswerCutOff", "EngineConfigError", "EngineError", "get_engine", "report_usage"]
+
+log = logging.getLogger(__name__)
 
 
 class EngineError(RuntimeError):
@@ -16,6 +22,17 @@ class EngineConfigError(EngineError, ValueError):
 
 class AnswerCutOff(EngineError):
     """The model stopped at its answer length limit."""
+
+
+def report_usage(tell: Callable[[CallUsage], None] | None, read: Callable[[], CallUsage]) -> None:
+    """Tells what an answer used. Never raises: the answer is there and paid for, and must not be lost
+    because a service words its counts in a new way."""
+    if tell is None:
+        return
+    try:
+        tell(read())
+    except Exception as exc:
+        log.warning("engine usage not counted: %s", type(exc).__name__)
 
 
 def get_engine(name: str, settings: Settings) -> SummaryEngine:
