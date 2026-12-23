@@ -1662,7 +1662,9 @@ def update_job(conn: sqlite3.Connection, job_id: int, **fields) -> Job:
 
 def start_job_attempt(conn: sqlite3.Connection, job_id: int) -> Job:
     conn.execute(
-        "UPDATE jobs SET state = 'running', error = NULL, attempts = attempts + 1 WHERE id = ?", (job_id,)
+        "UPDATE jobs SET state = 'running', error = NULL, attempts = attempts + 1"
+        " WHERE id = ? AND state IN ('queued', 'running')",
+        (job_id,),
     )
     return get_job(conn, job_id)
 

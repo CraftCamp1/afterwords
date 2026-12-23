@@ -201,13 +201,16 @@ class Job(BaseModel):
         " then."
         " Always sent",
     )
-    activity: Literal["downloading_speaker_model", "downloading_speech_model"] | None = Field(
+    activity: Literal[
+        "downloading_speaker_model", "downloading_speech_model", "preparing_transcription"
+    ] | None = Field(
         default=None,
         description="What the running step does now, when it is not its usual work: downloading_speaker_model"
         " while the label step fetches the speaker models once, downloading_speech_model while the transcribe"
         " step fetches the speech model once (progress is then the download's, and starts again from 0 for"
-        " the step's own work; while no bytes of the speech model are counted yet, progress_known is false)."
-        " Always sent",
+        " the step's own work; while no bytes of the speech model are counted yet, progress_known is false),"
+        " preparing_transcription while the transcribe step loads the speech model and finds the language"
+        " (progress_known is false). Always sent",
     )
     error: str | None
     attempts: int
@@ -216,6 +219,13 @@ class Job(BaseModel):
         None,
         description="Where this job sends the text, fixed when it was queued (and again by a retry):"
         " scheme://host:port. Null when not known",
+    )
+    can_stop: bool = Field(
+        default=False, description="Whether stopTranscription can stop this job now. Always sent"
+    )
+    stopped: bool = Field(
+        default=False,
+        description="A failed job that the person stopped (stopTranscription), not a fault. Always sent",
     )
     applies_choices: bool = Field(
         default=False,

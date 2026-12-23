@@ -6,6 +6,7 @@ import re
 import threading
 import zlib
 from collections.abc import Callable, Iterator
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -35,8 +36,12 @@ log = logging.getLogger(__name__)
 FALLBACK_DEVICE = "CPU"
 # How much of a recording is looked through for speech before the model's first download.
 EARLY_SPEECH_S = 120.0
-# Language is detected from up to this many windows of speech per track.
+# Language is detected from up to this many windows of speech per track. Each costs a full pass of the
+# model (about 17 s on a processor with 4 cores), so it ends once two of them agree.
 DETECT_WINDOWS = 3
+AGREEING_VOTES = 2
+# Two short greetings are not enough to agree on.
+AGREEING_SPEECH_S = 15.0
 # Pauses shorter than this stay inside a region, so a region ends only at a real pause.
 MIN_SILENCE_MS = 2000
 SPEECH_PAD_MS = 400
@@ -82,6 +87,7 @@ _check_failed = False
 
 PipelineFactory = Callable[[str, str, dict[str, str]], Any]
 SpeechDetector = Callable[[np.ndarray], list[Region]]
+FileKey = tuple[str, int, int]
 ModelResolver = Callable[[str, str, Progress | None], str]
 
 
@@ -111,6 +117,8 @@ class OpenVinoTranscriber:
         self._pipe: Any = None
         self._fell_back = False
         self._warned: set[str] = set()
+        # Speech found while detecting the language, for the transcription of the same files after it.
+        self._found: dict[FileKey, list[Region]] = {}
         self._streaming = True
         self._download_progress: Progress | None = None
         self.device: str | None = None
@@ -130,13 +138,16 @@ class OpenVinoTranscriber:
     def detect_meeting_language(self, paths: list[Path]) -> str:
         """The language with the most detected speech across the tracks."""
         self._start_call()
-        votes: dict[str, float] = {}
+        self._found.clear()
+        heard: list[list[tuple[np.ndarray, float]]] = []
         for path in paths:
             audio = load_audio(path)
             if is_silent(audio):
                 continue
-            for language, seconds in self._votes(audio, self._windows(audio)).items():
-                votes[language] = votes.get(language, 0.0) + seconds
+            windows = self._found[file_key(path)] = self._windows(audio)
+            heard.append(detection_samples(audio, windows))
+        # The tracks in turn, so that both are heard before it can end early.
+        votes = self._votes([sample for turn in zip_longest(*heard) for sample in turn if sample])
         language = max(votes, key=lambda k: votes[k]) if votes else self._settings.default_language
         log.info("meeting language %s from %d tracks", language, len(paths))
         return language
@@ -155,9 +166,11 @@ class OpenVinoTranscriber:
         fallback = normalize_language(language) if language else self._settings.default_language
         if is_silent(audio):
             return empty_transcript(track, fallback, on_progress)
-        windows = self._windows(audio)
+        windows = self._found.pop(file_key(audio_path), None)
+        if windows is None:
+            windows = self._windows(audio)
         if language is None:
-            votes = self._votes(audio, windows)
+            votes = self._votes(detection_samples(audio, windows))
             language = max(votes, key=lambda k: votes[k]) if votes else fallback
         language = normalize_language(language)
         if not windows:
@@ -199,16 +212,18 @@ class OpenVinoTranscriber:
         log.info("speech windows: %.0f s of %.0f s", sum(e - s for s, e in windows), duration)
         return windows
 
-    def _votes(self, audio: np.ndarray, windows: list[Region]) -> dict[str, float]:
+    def _votes(self, samples: list[tuple[np.ndarray, float]]) -> dict[str, float]:
         votes: dict[str, float] = {}
-        for window in windows[:DETECT_WINDOWS]:
+        counted = 0
+        for audio, seconds in samples:
             # The language token comes before any text, so one new token is enough.
-            kwargs: dict[str, Any] = {"task": "transcribe", "max_new_tokens": 1}
-            # Longer audio with one new token never finishes: the pipeline cannot move past its first 30 s.
-            head = window_audio(audio, window)[: round(MAX_WINDOW_S * SAMPLE_RATE)]
-            language = language_code(self._generate(head, kwargs).language)
+            answer = self._generate(audio, {"task": "transcribe", "max_new_tokens": 1})
+            language = language_code(answer.language)
             if language:
-                votes[language] = votes.get(language, 0.0) + window[1] - window[0]
+                counted += 1
+                votes[language] = votes.get(language, 0.0) + seconds
+            if len(votes) == 1 and counted >= AGREEING_VOTES and sum(votes.values()) >= AGREEING_SPEECH_S:
+                break
         return votes
 
     def _run(
@@ -385,7 +400,7 @@ class OpenVinoTranscriber:
 class PassCounter:
     """The pipeline's streamer for one long window: each call means one more pass decoded, so the
     track position moves on. Errors from reporting are kept for after the call, since raising inside
-    the pipeline would look like a device failure."""
+    the pipeline would look like a device failure; the answer True ends the call at once."""
 
     def __init__(self, window: Region, at_position: Callable[[float], None]) -> None:
         self._window = window
@@ -396,15 +411,16 @@ class PassCounter:
     def restart(self) -> None:
         self._passes = 0
 
-    def __call__(self, _text: str) -> None:
+    def __call__(self, _text: str) -> bool:
         if self._error is not None:
-            return
+            return True
         self._passes += 1
         start, end = self._window
         try:
             self._at_position(min(start + self._passes * PASS_ADVANCE_S, end))
         except Exception as exc:
             self._error = exc
+        return self._error is not None
 
     def raise_error(self) -> None:
         if self._error is not None:
@@ -423,6 +439,18 @@ def rising(on_progress: Progress) -> Progress:
             on_progress(fraction)
 
     return report
+
+
+def file_key(path: Path) -> FileKey:
+    stat = Path(path).stat()
+    return str(path), stat.st_mtime_ns, stat.st_size
+
+
+def detection_samples(audio: np.ndarray, windows: list[Region]) -> list[tuple[np.ndarray, float]]:
+    """The audio of the first windows and how long each window is, to detect the language from."""
+    # Longer audio with one new token never finishes: the pipeline cannot move past its first 30 s.
+    most = round(MAX_WINDOW_S * SAMPLE_RATE)
+    return [(window_audio(audio, w)[:most], w[1] - w[0]) for w in windows[:DETECT_WINDOWS]]
 
 
 def window_audio(audio: np.ndarray, window: Region) -> np.ndarray:

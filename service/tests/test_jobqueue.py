@@ -575,3 +575,103 @@ def test_a_failed_job_and_its_meeting_status_are_written_together(conn, tmp_path
     assert seen == ["running"]
     assert store.get_job(conn, redo.id).state == "failed"
     assert store.get_meeting(conn, meeting.id).status == "done"
+
+
+# Stopping a transcription
+
+
+def stopping_ctx(conn, tmp_path, when):
+    """The person stops during the call on this track (the tracks run mic first)."""
+
+    def hook(track):
+        if track == when:
+            jobqueue.stop_transcription(conn, 1)
+
+    return make_ctx(conn, transcriber=FakeTranscriber(hook=hook))
+
+
+@pytest.mark.parametrize("when", ["mic", "system"])
+def test_a_stopped_transcription_keeps_the_audio_and_starts_again_on_retry(conn, tmp_path, when):
+    ctx = stopping_ctx(conn, tmp_path, when)
+    meeting, job = queue_meeting(conn, tmp_path)
+    assert runner(ctx).run_next()
+
+    stopped = store.get_job(conn, job.id)
+    after = store.get_meeting(conn, meeting.id)
+    assert (stopped.state, stopped.step, stopped.error) == ("failed", "transcribe", jobqueue.STOPPED)
+    assert (after.status, after.audio_delete_after) == ("failed", None)
+    assert not runner(ctx).run_next()
+
+    ctx.transcriber.hook = None
+    jobqueue.retry(conn, meeting.id)
+    assert runner(ctx).run_next()
+    assert store.get_job(conn, job.id).state == "done"
+    assert store.get_meeting(conn, meeting.id).status == "done"
+
+
+def test_a_transcription_stopped_as_it_finishes_keeps_the_audio(conn, tmp_path):
+    ctx = make_ctx(conn)
+    meeting, job = queue_meeting(conn, tmp_path)
+    now = ctx.now
+
+    def stop_at_the_end():
+        # Read for the day the audio may go, after both tracks; also before and after the step.
+        if store.get_job(conn, job.id).state == "running" and store.has_transcript(conn, meeting.id):
+            jobqueue.stop_transcription(conn, meeting.id)
+        return now()
+
+    ctx.now = stop_at_the_end
+    runner(ctx).run_next()
+    assert store.get_job(conn, job.id).error == jobqueue.STOPPED
+    assert store.get_meeting(conn, meeting.id).audio_delete_after is None
+
+
+def test_stopping_and_starting_again_at_once_runs_it_afresh(conn, tmp_path):
+    first = []
+
+    def hook(track):
+        if not first:
+            first.append(track)
+            jobqueue.stop_transcription(conn, 1)
+            jobqueue.retry(conn, 1)
+
+    ctx = make_ctx(conn, transcriber=FakeTranscriber(hook=hook))
+    _, job = queue_meeting(conn, tmp_path)
+    jobs = runner(ctx)
+    assert jobs.run_next()
+    assert store.get_job(conn, job.id).state == "queued"
+    assert jobs.run_next()
+    assert store.get_job(conn, job.id).state == "done"
+
+
+def test_an_error_after_a_stop_does_not_hide_the_stop(conn, tmp_path):
+    def hook(track):
+        jobqueue.stop_transcription(conn, 1)
+        raise RuntimeError("driver reset")
+
+    ctx = make_ctx(conn, transcriber=FakeTranscriber(hook=hook))
+    _, job = queue_meeting(conn, tmp_path)
+    runner(ctx).run_next()
+    assert store.get_job(conn, job.id).error == jobqueue.STOPPED
+
+
+def test_a_meeting_deleted_after_a_stop_ends_the_run_quietly(conn, tmp_path):
+    def hook(track):
+        jobqueue.stop_transcription(conn, 1)
+        store.delete_meeting(conn, 1)
+
+    ctx = make_ctx(conn, transcriber=FakeTranscriber(hook=hook))
+    queue_meeting(conn, tmp_path)
+    assert runner(ctx).run_next()
+    assert store.latest_job(conn, 1) is None
+
+
+def test_a_waiting_transcription_can_be_stopped_but_not_a_later_step(conn, tmp_path):
+    meeting, job = queue_meeting(conn, tmp_path)
+    jobqueue.stop_transcription(conn, meeting.id)
+    assert store.get_job(conn, job.id).state == "failed"
+    with pytest.raises(ValueError, match="not being transcribed"):
+        jobqueue.stop_transcription(conn, meeting.id)
+    store.update_job(conn, job.id, state="running", step="summarize")
+    with pytest.raises(ValueError, match="not being transcribed"):
+        jobqueue.stop_transcription(conn, meeting.id)

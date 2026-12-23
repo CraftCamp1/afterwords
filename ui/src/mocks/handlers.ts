@@ -95,6 +95,8 @@ function usageTotals(uses: readonly MockUse[]): UsageTotals {
 const STEPS = ['transcribe', 'label', 'merge', 'summarize', 'cleanup']
 /** How long a mock step takes, so progress visibly moves. */
 const STEP_MS = 20_000
+/** How long a transcription gets ready before it counts. */
+const PREPARE_MS = 1_500
 const REDO_MS = 4_000
 const DOWNLOAD_MS = 3_000
 const COMPARE_MS = 6_000
@@ -502,6 +504,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   const downloadsSpeakerModels = (job: Job) =>
     job.step === 'label' && db.settings.speaker_backend !== 'pyannote' && !db.speakerModelsPresent
 
+  const canStop = (job: Job) =>
+    job.kind === 'process' && job.step === 'transcribe' && (job.state === 'queued' || job.state === 'running')
+
   /** Moves running mock jobs along: process jobs loop through their steps, redo jobs finish. */
   const advanceJobs = () => {
     for (const job of db.jobs) {
@@ -559,8 +564,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const index = Math.floor(elapsed / STEP_MS) % 2
       job.step_index = index
       job.step = STEPS[index] ?? 'transcribe'
-      job.progress_known = measuredStep(job.step)
-      job.progress = (elapsed % STEP_MS) / STEP_MS
+      const preparing = job.step === 'transcribe' && elapsed % STEP_MS < PREPARE_MS
+      job.activity = preparing ? 'preparing_transcription' : null
+      job.progress_known = measuredStep(job.step) && !preparing
+      job.progress = preparing ? 0 : (elapsed % STEP_MS) / STEP_MS
+      job.can_stop = canStop(job)
     }
   }
 
@@ -1348,8 +1356,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       attempts: 0,
       engine: null,
       applies_choices: false,
+      can_stop: false,
+      stopped: false,
       ...partial,
     }
+    job.can_stop = canStop(job)
     db.jobs.push(job)
     db.jobStarted.set(job.id, Date.now())
     return job
@@ -2003,6 +2014,17 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       db.actionItems = db.actionItems.filter((i) => i.meeting_id !== m.id)
       bump()
       return new HttpResponse(null, { status: 204 })
+    }),
+
+    http.post(url('/meetings/:id/stop-transcription'), ({ params }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const job = ownJob(m.id)
+      if (!job || !canStop(job)) return problem(409, `meeting ${m.id} is not being transcribed`)
+      Object.assign(job, { state: 'failed', stopped: true, can_stop: false, error: 'Stopped by you. The recording is kept.' })
+      m.status = 'failed'
+      bump()
+      return json(job)
     }),
 
     http.post(url('/meetings/:id/retry'), ({ params }) => {

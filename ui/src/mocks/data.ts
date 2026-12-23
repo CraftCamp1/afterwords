@@ -1049,7 +1049,7 @@ export const DEFAULT_SETTINGS: Settings = {
   default_language: 'en',
   transcriber: 'openvino',
   openvino_model: 'OpenVINO/whisper-large-v3-turbo-int8-ov',
-  openvino_model_revision: '',
+  openvino_model_revision: 'b568445dd5dc8c695bde596f8acbb4694fd6ba64',
   openvino_device: 'GPU',
   whisper_model: 'large-v3-turbo',
   whisper_detect_model: '',
@@ -1518,6 +1518,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       attempts: 1,
       engine: null,
       applies_choices: false,
+    can_stop: false,
+    stopped: false,
       ...partial,
     }
     db.jobs.push(j)
