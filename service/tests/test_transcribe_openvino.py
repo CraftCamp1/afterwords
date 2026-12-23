@@ -1400,3 +1400,17 @@ def test_live_a_quiet_track_is_raised_by_what_it_is_told():
     assert transcriber.transcribe_next(quiet, "mic", language="no", gain=30.0).transcribed is True
     assert transcriber.live_language([(quiet, 1.0)], 5) is None
     assert transcriber.live_language([(quiet, 30.0)], 5) == "no"
+
+
+def test_the_rest_of_a_loud_track_is_not_raised(tmp_path):
+    path = tmp_path / "mic.wav"
+    sf.write(path, np.concatenate([sound(10), sound(10) * np.float32(0.01)]), RATE, subtype="PCM_16")
+    looks = []
+    transcriber = OpenVinoTranscriber(
+        Settings(),
+        pipeline_factory=Factory(),
+        speech_regions=lambda track: looks.append(len(track) / RATE) or [],
+        resolve_model=lambda name, revision, on_progress=None: name,
+    )
+    transcriber.transcribe(path, "mic", language="en", start_s=12.0)
+    assert looks == [8.0]

@@ -157,12 +157,16 @@ class OpenVinoTranscriber:
         start_s: float = 0.0,
     ) -> TrackTranscript:
         self._start_call()
-        audio = load_audio(audio_path)[round(start_s * SAMPLE_RATE) :]
+        whole = load_audio(audio_path)
+        audio = whole[round(start_s * SAMPLE_RATE) :]
         fallback = normalize_language(language) if language else self._settings.default_language
         if is_silent(audio):
             return empty_transcript(track, fallback, on_progress)
         windows = self._found.pop(file_key(audio_path), None)
-        if windows is None or start_s:
+        if start_s:
+            # How quiet the track is shows in all of it: the rest may be only a pause at the end.
+            windows = self._raised_windows(audio, quiet_gain(whole))
+        elif windows is None:
             windows = self._windows(audio)
         if language is None:
             votes = self._votes(detection_samples(audio, windows))
