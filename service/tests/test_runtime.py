@@ -41,7 +41,7 @@ def test_an_installed_build_never_names_a_uv_command(installed, monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setitem(sys.modules, "pyaudiowpatch", None)
     with pytest.raises(app.AudioUnavailableError) as audio_error:
-        app.system_devices()
+        app._require_audio()
     texts.append(str(audio_error.value))
     for text in texts:
         assert "uv" not in text.split() and "uv sync" not in text, text

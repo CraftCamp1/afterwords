@@ -27,13 +27,6 @@ log = "=0.4.35"
 getrandom = "=0.4.4"
 ureq = { version = "=3.6.0", default-features = false }
 
-[target.'cfg(unix)'.dependencies]
-libc = "=0.2.191"
-
-[target.'cfg(target_os = "linux")'.dependencies]
-# To ask whether the desktop shows tray icons; the same version the notification plugin brings.
-zbus = "=5.19.0"
-
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.101.0", features = [
   "Win32_Foundation",

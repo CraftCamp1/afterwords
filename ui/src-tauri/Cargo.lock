@@ -1954,7 +1954,6 @@ name = "meetingnotes-shell"
 version = "0.2.0"
 dependencies = [
  "getrandom 0.4.4",
- "libc",
  "log",
  "serde",
  "serde_json",
@@ -1967,7 +1966,6 @@ dependencies = [
  "tauri-plugin-updater",
  "ureq",
  "windows-sys 0.101.0",
- "zbus 5.19.0",
 ]
 
 [[package]]

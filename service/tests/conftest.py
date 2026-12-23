@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from fakes import keyring_errors, make_deps
+from fakes import make_deps
 from meetingnotes import exporter, logseq_api, modelfiles, speech_devices
 from meetingnotes.db.connection import connect
 
@@ -72,7 +72,7 @@ def no_real_logseq(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def fake_keyring(monkeypatch):
-    """A keyring in memory, so no test reads or writes the real credential store."""
+    """A keyring in memory, so no test reads or writes the real Windows Credential Manager."""
     saved = {}
 
     class PasswordDeleteError(Exception):
@@ -87,6 +87,6 @@ def fake_keyring(monkeypatch):
     module.get_password = lambda service, name: saved.get((service, name))
     module.set_password = lambda service, name, value: saved.__setitem__((service, name), value)
     module.delete_password = delete_password
-    module.errors = keyring_errors(PasswordDeleteError)
+    module.errors = types.SimpleNamespace(PasswordDeleteError=PasswordDeleteError)
     monkeypatch.setitem(sys.modules, "keyring", module)
     return saved

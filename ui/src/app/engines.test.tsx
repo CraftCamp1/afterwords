@@ -306,6 +306,40 @@ describe('the steps and the models of a service', () => {
     await user.type(screen.getByLabelText('API key'), FAKE_KEY)
     await user.click(screen.getByRole('button', { name: 'Save key' }))
     expect(await screen.findByText(/^Key saved, but the check failed: Claude: the key was refused/)).toBeInTheDocument()
+    expect(screen.getAllByText(/the key was refused/)).toHaveLength(1)
+  })
+
+  it('shows the service clicked at once, while the answer is still on its way', async () => {
+    let answer: (() => void) | undefined
+    const held = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const sent: unknown[] = []
+    const { db, user } = renderApp(
+      'firstrun',
+      '#/',
+      http.patch(url('/engines/openai'), async ({ request }) => {
+        sent.push(((await request.clone().json()) as { base_url: string }).base_url)
+        // Falls through to the mock service once let go.
+        await held
+      }),
+    )
+    await user.click(await screen.findByRole('radio', { name: OPENAI }, WAIT))
+    await user.click(screen.getByRole('button', { name: /^LM Studio/ }))
+    expect(screen.getByRole('button', { name: /^LM Studio/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Looking for LM Studio on this PC…')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^Open LM Studio/ })).toBeInTheDocument()
+
+    // A change of mind waits for the first answer, and is what stays.
+    await user.click(screen.getByRole('button', { name: 'Mistral' }))
+    expect(screen.getByRole('button', { name: 'Mistral' })).toHaveAttribute('aria-pressed', 'true')
+    expect(sent).toEqual(['http://localhost:1234/v1'])
+    answer?.()
+    expect(await screen.findByLabelText('API key')).toBeInTheDocument()
+    expect(sent).toEqual(['http://localhost:1234/v1', 'https://api.mistral.ai/v1'])
+    expect(db.engines.openai.baseUrl).toBe('https://api.mistral.ai/v1')
+    expect(screen.getByRole('button', { name: 'Mistral' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByText(/^(Looking for|Choosing) /)).not.toBeInTheDocument()
   })
 
   it('lists the models when the field is opened, and saves the one picked', async () => {

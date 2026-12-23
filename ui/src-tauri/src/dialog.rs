@@ -1,4 +1,4 @@
-//! The native message boxes of Windows.
+//! Native Yes/No and message boxes, used only by the shell itself (the page gets no dialog API).
 
 use tauri::{AppHandle, Manager};
 use windows_sys::Win32::Foundation::HWND;

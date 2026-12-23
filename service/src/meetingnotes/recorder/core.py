@@ -381,15 +381,11 @@ class Recorder:
 
     def _poll(self, now: float) -> None:
         self._skip_sleep(now)
-        lost = [track for track in self._tracks if not track.active and now >= track.retry_at]
-        if lost:
-            for track in lost:
-                self._open(track, now)
-            # Opening can take a second, and the other track's sound of that time is waiting to be read.
-            now = self._clock()
         target = self._target(now)
         failure: Exception | None = None
         for track in self._tracks:
+            if not track.active and now >= track.retry_at:
+                self._open(track, now)
             if track.active:
                 block = self._read(track, now)
                 try:

@@ -1,6 +1,7 @@
 /* Questions about one meeting, in the panel beside the page: the person's own questions in the warm
    tint on the right, answers across the panel, and the field under them. */
 .scroll {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

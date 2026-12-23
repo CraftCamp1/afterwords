@@ -6,7 +6,6 @@ pub const LABEL: &str = "widget";
 pub const WIDTH: f64 = 320.0;
 pub const HEIGHT: f64 = 46.0;
 /// How far above the main window's bottom edge the middle of its own recording bar is.
-#[cfg(windows)]
 pub const BAR_FROM_BOTTOM: f64 = 49.0;
 const MARGIN: f64 = 24.0;
 

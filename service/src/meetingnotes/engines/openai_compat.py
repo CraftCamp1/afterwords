@@ -35,7 +35,6 @@ log = logging.getLogger(__name__)
 
 # Hosts whose models refuse max_tokens and want max_completion_tokens, learnt from a 400 this run.
 COMPLETION_TOKEN_HOSTS: set[str] = set()
-OPENROUTER_HOST = "openrouter.ai"
 
 
 @dataclass(frozen=True)

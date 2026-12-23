@@ -31,7 +31,16 @@ interface Props {
   onClose: () => void
 }
 
-export function TranscriptDrawer({ meetingId, focusLine, searchPhrases, liveJob, live, overlay, leaving, onClose }: Props) {
+export function TranscriptDrawer({
+  meetingId,
+  focusLine,
+  searchPhrases,
+  liveJob,
+  live,
+  overlay,
+  leaving,
+  onClose,
+}: Props) {
   const detail = useMeeting(meetingId)
   const ref = useRef<HTMLElement>(null)
   const onCloseRef = useRef(onClose)

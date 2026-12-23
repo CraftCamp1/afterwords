@@ -84,7 +84,8 @@ export function ModelField({ status, error, onClear, onSave }: Props) {
   let hint = 'Click to see the models, or type to search.'
   if (!possible) hint = status.name === 'claude_api' ? 'Chosen for you. Other models show here once a key is saved.' : 'The models show here once a key is saved.'
   else if (query.isFetching) hint = 'Loading the models…'
-  else if (failed) hint = `No list of models: ${failed} You can type the model's name instead.`
+  // Before the list is opened, a failure came from the check of a new key, which says it itself.
+  else if (failed && asked) hint = `No list of models: ${failed} You can type the model's name instead.`
   else if (query.data && models.length === 0) hint = status.is_local ? 'No models are downloaded there yet.' : 'The service listed no models. Type the name instead.'
   else if (saved && saved.name !== saved.id) hint = `${saved.name}. ${hint}`
 

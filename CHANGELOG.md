@@ -8,38 +8,6 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ### Added
 
-- Action items have a Reset filters button while the list is filtered.
-- People in the same room are told apart too. With **Label speakers** on, your microphone is split by
-  voice as the call is, so someone beside you becomes "Speaker 1" instead of being taken for you.
-  Before, everything the microphone heard counted as you.
-- **People in the room besides you** tells the labelling how many to look for. It is the surest way to
-  get the right number; empty finds out by itself, and 0 leaves your microphone as only you.
-- **This is me** beside a participant, for when someone else in the room was taken for you.
-- Each new summary shows what it cost, or its tokens when the engine runs on your PC. Settings > Usage and
-  cost has the totals for this month, last month, this year and in all, by model and by what it was for.
-  Costs marked "About" are estimates from the services' public prices; a service whose price AfterWords
-  does not know shows its tokens. Summaries made before this version are not counted.
-- AfterWords runs on Linux from the source code, with recording through PulseAudio or PipeWire. There
-  is no Linux installer yet.
-
-### Changed
-
-- "Select several" is gone from the top of Action items. Select, in the menu at the end of a row, starts
-  selecting items to delete.
-- The Transcript and Ask panels move out as smoothly as they move in.
-- Setting up a summary engine shows the steps for each service: where to make an account, add credit, set
-  a spend limit and create a key, with a button that opens each page in your browser. They also
-  say which kind of key to make, what to choose for each of its settings, and what a Claude or ChatGPT
-  subscription pays for.
-- The model is picked from a list of what the service offers, with a recommended one, instead of typed.
-  With a new key for OpenAI, OpenRouter, Groq or Mistral, the recommended model is chosen by itself.
-- Saving a key checks that it works.
-- The first screen can download the speech model, so the first meeting does not have to wait for it.
-
-### Changed
-
-- The download of the speech model shows its progress from the start, and every second.
-- No credit left, a reached spend limit and a key of the wrong kind each say so, with what to do.
 - The transcript is written while you record, about half a minute behind, once the speech model is on the
   PC. It stays on the PC. A PC that cannot keep up stops trying and writes the rest afterwards. Settings >
   Transcription turns it off.
@@ -48,6 +16,25 @@ What changed in each release of AfterWords, newest first. The format follows
 - While transcribing, the meeting page says about how long is left.
 - Settings > Transcription has two speech models to choose from: best quality, and a faster one for PCs
   that are slow at it. The model's full name is under Advanced.
+- Setting up a summary engine shows the steps for each service: where to make an account, add credit, set
+  a spend limit and create a key, with a button that opens each page in your browser. They also
+  say which kind of key to make, what to choose for each of its settings, and what a Claude or ChatGPT
+  subscription pays for.
+- The model is picked from a list of what the service offers, with a recommended one, instead of typed.
+  With a new key for OpenAI, OpenRouter, Groq or Mistral, the recommended model is chosen by itself.
+- Saving a key checks that it works.
+- The first screen can download the speech model, so the first meeting does not have to wait for it.
+- Each new summary shows what it cost, or its tokens when the engine runs on your PC. Settings > Usage and
+  cost has the totals for this month, last month, this year and in all, by model and by what it was for.
+  Costs marked "About" are estimates from the services' public prices; a service whose price AfterWords
+  does not know shows its tokens. Summaries made before this version are not counted.
+- People in the same room are told apart too. With **Label speakers** on, your microphone is split by
+  voice as the call is, so someone beside you becomes "Speaker 1" instead of being taken for you.
+  Before, everything the microphone heard counted as you.
+- **People in the room besides you** tells the labelling how many to look for. It is the surest way to
+  get the right number; empty finds out by itself, and 0 leaves your microphone as only you.
+- **This is me** beside a participant, for when someone else in the room was taken for you.
+- Action items have a Reset filters button while the list is filtered.
 
 ### Changed
 
@@ -55,17 +42,28 @@ What changed in each release of AfterWords, newest first. The format follows
   up to six rounds of the speech model, and now takes two when they agree.
 - The progress counts transcribing as most of the work, so it no longer stays near 0 %. Before the first
   percent it says that it is getting ready.
+- The download of the speech model shows its progress from the start, and every second.
+- No credit left, a reached spend limit and a key of the wrong kind each say so, with what to do.
+- "Select several" is gone from the top of Action items. Select, in the menu at the end of a row, starts
+  selecting items to delete.
+- The Transcript and Ask panels move out as smoothly as they move in.
 - Quit closes the window at once, and the rest shuts down in the background. Before, a closing message
   with grey placeholder lines showed over the page. Installing an update and other waits show the logo.
 
 ### Fixed
 
+- With many meetings in the side menu, the whole window could be scrolled, which cut off the top and left
+  an empty strip below. Only the page and the lists scroll now.
 - A meeting recorded with a very quiet microphone could lose many of its words, or come out as having no
   speech at all. AfterWords now looks for speech in quiet recordings at a higher level too.
 - In Norwegian, the transcript could end with "Teksting av" and a name that nobody said. Such invented
   subtitle credits are left out.
 - A name changed under Participants is saved when you click outside the list to close it. Before, only
   Enter or moving to another field saved it.
+- With Ollama, a summary or an answer that stopped at the length limit was shown as if it were whole. It
+  now says that it was cut off, as with the other engines.
+- Correcting a meeting's date also moves its decisions in the decision log and its updates in the standup
+  log. Before, they kept the old date, and a decision could show the wrong status.
 - A recording without a name gets its title from the summary also with models that think before they
   answer, such as OpenAI's reasoning models. Before, those recordings often kept the date as their title.
 - With the same models, a meeting in a series now gets suggestions for which decisions repeat or

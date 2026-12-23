@@ -1,4 +1,4 @@
-"""API keys of the summary engines, in the credential store. Never in settings or logs."""
+"""API keys of the summary engines, in the Windows Credential Manager. Never in settings or logs."""
 import logging
 import os
 import re
@@ -84,8 +84,6 @@ def forget_moved_key(before: Settings, after: Settings) -> None:
         pass
     try:
         secrets.delete_secret(old)
-    except secrets.NoStoreError:
-        return
     except Exception as exc:
         raise _store_error("openai", "removed from", exc) from None
     log.info("openai key of the old address removed")
@@ -122,8 +120,6 @@ def key_state(engine: str, settings: Settings) -> tuple[bool, str | None]:
 
 
 def _store_error(engine: str, what: str, exc: Exception) -> KeyStoreError:
-    if isinstance(exc, secrets.StoreUnavailableError):
-        return KeyStoreError(str(exc))
     name = type(exc).__name__
     log.warning("%s key not %s the credential store: %s", engine, what, name)
     return KeyStoreError(f"The key could not be {what} the credential store ({name}).")

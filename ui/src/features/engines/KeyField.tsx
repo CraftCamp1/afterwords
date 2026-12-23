@@ -11,7 +11,6 @@ import controls from '../../styles/controls.module.css'
 import bar from '../meeting/MeetingTopBar.module.css'
 import fieldStyles from '../../components/Field.module.css'
 import styles from './Engines.module.css'
-import { keyStore } from '../../lib/system'
 
 interface Props {
   status: EngineStatus
@@ -64,11 +63,11 @@ export function KeyField({ status, name, announce, onSaved, onRemoved }: Props) 
     ? 'Choose the service first: the key belongs to its address.'
     : name === 'openai' && status.host
       ? status.is_local
-        ? `Kept in ${keyStore()} and sent only to ${status.host}. A server on this PC often needs no key.`
-        : `Kept in ${keyStore()} and sent only to ${status.host}.`
+        ? `Kept in Windows Credential Manager and sent only to ${status.host}. A server on this PC often needs no key.`
+        : `Kept in Windows Credential Manager and sent only to ${status.host}.`
       : name === 'claude_api'
-        ? `Kept in ${keyStore()} and sent only to api.anthropic.com. Use a key made for this app alone, with a monthly spend limit, and delete it in the Claude Console when you stop using the app.`
-        : `Kept in ${keyStore()} and used only for this engine.`
+        ? 'Kept in Windows Credential Manager and sent only to api.anthropic.com. Use a key made for this app alone, with a monthly spend limit, and delete it in the Claude Console when you stop using the app.'
+        : 'Kept in Windows Credential Manager and used only for this engine.'
 
   const save = async (event: SubmitEvent) => {
     event.preventDefault()

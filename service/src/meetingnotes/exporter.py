@@ -3,14 +3,12 @@
 Every write stays inside its folder and is atomic. A file is replaced only when this app wrote it for
 the same meeting and nobody changed it since (checked by hash); any other file keeps its place and the
 export takes a numbered name. A journal only ever gets one line appended."""
-import errno
 import hashlib
 import json
 import logging
 import os
 import secrets
 import sqlite3
-import stat
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -555,9 +553,6 @@ def _atomic_write(target: Path, data: bytes) -> None:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-        # Windows refuses to replace a read-only file by itself; elsewhere only the folder counts.
-        if target.exists() and not target.stat().st_mode & stat.S_IWUSR:
-            raise PermissionError(errno.EACCES, "the file is read-only")
         replace_file(scratch, target)
     finally:
         scratch.unlink(missing_ok=True)

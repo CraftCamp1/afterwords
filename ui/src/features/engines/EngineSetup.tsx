@@ -57,6 +57,11 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   const [testing, setTesting] = useState(false)
   // Another service than the known ones: chosen here before its address is typed.
   const [another, setAnother] = useState(false)
+  // The service clicked last, shown at once. The answer can take seconds: it comes after a look for the
+  // models, and Windows is slow to say that nothing answers on this PC.
+  const [choosing, setChoosing] = useState<Service | null>(null)
+  const next = useRef<Service | null>(null)
+  const saving = useRef(false)
   const queryClient = useQueryClient()
 
   const settle = (field: FieldName, error: string | null) => {
@@ -104,9 +109,26 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
 
   const chooseService = async (service: Service) => {
     setAnother(false)
-    if (status.base_url === service.url) return
-    // The old service's model means nothing at the new one.
-    await saveEngine('base_url', { base_url: service.url, display_name: service.name, model: '' })
+    if (status.base_url === service.url && !saving.current) return
+    setChoosing(service)
+    next.current = service
+    // One at a time, so that a slow answer never comes after, and replaces, that of a later choice.
+    if (saving.current) return
+    saving.current = true
+    while (next.current) {
+      const { url, name } = next.current
+      next.current = null
+      // The old service's model means nothing at the new one.
+      await saveEngine('base_url', { base_url: url, display_name: name, model: '' })
+    }
+    saving.current = false
+    setChoosing(null)
+  }
+
+  const chooseAnother = () => {
+    next.current = null
+    setChoosing(null)
+    setAnother(true)
   }
 
   const saveAddress = async (address: string) => {
@@ -192,17 +214,15 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
       onRemoved={forgetModels}
     />
   ) : null
-  const service = status.name === 'openai' ? findService(status) : undefined
+  const service = choosing ?? (status.name === 'openai' ? findService(status) : undefined)
   const other = another || (!service && Boolean(status.base_url))
   const guide =
     status.name === 'claude_api' ? CLAUDE_GUIDE : status.name === 'ollama' ? OLLAMA_GUIDE : other ? undefined : service?.guide
+  // The status is still that of the service before while another is being chosen.
+  const done = !choosing && (status.is_local ? status.usable : status.key_set === true)
   const steps = guide && (
     // Folded away again once its last step is done.
-    <ServiceGuide
-      key={`${service?.name ?? ''}-${String(status.is_local ? status.usable : status.key_set)}`}
-      guide={guide}
-      open={status.is_local ? !status.usable : !status.key_set}
-    />
+    <ServiceGuide key={`${service?.name ?? ''}-${String(done)}`} guide={guide} open={!done} />
   )
 
   if (status.included === false) {
@@ -245,13 +265,13 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
                 {s.name === 'LM Studio' ? 'LM Studio (this PC)' : s.name}
               </Button>
             ))}
-            <Button size="sm" variant="secondary" aria-pressed={other} onClick={() => setAnother(true)}>
+            <Button size="sm" variant="secondary" aria-pressed={other} onClick={chooseAnother}>
               Another service
             </Button>
           </div>
           <p className={styles.status}>
             {!chosen ? 'Choose a service to see the steps.' : other ? 'A service or program that answers like OpenAI.' : service?.about}
-            {status.key_set && ' Choosing another service removes the key saved here.'}
+            {!choosing && status.key_set && ' Choosing another service removes the key saved here.'}
           </p>
           {!other && errors.base_url && <p className={styles.error}>Not saved: {errors.base_url}</p>}
         </div>
@@ -263,7 +283,12 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
         </div>
       )}
       {steps}
-      {chosen && (
+      {choosing && (
+        <p className={styles.status} role="status">
+          {choosing.name === 'LM Studio' ? 'Looking for LM Studio on this PC…' : `Choosing ${choosing.name}…`}
+        </p>
+      )}
+      {chosen && !choosing && (
         <>
           {(other || !status.is_local) && key}
           {model}

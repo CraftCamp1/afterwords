@@ -93,8 +93,6 @@ def remove_token() -> None:
 
 
 def _store_error(what: str, exc: Exception) -> TokenStoreError:
-    if isinstance(exc, secrets.StoreUnavailableError):
-        return TokenStoreError(str(exc))
     name = type(exc).__name__
     log.warning("speaker-model token not %s the credential store: %s", what, name)
     return TokenStoreError(f"The token could not be {what} the credential store ({name}).")
