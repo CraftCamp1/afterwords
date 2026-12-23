@@ -351,7 +351,7 @@ describe('the steps and the models of a service', () => {
     await user.click(modelField())
     const list = await screen.findByRole('listbox', { name: 'Models' })
     const options = within(list).getAllByRole('option')
-    expect(options[0]).toHaveTextContent('Claude Sonnet 5.5 Recommended claude-sonnet-5-5')
+    expect(options[0]).toHaveTextContent('Claude Sonnet 5.6 Recommended claude-sonnet-5-6')
     expect(options[0]).toHaveAttribute('aria-selected', 'true')
     await user.click(within(list).getByRole('option', { name: /Opus/ }))
     await waitFor(() => expect(db.engines.claudeApi.model).toBe('claude-opus-5-6'))
@@ -511,5 +511,58 @@ describe('first-run setup, more', () => {
   it('says on the meeting that where the text goes could not be checked', async () => {
     renderApp('default', '#/meetings/3', http.get(url('/engines'), () => HttpResponse.json({ detail: 'broken' }, { status: 500 })))
     expect(await screen.findByText('Where the text goes could not be checked.', undefined, WAIT)).toBeInTheDocument()
+  })
+})
+
+describe('a newer Claude model', () => {
+  const offer = () => screen.findByRole('region', { name: 'Claude Sonnet 5.6 is available' }, WAIT)
+  const gone = () =>
+    waitFor(() => expect(screen.queryByRole('region', { name: 'Claude Sonnet 5.6 is available' })).not.toBeInTheDocument())
+
+  function renderWith(model: string, engine: 'claude_api' | 'ollama' = 'claude_api', ...overrides: Handlers) {
+    const view = renderApp('default', '', ...overrides)
+    view.db.engines.claudeApi = { model, keySet: true }
+    view.db.settings = { ...view.db.settings, default_engine: engine }
+    return view
+  }
+
+  it('is offered to someone on Sonnet 5.5 and used after a yes', async () => {
+    const { db, user } = renderWith('claude-sonnet-5-5')
+    expect(await offer()).toHaveTextContent('at the same price per token')
+    expect(db.engines.claudeApi.model).toBe('claude-sonnet-5-5')
+    await user.click(within(await offer()).getByRole('button', { name: 'Switch' }))
+    await gone()
+    expect(db.engines.claudeApi.model).toBe('claude-sonnet-5-6')
+    expect(screen.getByText('Claude Sonnet 5.6 writes your summaries now.')).toBeInTheDocument()
+  })
+
+  it('can be refused, and the refusal is saved', async () => {
+    const { db, user } = renderWith('claude-sonnet-5-5')
+    await user.click(within(await offer()).getByRole('button', { name: 'Keep Sonnet 5.5' }))
+    await gone()
+    expect(db.engines.claudeApi).toMatchObject({ model: 'claude-sonnet-5-5', declinedModel: 'claude-sonnet-5-6' })
+  })
+
+  it('stays when the answer could not be saved', async () => {
+    const { user } = renderWith(
+      'claude-sonnet-5-5',
+      'claude_api',
+      http.patch(url('/engines/:name'), () => HttpResponse.json({ detail: 'The disk is full.' }, { status: 500 })),
+    )
+    await user.click(within(await offer()).getByRole('button', { name: 'Switch' }))
+    expect(await within(await offer()).findByRole('alert')).toHaveTextContent('Not saved: ')
+  })
+
+  it.each([
+    ['claude-sonnet-5-6', 'claude_api'],
+    ['claude-opus-5-5', 'claude_api'],
+    ['claude-sonnet-5-5', 'ollama'],
+  ] as const)('is not offered with %s when %s writes the summaries', async (model, engine) => {
+    const { client } = renderWith(model, engine)
+    await waitFor(() => {
+      expect(client.getQueryData(['engines'])).toBeDefined()
+      expect(client.getQueryData(['settings'])).toBeDefined()
+    }, WAIT)
+    expect(screen.queryByRole('region', { name: 'Claude Sonnet 5.6 is available' })).not.toBeInTheDocument()
   })
 })

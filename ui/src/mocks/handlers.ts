@@ -2666,10 +2666,16 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.patch(url('/engines/:name'), async ({ params, request }) => {
       const name = engineName(params.name)
       if (!name) return problem(422, 'unknown engine')
-      const body = (await request.json()) as { model?: string; base_url?: string; display_name?: string; context_tokens?: number }
+      const body = (await request.json()) as {
+        model?: string
+        base_url?: string
+        display_name?: string
+        context_tokens?: number
+        declined_model?: string
+      }
       const allowed: Record<EngineName, readonly string[]> = {
         ollama: ['model', 'context_tokens'],
-        claude_api: ['model'],
+        claude_api: ['model', 'declined_model'],
         openai: ['model', 'base_url', 'display_name', 'context_tokens'],
       }
       const issues: { loc: string[]; msg: string; type: string }[] = []
@@ -2700,6 +2706,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         if (name === 'ollama') db.engines.ollamaContextTokens = body.context_tokens
         else o.contextTokens = body.context_tokens
       }
+      if (body.declined_model !== undefined) db.engines.claudeApi.declinedModel = body.declined_model.trim()
       if (body.display_name !== undefined) o.name = body.display_name.trim()
       if (base !== undefined) {
         const next = base.replace(/\/+$/, '')

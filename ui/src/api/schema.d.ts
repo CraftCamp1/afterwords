@@ -3497,6 +3497,11 @@ export interface components {
              * @description openai and ollama
              */
             context_tokens?: number;
+            /**
+             * Declined Model
+             * @description claude_api only: the offered model that is not to be offered again
+             */
+            declined_model?: string;
         };
         /** EngineStatus */
         EngineStatus: {
@@ -3579,6 +3584,8 @@ export interface components {
              * @description False: this app does not include the engine, so it cannot be set up here
              */
             included?: boolean | null;
+            /** @description A newer model at the same price per token, for the person to take (model) or refuse (declined_model); null when there is none, it was refused, or the engine cannot be used */
+            offer?: components["schemas"]["ModelOffer"] | null;
         };
         /** EngineTest */
         EngineTest: {
@@ -4217,6 +4224,21 @@ export interface components {
              * @description Who it is now, once made one with someone; null when not known
              */
             name: string | null;
+        };
+        /** ModelOffer */
+        ModelOffer: {
+            /**
+             * Model
+             * @description The newer model, as the value for the engine's model setting
+             */
+            model: string;
+            /** Name */
+            name: string;
+            /**
+             * Current Name
+             * @description The name of the model in use
+             */
+            current_name: string;
         };
         /** ModelUsage */
         ModelUsage: {

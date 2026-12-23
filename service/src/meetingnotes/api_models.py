@@ -1186,6 +1186,12 @@ class TemplatePatch(Request):
     prompt: Annotated[str, StringConstraints(min_length=1, max_length=MAX_PROMPT_CHARS)]
 
 
+class ModelOffer(BaseModel):
+    model: str = Field(description="The newer model, as the value for the engine's model setting")
+    name: str
+    current_name: str = Field(description="The name of the model in use")
+
+
 class EngineStatus(BaseModel):
     name: EngineName
     label: EngineLabel
@@ -1220,6 +1226,11 @@ class EngineStatus(BaseModel):
         default=None,
         description="False: this app does not include the engine, so it cannot be set up here",
     )
+    offer: ModelOffer | None = Field(
+        default=None,
+        description="A newer model at the same price per token, for the person to take (model) or refuse"
+        " (declined_model); null when there is none, it was refused, or the engine cannot be used",
+    )
 
 
 KeyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_KEY_CHARS)]
@@ -1246,6 +1257,9 @@ class EnginePatch(Request):
         default=MISSING, description="openai only"
     )
     context_tokens: ContextTokens | MISSING = Field(default=MISSING, description="openai and ollama")
+    declined_model: SettingText | MISSING = Field(
+        default=MISSING, description="claude_api only: the offered model that is not to be offered again"
+    )
 
 
 class EngineModel(BaseModel):
