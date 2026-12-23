@@ -28,7 +28,7 @@ most interface changes.
 
 ## Checks
 
-Run what CI runs for the part you changed, before you open the pull request:
+Run what CI runs for the part you changed, before you mark the pull request ready for review:
 
 ```
 # ui/
@@ -49,6 +49,9 @@ uv run --frozen pytest -q
 
 Add or change tests with the code. If you change the service's API, update `service/openapi.json`
 and run `npm run api:types` in `ui/`.
+
+AI agents read `CLAUDE.md` first, and `.claude/agents/` holds the instructions for the reviewer and the tester.
+Both build on this file.
 
 ## Pull requests
 
