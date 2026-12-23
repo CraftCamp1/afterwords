@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from meetingnotes.core.prices import CallUsage
 from meetingnotes.models import Segment, Track
 
 Progress = Callable[[float], None]
@@ -27,6 +28,11 @@ class Transcriber(Protocol):
     def model_presence(self) -> ModelPresence:
         """Whether the speech model is on this PC. Reads only this PC; what it cannot check counts as
         present."""
+        ...
+
+    def download_model(self, on_progress: Progress | None = None) -> None:
+        """Fetches a speech model that model_presence says is missing. Raises
+        TranscriberUnavailableError with a sentence for the person when it cannot."""
         ...
 
     def prepare(self, on_progress: Progress | None = None) -> None:
@@ -74,6 +80,8 @@ class SummaryEngine(Protocol):
     model: str
     is_local: bool
     max_input_chars: int
+    # Told what each answer used, also one that is then refused as cut off or empty: it is paid for too.
+    on_usage: Callable[[CallUsage], None] | None
 
     def input_limit(self, max_output_tokens: int | None = None) -> int:
         """The input that fits with room for an answer of max_output_tokens (None: the usual room)."""

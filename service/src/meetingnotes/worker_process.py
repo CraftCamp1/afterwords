@@ -20,20 +20,24 @@ STABLE_S = 300.0
 STOP_TIMEOUT_S = 10.0
 
 
-def worker_command() -> list[str]:
-    # The installed app starts the service with -I -B; the worker must not see PYTHONPATH or user site
+def child_command(*args: str) -> list[str]:
+    # The installed app starts the service with -I -B; a child must not see PYTHONPATH or user site
     # either, nor write bytecode into the install folder.
     flags = (["-I"] if sys.flags.isolated else []) + (["-B"] if sys.flags.dont_write_bytecode else [])
-    return [sys.executable, *flags, "-m", "meetingnotes.cli", "worker", "--supervised"]
+    return [sys.executable, *flags, "-m", "meetingnotes.cli", *args]
 
 
-def worker_environment(data_dir: Path, drop: Iterable[str] = ()) -> dict[str, str]:
+def worker_command() -> list[str]:
+    return child_command("worker", "--supervised")
+
+
+def child_environment(data_dir: Path, drop: Iterable[str] = ()) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if k not in set(drop)}
     env[ENV_DATA_DIR] = str(data_dir)
     return env
 
 
-def _spawn_options() -> dict:
+def spawn_options() -> dict:
     # Its own process group: Ctrl+C in the console reaches only the API, which then stops the child.
     if sys.platform == "win32":
         return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
@@ -98,10 +102,10 @@ class WorkerProcess:
                 return
             self._proc = self._popen(
                 worker_command(),
-                env=worker_environment(self.data_dir, self._drop_env),
+                env=child_environment(self.data_dir, self._drop_env),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.DEVNULL,
-                **_spawn_options(),
+                **spawn_options(),
             )
             self._started = time.monotonic()
             log.info("worker process %d started", self._proc.pid)

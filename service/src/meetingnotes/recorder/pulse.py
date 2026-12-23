@@ -25,7 +25,9 @@ from meetingnotes.recorder.devices import DeviceList
 log = logging.getLogger(__name__)
 
 DEFAULT_CHECK_S = 2.0
-MIC_STALL_S = 2.0  # a working mic delivers continuously; a monitor may be silent while nothing plays
+# A working mic delivers continuously; a monitor may be silent while nothing plays. Longer than on
+# Windows: a virtual mic, such as one with noise removal, can take two seconds to deliver for the first time.
+MIC_STALL_S = 4.0
 # Short, because the recorder's thread waits here and the other track waits with it.
 WAIT_S = 1.0
 FRAGMENT_S = 0.05
@@ -317,8 +319,6 @@ class _PulseSource:
         now = time.monotonic()
         if len(samples):
             self._last_data_at = now
-        elif self.must_deliver and now - self._last_data_at >= MIC_STALL_S:
-            raise DeviceLost("no data")
         if self._opened_with:
             latest = self._connection.latest_defaults
             if latest is not None and self._default(latest) != self._opened_with:
@@ -326,6 +326,9 @@ class _PulseSource:
             if now - self._checked_at >= DEFAULT_CHECK_S:
                 self._checked_at = now
                 self._connection.ask_defaults()
+        # Last: a changed default device often stops delivering too, and is the better answer.
+        if self.must_deliver and now - self._last_data_at >= MIC_STALL_S:
+            raise DeviceLost("no data")
         return samples
 
     def close(self) -> None:

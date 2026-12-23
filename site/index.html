@@ -199,7 +199,8 @@
                   <tr><th scope="row">Transcript and notes, as text, with the meeting’s title, date and length</th><td>The engine you chose. With Ollama on your PC, nowhere</td><td>When a summary, a title or a comparison is written, and when you ask a question</td></tr>
                   <tr><th scope="row">Pieces of code from folders you linked, with the summary</th><td>The engine you chose</td><td>Only when you press “Write code insights”</td></tr>
                   <tr><th scope="row">Exports and backups</th><td>The folder you picked. Backups include the audio</td><td>When you export, and on the backup schedule</td></tr>
-                  <tr><th scope="row">A request for the speech model</th><td>Hugging Face</td><td>Once, before your first transcript</td></tr>
+                  <tr><th scope="row">Your engine key, to ask which models it can use</th><td>The engine you chose</td><td>When you save the key, and when you open the list of models</td></tr>
+                  <tr><th scope="row">A request for the speech model</th><td>Hugging Face</td><td>Once, during the setup or before your first transcript</td></tr>
                   <tr><th scope="row">A request for the speaker model</th><td>GitHub</td><td>Once, if you use “Label speakers”</td></tr>
                   <tr><th scope="row">A check for a new version</th><td>GitHub</td><td>Once a day while the app is open</td></tr>
                 </tbody>
@@ -272,7 +273,7 @@
               <summary>Claude: quickest to set up, you pay for what you use</summary>
               <ol>
                 <li>Make an account at <a href="https://platform.claude.com">platform.claude.com</a> and add credit under Billing.</li>
-                <li>Under Limits, set a monthly spend limit, so a leaked key can’t cost more than that.</li>
+                <li>Under Spend limits, set a monthly limit, so a leaked key can’t cost more than that.</li>
                 <li>Under API keys, create a key and copy it.</li>
                 <li>In AfterWords, choose <b>Claude (API key)</b> and paste it.</li>
               </ol>
@@ -282,15 +283,15 @@
               <p>It is slower, and it needs a strong PC.</p>
               <ol>
                 <li>Install Ollama from <a href="https://ollama.com">ollama.com</a> and start it.</li>
-                <li>In a terminal, get a model, for example <code>ollama pull qwen3:14b</code>.</li>
-                <li>In AfterWords, choose <b>Ollama on this PC</b> and type the model’s name.</li>
+                <li>In Ollama, choose a model, for example <code>qwen3:14b</code>, and send it any message to download it.</li>
+                <li>In AfterWords, choose <b>Ollama on this PC</b> and pick the model.</li>
               </ol>
             </details>
             <details>
               <summary>OpenAI, Mistral, Groq and similar</summary>
               <p>
-                Choose the OpenAI-compatible engine. Buttons fill in the address of the common services. You add
-                a model and, for most of them, a key.
+                Choose <b>OpenAI or another service</b> and then the service. The app shows the steps to a key and
+                lets you pick a model from a list.
               </p>
             </details>
           </li>
