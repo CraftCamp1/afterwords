@@ -8,6 +8,11 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ### Added
 
+- **Stop transcribing** on a meeting that is being transcribed or waits for it. The recording is kept, and
+  **Transcribe now** starts it again later.
+- While transcribing, the meeting page says about how long is left.
+- Settings > Transcription has two speech models to choose from: best quality, and a faster one for PCs
+  that are slow at it. The model's full name is under Advanced.
 - Setting up a summary engine shows the steps for each service: where to make an account, add credit, set
   a spend limit and create a key, with a button that opens each page in your browser. They also
   say which kind of key to make, what to choose for each of its settings, and what a Claude or ChatGPT
@@ -30,6 +35,10 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ### Changed
 
+- Transcribing starts sooner, most of all on a PC without Intel graphics: finding out the language took
+  up to six rounds of the speech model, and now takes two when they agree.
+- The progress counts transcribing as most of the work, so it no longer stays near 0 %. Before the first
+  percent it says that it is getting ready.
 - The download of the speech model shows its progress from the start, and every second.
 - No credit left, a reached spend limit and a key of the wrong kind each say so, with what to do.
 - "Select several" is gone from the top of Action items. Select, in the menu at the end of a row, starts

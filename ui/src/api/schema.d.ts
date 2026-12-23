@@ -135,6 +135,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meetings/{meeting_id}/stop-transcription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Transcription
+         * @description Stop transcribing a recorded meeting, or take it out of the queue. The recording is kept, and
+         *     retryMeeting starts the transcription again from its beginning. 409 when it is not being
+         *     transcribed (see can_stop on its job).
+         */
+        post: operations["stopTranscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/{meeting_id}/note": {
         parameters: {
             query?: never;
@@ -3791,9 +3813,9 @@ export interface components {
             progress_known: boolean;
             /**
              * Activity
-             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker models once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false). Always sent
+             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker models once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language (progress_known is false). Always sent
              */
-            activity?: ("downloading_speaker_model" | "downloading_speech_model") | null;
+            activity?: ("downloading_speaker_model" | "downloading_speech_model" | "preparing_transcription") | null;
             /** Error */
             error: string | null;
             /** Attempts */
@@ -3808,6 +3830,18 @@ export interface components {
              * @description Where this job sends the text, fixed when it was queued (and again by a retry): scheme://host:port. Null when not known
              */
             destination?: string | null;
+            /**
+             * Can Stop
+             * @description Whether stopTranscription can stop this job now. Always sent
+             * @default false
+             */
+            can_stop: boolean;
+            /**
+             * Stopped
+             * @description A failed job that the person stopped (stopTranscription), not a fault. Always sent
+             * @default false
+             */
+            stopped: boolean;
             /**
              * Applies Choices
              * @description A compare job that updates the latest combined notes with the owner's choices (applyComparisonChoices) instead of comparing the notes again. Always sent
@@ -6358,6 +6392,64 @@ export interface operations {
         };
     };
     retryMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    stopTranscription: {
         parameters: {
             query?: never;
             header?: never;

@@ -66,6 +66,28 @@ product names or acronyms, 25 Norwegian compound words or ids. With OpenVINO, a 
 listed word in a loop; such a part is transcribed again without the list, and a list the model
 refuses is left out for the rest of that track. Both are logged.
 
+The language is heard from up to three stretches of speech per track, the tracks in turn, and finding it
+ends as soon as two stretches (15 seconds of speech or more in all) agree and none differs: each costs a
+full pass of the model, 3 to 17 seconds on GitHub's 4-core machines. Until the first progress the live job
+has `activity: "preparing_transcription"` and `progress_known` is false.
+
+`POST /meetings/{id}/stop-transcription` stops the transcribe step of a meeting's first processing, or
+takes it out of the queue: the job fails at once with `stopped: true`, and the worker leaves it at its next
+report of progress, after the pass of the model it is in. The audio has no delete time until a transcription
+finishes, so it stays, and `retry` starts the step from its beginning.
+
+The interface offers two models by name (`ui/src/lib/speechModels.ts`). Measured on the processor of
+GitHub's Windows machines with 4 minutes each of AMI (English meeting) and FLEURS (Norwegian, read), single
+runs on different machines, so the speeds are only a rough comparison:
+
+| Model | Download | Speed, English / Norwegian | Word error rate, English / Norwegian |
+| --- | --- | --- | --- |
+| whisper-large-v3-turbo-int8-ov (default) | 828 MB | 5.2x / 4.0x | 24.5 % / 10.5 % |
+| whisper-small-int8-ov ("Faster") | 257 MB | 8.5x / 5.9x | 23.9 % / 27.3 % |
+| whisper-medium-int8-ov, not offered | 784 MB | 6.2x / 4.1x | 23.3 % / 13.7 % |
+
+whisper-base-int8-ov ended the process with an illegal instruction there, so it is not offered.
+
 The OpenVINO speech model (828 MB at the pinned revision) is downloaded once, the first time a
 transcribe step meets speech (a meeting with no speech finishes without it, also offline), into the
 Hugging Face cache (`~/.cache/huggingface/hub`, or `HF_HUB_CACHE`). The cache on this PC is always looked at first, without the network; a model with a file missing
