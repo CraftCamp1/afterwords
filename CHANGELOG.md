@@ -58,6 +58,10 @@ What changed in each release of AfterWords, newest first. The format follows
   subtitle credits are left out.
 - A name changed under Participants is saved when you click outside the list to close it. Before, only
   Enter or moving to another field saved it.
+- A recording without a name gets its title from the summary also with models that think before they
+  answer, such as OpenAI's reasoning models. Before, those recordings often kept the date as their title.
+- With the same models, a meeting in a series now gets suggestions for which decisions repeat or
+  change earlier ones. Before, these could be missing without a word.
 
 ## [0.2.0] - 2026-12-22
 

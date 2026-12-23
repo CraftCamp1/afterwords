@@ -7,7 +7,6 @@ _DEFAULT = re.compile(r"Meeting \d{4}-\d{2}-\d{2} \d{2}:\d{2}")
 MAX_TITLE_CHARS = 80
 # The start of a summary says what the meeting was about; the rest would only cost tokens.
 MAX_SUMMARY_CHARS = 6000
-OUTPUT_TOKENS = 300
 
 TITLE_SYSTEM = """\
 You are naming a meeting from its summary, so the person finds it again in a list.
@@ -34,8 +33,12 @@ def is_default(title: str) -> bool:
     return _DEFAULT.fullmatch(title) is not None
 
 
-def title_message(summary: str) -> str:
-    return f"<summary>\n{_TAG.sub('‹', summary[:MAX_SUMMARY_CHARS])}\n</summary>"
+def title_message(summary: str, input_limit: int) -> str:
+    """The summary's start, cut to fit an engine that takes input_limit characters in all."""
+    around = "<summary>\n{}\n</summary>"
+    room = input_limit - len(TITLE_SYSTEM) - len(around)
+    start = summary[: min(MAX_SUMMARY_CHARS, max(room, 0))]
+    return around.format(_TAG.sub("‹", start))
 
 
 def parse(answer: str) -> str | None:

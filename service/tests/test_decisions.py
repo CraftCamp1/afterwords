@@ -440,6 +440,21 @@ def test_the_engine_tells_reworded_decisions_from_new_ones(deps):
             conn.close()
 
 
+def test_the_answer_is_only_capped_when_long_decisions_need_the_room(deps):
+    """A thinking model spends a small cap before it writes, and the lines would get no answer."""
+    with client_for(deps) as client:
+        _, second, _ = judged_log(client, deps)
+        conn = deps.connect()
+        try:
+            roomy = FakeEngine(reply="1: changed 1")
+            tight = FakeEngine(reply="1: changed 1", max_input_chars=500)
+            assert decisions.judge(conn, second, roomy) == decisions.judge(conn, second, tight) == 1
+            assert roomy.output_tokens == [None]
+            assert tight.output_tokens == [text.MAX_JUDGED * 12]
+        finally:
+            conn.close()
+
+
 def test_an_engine_outside_this_pc_only_sees_decisions_from_meetings_it_already_read(deps):
     class Outside(FakeEngine):
         is_local = False
