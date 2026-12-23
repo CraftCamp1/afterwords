@@ -239,5 +239,6 @@ sound server, records a test tone on both tracks, and closes the window. The Lin
 and can be run by hand to get a test version. It does not test transcription, a real sound card,
 Wayland or the update; the update was tried once by hand with a test key.
 
-A failing Linux build stops the whole release, as a failing installer test does: `latest.json` names both
-files.
+When the Linux app does not build or pass its test, the release goes on with Windows alone: the run shows
+a warning, and the draft and `latest.json` have no Linux file. Linux apps then stay on their version until
+a later release has one. Take the Linux lines out of the notes before publishing such a draft.

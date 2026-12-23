@@ -64,8 +64,14 @@ pub async fn check(app: &AppHandle) -> Result<UpdateInfo, String> {
         })?;
     let found = updater.check().await.map_err(|e| {
         log::warn!("update check failed: {e}");
-        "Could not reach GitHub to look for updates. Check the internet connection and try again."
-            .to_string()
+        match e {
+            // A release can come without the Linux app.
+            Error::TargetNotFound(_) | Error::TargetsNotFound(_) => {
+                "The newest version is not available for this system yet."
+            }
+            _ => "Could not reach GitHub to look for updates. Check the internet connection and try again.",
+        }
+        .to_string()
     })?;
     let updates = app.state::<Updates>();
     let info = match &found {
