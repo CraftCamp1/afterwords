@@ -85,6 +85,12 @@
   font-size: var(--fs-label);
 }
 
+/* As tall as the menus beside it, so the list stays where it is when the button appears. */
+.reset {
+  height: 30px;
+  min-height: 30px;
+}
+
 /* Picking several to delete. */
 .selectBar {
   display: flex;

@@ -27,6 +27,11 @@ export const restartToRestore = () => {
   })
 }
 
+/** The desktop window goes nowhere by itself: a page of a known service opens in the person's browser. */
+export const opensPages = isTauri
+
+export const openPage = (page: string) => invoke<undefined>('open_page', { page })
+
 export const reloadPage = () => window.location.reload()
 
 export const WIDGET_WINDOW = 'widget'

@@ -25,6 +25,28 @@
   }
 }
 
+/* The page takes its room back at once, as it gave it up; the panel moves out over it. */
+.leaving {
+  animation: drawer-out 200ms var(--ease-out) forwards;
+}
+
+@media (min-width: 1100px) {
+  .leaving {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+  }
+}
+
+@keyframes drawer-out {
+  to {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
 @keyframes drawer-in {
   from {
     opacity: 0;

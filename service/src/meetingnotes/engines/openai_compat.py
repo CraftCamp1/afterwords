@@ -7,8 +7,28 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError
-from meetingnotes.engines.httpcall import is_too_long, post_json, status_text, wants_completion_tokens
+from meetingnotes.core.prices import (
+    OPENAI_HOST,
+    OPENAI_PRICES,
+    OPENROUTER_HOST,
+    CallUsage,
+    CostBasis,
+    Tokens,
+    amount,
+    cost,
+    count,
+)
+from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, catalog, report_usage
+from meetingnotes.engines.catalog import ModelChoice
+from meetingnotes.engines.httpcall import (
+    get_json,
+    is_too_long,
+    needs_credit,
+    over_minute_limit,
+    post_json,
+    status_text,
+    wants_completion_tokens,
+)
 from meetingnotes.engines.ollama import MIN_NUM_CTX, input_chars, is_loopback_host
 
 log = logging.getLogger(__name__)
@@ -88,6 +108,7 @@ class OpenAICompatibleEngine:
         self._key = (api_key or "").strip() or None
         self._timeout = httpx.Timeout(timeout_s, connect=10.0)
         self._sleep = sleep
+        self.on_usage: Callable[[CallUsage], None] | None = None
         # A local server is never reached through a proxy; a hosted one may need the PC's proxy.
         self._client = client or httpx.Client(timeout=self._timeout, trust_env=not self.is_local)
 
@@ -111,9 +132,7 @@ class OpenAICompatibleEngine:
         if max_output_tokens is not None:
             field = "max_completion_tokens" if self.host in COMPLETION_TOKEN_HOSTS else "max_tokens"
             body[field] = max_output_tokens
-        headers = {"Accept": "application/json"}
-        if self._key:
-            headers["Authorization"] = f"Bearer {self._key}"
+        headers = self._headers()
         started = time.monotonic()
         response = self._post(headers, body)
         if response.status_code == 400 and "max_tokens" in body and wants_completion_tokens(response):
@@ -122,12 +141,52 @@ class OpenAICompatibleEngine:
             body["max_completion_tokens"] = body.pop("max_tokens")
             response = self._post(headers, body)
         self._check_status(response)
+        report_usage(self.on_usage, lambda: self._usage(response))
         text = self._parse(response)
         log.info(
             "openai-compatible call to %s done: %d chars in, %d chars out, %.1f s",
             self.host, size, len(text), time.monotonic() - started,
         )
         return text
+
+    def models(self) -> list[ModelChoice]:
+        """The models the service offers this key, as it lists them. Sends the key and nothing else."""
+        if self._key is None and not self.is_local:
+            raise EngineError(f"No API key is set for {self.provider}. Add it in settings.")
+        # OpenRouter's plain list is public, so it would say nothing about the key.
+        path = "/models/user" if self.host == OPENROUTER_HOST else "/models"
+        response = get_json(
+            self._client,
+            f"{self.base_url}{path}",
+            headers=self._headers(),
+            timeout=self._timeout,
+            provider=self.provider,
+        )
+        status = response.status_code
+        if status != 200:
+            shown = status_text(response, self._key)
+            log.warning("model list of %s failed: %s", self.host, shown)
+            if status == 401:
+                raise EngineError(f"{self.provider}: the key was refused ({shown}). Check the key.")
+            if status == 403:
+                raise EngineError(f"{self.provider} does not let this key list the models ({shown}).")
+            if status == 404:
+                raise EngineError(f"{self.provider} has no list of models at this address (HTTP 404).")
+            raise EngineError(f"{self.provider} returned {shown}")
+        try:
+            data = response.json()
+        except ValueError:
+            raise EngineError(f"{self.provider} sent a response that is not JSON") from None
+        items = data.get("data") if isinstance(data, dict) else data
+        if not isinstance(items, list):
+            raise EngineError(f"{self.provider} sent an unexpected response")
+        return catalog.from_openai_list(items, self.host)
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"Accept": "application/json"}
+        if self._key:
+            headers["Authorization"] = f"Bearer {self._key}"
+        return headers
 
     def _post(self, headers: dict[str, str], body: dict) -> httpx.Response:
         return post_json(
@@ -154,6 +213,16 @@ class OpenAICompatibleEngine:
             raise EngineError(
                 f"{self.provider} does not know the model {self.model}, or the address is wrong (HTTP 404)."
             )
+        if needs_credit(response):
+            raise EngineError(
+                f"{self.provider}: there is no credit left on this account ({shown}). Add credit on the"
+                " service's billing page."
+            )
+        if over_minute_limit(response):
+            raise EngineError(
+                f"{self.provider}: this text is over what your plan allows per minute ({shown}). Choose"
+                " another model, or a paid plan at the service."
+            )
         if status == 429:
             raise EngineError(
                 f"{self.provider}: rate limit or quota reached ({shown}). Try again later."
@@ -164,6 +233,46 @@ class OpenAICompatibleEngine:
                 " to the model's real one."
             )
         raise EngineError(f"{self.provider} returned {shown}")
+
+    def _usage(self, response: httpx.Response) -> CallUsage:
+        try:
+            data = response.json()
+        except ValueError:
+            data = None
+        data = data if isinstance(data, dict) else {}
+        used = data.get("usage")
+        used = used if isinstance(used, dict) else {}
+        prompt, output = count(used.get("prompt_tokens")), count(used.get("completion_tokens"))
+        price, basis = self._cost(data, used, prompt, output)
+        return CallUsage(self.model, prompt, output, price, basis)
+
+    def _cost(
+        self, data: dict, used: dict, prompt: int | None, output: int | None
+    ) -> tuple[float | None, CostBasis]:
+        if self.is_local:
+            return 0.0, "local"
+        price: float | None = None
+        if self.host == OPENROUTER_HOST:
+            # It answers with what it charged, in credits of one US dollar. With the person's own key at
+            # the model's maker, that maker's bill comes on top.
+            price = amount(used.get("cost"))
+            if price is not None and used.get("is_byok"):
+                details = used.get("cost_details")
+                details = details if isinstance(details, dict) else {}
+                upstream = amount(details.get("upstream_inference_cost"))
+                price = None if upstream is None else price + upstream
+            return price, "unknown" if price is None else "reported"
+        # The list holds the standard prices; a faster or slower tier has its own.
+        standard = data.get("service_tier") in (None, "default", "standard")
+        if self.host == OPENAI_HOST and standard and prompt is not None and output is not None:
+            details = used.get("prompt_tokens_details")
+            details = details if isinstance(details, dict) else {}
+            cached = min(count(details.get("cached_tokens")) or 0, prompt)
+            written = min(count(details.get("cache_write_tokens")) or 0, prompt - cached)
+            price = cost(
+                OPENAI_PRICES, [Tokens(self.model, prompt - cached - written, output, cached, written)]
+            )
+        return price, "unknown" if price is None else "list"
 
     def _parse(self, response: httpx.Response) -> str:
         try:

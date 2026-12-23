@@ -2,9 +2,12 @@
 import logging
 import re
 import time
+from collections.abc import Callable
 from typing import Any
 
-from meetingnotes.engines import AnswerCutOff, EngineError
+from meetingnotes.core.prices import CLAUDE_PRICES, CallUsage, Tokens, cost
+from meetingnotes.engines import AnswerCutOff, EngineError, report_usage
+from meetingnotes.engines.catalog import ModelChoice
 
 log = logging.getLogger(__name__)
 
@@ -23,6 +26,10 @@ MAX_RETRIES = 2
 # On a refusal the API re-runs the request on a fallback model it picks by the refusal's category.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 _TOO_LONG = re.compile(r"prompt is too long|too many (input )?tokens|context window", re.IGNORECASE)
+_NO_CREDIT = re.compile(r"credit balance", re.IGNORECASE)
+_SPEND_LIMIT = re.compile(r"specified API usage limits", re.IGNORECASE)
+# What the API asks for when a key belongs to the whole organization instead of one workspace.
+_NEEDS_WORKSPACE = "anthropic-workspace-id"
 _CATEGORY = re.compile(r"^[a-z_]{1,40}$")
 
 
@@ -57,6 +64,7 @@ class ClaudeApiEngine:
         self._timeout_s = timeout_s
         self._max_retries = max_retries
         self._http_client = http_client
+        self.on_usage: Callable[[CallUsage], None] | None = None
 
     def input_limit(self, max_output_tokens: int | None = None) -> int:
         return self.max_input_chars
@@ -74,6 +82,27 @@ class ClaudeApiEngine:
             http_client=http_client,
             open_telemetry=False,
         )
+
+    def models(self) -> list[ModelChoice]:
+        """The models this key can use that take the request complete() sends. Sends the key and nothing
+        else."""
+        if self._key is None:
+            raise EngineError("No Claude API key is set. Add it in settings.")
+        sdk = load_sdk()
+        try:
+            listed = list(self.client().models.list(limit=100))
+        except sdk.AnthropicError as exc:
+            raise _error(sdk, exc, self.model) from None
+        return [
+            ModelChoice(
+                id=info.id,
+                name=info.display_name or info.id,
+                context_tokens=info.max_input_tokens,
+                recommended=info.id == DEFAULT_MODEL,
+            )
+            for info in listed
+            if info.lifecycle != "retired" and _takes_our_request(info.capabilities)
+        ]
 
     def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str:
         if self._key is None:
@@ -97,12 +126,40 @@ class ClaudeApiEngine:
                 message = stream.get_final_message()
         except sdk.AnthropicError as exc:
             raise _error(sdk, exc, self.model) from None
+        report_usage(self.on_usage, lambda: _usage(message))
         text = _answer(message)
         if any(getattr(i, "type", None) == "fallback_message" for i in message.usage.iterations or []):
             log.info("claude api answer came from the fallback model %s", message.model)
         elapsed = time.monotonic() - started
         log.info("claude api call done: %d chars in, %d chars out, %.1f s", size, len(text), elapsed)
         return text
+
+
+def _usage(message: Any) -> CallUsage:
+    used = message.usage
+    # With a fallback the usage itself covers only the last model asked; the list covers every one.
+    parts = [i for i in used.iterations or [] if i.type in ("message", "fallback_message")] or [used]
+    answers = [
+        Tokens(
+            model=getattr(part, "model", None) or message.model,
+            input=part.input_tokens,
+            output=part.output_tokens,
+            cached=part.cache_read_input_tokens or 0,
+            cache_write=part.cache_creation_input_tokens or 0,
+        )
+        for part in parts
+    ]
+    price = cost(CLAUDE_PRICES, answers)
+    if price is not None and used.inference_geo == "us":
+        # A workspace can be set to stay in the US, which costs a tenth more.
+        price *= 1.1
+    return CallUsage(
+        message.model,
+        sum(a.prompt for a in answers),
+        sum(a.output for a in answers),
+        price,
+        "unknown" if price is None else "list",
+    )
 
 
 def _error(sdk: Any, exc: Exception, model: str) -> EngineError:
@@ -123,8 +180,20 @@ def _error(sdk: Any, exc: Exception, model: str) -> EngineError:
     if isinstance(exc, sdk.RateLimitError):
         return EngineError("Claude rate limit or spend limit reached (HTTP 429). Try again later.")
     if isinstance(exc, sdk.BadRequestError):
-        if _TOO_LONG.search(_message(exc)):
+        message = _message(exc)
+        if _TOO_LONG.search(message):
             return EngineError("The text is too long for this Claude model.")
+        if _NO_CREDIT.search(message):
+            return EngineError(
+                "Claude: there is no credit left on this API account. Buy credits in the Claude Console."
+                " A Claude subscription does not cover API use."
+            )
+        if _SPEND_LIMIT.search(message):
+            return EngineError("Claude: the spend limit set in the Claude Console is reached.")
+        if _NEEDS_WORKSPACE in message:
+            return EngineError(
+                "Claude: this key is for a whole organization. Create a key whose scope is one workspace."
+            )
         return EngineError("Claude refused the request as invalid (HTTP 400).")
     if isinstance(exc, sdk.InternalServerError):
         return EngineError(f"Claude is overloaded or failed (HTTP {status}). Try again later.")
@@ -137,8 +206,15 @@ def _error(sdk: Any, exc: Exception, model: str) -> EngineError:
     return EngineError(f"Claude call failed: {type(exc).__name__}")
 
 
+def _takes_our_request(capabilities: Any) -> bool:
+    """Adaptive thinking and the effort level; a model that does not say is kept."""
+    if capabilities is None:
+        return True
+    return capabilities.thinking.types.adaptive.supported and getattr(capabilities.effort, EFFORT).supported
+
+
 def _message(exc: Exception) -> str:
-    # Read only to recognise a too-long prompt; never passed on.
+    # Read only to recognise a known problem; never passed on.
     body = getattr(exc, "body", None)
     error = body.get("error") if isinstance(body, dict) else None
     message = error.get("message") if isinstance(error, dict) else None

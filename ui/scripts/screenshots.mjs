@@ -74,20 +74,30 @@ const generalEngineErrors = async (page) => {
   const address = card.getByRole('textbox', { name: 'Address' })
   await address.fill('http://llm.example.test/v1')
   await address.blur()
+  await card.getByText('Advanced', { exact: true }).click()
   await card.getByRole('textbox', { name: 'Context size (tokens)' }).fill('100')
   await card.getByRole('textbox', { name: 'Context size (tokens)' }).press('Enter')
   await card.getByText('At least 4096 tokens.', { exact: true }).waitFor()
 }
 
-const firstRunGeneral = async (page) => {
-  await page.getByRole('radio', { name: 'OpenAI-compatible service' }).check()
-  const address = page.getByRole('textbox', { name: 'Address' })
-  await address.fill('https://llm.example.test/v1')
-  await address.press('Enter')
-  const model = page.getByRole('textbox', { name: 'Model' })
-  await model.fill('example-large')
-  await model.press('Enter')
+const chooseOpenAi = async (page) => {
+  await page.getByRole('radio', { name: 'OpenAI or another service' }).check()
+  await page.getByRole('button', { name: 'OpenAI', exact: true }).click()
+  await page.getByLabel('API key', { exact: true }).waitFor()
+}
+
+const firstRunModels = async (page) => {
+  await chooseOpenAi(page)
   await page.getByLabel('API key', { exact: true }).fill(FAKE_KEY)
+  await page.getByRole('button', { name: 'Save key' }).click()
+  await page.getByText(/^The key works/).waitFor()
+  await page.getByRole('combobox', { name: 'Model' }).click()
+  await page.getByRole('listbox', { name: 'Models' }).waitFor()
+}
+
+const firstRunDownload = async (page) => {
+  await page.getByRole('button', { name: 'Download now' }).click()
+  await page.getByText(/^Downloading, [1-9]\d* of/).waitFor()
 }
 
 const SHOTS = [
@@ -95,11 +105,13 @@ const SHOTS = [
   { name: 'settings-engines-general-errors', path: '/#/settings', act: generalEngineErrors },
   { name: 'settings-engines-local-general', path: '/?scenario=localgeneral#/settings', act: (page) => scrollSettingsTo(page, '#engine-openai') },
   { name: 'first-run', path: '/?scenario=firstrun#/' },
-  { name: 'first-run-setting-up', path: '/?scenario=firstrun#/', act: firstRunGeneral },
+  { name: 'first-run-setting-up', path: '/?scenario=firstrun#/', act: chooseOpenAi },
+  { name: 'first-run-models', path: '/?scenario=firstrun#/', act: firstRunModels },
+  { name: 'first-run-speech-download', path: '/?scenario=firstrun#/', act: firstRunDownload },
   { name: 'narrow-720-settings-engines', path: '/#/settings', size: { width: 720, height: 700 } },
   { name: 'narrow-720-settings-engines-errors', path: '/#/settings', size: { width: 720, height: 700 }, act: generalEngineErrors },
   { name: 'narrow-720-first-run', path: '/?scenario=firstrun#/', size: { width: 720, height: 700 } },
-  { name: 'narrow-720-first-run-setting-up', path: '/?scenario=firstrun#/', size: { width: 720, height: 700 }, act: firstRunGeneral },
+  { name: 'narrow-720-first-run-setting-up', path: '/?scenario=firstrun#/', size: { width: 720, height: 700 }, act: chooseOpenAi },
   { name: 'meeting-drawer-open', path: '/#/meetings/1' },
   { name: 'meeting-drawer-closed', path: '/#/meetings/1', act: closeDrawer },
   { name: 'meeting-tab-action-items', path: '/#/meetings/1', act: (page) => page.getByRole('tab', { name: /^Action items/ }).click() },
@@ -147,8 +159,19 @@ const SHOTS = [
   { name: 'search-results', path: '/#/meetings/1?q=migration' },
   { name: 'search-none', path: '/#/?q=zebra' },
   { name: 'settings', path: '/#/settings/recording' },
+  { name: 'settings-usage', path: '/#/settings/usage' },
+  { name: 'narrow-720-settings-usage', path: '/#/settings/usage', size: { width: 720, height: 900 } },
+  {
+    name: 'summary-cost',
+    path: '/#/meetings/1',
+    drawer: false,
+    act: (page) => page.getByRole('button', { name: /cost of this summary$/ }).click(),
+  },
   { name: 'settings-transcription', path: '/#/settings/transcription' },
-  { name: 'action-items-select', path: '/#/action-items', act: (page) => page.getByRole('button', { name: 'Select', exact: true }).click() },
+  { name: 'action-items-select', path: '/#/action-items', act: async (page) => {
+    await page.getByRole('button', { name: /^More: / }).first().click()
+    await page.getByRole('menuitem', { name: 'Select' }).click()
+  } },
   { name: 'meeting-list-day-folded', path: '/#/meetings/1', act: (page) => page.locator('button[data-day]').first().click() },
   { name: 'settings-export-logseq', path: '/#/settings', act: (page) => scrollSettingsTo(page, '#export') },
   { name: 'menu-settings-1100', path: '/#/settings', size: { width: 1100, height: 800 } },

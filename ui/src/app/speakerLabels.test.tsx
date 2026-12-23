@@ -68,6 +68,45 @@ describe('speaker labels', () => {
     expect(meeting.other_voices).toBe(3)
   })
 
+  it('asks how many are in the room before labelling', async () => {
+    const { user, db } = renderApp('default', '#/meetings/7')
+    expect(await screen.findByRole('checkbox', { name: 'Label speakers' })).not.toBeChecked()
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox', { name: 'Label speakers' }))
+    const room = await screen.findByRole('spinbutton', { name: 'People in the room besides you' })
+    await user.type(room, '1')
+    await user.tab()
+    const meeting = () => db.meetings.find((m) => m.id === 7)
+    await waitFor(() => expect(meeting()?.room_voices).toBe(1))
+    await user.clear(room)
+    await user.tab()
+    await waitFor(() => expect(meeting()?.room_voices).toBeNull())
+  })
+
+  it('takes nobody else in the room as an answer', async () => {
+    const { user, db } = renderApp('default', '#/meetings/5')
+    const meeting = db.meetings.find((m) => m.id === 5)
+    if (!meeting) throw new Error('no meeting')
+    meeting.has_audio = true
+    await user.click(await screen.findByRole('button', { name: 'Add speaker labels' }))
+    await user.type(screen.getByRole('spinbutton', { name: 'People in the room besides you' }), '0')
+    await user.click(screen.getByRole('button', { name: 'Add labels' }))
+    await waitFor(() => expect(meeting.room_voices).toBe(0))
+  })
+
+  it('corrects which voice in the room is the user', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    const meeting = db.meetings.find((m) => m.id === 1)
+    if (!meeting) throw new Error('no meeting')
+    const mic = meeting.segments.filter((s) => s.track === 'mic')
+    mic.forEach((s) => (s.speaker = 'Speaker 8'))
+    meeting.speakers.push({ label: 'Speaker 8', display_name: null, is_me: false, added: false, on_mic: true })
+    await user.click(await screen.findByRole('button', { name: 'Speaker 8 is me' }))
+    await waitFor(() => expect(mic.every((s) => s.speaker === 'me')).toBe(true))
+    // Voices of the call are never offered.
+    expect(screen.queryByRole('button', { name: 'Speaker 1 is me' })).not.toBeInTheDocument()
+  })
+
   it('plays a clip of a speaker while the audio is kept', async () => {
     const started: number[] = []
     class FakeAudioContext {

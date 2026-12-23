@@ -73,12 +73,12 @@ your notes, and the app shows where that text goes before it is sent.
 | Engine | Where the text goes | What you need |
 | --- | --- | --- |
 | Claude (API key) | Anthropic | Your own API key |
-| OpenAI-compatible service, such as OpenAI, OpenRouter, Groq, Mistral or LM Studio | The address you enter, or the one a button fills in | Its address, a model and, if it needs one, a key |
+| OpenAI-compatible service, such as OpenAI, OpenRouter, Groq, Mistral or LM Studio | The service you choose, or the address you enter | A key from that service; LM Studio needs none |
 | Ollama on this PC | Stays on this PC | Ollama installed separately, and a model |
 
 Keys are kept in Windows Credential Manager, never in a file. With no Claude key saved, the app uses
 the key in the `ANTHROPIC_API_KEY` environment variable, if there is one (set it before starting the
-app). Use a key made for AfterWords alone, with a monthly spend limit in the Anthropic Console, so a
+app). Use a key made for AfterWords alone, with a monthly spend limit in the Claude Console, so a
 leaked key costs no more than that. Delete it there when you stop using the app.
 
 ## Before you record
@@ -116,7 +116,8 @@ the same drive.
   a summary before you rely on it.
 - Telling the other participants apart ("Label speakers") is optional, takes extra time and can mix
   people up.
-- The first transcription needs an internet connection to download the speech model.
+- The speech model has to be downloaded once, during the setup or at the first transcription, which needs
+  an internet connection.
 - Some company PCs block installers that are not code signed.
 - The app looks for a new version once a day, but installs it only when you choose Restart and update.
   Version 0.1.0 cannot do this: install a newer version by hand once.

@@ -141,6 +141,10 @@
   color: var(--text);
 }
 
+.stop {
+  margin-top: 10px;
+}
+
 .failureActions {
   display: flex;
   flex-wrap: wrap;

@@ -135,6 +135,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meetings/{meeting_id}/stop-transcription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Transcription
+         * @description Stop transcribing a recorded meeting, or take it out of the queue. The recording is kept, and
+         *     retryMeeting starts the transcription again from its beginning. 409 when it is not being
+         *     transcribed (see can_stop on its job).
+         */
+        post: operations["stopTranscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/{meeting_id}/note": {
         parameters: {
             query?: never;
@@ -704,6 +726,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meetings/{meeting_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Meeting Usage
+         * @description The tokens and the cost of what engines wrote for this meeting.
+         */
+        get: operations["getMeetingUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Usage
+         * @description The tokens and the cost of everything engines wrote in a period, deleted meetings included.
+         */
+        get: operations["getUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/{meeting_id}/transcript": {
         parameters: {
             query?: never;
@@ -760,7 +822,8 @@ export interface paths {
         post: operations["addSpeakerLabels"];
         /**
          * Remove Speaker Labels
-         * @description Put the computer-audio lines back under "others" and turn labelling off for the meeting.
+         * @description Put the call's lines back under "others" and the microphone's under "me", and turn labelling
+         *     off for the meeting.
          *     Renames of the removed speakers are lost; the summary is not changed.
          */
         delete: operations["removeSpeakerLabels"];
@@ -794,6 +857,28 @@ export interface paths {
          *     being processed.
          */
         delete: operations["removeSpeaker"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/speakers/{label}/own": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Own Speaker
+         * @description Says that a voice from the person's microphone is the person, when labelling took someone
+         *     else in the room for them: the two trade lines. The summary is not changed. 409 for a voice
+         *     that is not on the microphone, or while the meeting is being processed.
+         */
+        post: operations["setOwnSpeaker"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1382,6 +1467,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/engines/{name}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Engine Models
+         * @description The models the engine's service offers for summaries, the suggested one first. Contacts the
+         *     service with the stored key and no meeting text, so it also tells whether the key is accepted.
+         */
+        get: operations["listEngineModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/engines/{name}/test": {
         parameters: {
             query?: never;
@@ -1424,6 +1530,47 @@ export interface paths {
          *     A speech device still at its default is set to the one that suits this PC.
          */
         post: operations["completeSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/speech-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Speech Model
+         * @description Whether the speech model is on this PC, and how far its download is. Cheap to poll.
+         */
+        get: operations["getSpeechModel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/speech-model/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Download Speech Model
+         * @description Download the speech model from Hugging Face now instead of at the first transcription. Does
+         *     nothing when it is already here or already downloading.
+         */
+        post: operations["downloadSpeechModel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2338,9 +2485,14 @@ export interface components {
             with_summary: boolean;
             /**
              * Other Voices
-             * @description How many people besides the person were heard; null lets the labelling find out
+             * @description How many people besides the person were in the call; null lets the labelling find out
              */
             other_voices?: number | null;
+            /**
+             * Room Voices
+             * @description How many people shared the person's microphone, besides them; null lets the labelling find out
+             */
+            room_voices?: number | null;
         };
         /** ApplyChoicesRequest */
         ApplyChoicesRequest: {
@@ -3317,6 +3469,36 @@ export interface components {
              */
             key: string;
         };
+        /** EngineModel */
+        EngineModel: {
+            /**
+             * Id
+             * @description The value for the engine's model setting
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Context Tokens
+             * @description The most the model reads at once, when known
+             */
+            context_tokens: number | null;
+            /**
+             * Recommended
+             * @description The one to suggest; at most one, listed first
+             */
+            recommended: boolean;
+        };
+        /** EngineModels */
+        EngineModels: {
+            /** Models */
+            models: components["schemas"]["EngineModel"][];
+            /**
+             * Reason
+             * @description Why the models could not be listed, in one sentence
+             */
+            reason: string | null;
+        };
         /**
          * EnginePatch
          * @description Settings of one engine. Which fields apply depends on the engine; others are refused (422).
@@ -3631,9 +3813,9 @@ export interface components {
             progress_known: boolean;
             /**
              * Activity
-             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker models once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false). Always sent
+             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker models once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language (progress_known is false). Always sent
              */
-            activity?: ("downloading_speaker_model" | "downloading_speech_model") | null;
+            activity?: ("downloading_speaker_model" | "downloading_speech_model" | "preparing_transcription") | null;
             /** Error */
             error: string | null;
             /** Attempts */
@@ -3648,6 +3830,18 @@ export interface components {
              * @description Where this job sends the text, fixed when it was queued (and again by a retry): scheme://host:port. Null when not known
              */
             destination?: string | null;
+            /**
+             * Can Stop
+             * @description Whether stopTranscription can stop this job now. Always sent
+             * @default false
+             */
+            can_stop: boolean;
+            /**
+             * Stopped
+             * @description A failed job that the person stopped (stopTranscription), not a fault. Always sent
+             * @default false
+             */
+            stopped: boolean;
             /**
              * Applies Choices
              * @description A compare job that updates the latest combined notes with the owner's choices (applyComparisonChoices) instead of comparing the notes again. Always sent
@@ -3883,6 +4077,11 @@ export interface components {
              */
             other_voices?: number | null;
             /**
+             * Room Voices
+             * @description How many people shared the person's microphone, besides them; null: labelling finds out
+             */
+            room_voices?: number | null;
+            /**
              * Recorded
              * @description False for a meeting created without a recording (createMeeting): it is done from the start and never has audio, a transcript or a process job. Always sent
              * @default true
@@ -3982,6 +4181,11 @@ export interface components {
              */
             label_speakers?: boolean;
             /**
+             * Room Voices
+             * @description How many people share the person's microphone, besides them; null lets labelling find out. Only until processing reaches the label step
+             */
+            room_voices?: number | null;
+            /**
              * Archived
              * @description Archive or un-archive by hand. A meeting un-archived by hand is never archived by the archive rule again
              */
@@ -4013,6 +4217,21 @@ export interface components {
              */
             logged: components["schemas"]["StandupUpdate"][];
         };
+        /** MeetingUsage */
+        MeetingUsage: {
+            /** @description Everything engines were asked about this meeting */
+            total: components["schemas"]["UsageTotals"];
+            /**
+             * Summaries
+             * @description Each summary version whose use was counted, with its title and the check against earlier decisions. Versions edited by hand or from older versions of the app are left out
+             */
+            summaries: components["schemas"]["SummaryUsage"][];
+            /**
+             * Prices Checked
+             * Format: date
+             */
+            prices_checked: string;
+        };
         /** MentionedLabel */
         MentionedLabel: {
             /** Label */
@@ -4022,6 +4241,54 @@ export interface components {
              * @description Who it is now, once made one with someone; null when not known
              */
             name: string | null;
+        };
+        /** ModelUsage */
+        ModelUsage: {
+            /** Answers */
+            answers: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Cost Usd
+             * @description US dollars, before tax
+             */
+            cost_usd: number;
+            /**
+             * Estimated
+             * @description Answers whose cost is from the app's price list, so an estimate
+             */
+            estimated: number;
+            /**
+             * Reported
+             * @description Answers whose cost the service gave itself
+             */
+            reported: number;
+            /**
+             * Local
+             * @description Answers from an engine on this PC, which cost nothing
+             */
+            local: number;
+            /**
+             * Unpriced
+             * @description Answers from a service whose price the app does not know
+             */
+            unpriced: number;
+            /**
+             * Uncounted
+             * @description Answers without token counts
+             */
+            uncounted: number;
+            /** Engine */
+            engine: string;
+            /**
+             * Engine Display Name
+             * @description The engine's name when it answered
+             */
+            engine_display_name: string | null;
+            /** Model */
+            model: string;
         };
         /** NewMeeting */
         NewMeeting: {
@@ -4178,6 +4445,55 @@ export interface components {
         Problem: {
             /** Detail */
             detail: string;
+        };
+        /** PurposeUsage */
+        PurposeUsage: {
+            /** Answers */
+            answers: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Cost Usd
+             * @description US dollars, before tax
+             */
+            cost_usd: number;
+            /**
+             * Estimated
+             * @description Answers whose cost is from the app's price list, so an estimate
+             */
+            estimated: number;
+            /**
+             * Reported
+             * @description Answers whose cost the service gave itself
+             */
+            reported: number;
+            /**
+             * Local
+             * @description Answers from an engine on this PC, which cost nothing
+             */
+            local: number;
+            /**
+             * Unpriced
+             * @description Answers from a service whose price the app does not know
+             */
+            unpriced: number;
+            /**
+             * Uncounted
+             * @description Answers without token counts
+             */
+            uncounted: number;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "summary" | "compare" | "ask" | "code_insights";
+            /**
+             * Runs
+             * @description How many summaries, comparisons, questions or code insights; one can take several answers, and a try that failed after an answer counts too
+             */
+            runs: number;
         };
         /** Question */
         Question: {
@@ -4407,6 +4723,13 @@ export interface components {
              * @description Set when the disk was low on space as this recording started: about how many minutes fit from its start. null when a long meeting fits
              */
             low_space_min?: number | null;
+            /**
+             * Live Transcript
+             * @description The transcript while recording: off (turned off, or the speech model is not on this PC yet), starting (no line yet), on, or ended (this PC did not keep up; the rest is transcribed after the recording). Always sent
+             * @default off
+             * @enum {string}
+             */
+            live_transcript: "off" | "starting" | "on" | "ended";
         };
         /** RecordingStopped */
         RecordingStopped: {
@@ -4851,6 +5174,11 @@ export interface components {
              * @enum {string}
              */
             transcriber: "openvino" | "faster-whisper";
+            /**
+             * Live Transcript
+             * @description Transcribe a recording while it runs, as far as this PC keeps up (openvino only)
+             */
+            live_transcript: boolean;
             /** Openvino Model */
             openvino_model: string;
             /** Openvino Model Revision */
@@ -4940,6 +5268,8 @@ export interface components {
              * @enum {string}
              */
             transcriber?: "openvino" | "faster-whisper";
+            /** Live Transcript */
+            live_transcript?: boolean;
             /** Openvino Model */
             openvino_model?: string;
             /** Openvino Model Revision */
@@ -5119,6 +5449,12 @@ export interface components {
              * @default false
              */
             added: boolean;
+            /**
+             * On Mic
+             * @description Heard on the person's microphone: them or someone beside them
+             * @default false
+             */
+            on_mic: boolean;
         };
         /** SpeakerAdd */
         SpeakerAdd: {
@@ -5242,6 +5578,22 @@ export interface components {
              * @description Bytes the first transcription downloads once from Hugging Face (the whole model; files already there are skipped); 0 when present, null when the size is not known (a model other than the default)
              */
             download_bytes: number | null;
+            /**
+             * Downloading
+             * @description POST /speech-model/download is running; a transcription's own download is not shown here
+             * @default false
+             */
+            downloading: boolean;
+            /**
+             * Progress
+             * @description How far that download is, null until the first bytes are counted
+             */
+            progress?: number | null;
+            /**
+             * Error
+             * @description Why the last such download failed, in one sentence
+             */
+            error?: string | null;
         };
         /** StandupEntry */
         StandupEntry: {
@@ -5402,6 +5754,47 @@ export interface components {
             /** Body Markdown */
             body_markdown: string;
         };
+        /** SummaryUsage */
+        SummaryUsage: {
+            /** Answers */
+            answers: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Cost Usd
+             * @description US dollars, before tax
+             */
+            cost_usd: number;
+            /**
+             * Estimated
+             * @description Answers whose cost is from the app's price list, so an estimate
+             */
+            estimated: number;
+            /**
+             * Reported
+             * @description Answers whose cost the service gave itself
+             */
+            reported: number;
+            /**
+             * Local
+             * @description Answers from an engine on this PC, which cost nothing
+             */
+            local: number;
+            /**
+             * Unpriced
+             * @description Answers from a service whose price the app does not know
+             */
+            unpriced: number;
+            /**
+             * Uncounted
+             * @description Answers without token counts
+             */
+            uncounted: number;
+            /** Summary Id */
+            summary_id: number;
+        };
         /** SummaryVersion */
         SummaryVersion: {
             /** Id */
@@ -5534,6 +5927,71 @@ export interface components {
              * @description The transcript's own text for the line, not the model's
              */
             text: string;
+        };
+        /** Usage */
+        Usage: {
+            total: components["schemas"]["UsageTotals"];
+            /**
+             * Models
+             * @description The most expensive first
+             */
+            models: components["schemas"]["ModelUsage"][];
+            /** Purposes */
+            purposes: components["schemas"]["PurposeUsage"][];
+            /**
+             * First At
+             * @description When the first answer of all was counted, whatever the period; earlier ones, from older versions of the app, are not known. Null when none was
+             */
+            first_at: string | null;
+            /**
+             * Prices Checked
+             * Format: date
+             * @description The day the app's price list was compared with the services'
+             */
+            prices_checked: string;
+        };
+        /**
+         * UsageTotals
+         * @description What the engines' answers used. cost_usd leaves out the answers whose price is not known, and the
+         *     tokens leave out answers that came without counts; unpriced and uncounted say how many those are.
+         */
+        UsageTotals: {
+            /** Answers */
+            answers: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Cost Usd
+             * @description US dollars, before tax
+             */
+            cost_usd: number;
+            /**
+             * Estimated
+             * @description Answers whose cost is from the app's price list, so an estimate
+             */
+            estimated: number;
+            /**
+             * Reported
+             * @description Answers whose cost the service gave itself
+             */
+            reported: number;
+            /**
+             * Local
+             * @description Answers from an engine on this PC, which cost nothing
+             */
+            local: number;
+            /**
+             * Unpriced
+             * @description Answers from a service whose price the app does not know
+             */
+            unpriced: number;
+            /**
+             * Uncounted
+             * @description Answers without token counts
+             */
+            uncounted: number;
         };
         /** ValidationIssue */
         ValidationIssue: {
@@ -5948,6 +6406,64 @@ export interface operations {
         };
     };
     retryMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    stopTranscription: {
         parameters: {
             query?: never;
             header?: never;
@@ -7983,6 +8499,98 @@ export interface operations {
             };
         };
     };
+    getMeetingUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingUsage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getUsage: {
+        parameters: {
+            query?: {
+                /** @description Inclusive, with a UTC offset */
+                since?: string | null;
+                /** @description Exclusive, with a UTC offset */
+                until?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Usage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
     getTranscript: {
         parameters: {
             query?: never;
@@ -8327,6 +8935,65 @@ export interface operations {
         };
     };
     removeSpeaker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+                label: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Speaker"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    setOwnSpeaker: {
         parameters: {
             query?: never;
             header?: never;
@@ -10382,6 +11049,46 @@ export interface operations {
             };
         };
     };
+    listEngineModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: "ollama" | "claude_api" | "openai";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineModels"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
     testEngine: {
         parameters: {
             query?: never;
@@ -10493,6 +11200,91 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSpeechModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechModelStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    downloadSpeechModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechModelStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

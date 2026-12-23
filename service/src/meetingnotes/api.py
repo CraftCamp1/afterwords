@@ -48,6 +48,7 @@ from meetingnotes import (
     speech_devices,
     standups,
     store,
+    usage,
 )
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.app import delete_meeting as app_delete_meeting
@@ -56,14 +57,18 @@ from meetingnotes.core import action_items, code_insights, code_match, pictures
 from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
-from meetingnotes.core.merge import format_transcript
+from meetingnotes.core.merge import format_transcript, with_track_labels
+from meetingnotes.core.prices import PRICES_CHECKED
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.standup import Update
 from meetingnotes.db import safety
+from meetingnotes.engines import catalog
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
 from meetingnotes.pipeline import iso, track_paths
+from meetingnotes.ports import LiveTranscriber
 from meetingnotes.recorder import RecorderStateError
+from meetingnotes.speech_download import DownloadState, SpeechModelDownload
 from meetingnotes.worker_process import WorkerProcess
 
 log = logging.getLogger(__name__)
@@ -147,6 +152,14 @@ class Worker(Protocol):
     def is_alive(self) -> bool: ...
 
 
+class SpeechDownload(Protocol):
+    def state(self) -> DownloadState: ...
+
+    def start(self) -> None: ...
+
+    def stop(self) -> None: ...
+
+
 @dataclass
 class _State:
     conn: sqlite3.Connection | None = None
@@ -154,6 +167,7 @@ class _State:
     # (meeting, minutes) of the latest recording stopped after silence, for the notification.
     silence_stop: tuple[int, int] | None = None
     worker: Worker | None = None
+    speech_download: SpeechDownload | None = None
     index_threads: dict[int, threading.Thread] = dataclasses.field(default_factory=dict)
     index_progress: dict[int, float] = dataclasses.field(default_factory=dict)
     stop_indexing: threading.Event = dataclasses.field(default_factory=threading.Event)
@@ -208,8 +222,11 @@ def _job(job: models.Job, *, activity: str | None = None) -> m.Job:
             "step_count": len(steps),
             # A speech model download without bytes counted yet (or a library that cannot count them).
             "progress_known": job.step in models.MEASURED_STEPS
+            and activity != "preparing_transcription"
             and not (activity == "downloading_speech_model" and job.progress == 0),
             "activity": activity,
+            "can_stop": jobqueue.can_stop(job),
+            "stopped": job.state == "failed" and job.error == jobqueue.STOPPED,
             "applies_choices": job.applies_choices,
         }
     )
@@ -598,6 +615,7 @@ def create_app(
     retention_schedule: bool | None = None,
     backup_schedule: bool | None = None,
     daily_copies: bool | None = None,
+    speech_download: SpeechDownload | None = None,
 ) -> FastAPI:
     """run_jobs starts the job worker as a child process; tests pass their own worker or run_jobs=False.
     The daily retention run, the scheduled backups and the daily database copies follow run_jobs unless
@@ -609,6 +627,21 @@ def create_app(
     if daily_copies is None:
         daily_copies = run_jobs
     state = _State()
+
+    def ahead_download() -> DownloadState:
+        return state.speech_download.state() if state.speech_download else DownloadState()
+
+    def speech_model_status() -> m.SpeechModelStatus:
+        presence = deps.transcriber.model_presence()
+        # The files are complete only when the download has ended.
+        download = DownloadState() if presence.present else ahead_download()
+        return m.SpeechModelStatus(
+            present=presence.present,
+            download_bytes=presence.download_bytes,
+            downloading=download.running,
+            progress=download.progress,
+            error=download.error,
+        )
 
     def _finish_removals() -> None:
         db = deps.connect()
@@ -703,6 +736,7 @@ def create_app(
         if worker is not None or run_jobs:
             state.worker = worker or WorkerProcess(deps.data_dir, drop_env=(TOKEN_ENV,))
             state.worker.start()
+        state.speech_download = speech_download or SpeechModelDownload(deps.data_dir, drop_env=(TOKEN_ENV,))
         call_end = asyncio.create_task(_stop_when_the_call_ends())
         try:
             yield
@@ -734,6 +768,7 @@ def create_app(
             if state.daily_copies is not None:
                 state.daily_copies.join(BACKUP_STOP_TIMEOUT_S)
             restores.close()
+            state.speech_download.stop()
             if state.worker is not None:
                 state.worker.stop()
             state.conn.close()
@@ -803,6 +838,19 @@ def create_app(
             raise HTTPException(409, "no recording is running")
         return state.session
 
+    def live_transcript(meeting_id: int) -> str:
+        live = store.live_transcript(conn(), meeting_id)
+        if live is not None and live.state == "off":
+            return "ended"
+        transcriber = deps.transcriber
+        if (
+            not deps.settings.live_transcript
+            or not isinstance(transcriber, LiveTranscriber)
+            or not transcriber.model_presence().present
+        ):
+            return "off"
+        return "on" if store.has_transcript(conn(), meeting_id) else "starting"
+
     def recording_status() -> m.RecordingStatus:
         session = state.session
         if session is None:
@@ -811,6 +859,7 @@ def create_app(
             active=True,
             meeting_id=session.meeting_id,
             low_space_min=session.low_space_min,
+            live_transcript=live_transcript(session.meeting_id),
             **asdict(session.status()),
         )
 
@@ -832,16 +881,24 @@ def create_app(
         speaker_download = any(_labelling(j) for j in active) and speakers.download_pending(
             deps.settings, deps.data_dir
         )
-        speech_download = (
+        speech_missing = (
             any(_transcribing(j) for j in active) and not deps.transcriber.model_presence().present
         )
 
         def activity(job: models.Job) -> str | None:
             if speaker_download and _labelling(job):
                 return "downloading_speaker_model"
-            if speech_download and _transcribing(job):
+            if speech_missing and _transcribing(job):
                 return "downloading_speech_model"
+            if _transcribing(job) and job.progress == 0:
+                # Loading the model, finding speech and the language: nothing to count yet.
+                return "preparing_transcription"
             return None
+
+        def shown(job: models.Job) -> models.Job:
+            # The download asked for on the setup page holds the files, so the job waits for it.
+            ahead = ahead_download().progress if speech_missing and _transcribing(job) else None
+            return dataclasses.replace(job, progress=max(job.progress, ahead)) if ahead else job
 
         return m.StateSnapshot(
             revision=store.revision(conn()),
@@ -851,7 +908,7 @@ def create_app(
                 if state.silence_stop
                 else None
             ),
-            jobs=[_job(j, activity=activity(j)) for j in active],
+            jobs=[_job(shown(j), activity=activity(j)) for j in active],
             worker=worker_alive(),
         )
 
@@ -963,6 +1020,7 @@ def create_app(
         found = meeting_or_404(meeting_id)
         changes: dict[str, Any] = body.model_dump()
         label_speakers = changes.pop("label_speakers", None)
+        room = {"room_voices": changes.pop("room_voices")} if "room_voices" in changes else {}
         if "archived" in changes:
             archive = changes.pop("archived")
             if archive != (found.archived_at is not None):
@@ -980,20 +1038,26 @@ def create_app(
         db = conn()
         db.execute("BEGIN IMMEDIATE")
         try:
-            if label_speakers is not None and not store.set_label_speakers(db, meeting_id, label_speakers):
+            too_late = label_speakers is not None and not store.set_label_speakers(
+                db, meeting_id, label_speakers
+            )
+            if too_late or (room and not store.set_room_voices(db, meeting_id, room["room_voices"])):
                 raise HTTPException(
                     409,
                     f"meeting {meeting_id} is past the label step; "
                     "use addSpeakerLabels or removeSpeakerLabels",
                 )
-            store.update_meeting(db, meeting_id, **changes)
+            updated = store.update_meeting(db, meeting_id, **changes)
+            if "started_at" in changes:
+                decisions.redate(db, updated)
+                standups.redate(db, updated)
             if "engine" in changes:
                 jobqueue.refresh_destination(db, meeting_id, deps.settings)
             db.execute("COMMIT")
         except BaseException:
             db.execute("ROLLBACK")
             raise
-        names = sorted(changes) + (["label_speakers"] if label_speakers is not None else [])
+        names = sorted([*changes, *room]) + (["label_speakers"] if label_speakers is not None else [])
         log.info("meeting %d updated: %s", meeting_id, ", ".join(names))
         return one_meeting(meeting_id)
 
@@ -1028,6 +1092,23 @@ def create_app(
         meeting_or_404(meeting_id)
         try:
             job = jobqueue.retry(conn(), meeting_id, deps.settings)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return _job(job)
+
+    @app.post(
+        "/meetings/{meeting_id}/stop-transcription",
+        operation_id="stopTranscription",
+        tags=["meetings"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def stop_transcription(meeting_id: m.DbId) -> m.Job:
+        """Stop transcribing a recorded meeting, or take it out of the queue. The recording is kept, and
+        retryMeeting starts the transcription again from its beginning. 409 when it is not being
+        transcribed (see can_stop on its job)."""
+        meeting_or_404(meeting_id)
+        try:
+            job = jobqueue.stop_transcription(conn(), meeting_id)
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         return _job(job)
@@ -1781,6 +1862,38 @@ def create_app(
         log.info("meeting %d summary redo queued as job %d", meeting_id, job.id)
         return _job(job)
 
+    @app.get(
+        "/meetings/{meeting_id}/usage",
+        operation_id="getMeetingUsage",
+        tags=["summaries"],
+        responses=NOT_FOUND,
+    )
+    async def meeting_usage(meeting_id: m.DbId) -> m.MeetingUsage:
+        """The tokens and the cost of what engines wrote for this meeting."""
+        meeting_or_404(meeting_id)
+        versions = usage.summary_totals(conn(), meeting_id)
+        return m.MeetingUsage(
+            total=m.UsageTotals.model_validate(asdict(usage.meeting_totals(conn(), meeting_id))),
+            summaries=[m.SummaryUsage(summary_id=i, **asdict(t)) for i, t in versions.items()],
+            prices_checked=PRICES_CHECKED,
+        )
+
+    @app.get("/usage", operation_id="getUsage", tags=["summaries"])
+    async def get_usage(
+        since: Annotated[AwareDatetime | None, Query(description="Inclusive, with a UTC offset")] = None,
+        until: Annotated[AwareDatetime | None, Query(description="Exclusive, with a UTC offset")] = None,
+    ) -> m.Usage:
+        """The tokens and the cost of everything engines wrote in a period, deleted meetings included."""
+        return m.Usage(
+            total=m.UsageTotals.model_validate(asdict(usage.totals(conn(), since, until))),
+            models=[m.ModelUsage.model_validate(asdict(t)) for t in usage.by_model(conn(), since, until)],
+            purposes=[
+                m.PurposeUsage.model_validate(asdict(t)) for t in usage.by_purpose(conn(), since, until)
+            ],
+            first_at=usage.first_kept(conn()),
+            prices_checked=PRICES_CHECKED,
+        )
+
     # Transcript and speakers
 
     @app.get(
@@ -1791,7 +1904,7 @@ def create_app(
     )
     async def transcript(meeting_id: m.DbId) -> m.Transcript:
         meeting_or_404(meeting_id)
-        segments = store.get_segments(conn(), meeting_id)
+        segments = with_track_labels(store.get_segments(conn(), meeting_id))
         return m.Transcript(
             segments=[m.Segment.model_validate(asdict(s)) for s in segments],
             text=format_transcript(segments),
@@ -1828,6 +1941,7 @@ def create_app(
                 max_minutes=deps.settings.speaker_labels_max_minutes,
                 settings=deps.settings,
                 other_voices=body.other_voices if body else None,
+                room_voices=body.room_voices if body else None,
             )
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
@@ -1841,7 +1955,8 @@ def create_app(
         responses=NOT_FOUND_OR_CONFLICT,
     )
     async def remove_speaker_labels(meeting_id: m.DbId) -> m.Meeting:
-        """Put the computer-audio lines back under "others" and turn labelling off for the meeting.
+        """Put the call's lines back under "others" and the microphone's under "me", and turn labelling
+        off for the meeting.
         Renames of the removed speakers are lost; the summary is not changed."""
         meeting_or_404(meeting_id)
         try:
@@ -1890,6 +2005,29 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         return m.Speaker.model_validate(asdict(speaker))
+
+    @app.post(
+        "/meetings/{meeting_id}/speakers/{label}/own",
+        operation_id="setOwnSpeaker",
+        tags=["transcript"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def set_own_speaker(meeting_id: m.DbId, label: str) -> list[m.Speaker]:
+        """Says that a voice from the person's microphone is the person, when labelling took someone
+        else in the room for them: the two trade lines. The summary is not changed. 409 for a voice
+        that is not on the microphone, or while the meeting is being processed."""
+        meeting_or_404(meeting_id)
+        latest = store.latest_job(conn(), meeting_id)
+        if latest is not None and latest.state in ("queued", "running"):
+            raise HTTPException(409, f"meeting {meeting_id} is being processed; try again when it is done")
+        try:
+            store.set_own_speaker(conn(), meeting_id, label)
+        except KeyError:
+            raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d: another voice is the user now", meeting_id)
+        return _speakers(conn(), meeting_id)
 
     @app.get(
         "/meetings/{meeting_id}/speakers/{label}/clip",
@@ -2545,6 +2683,12 @@ def create_app(
             raise HTTPException(503, str(exc)) from None
         return one_engine(name)
 
+    @app.get("/engines/{name}/models", operation_id="listEngineModels", tags=["settings"])
+    def list_engine_models(name: m.EngineName) -> m.EngineModels:
+        """The models the engine's service offers for summaries, the suggested one first. Contacts the
+        service with the stored key and no meeting text, so it also tells whether the key is accepted."""
+        return m.EngineModels.model_validate(asdict(catalog.list_models(deps.settings, name)))
+
     @app.post("/engines/{name}/test", operation_id="testEngine", tags=["settings"])
     def test_engine(name: m.EngineName) -> m.EngineTest:
         """Send one tiny fixed prompt (no meeting text) and say whether it worked, within about 30 s in
@@ -2572,7 +2716,7 @@ def create_app(
             default_engine=cast(m.EngineName, deps.settings.default_engine),
             any_ready=any(e.usable for e in engines),
             engines=engines,
-            speech_model=m.SpeechModelStatus.model_validate(asdict(deps.transcriber.model_presence())),
+            speech_model=speech_model_status(),
         )
 
     @app.post(
@@ -2593,6 +2737,28 @@ def create_app(
         save_settings(changes)
         follow_default(old_default)
         return get_setup()
+
+    @app.get("/speech-model", operation_id="getSpeechModel", tags=["settings"])
+    def get_speech_model() -> m.SpeechModelStatus:
+        """Whether the speech model is on this PC, and how far its download is. Cheap to poll."""
+        return speech_model_status()
+
+    @app.post(
+        "/speech-model/download",
+        operation_id="downloadSpeechModel",
+        tags=["settings"],
+        responses={503: _PROBLEM},
+    )
+    def download_speech_model() -> m.SpeechModelStatus:
+        """Download the speech model from Hugging Face now instead of at the first transcription. Does
+        nothing when it is already here or already downloading."""
+        if state.speech_download and not deps.transcriber.model_presence().present:
+            try:
+                state.speech_download.start()
+            except OSError as exc:
+                log.warning("the speech model download did not start: %s", type(exc).__name__)
+                raise HTTPException(503, "The download could not be started.") from None
+        return speech_model_status()
 
     @app.get("/speech/devices", operation_id="getSpeechDevices", tags=["settings"])
     def get_speech_devices() -> m.SpeechDevices:

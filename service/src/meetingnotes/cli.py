@@ -5,11 +5,13 @@ import dataclasses
 import getpass
 import json
 import logging
+import os
 import queue
 import shutil
 import sqlite3
 import sys
 import threading
+import time
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -25,6 +27,7 @@ from meetingnotes import (
     restore,
     retention,
     speakers,
+    speech_download,
     store,
 )
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession, build_deps
@@ -36,11 +39,14 @@ from meetingnotes.engines.keys import KEY_ENGINES
 from meetingnotes.models import ENGINE_NAMES
 from meetingnotes.pipeline import TRACK_FILES, delete_audio, iso
 from meetingnotes.recorder import RecorderStatus
+from meetingnotes.transcribe import TranscriberUnavailableError
 
 log = logging.getLogger(__name__)
 
 STATUS_INTERVAL_S = 1.0
 PROGRESS_INTERVAL_S = 0.5
+# How often the speech model's download says how far it is.
+SAY_PROGRESS_S = 0.25
 EXIT_INTERRUPTED = 130
 WAV_RATE = 16_000
 MAX_TITLE_CHARS = 300
@@ -184,7 +190,7 @@ def build_parser() -> argparse.ArgumentParser:
             "--label-speakers",
             action=argparse.BooleanOptionalAction,
             default=None,
-            help="label who speaks on the computer audio; default from settings (label_speakers_default)",
+            help="label who speaks; default from settings (label_speakers_default)",
         )
         p.add_argument("--no-process", action="store_true", help="only queue the job; `worker` runs it")
 
@@ -290,6 +296,10 @@ def build_parser() -> argparse.ArgumentParser:
     # Used by `serve`: wait for the worker lock, and stop when stdin closes.
     p.add_argument("--supervised", action="store_true", help=argparse.SUPPRESS)
     p.set_defaults(func=cmd_worker)
+
+    # Used by `serve`: downloads the speech model, says how far it is on stdout, stops when stdin closes.
+    p = sub.add_parser("speech-model")
+    p.set_defaults(func=cmd_speech_model)
 
     p = sub.add_parser("retry", help="process a meeting again from the step that failed")
     p.add_argument("id", type=int)
@@ -1017,6 +1027,39 @@ def _run_supervised(io: Io) -> int:
     except KeyboardInterrupt:
         with guard:
             running = False
+    return 0
+
+
+def cmd_speech_model(args: argparse.Namespace, io: Io) -> int:
+    def watch_stdin() -> None:
+        try:
+            while io.stdin.readline():
+                pass
+        except (OSError, ValueError):
+            pass
+        # The library's download threads cannot be stopped, and a file cut off is fetched again.
+        os._exit(EXIT_INTERRUPTED)
+
+    threading.Thread(target=watch_stdin, name="stdin", daemon=True).start()
+
+    said_at = float("-inf")
+
+    def say(line: str) -> None:
+        io.out.write(line + "\n")
+        io.out.flush()
+
+    def on_progress(progress: float) -> None:
+        nonlocal said_at
+        now = time.monotonic()
+        if now - said_at >= SAY_PROGRESS_S:
+            said_at = now
+            say(speech_download.progress_line(progress))
+
+    try:
+        io.deps.transcriber.download_model(on_progress)
+    except TranscriberUnavailableError as exc:
+        say(speech_download.error_line(str(exc)))
+        return 1
     return 0
 
 
