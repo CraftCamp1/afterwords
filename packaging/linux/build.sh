@@ -45,7 +45,7 @@ fail() { echo "$*" >&2; exit 1; }
 # download <url> <SHA-256> <file>: once, and only a file with that hash is kept.
 download() {
   if [ ! -f "$3" ]; then
-    curl --fail --silent --show-error --location --retry 3 --output "$3.part" "$1"
+    curl --fail --silent --show-error --location --retry 5 --retry-all-errors --output "$3.part" "$1"
     mv "$3.part" "$3"
   fi
   echo "$2  $3" | sha256sum --check --quiet || {
