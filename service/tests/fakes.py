@@ -43,6 +43,9 @@ class FakeTranscriber:
     def model_presence(self):
         return ModelPresence(present=self.model_present, download_bytes=0 if self.model_present else 1000)
 
+    def download_model(self, on_progress=None):
+        pass
+
     def prepare(self, on_progress=None):
         pass
 

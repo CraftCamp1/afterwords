@@ -1266,6 +1266,18 @@ class EnginePatch(Request):
     context_tokens: ContextTokens | MISSING = Field(default=MISSING, description="openai and ollama")
 
 
+class EngineModel(BaseModel):
+    id: str = Field(description="The value for the engine's model setting")
+    name: str
+    context_tokens: int | None = Field(description="The most the model reads at once, when known")
+    recommended: bool = Field(description="The one to suggest; at most one, listed first")
+
+
+class EngineModels(BaseModel):
+    models: list[EngineModel]
+    reason: str | None = Field(description="Why the models could not be listed, in one sentence")
+
+
 class EngineTest(BaseModel):
     ok: bool
     reason: str | None = Field(description="Why the test failed, in one sentence")
@@ -1283,6 +1295,14 @@ class SpeechModelStatus(BaseModel):
         " already there are skipped); 0 when present, null when the size is not known (a model other than"
         " the default)",
     )
+    downloading: bool = Field(
+        False, description="POST /speech-model/download is running; a transcription's own download is not"
+        " shown here"
+    )
+    progress: float | None = Field(
+        None, ge=0, le=1, description="How far that download is, null until the first bytes are counted"
+    )
+    error: str | None = Field(None, description="Why the last such download failed, in one sentence")
 
 
 class SetupStatus(BaseModel):

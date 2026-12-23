@@ -22,10 +22,11 @@ const ACTIVITY_LABELS: Record<string, string> = {
   preparing_transcription: 'Getting ready to transcribe',
 }
 
-/** "312 of 828 MB": the download's progress over the model's size, when the service says the size. */
-export function downloadedText(progress: number, totalBytes: number | null | undefined): string {
+/** "312 of 828 MB", or "828 MB" before any bytes are counted; empty when the service does not say the size. */
+export function downloadedText(progress: number | null, totalBytes: number | null | undefined): string {
   if (!totalBytes || totalBytes <= 0) return ''
   const total = Math.max(1, Math.round(totalBytes / 1_000_000))
+  if (progress == null) return `${total} MB`
   return `${Math.min(total, Math.round((clamp(progress) * totalBytes) / 1_000_000))} of ${total} MB`
 }
 
@@ -115,7 +116,9 @@ export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: nu
     const position = redo || job.step_index == null ? '' : `Step ${job.step_index + 1} of ${job.step_count}`
     const step = (job.activity ? ACTIVITY_LABELS[job.activity] : undefined) ?? stepLabel(job.step)
     const bytes =
-      measured && job.activity === 'downloading_speech_model' ? downloadedText(job.progress, speechModelBytes) : ''
+      job.activity === 'downloading_speech_model'
+        ? downloadedText(measured ? job.progress : null, speechModelBytes)
+        : ''
     const done = bytes || (percent && `${percent} done`)
     return {
       kind: 'processing',

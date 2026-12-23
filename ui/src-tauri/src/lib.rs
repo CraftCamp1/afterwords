@@ -3,6 +3,7 @@ mod config;
 mod dialog;
 mod job;
 mod lifecycle;
+mod pages;
 mod service;
 mod service_log;
 mod token;
@@ -121,6 +122,12 @@ fn open_main(app: AppHandle) {
     show_main(&app);
 }
 
+/// Opens a page of a known service in the person's browser; the window itself goes nowhere.
+#[tauri::command]
+async fn open_page(page: String) -> Result<(), String> {
+    pages::open(&page)
+}
+
 /// Looks for a newer release on GitHub now.
 #[tauri::command]
 async fn check_for_update(app: AppHandle) -> Result<update::UpdateInfo, String> {
@@ -184,6 +191,7 @@ pub fn run() {
             pick_folder,
             pick_audio_file,
             open_main,
+            open_page,
             check_for_update,
             pending_update,
             install_update

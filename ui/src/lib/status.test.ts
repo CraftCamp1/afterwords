@@ -210,7 +210,7 @@ describe('meetingState', () => {
     const uncounted = { ...downloading, progress: 0, progress_known: false }
     expect(meetingState(meeting({ status: 'processing' }), uncounted, 828_096_445)).toMatchObject({
       step: 'Downloading the speech model (one time)',
-      detail: 'Step 1 of 5',
+      detail: 'Step 1 of 5, 828 MB',
       measured: false,
     })
     const transcribing = { ...downloading, activity: null, progress: 0 }
