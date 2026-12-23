@@ -292,6 +292,7 @@ def test_detection_ends_once_two_long_windows_agree(wav):
 def test_speech_found_while_detecting_is_used_again_for_the_same_file_only(wav):
     looked = []
     transcriber = make(Factory())
+    transcriber.model_presence = lambda: ModelPresence(present=True)
     transcriber._speech_regions = lambda audio: looked.append(len(audio)) or [(0.0, 2.0)]
     mic, other = wav(4, name="mic.wav"), wav(5, name="other.wav")
     transcriber.detect_meeting_language([mic])
