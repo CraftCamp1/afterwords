@@ -151,6 +151,15 @@ describe('meetingState', () => {
     expect(meetingState(failed)).toMatchObject({ kind: 'failed', redo: true, engine: 'ollama' })
   })
 
+  it.each([
+    ['EngineError: Ollama is not running.', 'Ollama is not running.'],
+    ['AnswerCutOff: Ollama stopped at its answer length limit.', 'Ollama stopped at its answer length limit.'],
+    ['Ollama: not running.', 'Ollama: not running.'],
+    ['KeyError', 'KeyError'],
+  ])('says %s without the class name', (error, shown) => {
+    expect(meetingState(meeting({ status: 'failed', job: job({ state: 'failed', error }) }))).toMatchObject({ error: shown })
+  })
+
   it('shows a failed redo on a meeting that is still done', () => {
     const done = meeting({ status: 'done', job: job({ state: 'failed', kind: 'redo', step: 'summarize', error: null }) })
     expect(meetingState(done)).toMatchObject({ kind: 'failed', redo: true, error: 'No reason was given.' })
