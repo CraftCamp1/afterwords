@@ -16,6 +16,8 @@ const job = (partial: Partial<Job> = {}): Job => ({
   engine: null,
   with_summary: false,
   applies_choices: false,
+  can_stop: false,
+  stopped: false,
   ...partial,
 })
 
@@ -45,9 +47,19 @@ const meeting = (partial: Partial<Meeting> = {}): Meeting => ({
 })
 
 describe('overallProgress', () => {
-  it('counts finished steps plus the current one', () => {
-    expect(overallProgress(job({ step_index: 0, progress: 0.5 }))).toBeCloseTo(0.1)
-    expect(overallProgress(job({ step: 'summarize', step_index: 3, progress: 0.5 }))).toBeCloseTo(0.7)
+  it('counts finished steps plus the current one, each for about as long as it takes', () => {
+    expect(overallProgress(job({ step_index: 0, progress: 0.5 }))).toBeCloseTo(0.35)
+    expect(overallProgress(job({ step: 'summarize', step_index: 3, progress: 0.5 }))).toBeCloseTo(0.92)
+    expect(overallProgress(job({ step: 'cleanup', step_index: 4, progress: 1 }))).toBe(1)
+  })
+
+  it('leaves out the labelling when the meeting has none', () => {
+    expect(overallProgress(job({ progress: 1 }), false)).toBeCloseTo(70 / 85)
+    expect(overallProgress(job({ step: 'merge', step_index: 2, progress: 0 }), false)).toBeCloseTo(70 / 85)
+  })
+
+  it('shows the download of the speech model as itself', () => {
+    expect(overallProgress(job({ progress: 0.5, activity: 'downloading_speech_model' }))).toBe(0.5)
   })
 
   it('uses the step progress for a redo and for an unknown step', () => {
@@ -60,7 +72,7 @@ describe('a step without measurable progress', () => {
   const summarizing = job({ step: 'summarize', step_index: 3, progress: 0.9, progress_known: false })
 
   it('holds the bar where the step began and gives no percent', () => {
-    expect(overallProgress(summarizing)).toBeCloseTo(0.6)
+    expect(overallProgress(summarizing)).toBeCloseTo(0.86)
     expect(meetingState(meeting({ status: 'processing' }), summarizing)).toMatchObject({
       kind: 'processing',
       step: 'Writing summary',
@@ -79,7 +91,7 @@ describe('a step without measurable progress', () => {
 
   it('counts a job from an older service that does not say as measured', () => {
     const old = { ...job({ progress: 0.5 }), progress_known: undefined } as unknown as Job
-    expect(meetingState(meeting({ status: 'processing' }), old)).toMatchObject({ measured: true, percent: '10%' })
+    expect(meetingState(meeting({ status: 'processing' }), old)).toMatchObject({ measured: true, percent: '41%' })
   })
 })
 
@@ -94,12 +106,12 @@ describe('workingText', () => {
 describe('meetingState', () => {
   it('shows a running job with its step and position', () => {
     const state = meetingState(meeting({ status: 'processing' }), job({ progress: 0.4 }))
-    expect(state).toMatchObject({ kind: 'processing', step: 'Transcribing', detail: 'Step 1 of 5, 8% done', percent: '8%', measured: true, redo: false })
+    expect(state).toMatchObject({ kind: 'processing', step: 'Transcribing', detail: 'Step 1 of 5, 33% done', percent: '33%', measured: true, redo: false })
   })
 
   it('prefers the live job from the state snapshot over the listed one', () => {
     const listed = meeting({ status: 'processing', job: job({ progress: 0.1 }) })
-    expect(meetingState(listed, job({ progress: 0.9 }))).toMatchObject({ detail: 'Step 1 of 5, 18% done' })
+    expect(meetingState(listed, job({ progress: 0.9 }))).toMatchObject({ detail: 'Step 1 of 5, 74% done' })
   })
 
   it('shows a failed meeting with the safe error text', () => {
@@ -114,13 +126,38 @@ describe('meetingState', () => {
       step: 'Writing summary',
       error: 'Ollama is not running.',
       engine: 'claude_api',
+      stopped: false,
       summary: true,
+    })
+  })
+
+  it('tells a transcription the person stopped from a fault', () => {
+    const stopped = meeting({ status: 'failed', job: job({ state: 'failed', stopped: true, error: 'Stopped by you.' }) })
+    expect(meetingState(stopped)).toMatchObject({ kind: 'failed', stopped: true, summary: false })
+  })
+
+  it('says that it gets ready before the first percent', () => {
+    const preparing = job({ activity: 'preparing_transcription', progress_known: false })
+    expect(meetingState(meeting({ status: 'processing' }), preparing)).toMatchObject({
+      step: 'Getting ready to transcribe',
+      listStep: 'Getting ready',
+      detail: 'Step 1 of 5',
+      measured: false,
     })
   })
 
   it('names the engine a retry would use: the job engine before the meeting engine', () => {
     const failed = meeting({ engine: 'claude_api', job: job({ state: 'failed', kind: 'redo', engine: 'ollama' }) })
     expect(meetingState(failed)).toMatchObject({ kind: 'failed', redo: true, engine: 'ollama' })
+  })
+
+  it.each([
+    ['EngineError: Ollama is not running.', 'Ollama is not running.'],
+    ['AnswerCutOff: Ollama stopped at its answer length limit.', 'Ollama stopped at its answer length limit.'],
+    ['Ollama: not running.', 'Ollama: not running.'],
+    ['KeyError', 'KeyError'],
+  ])('says %s without the class name', (error, shown) => {
+    expect(meetingState(meeting({ status: 'failed', job: job({ state: 'failed', error }) }))).toMatchObject({ error: shown })
   })
 
   it('shows a failed redo on a meeting that is still done', () => {
@@ -176,13 +213,13 @@ describe('meetingState', () => {
     // Without the size (an older service's setup, or a model other than the default): the percent.
     expect(meetingState(meeting({ status: 'processing' }), downloading, null)).toMatchObject({
       step: 'Downloading the speech model (one time)',
-      detail: 'Step 1 of 5, 8% done',
+      detail: 'Step 1 of 5, 38% done',
     })
     // No bytes counted yet, or a library that cannot count them: no megabytes that never move.
     const uncounted = { ...downloading, progress: 0, progress_known: false }
     expect(meetingState(meeting({ status: 'processing' }), uncounted, 828_096_445)).toMatchObject({
       step: 'Downloading the speech model (one time)',
-      detail: 'Step 1 of 5',
+      detail: 'Step 1 of 5, 828 MB',
       measured: false,
     })
     const transcribing = { ...downloading, activity: null, progress: 0 }
@@ -197,7 +234,7 @@ describe('meetingState', () => {
     delete older.activity
     expect(meetingState(meeting({ status: 'processing' }), older, 828_096_445)).toMatchObject({
       step: 'Transcribing',
-      detail: 'Step 1 of 5, 10% done',
+      detail: 'Step 1 of 5, 41% done',
     })
   })
 

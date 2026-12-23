@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from fakes import SECRET_SPEECH, SECRET_SUMMARY, FakeEngine
-from meetingnotes import cli, jobqueue, store
+from meetingnotes import cli, jobqueue, secrets, store
 from meetingnotes.config import Settings
 from meetingnotes.core import compare
 from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, get_engine
@@ -545,14 +545,14 @@ def test_status_of_the_new_engines_says_what_is_missing(fake_keyring, monkeypatc
     assert engine_status.claude_api_status(settings).reason == "No Claude API key is set."
     assert engine_status.openai_status(settings).reason == "No service address is set."
     settings.openai_base_url = HOSTED
-    assert engine_status.openai_status(settings).reason == "No model is chosen."
-    settings.openai_model = "m"
     status = engine_status.openai_status(settings)
     assert (
         status.reason == "No API key is set for llm.example.test." and status.uses_key and not status.key_set
     )
     engine_keys.save_key("openai", settings, KEY)
     engine_keys.save_key("claude_api", settings, KEY)
+    assert engine_status.openai_status(settings).reason == "No model is chosen."
+    settings.openai_model = "m"
     status = engine_status.openai_status(settings)
     assert status.usable and status.key_set and not status.is_local
     assert (status.destination, status.host, status.label) == (
@@ -823,7 +823,7 @@ def run(deps, *argv, stdin=""):
 def test_cli_engines_set_key_list_use_and_delete(deps, fake_keyring, monkeypatch, capsys):
     monkeypatch.setattr(engine_status, "ollama_models", lambda url: [])
     code, out = run(deps, "engines", "set-key", "claude_api", stdin=KEY + "\n")
-    assert code == 0 and "Credential Manager" in out and KEY not in out
+    assert code == 0 and secrets.STORE in out and KEY not in out
     assert fake_keyring[("MeetingNotes", "engine_key_claude_api")] == KEY
     code, out = run(deps, "engines", "list")
     assert code == 0 and "claude_api: Claude (API key)" in out and "Anthropic (api.anthropic.com)" in out

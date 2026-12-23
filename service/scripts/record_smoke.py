@@ -1,4 +1,4 @@
-"""Manual check of the two-track recorder on real devices (Windows).
+"""Manual check of the two-track recorder on real devices, on Windows or Linux.
 
     uv run --extra audio python scripts/record_smoke.py OUT_DIR [SECONDS] [--mic NAME] [--system NAME]
     uv run --extra audio python scripts/record_smoke.py --list
@@ -13,9 +13,9 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
+from meetingnotes.app import system_devices, system_sources
 from meetingnotes.config import Settings
 from meetingnotes.recorder import Recorder
-from meetingnotes.recorder.wasapi import list_devices, open_sources
 
 
 def describe(path: Path) -> str:
@@ -31,13 +31,13 @@ def main() -> None:
     )
     parser.add_argument("out_dir", type=Path, nargs="?", help="folder for mic.wav and system.wav")
     parser.add_argument("seconds", type=float, nargs="?", default=10.0)
-    parser.add_argument("--mic", default="", help="microphone name; empty means the Windows default")
-    parser.add_argument("--system", default="", help="output device name; empty means the Windows default")
+    parser.add_argument("--mic", default="", help="microphone name; empty means the system default")
+    parser.add_argument("--system", default="", help="output device name; empty means the system default")
     parser.add_argument("--list", action="store_true", help="list device names and exit")
     args = parser.parse_args()
 
     if args.list:
-        devices = list_devices()
+        devices = system_devices()
         print("Microphones:", *devices.mic, sep="\n  ")
         print("Outputs:", *devices.system, sep="\n  ")
         return
@@ -45,7 +45,7 @@ def main() -> None:
         parser.error("out_dir is required")
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    mic, system = open_sources(Settings(mic_device=args.mic, system_device=args.system))
+    mic, system = system_sources(Settings(mic_device=args.mic, system_device=args.system))
     recorder = Recorder(args.out_dir, mic, system)
     recorder.start()
     try:

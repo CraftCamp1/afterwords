@@ -27,6 +27,11 @@ export const restartToRestore = () => {
   })
 }
 
+/** The desktop window goes nowhere by itself: a page of a known service opens in the person's browser. */
+export const opensPages = isTauri
+
+export const openPage = (page: string) => invoke<undefined>('open_page', { page })
+
 export const reloadPage = () => window.location.reload()
 
 export const WIDGET_WINDOW = 'widget'
@@ -34,16 +39,16 @@ export const WIDGET_WINDOW = 'widget'
 /** From the recording widget: brings the main window forward. */
 export const openMainWindow = () => invoke<undefined>('open_main').catch(() => undefined)
 
-/** Only the desktop window has Windows' folder dialog; a browser tab keeps the typed path. */
+/** Only the desktop window has the system's folder dialog; a browser tab keeps the typed path. */
 export const canPickFolder = isTauri
 
-/** The folder chosen in Windows' folder dialog, opened at `start` when that exists; null when cancelled. */
+/** The folder chosen in the system's folder dialog, opened at `start` when that exists; null when cancelled. */
 export const pickFolder = (start: string | null) => invoke<string | null>('pick_folder', { start })
 
-/** As for folders: only the desktop window has Windows' file dialog. */
+/** As for folders: only the desktop window has the system's file dialog. */
 export const canPickFile = isTauri
 
-/** The audio file chosen in Windows' file dialog; null when cancelled. */
+/** The audio file chosen in the system's file dialog; null when cancelled. */
 export const pickAudioFile = () => invoke<string | null>('pick_audio_file')
 
 /** Files dragged over or dropped on the desktop window; `paths` is empty except on a drop. */

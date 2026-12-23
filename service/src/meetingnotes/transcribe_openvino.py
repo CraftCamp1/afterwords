@@ -6,6 +6,8 @@ import re
 import threading
 import zlib
 from collections.abc import Callable, Iterator
+from dataclasses import replace
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -13,10 +15,11 @@ import numpy as np
 
 from meetingnotes.config import Settings
 from meetingnotes.core.language import normalize_language
+from meetingnotes.core.speech_level import quiet_gain
 from meetingnotes.core.speech_timestamps import SpeechOptions, speech_timestamps
-from meetingnotes.core.speech_windows import MAX_WINDOW_S, Region, map_chunks, plan_windows
-from meetingnotes.models import Track
-from meetingnotes.ports import ModelPresence, Progress, TrackTranscript
+from meetingnotes.core.speech_windows import MAX_GAP_S, MAX_WINDOW_S, Region, map_chunks, plan_windows
+from meetingnotes.models import Segment, Track
+from meetingnotes.ports import LivePiece, ModelPresence, Progress, TrackTranscript
 from meetingnotes.silero import speech_probabilities
 from meetingnotes.transcribe import (
     SAMPLE_RATE,
@@ -32,11 +35,21 @@ from meetingnotes.transcribe import (
 log = logging.getLogger(__name__)
 
 FALLBACK_DEVICE = "CPU"
-# Language is detected from up to this many windows of speech per track.
+# How much of a recording is looked through for speech before the model's first download.
+EARLY_SPEECH_S = 120.0
+# Language is detected from up to this many windows of speech per track. Each costs a full pass of the
+# model (about 17 s on a processor with 4 cores), so it ends once two of them agree.
 DETECT_WINDOWS = 3
+AGREEING_VOTES = 2
+# Two short greetings are not enough to agree on.
+AGREEING_SPEECH_S = 15.0
 # Pauses shorter than this stay inside a region, so a region ends only at a real pause.
 MIN_SILENCE_MS = 2000
 SPEECH_PAD_MS = 400
+# While recording: speech without a pause is written once there is this much of it, and this much
+# silence is kept before what comes next, as a word may have begun in it.
+LIVE_CUT_S = 25.0
+LIVE_TAIL_S = 2.0
 # The word list goes in front of every window and shares the model's 448 tokens with the text:
 # at about 380 the text was cut short, at about 440 the pipeline refuses the call.
 HOTWORD_TOKENS = 150
@@ -63,8 +76,12 @@ _REPO_ID = re.compile(r"[\w-][\w.-]*/[\w.-]+")
 # Size of the default model at its pinned revision (openvino_model_revision), all files: said before
 # the first download, which only then lists the files with their sizes.
 DEFAULT_MODEL_BYTES = 828_096_445
-# snapshot_download's bar of the bytes written to disk; its other bars count files and network bytes.
+# snapshot_download's bars of the bytes written to disk and of the bytes received. The received ones
+# move first: a file is put together on disk only once its first parts are here.
 WRITTEN_BAR = "huggingface_hub.snapshot_download"
+RECEIVED_BAR = "huggingface_hub.snapshot_download.transfer"
+# Received bytes alone never look finished: they can be more than the files hold.
+RECEIVED_MAX = 0.99
 OFFLINE = (
     "The speech model is not on this PC yet, and downloads from Hugging Face are turned off on this PC "
     "by the HF_HUB_OFFLINE setting. Remove that setting (or set it to 0), then retry."
@@ -75,6 +92,7 @@ _check_failed = False
 
 PipelineFactory = Callable[[str, str, dict[str, str]], Any]
 SpeechDetector = Callable[[np.ndarray], list[Region]]
+FileKey = tuple[str, int, int]
 ModelResolver = Callable[[str, str, Progress | None], str]
 
 
@@ -104,12 +122,18 @@ class OpenVinoTranscriber:
         self._pipe: Any = None
         self._fell_back = False
         self._warned: set[str] = set()
+        # Speech found while detecting the language, for the transcription of the same files after it.
+        self._found: dict[FileKey, list[Region]] = {}
         self._streaming = True
         self._download_progress: Progress | None = None
         self.device: str | None = None
 
     def model_presence(self) -> ModelPresence:
         return model_presence(self._settings)
+
+    def download_model(self, on_progress: Progress | None = None) -> None:
+        """Fetches the speech model now when it is not on this PC, instead of at the first transcription."""
+        resolve_model_path(self._settings.openvino_model, self._settings.openvino_model_revision, on_progress)
 
     def prepare(self, on_progress: Progress | None = None) -> None:
         # The model is fetched only once speech needs it, so a silent meeting needs no download.
@@ -119,13 +143,15 @@ class OpenVinoTranscriber:
     def detect_meeting_language(self, paths: list[Path]) -> str:
         """The language with the most detected speech across the tracks."""
         self._start_call()
-        votes: dict[str, float] = {}
+        self._found.clear()
+        heard: list[list[tuple[np.ndarray, float]]] = []
         for path in paths:
             audio = load_audio(path)
             if is_silent(audio):
                 continue
-            for language, seconds in self._votes(audio, self._windows(audio)).items():
-                votes[language] = votes.get(language, 0.0) + seconds
+            windows = self._found[file_key(path)] = self._windows(audio)
+            heard.append(detection_samples(audio, windows))
+        votes = self._votes(in_turn(heard))
         language = max(votes, key=lambda k: votes[k]) if votes else self._settings.default_language
         log.info("meeting language %s from %d tracks", language, len(paths))
         return language
@@ -138,15 +164,22 @@ class OpenVinoTranscriber:
         language: str | None = None,
         hotwords: list[str] | None = None,
         on_progress: Progress | None = None,
+        start_s: float = 0.0,
     ) -> TrackTranscript:
         self._start_call()
-        audio = load_audio(audio_path)
+        whole = load_audio(audio_path)
+        audio = whole[round(start_s * SAMPLE_RATE) :]
         fallback = normalize_language(language) if language else self._settings.default_language
         if is_silent(audio):
             return empty_transcript(track, fallback, on_progress)
-        windows = self._windows(audio)
+        windows = self._found.pop(file_key(audio_path), None)
+        if start_s:
+            # How quiet the track is shows in all of it: the rest may be only a pause at the end.
+            windows = self._raised_windows(audio, quiet_gain(whole))
+        elif windows is None:
+            windows = self._windows(audio)
         if language is None:
-            votes = self._votes(audio, windows)
+            votes = self._votes(detection_samples(audio, windows))
             language = max(votes, key=lambda k: votes[k]) if votes else fallback
         language = normalize_language(language)
         if not windows:
@@ -156,7 +189,7 @@ class OpenVinoTranscriber:
         report = rising(on_progress) if on_progress else None
         at_position = (lambda seconds: report(seconds / duration)) if report else None
         raw = self._run(audio, windows, language, hotwords or [], at_position)
-        segments = collect_segments(raw, track, duration, report)
+        segments = moved(collect_segments(raw, track, duration, report), round(start_s * 1000))
         log.info(
             "transcribed track %s: %d segments in %d windows, language %s",
             track,
@@ -165,6 +198,55 @@ class OpenVinoTranscriber:
             language,
         )
         return TrackTranscript(track=track, language=language, segments=segments)
+
+    def live_language(self, tracks: list[tuple[np.ndarray, float]], speech_s: float) -> str | None:
+        heard = [
+            detection_samples(audio, self._raised_windows(audio, gain))
+            for audio, gain in tracks
+            if not is_silent(audio)
+        ]
+        samples = in_turn(heard)
+        if not samples or sum(seconds for _, seconds in samples) < speech_s:
+            return None
+        votes = self._votes(samples)
+        return max(votes, key=lambda k: votes[k]) if votes else None
+
+    def transcribe_next(
+        self,
+        audio: np.ndarray,
+        track: Track,
+        *,
+        language: str,
+        hotwords: list[str] | None = None,
+        gain: float = 1.0,
+    ) -> LivePiece:
+        """The first stretch of speech that has ended, or, when somebody talks on, its first lines: the
+        last line is left for the next call, since a cut may have fallen inside it. That is also how
+        the model itself moves on through long audio, so the text is the same as afterwards."""
+        duration = len(audio) / SAMPLE_RATE
+        windows = [] if is_silent(audio) else self._raised_windows(audio, gain)
+        if not windows:
+            return LivePiece([], max(0.0, duration - LIVE_TAIL_S), transcribed=False)
+        start, end = windows[0]
+        talks_on = end - start > MAX_WINDOW_S
+        # Speech that follows within the gap would have joined this window.
+        ended = len(windows) > 1 or duration - end >= MAX_GAP_S
+        if not talks_on and not ended and end - start < LIVE_CUT_S:
+            return LivePiece([], max(0.0, start - LIVE_TAIL_S), transcribed=False)
+        end = min(end, start + MAX_WINDOW_S)
+        raw = list(self._run(audio, [(start, end)], normalize_language(language), hotwords or []))
+        if (talks_on or not ended) and len(raw) > 1 and raw[-1].start > start:
+            end = raw[-1].start
+            raw = raw[:-1]
+        return LivePiece(collect_segments(raw, track, duration, None), end, transcribed=True)
+
+    def _raised_windows(self, audio: np.ndarray, gain: float) -> list[Region]:
+        regions = self._speech_regions(audio)
+        if gain > 1.0:
+            # Only voice detection hears the raised copy; the model levels its input itself. What was
+            # found at the recorded level always stays.
+            regions = regions + self._speech_regions(np.clip(audio * np.float32(gain), -1.0, 1.0))
+        return plan_windows(regions, len(audio) / SAMPLE_RATE)
 
     def _start_call(self) -> None:
         with self._lock:
@@ -175,21 +257,27 @@ class OpenVinoTranscriber:
                 self._pipe, self.device, self._fell_back = None, None, False
 
     def _windows(self, audio: np.ndarray) -> list[Region]:
+        self._fetch_model_early(audio)
         duration = len(audio) / SAMPLE_RATE
-        windows = plan_windows(self._speech_regions(audio), duration)
+        gain = quiet_gain(audio)
+        if gain > 1.0:
+            log.info("quiet track: raised %.0f times to find the speech", gain)
+        windows = self._raised_windows(audio, gain)
         log.info("speech windows: %.0f s of %.0f s", sum(e - s for s, e in windows), duration)
         return windows
 
-    def _votes(self, audio: np.ndarray, windows: list[Region]) -> dict[str, float]:
+    def _votes(self, samples: list[tuple[np.ndarray, float]]) -> dict[str, float]:
         votes: dict[str, float] = {}
-        for window in windows[:DETECT_WINDOWS]:
+        counted = 0
+        for audio, seconds in samples:
             # The language token comes before any text, so one new token is enough.
-            kwargs: dict[str, Any] = {"task": "transcribe", "max_new_tokens": 1}
-            # Longer audio with one new token never finishes: the pipeline cannot move past its first 30 s.
-            head = window_audio(audio, window)[: round(MAX_WINDOW_S * SAMPLE_RATE)]
-            language = language_code(self._generate(head, kwargs).language)
+            answer = self._generate(audio, {"task": "transcribe", "max_new_tokens": 1})
+            language = language_code(answer.language)
             if language:
-                votes[language] = votes.get(language, 0.0) + window[1] - window[0]
+                counted += 1
+                votes[language] = votes.get(language, 0.0) + seconds
+            if len(votes) == 1 and counted >= AGREEING_VOTES and sum(votes.values()) >= AGREEING_SPEECH_S:
+                break
         return votes
 
     def _run(
@@ -315,15 +403,26 @@ class OpenVinoTranscriber:
     def _pipeline(self) -> Any:
         with self._lock:
             if self._pipe is None:
-                if self._model_path is None:
-                    self._model_path = self._resolve_model(
-                        self._settings.openvino_model,
-                        self._settings.openvino_model_revision,
-                        self._download_progress,
-                    )
-                    self._download_progress = None
-                self._pipe, self.device = self._compile(self._model_path)
+                self._pipe, self.device = self._compile(self._fetch_model())
             return self._pipe
+
+    def _fetch_model_early(self, audio: np.ndarray) -> None:
+        """Voice detection takes a while on a long recording. When the model still has to be downloaded
+        and the start already has speech in it, the download comes first, so it is seen to move."""
+        if self._model_path is None and not self.model_presence().present:
+            if self._speech_regions(audio[: round(EARLY_SPEECH_S * SAMPLE_RATE)]):
+                self._fetch_model()
+
+    def _fetch_model(self) -> str:
+        with self._lock:
+            if self._model_path is None:
+                self._model_path = self._resolve_model(
+                    self._settings.openvino_model,
+                    self._settings.openvino_model_revision,
+                    self._download_progress,
+                )
+                self._download_progress = None
+            return self._model_path
 
     def _properties(self) -> dict[str, str]:
         if self._cache_dir is None:
@@ -355,7 +454,7 @@ class OpenVinoTranscriber:
 class PassCounter:
     """The pipeline's streamer for one long window: each call means one more pass decoded, so the
     track position moves on. Errors from reporting are kept for after the call, since raising inside
-    the pipeline would look like a device failure."""
+    the pipeline would look like a device failure; the answer True ends the call at once."""
 
     def __init__(self, window: Region, at_position: Callable[[float], None]) -> None:
         self._window = window
@@ -366,15 +465,16 @@ class PassCounter:
     def restart(self) -> None:
         self._passes = 0
 
-    def __call__(self, _text: str) -> None:
+    def __call__(self, _text: str) -> bool:
         if self._error is not None:
-            return
+            return True
         self._passes += 1
         start, end = self._window
         try:
             self._at_position(min(start + self._passes * PASS_ADVANCE_S, end))
         except Exception as exc:
             self._error = exc
+        return self._error is not None
 
     def raise_error(self) -> None:
         if self._error is not None:
@@ -393,6 +493,29 @@ def rising(on_progress: Progress) -> Progress:
             on_progress(fraction)
 
     return report
+
+
+def file_key(path: Path) -> FileKey:
+    stat = Path(path).stat()
+    return str(path), stat.st_mtime_ns, stat.st_size
+
+
+def detection_samples(audio: np.ndarray, windows: list[Region]) -> list[tuple[np.ndarray, float]]:
+    """The audio of the first windows and how long each window is, to detect the language from."""
+    # Longer audio with one new token never finishes: the pipeline cannot move past its first 30 s.
+    most = round(MAX_WINDOW_S * SAMPLE_RATE)
+    return [(window_audio(audio, w)[:most], w[1] - w[0]) for w in windows[:DETECT_WINDOWS]]
+
+
+def in_turn(heard: list[list[tuple[np.ndarray, float]]]) -> list[tuple[np.ndarray, float]]:
+    """The tracks' samples in turn, so that both are heard before detection can end early."""
+    return [sample for turn in zip_longest(*heard) for sample in turn if sample]
+
+
+def moved(segments: list[Segment], by_ms: int) -> list[Segment]:
+    if not by_ms:
+        return segments
+    return [replace(s, start_ms=s.start_ms + by_ms, end_ms=s.end_ms + by_ms) for s in segments]
 
 
 def window_audio(audio: np.ndarray, window: Region) -> np.ndarray:
@@ -601,15 +724,16 @@ def _lost_connection(error: BaseException) -> bool:
 
 
 class DownloadProgress:
-    """Bytes of the model on this PC over its whole size, from snapshot_download's own bar of bytes
-    written. The library updates it from its download threads, so a reporting error is kept for after
-    the call, as PassCounter does."""
+    """Bytes of the model on this PC over its whole size, from snapshot_download's own bars of bytes
+    written and received, whichever is ahead. The library updates it from its download threads, so a
+    reporting error is kept for after the call, as PassCounter does."""
 
     def __init__(self, report: Progress) -> None:
         self._report = report
         self._lock = threading.Lock()
         self._total = 0
         self._done = 0
+        self._received = 0
         self._error: Exception | None = None
 
     def plan(self, files: Any) -> None:
@@ -618,6 +742,7 @@ class DownloadProgress:
         with self._lock:
             self._total = sum(size for size, _ in sizes)
             self._done = sum(size for size, download in sizes if not download)
+            self._received = self._done
             self._send()
 
     def add(self, count: float) -> None:
@@ -626,11 +751,17 @@ class DownloadProgress:
             self._done += int(count)
             self._send()
 
+    def receive(self, count: float) -> None:
+        with self._lock:
+            self._received += int(count)
+            self._send()
+
     def _send(self) -> None:
         if self._error is not None or self._total <= 0:
             return
         try:
-            self._report(min(max(self._done / self._total, 0.0), 1.0))
+            written = min(max(self._done / self._total, 0.0), 1.0)
+            self._report(max(written, min(self._received / self._total, RECEIVED_MAX)))
         except Exception as exc:
             self._error = exc
 
@@ -645,17 +776,17 @@ class DownloadProgress:
 
     def bar_class(self, base: type) -> type:
         """A subclass of the hub's own tqdm, as snapshot_download's tqdm_class asks; it shows nothing."""
-        add = self.add
+        counters = {WRITTEN_BAR: self.add, RECEIVED_BAR: self.receive}
 
         class Bar(base):  # type: ignore[misc, valid-type]
             def __init__(self, *args: Any, **kwargs: Any) -> None:
-                self._counts = kwargs.get("name") == WRITTEN_BAR
+                self._count = counters.get(kwargs.get("name"))
                 kwargs["disable"] = True
                 super().__init__(*args, **kwargs)
 
             def update(self, n: float | None = 1) -> bool | None:
-                if self._counts and n:
-                    add(n)
+                if self._count is not None and n:
+                    self._count(n)
                 return super().update(n)
 
         return Bar

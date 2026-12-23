@@ -9,6 +9,13 @@
   margin-top: 0;
 }
 
+/* The date, versions and cost float beside a first heading. Where too little is left for its words, it
+   goes below them instead of breaking inside a word. */
+.prose > :is(h1, h2, h3, h4, h5, h6):first-child {
+  display: flow-root;
+  min-width: min(100%, 8em);
+}
+
 .prose h1,
 .prose h2 {
   margin: 28px 0 8px;

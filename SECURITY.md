@@ -25,6 +25,6 @@ from anywhere else.
 
 - The local service listens only on `127.0.0.1` and answers only requests that carry the token
   the app created when it started.
-- API keys are stored in Windows Credential Manager. The app never shows a saved key again and
+- API keys are stored in Windows Credential Manager, or on Linux in the desktop's password store. The app never shows a saved key again and
   never writes one to a log.
 - What leaves your PC, and when, is described in [PRIVACY.md](PRIVACY.md).

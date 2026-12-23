@@ -1,6 +1,7 @@
 """Fakes and helpers shared by the tests: no audio device, model or service is ever touched."""
 import shutil
 import threading
+import types
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,6 +43,9 @@ class FakeTranscriber:
 
     def model_presence(self):
         return ModelPresence(present=self.model_present, download_bytes=0 if self.model_present else 1000)
+
+    def download_model(self, on_progress=None):
+        pass
 
     def prepare(self, on_progress=None):
         pass
@@ -283,3 +287,13 @@ def queue_wav_meeting(deps, conn, *, title="Sync", space="work", seconds=0.1):
 
 def summary_count(conn, meeting_id):
     return conn.execute("SELECT COUNT(*) FROM summaries WHERE meeting_id = ?", (meeting_id,)).fetchone()[0]
+
+
+def keyring_errors(password_delete_error):
+    """The parts of keyring.errors the app uses, for a stand-in keyring module."""
+    return types.SimpleNamespace(
+        PasswordDeleteError=password_delete_error,
+        NoKeyringError=type("NoKeyringError", (RuntimeError,), {}),
+        KeyringLocked=type("KeyringLocked", (Exception,), {}),
+        InitError=type("InitError", (Exception,), {}),
+    )

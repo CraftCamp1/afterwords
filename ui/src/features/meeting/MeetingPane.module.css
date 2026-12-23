@@ -8,6 +8,7 @@
 }
 
 .scroll {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -138,6 +139,10 @@
   margin-top: 14px;
   font-size: var(--fs-meta-lg);
   color: var(--text);
+}
+
+.stop {
+  margin-top: 10px;
 }
 
 .failureActions {

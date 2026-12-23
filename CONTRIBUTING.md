@@ -13,14 +13,15 @@ few days.
 
 ## Set up
 
-You need Windows 10 or 11, [uv](https://docs.astral.sh/uv/), Node 24, and for the desktop shell Rust
-(stable, MSVC) with Visual Studio's C++ tools. The parts and how to run them:
+You need Windows 10 or 11, or Linux, with [uv](https://docs.astral.sh/uv/) and Node 24. The desktop
+shell also needs Rust (stable): on Windows the MSVC toolchain with Visual Studio's C++ tools, on Linux
+the packages that `ui/README.md` lists. The parts and how to run them:
 
 | Part | Folder | Guide |
 | --- | --- | --- |
 | Local service (Python) | `service/` | `service/README.md` |
 | Interface and desktop shell (React, Tauri) | `ui/` | `ui/README.md` |
-| Windows installer | `packaging/` | `packaging/README.md` |
+| Windows installer and Linux AppImage | `packaging/` | `packaging/README.md` |
 
 `npm run dev:mock` in `ui/` runs the interface with sample data and no service, which is enough for
 most interface changes.

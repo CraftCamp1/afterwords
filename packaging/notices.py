@@ -2,8 +2,9 @@
 
 Run with the bundled interpreter, so the metadata read is that of the tree being shipped:
     runtime/python.exe -I -B notices.py <runtime folder> <output file> [<VC++ runtime version>] [<ui folder>]
+    runtime/bin/python3 on Linux, with an empty VC++ runtime version
 
-With the ui folder, the Rust crates and npm packages compiled into afterwords.exe are added (needs cargo).
+With the ui folder, the Rust crates and npm packages compiled into the desktop app are added (needs cargo).
 """
 
 import json
@@ -17,7 +18,13 @@ LICENCE_NAME = re.compile(r"^(licen[cs]e|copying|notice|copyright|third[-_]party
 GPL = re.compile(r"\b(A?GPL|GNU (Affero )?General Public License)\b")
 LGPL = re.compile(r"\b(LGPL|GNU (Library|Lesser) General Public License)\b")
 CLASSIFIER = "License :: "
-NOT_TEXT = {".py", ".pyc", ".pyd", ".dll"}
+NOT_TEXT = {".py", ".pyc", ".pyd", ".dll", ".so"}
+WINDOWS = sys.platform == "win32"
+SITE = "Lib/site-packages" if WINDOWS else "lib/python3.13/site-packages"
+PYTHON_LICENCE = "LICENSE.txt" if WINDOWS else "lib/python3.13/LICENSE.txt"
+TARGET = "x86_64-pc-windows-msvc" if WINDOWS else "x86_64-unknown-linux-gnu"
+ONNXRUNTIME = "onnxruntime.dll" if WINDOWS else "libonnxruntime.so"
+APP = "afterwords.exe" if WINDOWS else "afterwords"
 
 # Built into python-build-standalone's runtime; their texts are published at these addresses.
 RUNTIME_LIBRARIES = [
@@ -30,6 +37,12 @@ RUNTIME_LIBRARIES = [
     ("Expat", "MIT", "https://github.com/libexpat/libexpat/blob/master/expat/COPYING"),
     ("bzip2", "bzip2-1.0.6", "included in the Python licence below"),
 ]
+if not WINDOWS:
+    RUNTIME_LIBRARIES += [
+        ("libedit", "BSD-3-Clause", "https://www.thrysoee.dk/editline/"),
+        ("ncurses", "X11", "https://invisible-island.net/ncurses/ncurses-license.html"),
+        ("libuuid", "BSD-3-Clause", "https://github.com/util-linux/util-linux/blob/master/libuuid/COPYING"),
+    ]
 
 
 def licence_of(dist: metadata.Distribution) -> str:
@@ -62,10 +75,10 @@ def folder_licence_files(folder: Path) -> list[Path]:
 
 
 def shell_crates(manifest: Path) -> list[tuple[str, str, str, Path]]:
-    """The Rust crates compiled into afterwords.exe: normal dependencies, without build-time macros."""
+    """The Rust crates compiled into the desktop app: normal dependencies, without build-time macros."""
     found = subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--locked", "--manifest-path", str(manifest),
-         "--filter-platform", "x86_64-pc-windows-msvc"],
+         "--filter-platform", TARGET],
         capture_output=True, check=True, encoding="utf-8",
     )
     data = json.loads(found.stdout)
@@ -117,7 +130,7 @@ def classify(licence: str) -> str | None:
 
 
 def main(runtime: Path, out: Path, vc_version: str = "", ui: Path | None = None) -> int:
-    site = runtime / "Lib" / "site-packages"
+    site = runtime / SITE
     dists = sorted(metadata.distributions(path=[str(site)]), key=lambda d: d.metadata["Name"].lower())
     rows = []
     texts: list[tuple[str, Path]] = []
@@ -138,7 +151,7 @@ def main(runtime: Path, out: Path, vc_version: str = "", ui: Path | None = None)
                 flags.append(f"LGPL text in {path.relative_to(site).as_posix()} ({name} {version})")
 
     silero = site / "meetingnotes" / "assets" / "silero_vad_v6.LICENSE.txt"
-    python_licence = runtime / "LICENSE.txt"
+    python_licence = runtime / PYTHON_LICENCE
     onnxruntime = Path(__file__).with_name("licenses") / "onnxruntime-LICENSE.txt"
     for required in (silero, python_licence, onnxruntime):
         if not required.is_file():
@@ -199,7 +212,7 @@ def main(runtime: Path, out: Path, vc_version: str = "", ui: Path | None = None)
     if shell:
         lines += [
             "",
-            "4. The desktop app (afterwords.exe)",
+            f"4. The desktop app ({APP})",
             "-----------------------------------",
             "Compiled into the app: the desktop shell's Rust crates and the interface's npm packages,",
             "including the Instrument Sans font (SIL Open Font License 1.1).",
@@ -210,10 +223,10 @@ def main(runtime: Path, out: Path, vc_version: str = "", ui: Path | None = None)
             lines += [f"{n:<{w}}  {v:<12}  {lic}" for n, v, lic, _ in parts]
     number = 5 if shell else 4
     lines += ["", f"{number}. Licence texts", "----------------"]
-    lines += ["", "== Python (runtime/LICENSE.txt) ==", ""]
+    lines += ["", f"== Python (runtime/{PYTHON_LICENCE}) ==", ""]
     lines.append(python_licence.read_text(encoding="utf-8", errors="replace").strip())
-    # sherpa-onnx-core ships ONNX Runtime as sherpa_onnx/lib/onnxruntime.dll without its licence file.
-    lines += ["", "== ONNX Runtime (sherpa_onnx/lib/onnxruntime.dll) ==", ""]
+    # sherpa-onnx-core ships ONNX Runtime without its licence file.
+    lines += ["", f"== ONNX Runtime (sherpa_onnx/lib/{ONNXRUNTIME}) ==", ""]
     lines.append(onnxruntime.read_text(encoding="utf-8").strip())
     for owner, path in texts:
         shown = path.relative_to(site) if path.is_relative_to(site) else Path(path.parent.name, path.name)

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { MAX_PICTURE_BYTES, toBase64, TOO_LARGE } from '../lib/pictures'
+import { toOffsetIso } from '../lib/dates'
 import { playWav } from '../lib/playClip'
 import { withChoices } from '../lib/compare'
 import { liveLink, type LiveLink } from '../lib/status'
@@ -41,12 +42,16 @@ import type {
   SeriesKind,
   Settings,
   SettingsPatch,
+  SpeechModelStatus,
   StandupUpdate,
   StateSnapshot,
 } from './types'
 
 export const keys = {
   state: ['state'] as const,
+  speechModel: ['speechModel'] as const,
+  // Not under 'engines', which is asked again after each change: this one asks the hosted service.
+  engineModels: (name: EngineName, baseUrl: string) => ['engineModels', name, baseUrl] as const,
   meetings: (query?: MeetingsQuery) => (query ? (['meetings', query] as const) : (['meetings'] as const)),
   search: (q: string, query: MeetingsQuery) => ['search', q, query] as const,
   meeting: (id: number) => ['meeting', id] as const,
@@ -87,6 +92,8 @@ export const keys = {
   restores: ['restore'] as const,
   restore: (folder: string) => ['restore', folder] as const,
   health: ['health'] as const,
+  usage: (since: string | null, until: string | null) => ['usage', since, until] as const,
+  meetingUsage: (id: number) => ['usage', 'meeting', id] as const,
   actionItems: (query?: ActionItemsQuery) => (query ? (['actionItems', query] as const) : (['actionItems'] as const)),
   people: ['people'] as const,
   retention: ['retention'] as const,
@@ -99,7 +106,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'export', 'pictures', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'people', 'retention', 'retentionPreview']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'export', 'pictures', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'people', 'usage', 'retention', 'retentionPreview']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -207,6 +214,23 @@ export function useSummaries(id: number, enabled: boolean) {
   })
 }
 
+/** The tokens and cost of everything engines wrote in a period. */
+export function useUsage(period: { since: Date | null; until: Date | null }) {
+  const since = period.since && toOffsetIso(period.since)
+  const until = period.until && toOffsetIso(period.until)
+  return useQuery({
+    queryKey: keys.usage(since, until),
+    queryFn: () => api((c) => c.GET('/usage', { params: { query: { since, until } } })),
+  })
+}
+
+export function useMeetingUsage(id: number) {
+  return useQuery({
+    queryKey: keys.meetingUsage(id),
+    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/usage', { params: { path: { meeting_id: id } } })),
+  })
+}
+
 export function useSummary(id: number, summaryId: number | null) {
   return useQuery({
     queryKey: keys.summary(id, summaryId ?? -1),
@@ -238,6 +262,53 @@ export function useSettings() {
 
 export function useEngines() {
   return useQuery({ queryKey: keys.engines, queryFn: () => api((c) => c.GET('/engines')), staleTime: 15_000 })
+}
+
+/** The service gives the list up to about 15 s, and a long one comes in several parts. */
+const ENGINE_MODELS_TIMEOUT_MS = 30_000
+
+/** What the engine's service offers. Sends it the stored key, so it is asked only on a person's action. */
+export function engineModels(status: EngineStatus) {
+  return {
+    queryKey: keys.engineModels(status.name, status.base_url ?? ''),
+    queryFn: () =>
+      api((c) =>
+        c.GET('/engines/{name}/models', {
+          params: { path: { name: status.name } },
+          fetch: timedFetch(ENGINE_MODELS_TIMEOUT_MS),
+        }),
+      ),
+    staleTime: 5 * 60_000,
+  }
+}
+
+export function useEngineModels(status: EngineStatus, enabled: boolean) {
+  return useQuery({ ...engineModels(status), enabled, refetchOnWindowFocus: false, refetchOnReconnect: false })
+}
+
+/** The speech model and its download from the setup page, asked each second while that runs. */
+export function useSpeechModel(enabled: boolean) {
+  const queryClient = useQueryClient()
+  const query = useQuery({
+    queryKey: keys.speechModel,
+    queryFn: () => api((c) => c.GET('/speech-model')),
+    enabled,
+    refetchInterval: ({ state }) => (state.data?.downloading ? 1000 : false),
+  })
+  const present = query.data?.present
+  useEffect(() => {
+    // Other places tell from the setup whether the first transcription still has it to download.
+    if (present) void queryClient.invalidateQueries({ queryKey: keys.setup })
+  }, [present, queryClient])
+  return query
+}
+
+export function useDownloadSpeechModel() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api((c) => c.POST('/speech-model/download')),
+    onSuccess: (status) => queryClient.setQueryData<SpeechModelStatus>(keys.speechModel, status),
+  })
 }
 
 export function useSetup() {
@@ -517,6 +588,15 @@ export function useRetryMeeting(id: number) {
   })
 }
 
+export function useStopTranscription(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api((c) => c.POST('/meetings/{meeting_id}/stop-transcription', { params: { path: { meeting_id: id } } })),
+    // Also after a refusal: it finished meanwhile, so the page is out of date.
+    onSettled: () => invalidateAfterJob(queryClient, id),
+  })
+}
+
 export function useRedoSummary(id: number) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -547,11 +627,11 @@ export function useEditSummary(id: number) {
 export function useAddSpeakerLabels(id: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ withSummary, otherVoices }: { withSummary: boolean; otherVoices: number | null }) =>
+    mutationFn: ({ withSummary, otherVoices, roomVoices }: { withSummary: boolean; otherVoices: number | null; roomVoices: number | null }) =>
       api((c) =>
         c.POST('/meetings/{meeting_id}/speaker-labels', {
           params: { path: { meeting_id: id } },
-          body: { with_summary: withSummary, other_voices: otherVoices },
+          body: { with_summary: withSummary, other_voices: otherVoices, room_voices: roomVoices },
         }),
       ),
     onSuccess: () => invalidateAfterJob(queryClient, id),
@@ -926,6 +1006,16 @@ export function useAddSpeaker(id: number) {
       void queryClient.invalidateQueries({ queryKey: keys.meeting(id) })
       void queryClient.invalidateQueries({ queryKey: keys.people })
     },
+  })
+}
+
+/** Says that a voice heard on the microphone is the user, who trades lines with it. */
+export function useSetOwnSpeaker(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (label: string) =>
+      api((c) => c.POST('/meetings/{meeting_id}/speakers/{label}/own', { params: { path: { meeting_id: id, label } } })),
+    onSuccess: () => invalidateContent(queryClient),
   })
 }
 

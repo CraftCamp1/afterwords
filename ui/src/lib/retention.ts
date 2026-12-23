@@ -1,5 +1,6 @@
 import type { RetentionRun, Settings } from '../api/types'
 import { formatDateTime } from './format'
+import { isLinux } from './system'
 
 export const MIN_DAYS = 7
 export const MAX_DAYS = 3650
@@ -48,7 +49,7 @@ export function lastRunText(run: RetentionRun | null | undefined, locale?: strin
     }.`
   }
   if (run.outcome === 'skipped_clock') {
-    return `Last run ${when}: nothing was changed, because the PC's clock looks wrong. Check the date and time in Windows settings.`
+    return `Last run ${when}: nothing was changed, because the PC's clock looks wrong. Check the date and time in ${isLinux() ? 'the system' : 'Windows'} settings.`
   }
   if (run.outcome === 'skipped_too_many') {
     return `Last run ${when}: ${run.archived} archived, nothing deleted, because the delete rule would delete ${

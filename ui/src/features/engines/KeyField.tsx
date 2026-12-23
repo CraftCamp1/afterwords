@@ -11,12 +11,16 @@ import controls from '../../styles/controls.module.css'
 import bar from '../meeting/MeetingTopBar.module.css'
 import fieldStyles from '../../components/Field.module.css'
 import styles from './Engines.module.css'
+import { keyStore } from '../../lib/system'
 
 interface Props {
   status: EngineStatus
   name: KeyEngineName
   /** Says it in the engine's live line; quiet when the text already shows next to the field. */
   announce: (text: string, failed?: boolean, quiet?: boolean) => void
+  /** A key was saved; the engine's status says where it belongs. */
+  onSaved: (status: EngineStatus) => void
+  onRemoved: () => void
 }
 
 type Focus = 'input' | 'replace' | null
@@ -25,7 +29,7 @@ type Focus = 'input' | 'replace' | null
  * Write-only: the key lives in this input's state until it is sent, and is never read back. It is
  * sent with a plain request, not a mutation, so no cache ever holds it.
  */
-export function KeyField({ status, name, announce }: Props) {
+export function KeyField({ status, name, announce, onSaved, onRemoved }: Props) {
   const queryClient = useQueryClient()
   const id = useId()
   const [value, setValue] = useState('')
@@ -57,14 +61,14 @@ export function KeyField({ status, name, announce }: Props) {
   const hintId = `${id}-hint`
   const errorId = `${id}-error`
   const hint = needsAddress
-    ? 'Set the address first: the key belongs to that address.'
+    ? 'Choose the service first: the key belongs to its address.'
     : name === 'openai' && status.host
       ? status.is_local
-        ? `Kept in Windows Credential Manager and sent only to ${status.host}. A server on this PC often needs no key.`
-        : `Kept in Windows Credential Manager and sent only to ${status.host}.`
+        ? `Kept in ${keyStore()} and sent only to ${status.host}. A server on this PC often needs no key.`
+        : `Kept in ${keyStore()} and sent only to ${status.host}.`
       : name === 'claude_api'
-        ? 'Kept in Windows Credential Manager and sent only to api.anthropic.com. Use a key made for this app alone, with a monthly spend limit in the Anthropic Console, so a leaked key costs no more than that. Delete it there when you stop using the app.'
-        : 'Kept in Windows Credential Manager and used only for this engine.'
+        ? `Kept in ${keyStore()} and sent only to api.anthropic.com. Use a key made for this app alone, with a monthly spend limit, and delete it in the Claude Console when you stop using the app.`
+        : `Kept in ${keyStore()} and used only for this engine.`
 
   const save = async (event: SubmitEvent) => {
     event.preventDefault()
@@ -78,7 +82,7 @@ export function KeyField({ status, name, announce }: Props) {
       setReplacing(false)
       focusNext.current = 'replace'
       storeEngine(queryClient, next)
-      announce('Key saved.')
+      onSaved(next)
     } catch (e) {
       const text = e instanceof ApiError ? (e.fields.key ?? e.message) : errorText(e)
       setError(text)
@@ -98,6 +102,7 @@ export function KeyField({ status, name, announce }: Props) {
       focusNext.current = 'input'
       storeEngine(queryClient, next)
       announce('Key removed.')
+      onRemoved()
     } catch (e) {
       setError(`Not removed: ${errorText(e)}`)
     } finally {

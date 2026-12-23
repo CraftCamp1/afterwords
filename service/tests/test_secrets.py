@@ -3,7 +3,10 @@ import types
 
 import pytest
 
+from fakes import keyring_errors
 from meetingnotes import secrets
+from meetingnotes.config import Settings
+from meetingnotes.engines import keys
 
 
 class PasswordDeleteError(Exception):
@@ -23,7 +26,7 @@ def store(monkeypatch):
     module.get_password = lambda service, name: saved.get((service, name))
     module.set_password = lambda service, name, value: saved.__setitem__((service, name), value)
     module.delete_password = delete_password
-    module.errors = types.SimpleNamespace(PasswordDeleteError=PasswordDeleteError)
+    module.errors = keyring_errors(PasswordDeleteError)
     monkeypatch.setitem(sys.modules, "keyring", module)
     return saved
 
@@ -78,3 +81,37 @@ def test_nothing_is_written_to_disk(store, tmp_path, monkeypatch):
     secrets.set_secret("k", "v")
     secrets.delete_secret("k")
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "name, text",
+    [
+        ("NoKeyringError", secrets.NO_STORE),
+        ("KeyringLocked", secrets.LOCKED),
+        ("InitError", secrets.LOCKED),
+    ],
+)
+def test_a_missing_or_locked_store_is_said_in_plain_words(store, monkeypatch, name, text):
+    module = sys.modules["keyring"]
+
+    def refuse(*args):
+        raise getattr(module.errors, name)("see https://pypi.org/project/keyring")
+
+    for function in ("get_password", "set_password", "delete_password"):
+        monkeypatch.setattr(module, function, refuse)
+    for use in (secrets.get_secret, secrets.delete_secret, lambda n: secrets.set_secret(n, "v")):
+        with pytest.raises(secrets.StoreUnavailableError) as caught:
+            use("k")
+        assert str(caught.value) == text
+    # What the engine cards and the key field show.
+    assert keys.key_state("claude_api", Settings()) == (False, text)
+    with pytest.raises(keys.KeyStoreError) as caught:
+        keys.save_key("claude_api", Settings(), "x" * 20)
+    assert str(caught.value) == text
+    # A moved address has no key to forget without a store; a locked one could still hold it.
+    before, after = (Settings(openai_base_url=f"http://127.0.0.1:{port}/v1") for port in (1234, 8080))
+    if text == secrets.NO_STORE:
+        keys.forget_moved_key(before, after)
+    else:
+        with pytest.raises(keys.KeyStoreError):
+            keys.forget_moved_key(before, after)

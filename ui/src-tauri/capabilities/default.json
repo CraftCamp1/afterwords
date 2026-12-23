@@ -20,6 +20,7 @@
     "allow-notes-flushed",
     "allow-pick-folder",
     "allow-pick-audio-file",
+    "allow-open-page",
     "allow-check-for-update",
     "allow-pending-update",
     "allow-install-update"

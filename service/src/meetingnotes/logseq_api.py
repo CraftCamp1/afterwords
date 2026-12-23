@@ -128,6 +128,8 @@ def read_token() -> str | None:
 
 def _store_error(what: str, exc: Exception) -> LogseqConfigError:
     # The class name only: a credential store's message could hold the value.
+    if isinstance(exc, secrets.StoreUnavailableError):
+        return LogseqConfigError(str(exc))
     name = type(exc).__name__
     log.warning("Logseq token not %s the credential store: %s", what, name)
     return LogseqConfigError(f"The Logseq token could not be {what} the credential store ({name}).")

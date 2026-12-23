@@ -191,28 +191,12 @@ h1 { max-width: 15ch; margin-inline: auto; font-size: clamp(40px, 6vw, 80px); li
   to { opacity: 1; transform: none; }
 }
 
-.steps { margin-top: clamp(96px, 13vw, 184px); }
-.feature { display: grid; grid-template-columns: 1fr 2.3fr; gap: 32px 56px; align-items: center; margin-top: clamp(56px, 8vw, 104px); }
+.features { margin-top: clamp(96px, 13vw, 184px); }
+.feature { display: grid; grid-template-columns: 1fr 2.3fr; gap: 32px 56px; align-items: center; margin-top: clamp(72px, 10vw, 136px); }
 .feature h3 { font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; }
 .feature p { margin-top: 14px; }
 .flip { grid-template-columns: 2.3fr 1fr; }
 .flip picture { order: -1; }
-
-/* Pinned: the three texts are a list on the left, and the picture of the current one is on the right.
-   The track's extra height is what you scroll through while the stage stands still. */
-.pinned .track { height: 340vh; }
-.pinned .stage { position: sticky; top: 73px; height: calc(100vh - 73px); display: grid; grid-template: 1fr auto auto auto 1fr / 1fr 2.3fr; column-gap: 56px; }
-.pinned .feature { display: contents; }
-.pinned .feature > div { grid-column: 1; padding-block: 16px; color: var(--muted); cursor: pointer; transition: color 300ms; }
-.pinned .feature:nth-child(1) > div { grid-row: 2; }
-.pinned .feature:nth-child(2) > div { grid-row: 3; }
-.pinned .feature:nth-child(3) > div { grid-row: 4; }
-.pinned .feature p { height: 0; margin: 0; overflow: clip; opacity: 0; transition: height 450ms cubic-bezier(0.23, 1, 0.32, 1), margin 450ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms; }
-.pinned .feature picture { grid-area: 1 / 2 / -1 / 3; align-self: center; justify-self: end; opacity: 0; transform: translateY(70px); transition: opacity 260ms, transform 0s 260ms; }
-.pinned .feature img { width: auto; max-width: 100%; max-height: calc(100vh - 150px); animation: none; }
-.pinned .now > div { color: var(--text); cursor: auto; }
-.pinned .now p { height: auto; margin-top: 12px; opacity: 1; transition-delay: 0s, 0s, 150ms; }
-.pinned .now picture { opacity: 1; transform: none; transition: opacity 400ms, transform 650ms cubic-bezier(0.23, 1, 0.32, 1); }
 
 .also { margin-block: clamp(96px, 13vw, 184px); }
 .also ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 44px 56px; margin-top: clamp(40px, 5vw, 64px); list-style: none; text-align: center; }

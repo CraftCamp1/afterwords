@@ -10,7 +10,7 @@ hand, by another PC or holding files the app did not write is never removed.
 
 Left out on purpose: the automatic database copies (backups/), compiled and downloaded models
 (openvino-cache, speaker-models, models), lock files and scratch files, the audio of a meeting still being
-recorded, and the keys, which stay in the Windows Credential Manager. Logs hold sizes, counts and our
+recorded, and the keys, which stay in the credential store. Logs hold sizes, counts and our
 own file names only."""
 import hashlib
 import json

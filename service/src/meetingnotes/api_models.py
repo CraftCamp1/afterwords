@@ -45,6 +45,7 @@ from meetingnotes.models import (
     Track,
 )
 from meetingnotes.speakers import check_token_format
+from meetingnotes.usage import Purpose
 
 # A space's key, as getSpaces lists them. It stays the same when the space is renamed.
 SpaceName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,40}$")]
@@ -200,13 +201,16 @@ class Job(BaseModel):
         " then."
         " Always sent",
     )
-    activity: Literal["downloading_speaker_model", "downloading_speech_model"] | None = Field(
+    activity: Literal[
+        "downloading_speaker_model", "downloading_speech_model", "preparing_transcription"
+    ] | None = Field(
         default=None,
         description="What the running step does now, when it is not its usual work: downloading_speaker_model"
         " while the label step fetches the speaker models once, downloading_speech_model while the transcribe"
         " step fetches the speech model once (progress is then the download's, and starts again from 0 for"
-        " the step's own work; while no bytes of the speech model are counted yet, progress_known is false)."
-        " Always sent",
+        " the step's own work; while no bytes of the speech model are counted yet, progress_known is false),"
+        " preparing_transcription while the transcribe step loads the speech model and finds the language"
+        " (progress_known is false). Always sent",
     )
     error: str | None
     attempts: int
@@ -215,6 +219,13 @@ class Job(BaseModel):
         None,
         description="Where this job sends the text, fixed when it was queued (and again by a retry):"
         " scheme://host:port. Null when not known",
+    )
+    can_stop: bool = Field(
+        default=False, description="Whether stopTranscription can stop this job now. Always sent"
+    )
+    stopped: bool = Field(
+        default=False,
+        description="A failed job that the person stopped (stopTranscription), not a fault. Always sent",
     )
     applies_choices: bool = Field(
         default=False,
@@ -248,6 +259,10 @@ class Meeting(BaseModel):
     labels_reason: str | None = Field(description="Why labelling was skipped or failed")
     other_voices: int | None = Field(
         default=None, description="How many people besides the person labelling looks for; null: it finds out"
+    )
+    room_voices: int | None = Field(
+        default=None,
+        description="How many people shared the person's microphone, besides them; null: labelling finds out",
     )
     # Fields added after the interface was built have defaults, so its existing mocks still type-check;
     # responses always carry them.
@@ -302,6 +317,59 @@ class Summary(BaseModel):
     )
 
 
+class UsageTotals(BaseModel):
+    """What the engines' answers used. cost_usd leaves out the answers whose price is not known, and the
+    tokens leave out answers that came without counts; unpriced and uncounted say how many those are."""
+
+    answers: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float = Field(description="US dollars, before tax")
+    estimated: int = Field(description="Answers whose cost is from the app's price list, so an estimate")
+    reported: int = Field(description="Answers whose cost the service gave itself")
+    local: int = Field(description="Answers from an engine on this PC, which cost nothing")
+    unpriced: int = Field(description="Answers from a service whose price the app does not know")
+    uncounted: int = Field(description="Answers without token counts")
+
+
+class ModelUsage(UsageTotals):
+    engine: str
+    engine_display_name: str | None = Field(description="The engine's name when it answered")
+    model: str
+
+
+class PurposeUsage(UsageTotals):
+    purpose: Purpose
+    runs: int = Field(
+        description="How many summaries, comparisons, questions or code insights; one can take several"
+        " answers, and a try that failed after an answer counts too"
+    )
+
+
+class Usage(BaseModel):
+    total: UsageTotals
+    models: list[ModelUsage] = Field(description="The most expensive first")
+    purposes: list[PurposeUsage]
+    first_at: datetime | None = Field(
+        description="When the first answer of all was counted, whatever the period; earlier ones, from"
+        " older versions of the app, are not known. Null when none was"
+    )
+    prices_checked: date = Field(description="The day the app's price list was compared with the services'")
+
+
+class SummaryUsage(UsageTotals):
+    summary_id: int
+
+
+class MeetingUsage(BaseModel):
+    total: UsageTotals = Field(description="Everything engines were asked about this meeting")
+    summaries: list[SummaryUsage] = Field(
+        description="Each summary version whose use was counted, with its title and the check against"
+        " earlier decisions. Versions edited by hand or from older versions of the app are left out"
+    )
+    prices_checked: date
+
+
 class LineRange(BaseModel):
     start: int
     end: int
@@ -333,6 +401,7 @@ class Speaker(BaseModel):
     display_name: str | None
     is_me: bool
     added: bool = Field(False, description="Added by hand, with no lines of their own in the transcript")
+    on_mic: bool = Field(False, description="Heard on the person's microphone: them or someone beside them")
 
 
 class MentionedLabel(BaseModel):
@@ -411,6 +480,11 @@ class MeetingPatch(Request):
     engine: EngineName | MISSING = MISSING
     label_speakers: bool | MISSING = Field(
         default=MISSING, description="Only until processing reaches the label step (label_speakers_editable)"
+    )
+    room_voices: Annotated[int, Field(ge=0, le=MAX_OTHER_VOICES)] | None | MISSING = Field(
+        default=MISSING,
+        description="How many people share the person's microphone, besides them; null lets labelling find"
+        " out. Only until processing reaches the label step",
     )
     archived: bool | MISSING = Field(
         default=MISSING,
@@ -753,7 +827,14 @@ class AddSpeakerLabels(Request):
         default=None,
         ge=1,
         le=MAX_OTHER_VOICES,
-        description="How many people besides the person were heard; null lets the labelling find out",
+        description="How many people besides the person were in the call; null lets the labelling find out",
+    )
+    room_voices: int | None = Field(
+        default=None,
+        ge=0,
+        le=MAX_OTHER_VOICES,
+        description="How many people shared the person's microphone, besides them; null lets the labelling"
+        " find out",
     )
 
 
@@ -837,6 +918,12 @@ class RecordingStatus(BaseModel):
         default=None,
         description="Set when the disk was low on space as this recording started: about how many minutes"
         " fit from its start. null when a long meeting fits",
+    )
+    live_transcript: Literal["off", "starting", "on", "ended"] = Field(
+        default="off",
+        description="The transcript while recording: off (turned off, or the speech model is not on this PC"
+        " yet), starting (no line yet), on, or ended (this PC did not keep up; the rest is transcribed"
+        " after the recording). Always sent",
     )
 
 
@@ -980,6 +1067,9 @@ class SettingsOut(BaseModel):
     )
     default_language: str
     transcriber: TranscriberName
+    live_transcript: bool = Field(
+        description="Transcribe a recording while it runs, as far as this PC keeps up (openvino only)"
+    )
     openvino_model: str
     openvino_model_revision: str
     openvino_device: str
@@ -1019,6 +1109,7 @@ class SettingsPatch(Request):
     )
     default_language: LanguageCode | MISSING = MISSING
     transcriber: TranscriberName | MISSING = MISSING
+    live_transcript: bool | MISSING = MISSING
     openvino_model: ModelRef | MISSING = MISSING
     openvino_model_revision: SettingText | MISSING = MISSING
     openvino_device: DeviceName | MISSING = MISSING
@@ -1099,7 +1190,7 @@ class AudioDevices(BaseModel):
     reason: str | None = Field(description="Why the list is empty, when available is false")
     mic: list[str]
     system: list[str]
-    mic_device: str = Field(description="The configured microphone; empty is the Windows default")
+    mic_device: str = Field(description="The configured microphone; empty is the default of the system")
     system_device: str
 
 
@@ -1163,7 +1254,7 @@ KeyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 
 
 class EngineKey(Request):
-    key: KeyText = Field(description="Write-only: kept in the Windows Credential Manager, never returned")
+    key: KeyText = Field(description="Write-only: kept in the credential store, never returned")
 
     @field_validator("key")
     @classmethod
@@ -1185,6 +1276,18 @@ class EnginePatch(Request):
     context_tokens: ContextTokens | MISSING = Field(default=MISSING, description="openai and ollama")
 
 
+class EngineModel(BaseModel):
+    id: str = Field(description="The value for the engine's model setting")
+    name: str
+    context_tokens: int | None = Field(description="The most the model reads at once, when known")
+    recommended: bool = Field(description="The one to suggest; at most one, listed first")
+
+
+class EngineModels(BaseModel):
+    models: list[EngineModel]
+    reason: str | None = Field(description="Why the models could not be listed, in one sentence")
+
+
 class EngineTest(BaseModel):
     ok: bool
     reason: str | None = Field(description="Why the test failed, in one sentence")
@@ -1202,6 +1305,14 @@ class SpeechModelStatus(BaseModel):
         " already there are skipped); 0 when present, null when the size is not known (a model other than"
         " the default)",
     )
+    downloading: bool = Field(
+        False, description="POST /speech-model/download is running; a transcription's own download is not"
+        " shown here"
+    )
+    progress: float | None = Field(
+        None, ge=0, le=1, description="How far that download is, null until the first bytes are counted"
+    )
+    error: str | None = Field(None, description="Why the last such download failed, in one sentence")
 
 
 class SetupStatus(BaseModel):
@@ -1249,7 +1360,7 @@ class SpeakersStatus(BaseModel):
 
 class SpeakersToken(Request):
     token: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)] = Field(
-        description="Write-only: stored in the Windows Credential Manager and never returned"
+        description="Write-only: stored in the credential store and never returned"
     )
 
     @field_validator("token")
@@ -1370,7 +1481,7 @@ class LogseqStatus(BaseModel):
 
 class LogseqToken(Request):
     token: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)] = Field(
-        description="Write-only: stored in the Windows Credential Manager and never returned"
+        description="Write-only: stored in the credential store and never returned"
     )
 
     @field_validator("token")

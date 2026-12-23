@@ -129,6 +129,23 @@ pub fn build(
     })
 }
 
+/// Whether something on this desktop shows tray icons. GNOME does only with an extension.
+#[cfg(target_os = "linux")]
+pub fn desktop_shows_icons() -> bool {
+    const WATCHER: &str = "org.kde.StatusNotifierWatcher";
+    let ask = || -> zbus::Result<bool> {
+        let bus = zbus::blocking::connection::Builder::session()?
+            .method_timeout(std::time::Duration::from_secs(2))
+            .build()?;
+        zbus::blocking::Proxy::new(&bus, WATCHER, "/StatusNotifierWatcher", WATCHER)?
+            .get_property("IsStatusNotifierHostRegistered")
+    };
+    ask().unwrap_or_else(|e| {
+        log::info!("no tray on this desktop: {e}");
+        false
+    })
+}
+
 /// While quitting: say so in the tooltip; None hands the tray back to `update`.
 pub fn set_busy(app: &AppHandle, message: Option<&str>) {
     let Some(tray) = app.try_state::<Tray>() else {

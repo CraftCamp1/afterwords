@@ -9,13 +9,13 @@ import ctypes
 import logging
 import time
 from collections import deque
-from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
 from meetingnotes.config import Settings
 from meetingnotes.recorder.core import DeviceLost
+from meetingnotes.recorder.devices import DeviceList
 
 log = logging.getLogger(__name__)
 
@@ -26,12 +26,6 @@ _E_RENDER, _E_CAPTURE, _E_MULTIMEDIA = 0, 1, 1
 _CLSID_ENUMERATOR = "{BCDE0395-E52F-467C-8E3D-C4579291692E}"
 _IID_ENUMERATOR = "{A95664D2-9614-4F35-A746-DE8DB63617E6}"
 _PVOID = ctypes.POINTER(ctypes.c_void_p)
-
-
-@dataclass(frozen=True)
-class DeviceList:
-    mic: list[str]
-    system: list[str]
 
 
 class PortAudioHost:

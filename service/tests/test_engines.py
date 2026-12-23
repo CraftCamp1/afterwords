@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from meetingnotes.config import Settings
-from meetingnotes.engines import ENGINE_NAMES, EngineConfigError, EngineError, get_engine
+from meetingnotes.engines import ENGINE_NAMES, AnswerCutOff, EngineConfigError, EngineError, get_engine
 from meetingnotes.engines.ollama import OllamaEngine, check_loopback_url
 
 
@@ -263,3 +263,15 @@ def test_ollama_keeps_room_for_a_long_answer_when_asked():
         engine.complete("s", "x" * limit, max_output_tokens=4096)
     assert len(seen) == 1
     assert ollama(lambda r: ok_reply(), num_ctx=4096).input_limit(4096) == 0
+
+
+def test_ollama_refuses_an_answer_cut_off_at_the_length_limit():
+    reply = {
+        "model": "m",
+        "message": {"role": "assistant", "content": "It was decided to"},
+        "done": True,
+        "done_reason": "length",
+    }
+    with pytest.raises(AnswerCutOff, match="cut off") as info:
+        ollama(lambda r: httpx.Response(200, json=reply)).complete("s", "u", max_output_tokens=4)
+    assert "decided" not in str(info.value)

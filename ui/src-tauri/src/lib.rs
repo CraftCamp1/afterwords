@@ -1,8 +1,11 @@
 mod api;
+#[cfg(target_os = "linux")]
+mod appimage;
 mod config;
 mod dialog;
 mod job;
 mod lifecycle;
+mod pages;
 mod service;
 mod service_log;
 mod token;
@@ -121,6 +124,12 @@ fn open_main(app: AppHandle) {
     show_main(&app);
 }
 
+/// Opens a page of a known service in the person's browser; the window itself goes nowhere.
+#[tauri::command]
+async fn open_page(page: String) -> Result<(), String> {
+    pages::open(&page)
+}
+
 /// Looks for a newer release on GitHub now.
 #[tauri::command]
 async fn check_for_update(app: AppHandle) -> Result<update::UpdateInfo, String> {
@@ -184,6 +193,7 @@ pub fn run() {
             pick_folder,
             pick_audio_file,
             open_main,
+            open_page,
             check_for_update,
             pending_update,
             install_update
@@ -196,7 +206,7 @@ pub fn run() {
         .on_window_event(|window, event| match (window.label(), event) {
             (MAIN, WindowEvent::CloseRequested { api, .. }) => {
                 api.prevent_close();
-                hide_to_tray(window.app_handle());
+                close_main(window.app_handle());
             }
             (MAIN, WindowEvent::Focused(true)) => {
                 // Windows are closed off the event loop's own thread.
@@ -373,7 +383,14 @@ fn update_and_restart(app: &AppHandle) {
     log::logger().flush();
     match update::install(&pending, &bytes) {
         // Reached only where the installer does not end the app itself (not on Windows).
-        Ok(()) => app.restart(),
+        Ok(()) => {
+            #[cfg(target_os = "linux")]
+            if appimage::start_after_exit() {
+                app.exit(0);
+                return;
+            }
+            app.restart()
+        }
         Err(message) => {
             if let Some(tray) = &tray {
                 tray.set_visible(true);
@@ -540,10 +557,36 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+fn hide_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN)
+        && let Err(e) = window.hide()
+    {
+        log::warn!("could not hide the window: {e}");
+    }
+}
+
 /// A "please wait" screen in the window while quitting takes time; None removes it.
 fn busy(app: &AppHandle, message: Option<&str>) {
     let _ = app.emit_to(MAIN, "shell-busy", message);
     tray::set_busy(app, message);
+}
+
+/// Closing the window hides it to the tray. Some Linux desktops show no tray icons: a hidden app
+/// could then not be ended, so there closing means Quit.
+fn close_main(app: &AppHandle) {
+    #[cfg(target_os = "linux")]
+    {
+        let app = app.clone();
+        thread::spawn(move || {
+            if tray::desktop_shows_icons() {
+                hide_to_tray(&app);
+            } else {
+                quit(&app);
+            }
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    hide_to_tray(app);
 }
 
 fn hide_to_tray(app: &AppHandle) {
@@ -552,10 +595,8 @@ fn hide_to_tray(app: &AppHandle) {
     };
     let mut state = lifecycle::load_state(&shell.state_file);
     let action = lifecycle::on_close(state.told_about_tray);
-    if action.hide
-        && let Some(window) = app.get_webview_window(MAIN)
-    {
-        let _ = window.hide();
+    if action.hide {
+        hide_main(app);
     }
     if action.tell_user {
         notify(
@@ -671,6 +712,9 @@ fn quit(app: &AppHandle) {
     }
     if try_quit(app, &shell) {
         log::info!("quitting");
+        // Notes are saved and every question is answered: the window goes at once, and the service
+        // stops behind it. The message is for a window opened again meanwhile.
+        hide_main(app);
         busy(app, Some("Closing AfterWords…"));
         shell.service.stop(service::STOP_WAIT);
         app.exit(0);

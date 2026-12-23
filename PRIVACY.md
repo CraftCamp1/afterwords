@@ -12,14 +12,18 @@ nothing from it: no meetings, no statistics, no crash reports.
   meeting into "Speaker 1", "Speaker 2" and so on. No voice profile is kept, and nothing about a voice
   is carried from one meeting to the next.
 - Your notes, transcripts, summaries, action items, the search index and the settings, in one folder
-  (`%LOCALAPPDATA%\MeetingNotes`).
-- Keys, in Windows Credential Manager. They stay there after uninstalling: remove them in Settings
-  first, or delete the `MeetingNotes` entries in Credential Manager.
+  (`%LOCALAPPDATA%\MeetingNotes`, on Linux `~/.local/share/MeetingNotes`).
+- What each answer from a summary engine used: the time, the model, the number of tokens and the cost. It
+  holds no meeting text. It stays when a meeting is deleted, no longer linked to it, so the totals stay
+  right.
+- Keys, in Windows Credential Manager, or on Linux in the desktop's password store. They stay there after
+  uninstalling: remove them in Settings first, or delete the `MeetingNotes` entries there.
 
 The app does not encrypt these files itself. Anyone who can sign in to your Windows account, or who
 gets hold of the disk, can read them. Turn on device encryption (Settings > Privacy & security >
 Device encryption) or, on Windows Pro, BitLocker (Control Panel > BitLocker Drive Encryption), so a
-lost or stolen PC does not expose your meetings.
+lost or stolen PC does not expose your meetings. On Linux, disk encryption is chosen when the system is
+installed.
 
 ## Leaves your PC, and when
 
@@ -29,7 +33,8 @@ lost or stolen PC does not expose your meetings.
 | The new summary, as text | The summary engine you chose | Right after it is written, to give a recording you have not named a title |
 | Your question, earlier questions and answers, your notes, the summary and the transcript (or parts of it), as text | The summary engine you chose | When you ask a question about a meeting |
 | Pieces of code from folders you linked, and the summary | The summary engine you chose | Only when you press "Write code insights" |
-| A request for the speech model files | Hugging Face | Once, the first time a meeting is transcribed |
+| Your engine key, to ask which models it can use, with no meeting text | The summary engine you chose | When you save the key, and when you open the list of models |
+| A request for the speech model files | Hugging Face | Once, when you choose Download now in the setup or the first time a meeting is transcribed |
 | A request for the speaker model files | GitHub | Once, the first time you use "Label speakers" |
 | A request for the latest version number, and the installer when you choose Restart and update | GitHub | Once a day while the app runs, and when you press Check for updates |
 | Pages you export, and backups (which include the audio) | The folder or Logseq graph you chose, which may be a shared or synced drive | When you export or back up, and by itself on the backup schedule (weekly unless you change it) |

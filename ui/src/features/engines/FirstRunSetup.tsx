@@ -4,18 +4,19 @@ import { useCompleteSetup, useEngines } from '../../api/queries'
 import type { EngineName, SetupStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { cx } from '../../lib/cx'
-import { ENGINE_ORDER, engineName, findEngine } from '../../lib/engines'
-import { speechDownloadNote } from '../../lib/speechModel'
+import { choiceName, ENGINE_ORDER, findEngine } from '../../lib/engines'
 import controls from '../../styles/controls.module.css'
 import page from '../settings/SettingsPage.module.css'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineLines, EngineSetup } from './EngineSetup'
+import { SpeechModelDownload } from './SpeechModelDownload'
 import styles from './FirstRun.module.css'
+import { keyStore } from '../../lib/system'
 
 const NEEDS: Record<EngineName, string> = {
   claude_api: 'Needs your own Claude API key.',
-  openai: "Needs the service's address and model, and usually a key.",
-  ollama: 'Needs a separate install: Ollama, running on this PC with a model pulled.',
+  openai: 'OpenAI, OpenRouter, Groq, Mistral or a program on this PC. Most need a key.',
+  ollama: 'Free, and needs no key. Needs a separate install and a fairly powerful PC.',
 }
 
 interface Props {
@@ -40,9 +41,8 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
   const heading = useRef<HTMLHeadingElement>(null)
   const id = useId()
   const status = findEngine(engines, chosen)
-  const name = engineName(chosen, status)
+  const name = choiceName(chosen, status)
   const blocked = !status?.usable || complete.isPending
-  const speechNote = speechDownloadNote(setup)
 
   useEffect(() => heading.current?.focus(), [])
 
@@ -60,7 +60,6 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
             Meetings are transcribed on this PC. An engine then writes the summary from the transcript and your notes.
             Pick one and set it up; you can change it later in Settings.
           </p>
-          {speechNote && <p className={styles.intro}>{speechNote}</p>}
           <p className={styles.intro}>
             <strong>Before you record:</strong> tell the other participants that the meeting is recorded. For work
             meetings, and for meetings with people outside your organisation, check what your employer allows,
@@ -89,7 +88,7 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
                     }}
                   />
                   <span id={nameId} className={styles.choiceName}>
-                    {engineName(engine, s)}
+                    {choiceName(engine, s)}
                   </span>
                   <span id={textId} className={styles.choiceText}>
                     <EngineLines status={s} />
@@ -108,6 +107,8 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
               <EngineSetup key={chosen} status={status} />
             </section>
           )}
+
+          <SpeechModelDownload setup={setup} />
 
           <div className={styles.finish}>
             {/* aria-disabled, not disabled: the button stays focusable, so its note can be reached. */}
@@ -137,7 +138,7 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
             )}
           </div>
           <p className={styles.keys}>
-            Keys are kept in Windows Credential Manager on this PC. Nothing is shared with anyone else who uses the app.
+            Keys are kept in {keyStore()} on this PC. Nothing is shared with anyone else who uses the app.
           </p>
         </div>
       </div>

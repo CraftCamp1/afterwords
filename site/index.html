@@ -18,7 +18,6 @@
     <link rel="stylesheet" href="style.css" />
     <script src="release.js" defer></script>
     <script src="speech.js" type="module"></script>
-    <script src="steps.js" type="module"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to the content</a>
@@ -85,9 +84,9 @@
         <h2>Talk now, read later</h2>
         <p class="lead">
           Start a recording and hold the meeting as usual. AfterWords hears your microphone and the sound your
-          PC plays, so it should work with Teams, Zoom and Google Meet. When you stop, it writes the transcript
-          and the summary. Claude can write the summary, or a free model on your own PC, or another engine you
-          choose.
+          PC plays, so it should work with Teams, Zoom and Google Meet. The transcript is written
+          while you talk, about half a minute behind, and the summary when you stop. Claude can write the
+          summary, or a free model on your own PC, or another engine you choose.
         </p>
       </section>
       <figure class="wrap shot">
@@ -99,60 +98,56 @@
         </picture>
       </figure>
 
-      <!-- On a wide screen steps.js keeps this in place and changes the picture while you scroll. -->
-      <section class="steps" id="features">
-        <h2 class="wrap">Useful long after the meeting</h2>
-        <div class="track">
-          <div class="wrap stage">
-          <article class="feature">
-            <div>
-              <h3>“Didn’t we decide this already?”</h3>
-              <p>
-                Meetings that belong together share a decision log. New decisions go in by themselves. When a later
-                meeting changes or drops one, you confirm it, and the log keeps what was agreed before, when, and in
-                which meeting. Export it to Word, Markdown or PDF for people who weren’t there.
-              </p>
-            </div>
-            <picture>
-              <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/decision-log-phone-dark.webp" width="1380" height="1400" />
-              <source media="(max-width: 700px)" srcset="images/decision-log-phone-light.webp" width="1380" height="1400" />
-              <source media="(prefers-color-scheme: dark)" srcset="images/decision-log-dark.webp" />
-              <img src="images/decision-log-light.webp" width="1776" height="1244" loading="lazy" alt="A decision log. The release ships in March is marked as changed once, with its history: agreed for February in November, changed in December. Another decision is dropped, and a third still stands." />
-            </picture>
-          </article>
+      <section class="wrap features" id="features">
+        <h2>Useful long after the meeting</h2>
 
-          <article class="feature flip">
-            <div>
-              <h3>One list of what people said they would do</h3>
-              <p>
-                Action items from every meeting land on one page, with who took them and when they are due.
-              </p>
-            </div>
-            <picture>
-              <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/action-items-phone-dark.webp" width="1212" height="1444" />
-              <source media="(max-width: 700px)" srcset="images/action-items-phone-light.webp" width="1212" height="1444" />
-              <source media="(prefers-color-scheme: dark)" srcset="images/action-items-dark.webp" />
-              <img src="images/action-items-light.webp" width="1976" height="1282" loading="lazy" alt="The Action items page, with tasks grouped as overdue, later and no date." />
-            </picture>
-          </article>
-
-          <article class="feature">
-            <div>
-              <h3>Two people took notes, and they disagree</h3>
-              <p>
-                Paste in a colleague's notes and AfterWords shows where they differ from yours, with what was said
-                in the recording. You choose what is right, and get one combined summary.
-              </p>
-            </div>
-            <picture>
-              <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/differences-phone-dark.webp" width="1320" height="946" />
-              <source media="(max-width: 700px)" srcset="images/differences-phone-light.webp" width="1320" height="946" />
-              <source media="(prefers-color-scheme: dark)" srcset="images/differences-dark.webp" />
-              <img src="images/differences-light.webp" width="1432" height="892" loading="lazy" alt="The Differences tab: you wrote six weeks, a colleague wrote four weeks, and the recording supports four." />
-            </picture>
-          </article>
+        <article class="feature">
+          <div>
+            <h3>“Didn’t we decide this already?”</h3>
+            <p>
+              Meetings that belong together share a decision log. New decisions go in by themselves. When a later
+              meeting changes or drops one, you confirm it, and the log keeps what was agreed before, when, and in
+              which meeting. Export it to Word, Markdown or PDF for people who weren’t there.
+            </p>
           </div>
-        </div>
+          <picture>
+            <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/decision-log-phone-dark.webp" width="1380" height="1400" />
+            <source media="(max-width: 700px)" srcset="images/decision-log-phone-light.webp" width="1380" height="1400" />
+            <source media="(prefers-color-scheme: dark)" srcset="images/decision-log-dark.webp" />
+            <img src="images/decision-log-light.webp" width="1776" height="1244" loading="lazy" alt="A decision log. The release ships in March is marked as changed once, with its history: agreed for February in November, changed in December. Another decision is dropped, and a third still stands." />
+          </picture>
+        </article>
+
+        <article class="feature flip">
+          <div>
+            <h3>One list of what people said they would do</h3>
+            <p>
+              Action items from every meeting land on one page, with who took them and when they are due.
+            </p>
+          </div>
+          <picture>
+            <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/action-items-phone-dark.webp" width="1212" height="1440" />
+            <source media="(max-width: 700px)" srcset="images/action-items-phone-light.webp" width="1212" height="1440" />
+            <source media="(prefers-color-scheme: dark)" srcset="images/action-items-dark.webp" />
+            <img src="images/action-items-light.webp" width="1976" height="1278" loading="lazy" alt="The Action items page, with tasks grouped as overdue, later and no date." />
+          </picture>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>Two people took notes, and they disagree</h3>
+            <p>
+              Paste in a colleague's notes and AfterWords shows where they differ from yours, with what was said
+              in the recording. You choose what is right, and get one combined summary.
+            </p>
+          </div>
+          <picture>
+            <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/differences-phone-dark.webp" width="1320" height="946" />
+            <source media="(max-width: 700px)" srcset="images/differences-phone-light.webp" width="1320" height="946" />
+            <source media="(prefers-color-scheme: dark)" srcset="images/differences-dark.webp" />
+            <img src="images/differences-light.webp" width="1432" height="892" loading="lazy" alt="The Differences tab: you wrote six weeks, a colleague wrote four weeks, and the recording supports four." />
+          </picture>
+        </article>
       </section>
 
       <section class="wrap also">
@@ -163,7 +158,7 @@
           <li><b>Search everything</b> Transcripts, summaries and notes from all your meetings.</li>
           <li><b>Take it with you</b> Word, PDF, Markdown, Obsidian and Logseq.</li>
           <li><b>Notes without a recording</b> Write your own, with screenshots in them.</li>
-          <li><b>Find it in the code</b> Link a folder with code, and see the places a meeting talked about.</li>
+          <li><b>Find it in the code</b> Link a folder with code under Settings, and see the places a meeting talked about.</li>
         </ul>
       </section>
 
@@ -204,7 +199,8 @@
                   <tr><th scope="row">Transcript and notes, as text, with the meeting’s title, date and length</th><td>The engine you chose. With Ollama on your PC, nowhere</td><td>When a summary, a title or a comparison is written, and when you ask a question</td></tr>
                   <tr><th scope="row">Pieces of code from folders you linked, with the summary</th><td>The engine you chose</td><td>Only when you press “Write code insights”</td></tr>
                   <tr><th scope="row">Exports and backups</th><td>The folder you picked. Backups include the audio</td><td>When you export, and on the backup schedule</td></tr>
-                  <tr><th scope="row">A request for the speech model</th><td>Hugging Face</td><td>Once, before your first transcript</td></tr>
+                  <tr><th scope="row">Your engine key, to ask which models it can use</th><td>The engine you chose</td><td>When you save the key, and when you open the list of models</td></tr>
+                  <tr><th scope="row">A request for the speech model</th><td>Hugging Face</td><td>Once, during the setup or before your first transcript</td></tr>
                   <tr><th scope="row">A request for the speaker model</th><td>GitHub</td><td>Once, if you use “Label speakers”</td></tr>
                   <tr><th scope="row">A check for a new version</th><td>GitHub</td><td>Once a day while the app is open</td></tr>
                 </tbody>
@@ -277,7 +273,7 @@
               <summary>Claude: quickest to set up, you pay for what you use</summary>
               <ol>
                 <li>Make an account at <a href="https://platform.claude.com">platform.claude.com</a> and add credit under Billing.</li>
-                <li>Under Limits, set a monthly spend limit, so a leaked key can’t cost more than that.</li>
+                <li>Under Spend limits, set a monthly limit, so a leaked key can’t cost more than that.</li>
                 <li>Under API keys, create a key and copy it.</li>
                 <li>In AfterWords, choose <b>Claude (API key)</b> and paste it.</li>
               </ol>
@@ -287,15 +283,15 @@
               <p>It is slower, and it needs a strong PC.</p>
               <ol>
                 <li>Install Ollama from <a href="https://ollama.com">ollama.com</a> and start it.</li>
-                <li>In a terminal, get a model, for example <code>ollama pull qwen3:14b</code>.</li>
-                <li>In AfterWords, choose <b>Ollama on this PC</b> and type the model’s name.</li>
+                <li>In Ollama, choose a model, for example <code>qwen3:14b</code>, and send it any message to download it.</li>
+                <li>In AfterWords, choose <b>Ollama on this PC</b> and pick the model.</li>
               </ol>
             </details>
             <details>
               <summary>OpenAI, Mistral, Groq and similar</summary>
               <p>
-                Choose the OpenAI-compatible engine. Buttons fill in the address of the common services. You add
-                a model and, for most of them, a key.
+                Choose <b>OpenAI or another service</b> and then the service. The app shows the steps to a key and
+                lets you pick a model from a list.
               </p>
             </details>
           </li>
@@ -326,7 +322,7 @@
         <div class="folds">
           <details>
             <summary>What does it cost?</summary>
-            <p>The app is free. An online engine charges you for what you use, and Ollama on your own PC costs nothing.</p>
+            <p>The app is free. An online engine charges you for what you use, and AfterWords shows about what each summary cost. Ollama on your own PC costs nothing.</p>
           </details>
           <details>
             <summary>Does it work with Teams, Zoom and Google Meet?</summary>
@@ -342,7 +338,7 @@
           </details>
           <details>
             <summary>How fast is it?</summary>
-            <p>That depends on your PC. It is fastest with Intel graphics, and it hasn’t been tried on other hardware yet.</p>
+            <p>That depends on your PC. It is fastest with Intel graphics. A PC that can’t keep up during the meeting writes the rest afterwards.</p>
           </details>
           <details>
             <summary>Can I use it at work?</summary>
@@ -358,7 +354,7 @@
           </details>
           <details>
             <summary>Is there a Mac or Linux version?</summary>
-            <p>No, only Windows 10 and 11.</p>
+            <p>There is a test version for Linux, for systems at least as new as Ubuntu 24.04. The <a href="https://github.com/miapb/afterwords#linux-test-version">project page</a> has the steps. There is no Mac version yet.</p>
           </details>
           <details>
             <summary>Who makes it?</summary>

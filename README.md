@@ -4,7 +4,7 @@
 [![Security](https://github.com/miapb/afterwords/actions/workflows/security.yml/badge.svg?branch=dev)](https://github.com/miapb/afterwords/actions/workflows/security.yml)
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
 
-A Windows desktop app that records a meeting, transcribes it on your PC and writes a summary with
+A desktop app for Windows, with a test version for Linux, that records a meeting, transcribes it on your PC and writes a summary with
 action items. You can also take notes without recording, compare your notes with the recording, ask
 questions about a meeting and search across all of them.
 
@@ -13,22 +13,25 @@ app: each person has their own database and their own engine key.
 
 ![A meeting in AfterWords, with sample data](docs/images/meeting.png)
 
-How to use it is in [GUIDE.md](GUIDE.md).
+The [download page](https://miapb.github.io/afterwords/) shows what it does and how to get started. How
+to use it is in [GUIDE.md](GUIDE.md).
 
 ## What you need
 
-- Windows 10 or 11, 64-bit.
+- Windows 10 or 11, 64-bit. Or, to try the test version, Linux on a 64-bit Intel or AMD processor, at
+  least as new as Ubuntu 24.04, Fedora 40 or Debian 13, with PipeWire or PulseAudio (they all have one).
 - About 450 MB for the app and about 830 MB for the speech model, which is downloaded the first time
   you record or transcribe.
 - A microphone. The other participants are recorded from the computer's own audio, so no meeting bot
   joins the call.
 - One summary engine, see below.
 
-There is no Mac or Linux version.
+There is no Mac version yet.
 
 ## Install
 
 1. Download `AfterWords_<version>_x64-setup.exe` from the
+   [download page](https://miapb.github.io/afterwords/) or the
    [latest release](https://github.com/miapb/afterwords/releases/latest).
 2. Optional but recommended: check that the file is the one the release built (see below).
 3. Run the installer. It installs for your user only and needs no administrator rights, and nothing
@@ -39,20 +42,35 @@ There is no Mac or Linux version.
 5. Start the app and choose a summary engine on the first screen. You can change it later in Settings.
    [GUIDE.md](GUIDE.md#before-the-first-meeting-a-summary-engine) has the steps for each engine.
 
+### Linux (test version)
+
+It has been tried with test tones on a virtual screen, not yet with real meetings on many computers.
+Please [say how it goes](https://github.com/miapb/afterwords/issues).
+
+1. Download `AfterWords_<version>_amd64.AppImage` from the
+   [latest release](https://github.com/miapb/afterwords/releases/latest) and put it where it can stay,
+   such as a folder `Applications` in your home folder. Updates replace that file.
+2. Allow it to run: right-click the file, Properties, and turn on "Executable as Program", or
+   `chmod +x AfterWords_*.AppImage`.
+3. Open it. Nothing is installed, and removing the app is deleting the file.
+
+Keys need a password store: GNOME Keyring, KWallet or KeePassXC. On GNOME, which shows no tray icons by
+itself, closing the window quits the app.
+
 ### Check the download
 
-Each release lists the installer's SHA-256 in `SHA256SUMS.txt`. In PowerShell, in the folder you
-downloaded to:
+Each release lists the SHA-256 of its files in `SHA256SUMS.txt`. On Linux, with both files in the same
+folder, run `sha256sum --ignore-missing -c SHA256SUMS.txt`. In PowerShell, in the folder you downloaded to:
 
 ```
-Get-FileHash .\AfterWords_0.2.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\AfterWords_0.3.0_x64-setup.exe -Algorithm SHA256
 ```
 
 The `Hash` it prints must match the hash in `SHA256SUMS.txt` (upper or lower case does not matter).
 Or let PowerShell compare them, with both files in the same folder:
 
 ```
-(Get-FileHash .\AfterWords_0.2.0_x64-setup.exe).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
+(Get-FileHash .\AfterWords_0.3.0_x64-setup.exe).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
 ```
 
 It prints `True` when they match. The installer is built by GitHub Actions
@@ -60,7 +78,7 @@ from the tagged code, and the build is attested, so with the [GitHub CLI](https:
 `gh auth login`, you can also check where it came from:
 
 ```
-gh attestation verify .\AfterWords_0.2.0_x64-setup.exe --repo miapb/afterwords
+gh attestation verify .\AfterWords_0.3.0_x64-setup.exe --repo miapb/afterwords
 ```
 
 ## Summary engines
@@ -71,12 +89,12 @@ your notes, and the app shows where that text goes before it is sent.
 | Engine | Where the text goes | What you need |
 | --- | --- | --- |
 | Claude (API key) | Anthropic | Your own API key |
-| OpenAI-compatible service, such as OpenAI, OpenRouter, Groq, Mistral or LM Studio | The address you enter, or the one a button fills in | Its address, a model and, if it needs one, a key |
+| OpenAI-compatible service, such as OpenAI, OpenRouter, Groq, Mistral or LM Studio | The service you choose, or the address you enter | A key from that service; LM Studio needs none |
 | Ollama on this PC | Stays on this PC | Ollama installed separately, and a model |
 
 Keys are kept in Windows Credential Manager, never in a file. With no Claude key saved, the app uses
 the key in the `ANTHROPIC_API_KEY` environment variable, if there is one (set it before starting the
-app). Use a key made for AfterWords alone, with a monthly spend limit in the Anthropic Console, so a
+app). Use a key made for AfterWords alone, with a monthly spend limit in the Claude Console, so a
 leaked key costs no more than that. Delete it there when you stop using the app.
 
 ## Before you record
@@ -96,6 +114,9 @@ leaked key costs no more than that. Delete it there when you stop using the app.
 | Speech model | `%USERPROFILE%\.cache\huggingface\hub\models--OpenVINO--whisper-large-v3-turbo-int8-ov` |
 | Keys | Windows Credential Manager |
 
+On Linux the first is `~/.local/share/MeetingNotes`, the second is under `~/.cache/huggingface/hub`, and
+keys are in the desktop's password store.
+
 Uninstalling removes the app and leaves these in place. To remove them too, delete the `MeetingNotes`
 folder and the speech model folder (not the whole `huggingface` folder, which other programs may use),
 and remove the `MeetingNotes` entries in Credential Manager. The folder and the entries keep the app's
@@ -108,13 +129,14 @@ the same drive.
 
 ## Limits
 
-- Windows only, and transcription speed depends on the PC. It is fastest with an Intel graphics chip
-  and has not been tried on other hardware.
+- No Mac version, and the Linux version is a test version. Transcription speed depends on the PC. It is fastest with an Intel graphics
+  chip; without one it can take as long as the meeting or longer.
 - A transcript has mistakes, more so with poor sound, several people talking at once, and names. Read
   a summary before you rely on it.
 - Telling the other participants apart ("Label speakers") is optional, takes extra time and can mix
   people up.
-- The first transcription needs an internet connection to download the speech model.
+- The speech model has to be downloaded once, during the setup or at the first transcription, which needs
+  an internet connection.
 - Some company PCs block installers that are not code signed.
 - The app looks for a new version once a day, but installs it only when you choose Restart and update.
   Version 0.1.0 cannot do this: install a newer version by hand once.

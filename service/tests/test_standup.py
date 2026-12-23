@@ -133,3 +133,14 @@ def test_a_redone_summary_keeps_what_the_person_logged(conn, tmp_path):
     standups.log(conn, meeting.id, kept)
     pipeline.summarize(ctx, meeting.id, lambda p: None)
     assert standups.meeting_standup(conn, meeting.id).logged == kept
+
+
+def test_correcting_a_meetings_date_moves_its_updates_in_the_log(deps):
+    meeting = add_meeting(deps, None, "2026-12-23T08:00:00+00:00", title="Daily")
+    with client_for(deps) as client:
+        series = client.post("/series", json={"name": "Daily", "kind": "standup"}).json()["id"]
+        client.put(f"/meetings/{meeting}/series", json={"series_id": series})
+        update = {"person": "Ola", "part": "blocker", "text": "Waiting for the test database"}
+        client.put(f"/meetings/{meeting}/standup", json={"updates": [update]})
+        client.patch(f"/meetings/{meeting}", json={"started_at": "2026-12-01T08:00:00Z"})
+        assert [e["said_on"] for e in client.get("/standups").json()[0]["entries"]] == ["2026-12-01"]

@@ -19,12 +19,14 @@ export function stepLabel(step: string): string {
 const ACTIVITY_LABELS: Record<string, string> = {
   downloading_speaker_model: 'Downloading the speaker model',
   downloading_speech_model: 'Downloading the speech model',
+  preparing_transcription: 'Getting ready to transcribe',
 }
 
-/** "312 of 828 MB": the download's progress over the model's size, when the service says the size. */
-export function downloadedText(progress: number, totalBytes: number | null | undefined): string {
+/** "312 of 828 MB", or "828 MB" before any bytes are counted; empty when the service does not say the size. */
+export function downloadedText(progress: number | null, totalBytes: number | null | undefined): string {
   if (!totalBytes || totalBytes <= 0) return ''
   const total = Math.max(1, Math.round(totalBytes / 1_000_000))
+  if (progress == null) return `${total} MB`
   return `${Math.min(total, Math.round((clamp(progress) * totalBytes) / 1_000_000))} of ${total} MB`
 }
 
@@ -33,13 +35,25 @@ export function progressKnown(job: Job): boolean {
   return (job.progress_known as boolean | undefined) !== false
 }
 
+/** Roughly how long each step of a meeting's first processing takes: transcribing is most of the wait. */
+const STEP_WEIGHTS: Record<string, number> = { transcribe: 70, label: 15, merge: 1, summarize: 12, cleanup: 2 }
+
 /**
  * Progress over the whole pipeline, 0 to 1. A redo only runs the summary step, so its own progress is
- * used. A step without measurable progress holds the bar where the step began.
+ * used, as is the speech model's download, which comes once before the work. A step without measurable
+ * progress holds the bar where the step began. `labels`: whether speakers are labelled in this meeting.
  */
-export function overallProgress(job: Job): number {
+export function overallProgress(job: Job, labels = true): number {
   const step = progressKnown(job) ? clamp(job.progress) : 0
   if (job.kind === 'redo' || job.step_index == null || job.step_count <= 0) return step
+  if (job.activity === 'downloading_speech_model') return step
+  if (job.kind === 'process' && job.step in STEP_WEIGHTS) {
+    const weights = Object.entries(STEP_WEIGHTS).map(([name, w]) => [name, name === 'label' && !labels ? 0 : w] as const)
+    const total = weights.reduce((sum, [, w]) => sum + w, 0)
+    const index = weights.findIndex(([name]) => name === job.step)
+    const before = weights.slice(0, index).reduce((sum, [, w]) => sum + w, 0)
+    return clamp((before + step * (weights[index]?.[1] ?? 0)) / total)
+  }
   return clamp((job.step_index + step) / job.step_count)
 }
 
@@ -53,6 +67,11 @@ export function workingText(what: string, detail: string, measured: boolean): st
 }
 
 const clamp = (n: number) => Math.min(1, Math.max(0, Number.isFinite(n) ? n : 0))
+
+/** The service keeps the error's class name in front, as in "EngineError: …": not for people. */
+export const withoutClass = (error: string) => error.trim().replace(/^[A-Z][A-Za-z]*(Error|CutOff|Lost): /, '')
+
+const jobError = (error: string | null | undefined) => (error?.trim() ? withoutClass(error) : 'No reason was given.')
 
 export type MeetingState =
   | { kind: 'recording' }
@@ -72,7 +91,8 @@ export type MeetingState =
       /** The step reports progress; otherwise the bar holds and shows that work goes on. */
       measured: boolean
     }
-  | { kind: 'failed'; redo: boolean; labels: boolean; summary: boolean; step: string; error: string; engine: EngineName }
+  /** `stopped`: the person stopped the transcription; nothing went wrong. */
+  | { kind: 'failed'; stopped: boolean; redo: boolean; labels: boolean; summary: boolean; step: string; error: string; engine: EngineName }
   /** Notes being compared: the recording, transcript and summary are done and usable. */
   | { kind: 'comparing'; queued: boolean }
   | { kind: 'done' }
@@ -96,19 +116,21 @@ export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: nu
   const labels = job?.kind === 'label'
   if (job?.state === 'running') {
     const measured = progressKnown(job)
-    const progress = overallProgress(job)
+    const progress = overallProgress(job, meeting.label_speakers)
     const percent = measured ? formatPercent(progress) : ''
     const position = redo || job.step_index == null ? '' : `Step ${job.step_index + 1} of ${job.step_count}`
-    const listStep = (job.activity ? ACTIVITY_LABELS[job.activity] : undefined) ?? stepLabel(job.step)
+    const step = (job.activity ? ACTIVITY_LABELS[job.activity] : undefined) ?? stepLabel(job.step)
     const bytes =
-      measured && job.activity === 'downloading_speech_model' ? downloadedText(job.progress, speechModelBytes) : ''
+      job.activity === 'downloading_speech_model'
+        ? downloadedText(measured ? job.progress : null, speechModelBytes)
+        : ''
     const done = bytes || (percent && `${percent} done`)
     return {
       kind: 'processing',
       redo,
       labels,
-      step: job.activity === 'downloading_speech_model' ? `${listStep} (one time)` : listStep,
-      listStep,
+      step: job.activity === 'downloading_speech_model' ? `${step} (one time)` : step,
+      listStep: job.activity === 'preparing_transcription' ? 'Getting ready' : step,
       detail: [position, done].filter(Boolean).join(', '),
       percent,
       progress,
@@ -119,12 +141,13 @@ export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: nu
   if (meeting.status === 'failed' || job?.state === 'failed') {
     return {
       kind: 'failed',
+      stopped: job?.stopped ?? false,
       redo,
       labels,
       // Only the summary is missing: the transcript and notes are usable.
       summary: redo || job?.step === 'summarize',
       step: job ? stepLabel(job.step) : '',
-      error: job?.error?.trim() ? job.error.trim() : 'No reason was given.',
+      error: jobError(job?.error),
       // The engine a retry would use: the job's own, or the meeting's.
       engine: job?.engine ?? meeting.engine,
     }
@@ -168,7 +191,7 @@ export function compareRun(meeting: Meeting, live?: Job): CompareRun {
       return { kind: 'running', choices, progress, percent: measured ? formatPercent(progress) : '', measured }
     }
     case 'failed':
-      return { kind: 'failed', choices, error: job.error?.trim() ? job.error.trim() : 'No reason was given.' }
+      return { kind: 'failed', choices, error: jobError(job.error) }
     case 'done':
       return { kind: 'idle' }
   }

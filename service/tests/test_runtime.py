@@ -41,7 +41,7 @@ def test_an_installed_build_never_names_a_uv_command(installed, monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setitem(sys.modules, "pyaudiowpatch", None)
     with pytest.raises(app.AudioUnavailableError) as audio_error:
-        app._require_audio()
+        app.system_devices()
     texts.append(str(audio_error.value))
     for text in texts:
         assert "uv" not in text.split() and "uv sync" not in text, text
@@ -72,18 +72,24 @@ def test_the_worker_keeps_isolated_mode_and_no_bytecode_writes(monkeypatch):
 def test_a_meeting_left_with_an_engine_the_build_lacks_waits_for_a_choice(installed, monkeypatch):
     monkeypatch.setattr(engine_status, "anthropic_sdk_installed", lambda: False)
     asked = []
-    ctx = SimpleNamespace(settings=Settings(), engine_for=lambda name: asked.append(name) or name)
+
+    def engine_for(name):
+        asked.append(name)
+        return SimpleNamespace(name=name)
+
+    ctx = SimpleNamespace(settings=Settings(), engine_for=engine_for)
     meeting = SimpleNamespace(engine="claude_api")
     with pytest.raises(pipeline.PipelineError) as error:
-        pipeline.engine_for_job(ctx, None, meeting)
+        pipeline.engine_for_job(ctx, None, meeting, "summary")
     assert str(error.value) == pipeline.NO_ENGINE and asked == []
     # Once the person picks an engine for the meeting, Retry runs with it.
     meeting.engine = "ollama"
-    assert pipeline.engine_for_job(ctx, None, meeting) == "ollama"
+    assert pipeline.engine_for_job(ctx, None, meeting, "summary").name == "ollama"
 
 
 def test_development_keeps_the_engines_own_error(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "base_prefix", str(tmp_path))
     monkeypatch.setattr(engine_status, "anthropic_sdk_installed", lambda: False)
-    ctx = SimpleNamespace(settings=Settings(), engine_for=lambda name: name)
-    assert pipeline.engine_for_job(ctx, None, SimpleNamespace(engine="claude_api")) == "claude_api"
+    ctx = SimpleNamespace(settings=Settings(), engine_for=lambda name: SimpleNamespace(name=name))
+    meeting = SimpleNamespace(engine="claude_api")
+    assert pipeline.engine_for_job(ctx, None, meeting, "summary").name == "claude_api"

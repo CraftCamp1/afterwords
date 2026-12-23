@@ -1,4 +1,4 @@
-"""One JSON POST to a model service, shared by the engines that use an API key.
+"""One JSON call to a model service, shared by the engines that use an API key.
 
 Errors name the service and the status only: httpx's own messages and the service's error text are
 never passed on, so neither the key (in the request headers) nor any prompt text can reach a job's
@@ -60,13 +60,9 @@ def post_json(
 ) -> httpx.Response:
     for attempt in range(2):
         try:
-            response = _send(client, url, headers, body, timeout, provider)
-        except httpx.ConnectError:
-            raise EngineError(f"{provider} could not be reached. Check the address and network.") from None
-        except httpx.TimeoutException:
-            raise EngineError(f"{provider} did not answer within {timeout.read:.0f} s") from None
+            response = _send(client, "POST", url, headers, body, timeout, provider)
         except httpx.HTTPError as exc:
-            raise EngineError(f"{provider} request failed: {type(exc).__name__}") from None
+            raise _failed(exc, timeout, provider) from None
         if response.status_code == 429 and attempt == 0:
             wait = retry_wait(response)
             if wait is not None and wait <= MAX_RETRY_WAIT_S:
@@ -77,11 +73,34 @@ def post_json(
     return response
 
 
+def get_json(
+    client: httpx.Client, url: str, *, headers: dict[str, str], timeout: httpx.Timeout, provider: str
+) -> httpx.Response:
+    try:
+        return _send(client, "GET", url, headers, None, timeout, provider)
+    except httpx.HTTPError as exc:
+        raise _failed(exc, timeout, provider) from None
+
+
+def _failed(exc: httpx.HTTPError, timeout: httpx.Timeout, provider: str) -> EngineError:
+    if isinstance(exc, httpx.ConnectError):
+        return EngineError(f"{provider} could not be reached. Check the address and network.")
+    if isinstance(exc, httpx.TimeoutException):
+        return EngineError(f"{provider} did not answer within {timeout.read:.0f} s")
+    return EngineError(f"{provider} request failed: {type(exc).__name__}")
+
+
 def _send(
-    client: httpx.Client, url: str, headers: dict[str, str], body: dict, timeout: httpx.Timeout, provider: str
+    client: httpx.Client,
+    method: str,
+    url: str,
+    headers: dict[str, str],
+    body: dict | None,
+    timeout: httpx.Timeout,
+    provider: str,
 ) -> httpx.Response:
     """The answer, read up to MAX_RESPONSE_BYTES (after decompression); a larger one is not kept."""
-    request = client.build_request("POST", url, json=body, headers=headers, timeout=timeout)
+    request = client.build_request(method, url, json=body, headers=headers, timeout=timeout)
     response = client.send(request, stream=True)
     try:
         declared = response.headers.get("content-length", "")
@@ -135,6 +154,21 @@ def is_too_long(response: httpx.Response) -> bool:
     error = _error(response)
     text = " ".join(str(error.get(k, "")) for k in ("code", "type", "message"))
     return bool(_TOO_LONG.search(text))
+
+
+def needs_credit(response: httpx.Response) -> bool:
+    """The account has no credit left: HTTP 402, or OpenAI's code on a 429."""
+    return response.status_code == 402 or "insufficient_quota" in _codes(response)
+
+
+def over_minute_limit(response: httpx.Response) -> bool:
+    """One request alone is over the plan's tokens per minute, which Groq answers with a 413."""
+    return response.status_code == 413 and "rate_limit_exceeded" in _codes(response)
+
+
+def _codes(response: httpx.Response) -> tuple[object, object]:
+    error = _error(response)
+    return error.get("code"), error.get("type")
 
 
 def wants_completion_tokens(response: httpx.Response) -> bool:

@@ -26,9 +26,9 @@ For development, needs Python 3.11 or newer and [uv](https://docs.astral.sh/uv/)
 uv sync --all-extras
 ```
 
-The extras are `audio` (recording, Windows only), `openvino` (the default transcriber),
+The extras are `audio` (recording on Windows; Linux needs no extra), `openvino` (the default transcriber),
 `transcribe` (faster-whisper, the other transcriber), `claude-api` (the `claude_api` engine, the official `anthropic` SDK), `secrets`
-(Windows Credential Manager, needed for API keys) and `speakers` (the optional pyannote speaker labels, about 0.9 GB with a CPU-only torch).
+(the Windows Credential Manager, or the password store of a Linux desktop; needed for API keys) and `speakers` (the optional pyannote speaker labels, about 0.9 GB with a CPU-only torch).
 Without them the rest still installs and the tests run. The built-in speaker labels need no extra:
 `sherpa-onnx` (about 30 MB installed, with its own ONNX Runtime) is a plain dependency. Only the transcriber you choose needs its
 extra, for example `uv sync --extra audio --extra openvino`.
@@ -66,6 +66,42 @@ product names or acronyms, 25 Norwegian compound words or ids. With OpenVINO, a 
 listed word in a loop; such a part is transcribed again without the list, and a list the model
 refuses is left out for the rest of that track. Both are logged.
 
+The language is heard from up to three stretches of speech per track, the tracks in turn, and finding it
+ends as soon as two stretches (15 seconds of speech or more in all) agree and none differs: each costs a
+full pass of the model, 3 to 17 seconds on GitHub's 4-core machines. Until the first progress the live job
+has `activity: "preparing_transcription"` and `progress_known` is false.
+
+`POST /meetings/{id}/stop-transcription` stops the transcribe step of a meeting's first processing, or
+takes it out of the queue: the job fails at once with `stopped: true`, and the worker leaves it at its next
+report of progress, after the pass of the model it is in. The audio has no delete time until a transcription
+finishes, so it stays, and `retry` starts the step from its beginning.
+
+While a meeting records, the worker transcribes it between its jobs (`live.py`, setting `live_transcript`,
+OpenVINO only, and never when that would download a model). It reads what the recorder has written so far
+and never touches the recorder. A stretch of speech is transcribed when a pause of 5 seconds follows it, or
+at 25 seconds when somebody talks on; the last line is then left for the next stretch, because the cut may
+fall inside it. A quiet track waits for 2 minutes of recording first: only then is it clear that it is
+quiet, and not just a microphone nobody has spoken into. The lines go into `segments`, and how far each track is done into `live_transcripts`; the
+transcribe step goes on from there, a `retry` starts from the beginning. The worker runs at low priority
+while recording. When a track is 3 minutes behind and gets no closer for 2 minutes, or the model fails 3
+times or ended the worker, live work ends for that recording. `live_transcript` in `GET /recording/status`
+says which of these it is. Measured on the processor of GitHub's 4-core Windows machines, with 4 minutes
+of FLEURS (Norwegian, read) written in real time: lines came 23 to 27 seconds after they were said (34 at
+most), with the model busy 41 % of the time for one track with speech and 52 % for two. After the stop 8 to
+11 seconds were left, against 73 to 95 for the whole recording, with 9.4 to 9.7 % wrong words against 9.9 %.
+
+The interface offers two models by name (`ui/src/lib/speechModels.ts`). Measured on the processor of
+GitHub's Windows machines with 4 minutes each of AMI (English meeting) and FLEURS (Norwegian, read), single
+runs on different machines, so the speeds are only a rough comparison:
+
+| Model | Download | Speed, English / Norwegian | Word error rate, English / Norwegian |
+| --- | --- | --- | --- |
+| whisper-large-v3-turbo-int8-ov (default) | 828 MB | 5.2x / 4.0x | 24.5 % / 10.5 % |
+| whisper-small-int8-ov ("Faster") | 257 MB | 8.5x / 5.9x | 23.9 % / 27.3 % |
+| whisper-medium-int8-ov, not offered | 784 MB | 6.2x / 4.1x | 23.3 % / 13.7 % |
+
+whisper-base-int8-ov ended the process with an illegal instruction there, so it is not offered.
+
 The OpenVINO speech model (828 MB at the pinned revision) is downloaded once, the first time a
 transcribe step meets speech (a meeting with no speech finishes without it, also offline), into the
 Hugging Face cache (`~/.cache/huggingface/hub`, or `HF_HUB_CACHE`). The cache on this PC is always looked at first, without the network; a model with a file missing
@@ -84,9 +120,12 @@ fails). Most of the size is one file, the 645 MB encoder.
 
 ## Speaker labels
 
-Optional. With labelling on, the computer-audio track is split by voice on the CPU, and each of its
-transcript lines gets "Speaker 1", "Speaker 2" and so on; the microphone track is always "me". With it
-off, the computer audio stays "others". Rename a speaker once (`PUT /meetings/{id}/speakers/{label}`,
+Optional. With labelling on, both tracks are split by voice on the CPU, one after the other, and their
+transcript lines get "Speaker 1", "Speaker 2" and so on. On the microphone track the loudest voice is
+"me" (`POST /meetings/{id}/speakers/{label}/own` corrects it, and labelling again keeps the correction),
+and a voice heard mostly while the call has speech is taken for the call on loudspeakers and stays "me".
+`room_voices` is how many people shared the microphone besides the person: 0 skips that track, null finds
+out. With labelling off, the microphone is "me" and the computer audio "others". Rename a speaker once (`PUT /meetings/{id}/speakers/{label}`,
 or the transcript tab) and the name shows on every line, in search hits and in the next summary, where
 it is also used for action-item owners.
 
@@ -138,7 +177,7 @@ Set up pyannote once:
    That one repo holds the whole pipeline (segmentation, embedding and clustering models).
 3. Create a token with read access at https://huggingface.co/settings/tokens and store it with
    `meetingnotes speakers set-token` (it asks with hidden input, or reads one line from stdin; never
-   as an argument), or in the app's Settings. It goes to the Windows Credential Manager only, is
+   as an argument), or in the app's Settings. It goes to the credential store only, is
    never shown again, and is needed only for the download.
 4. `meetingnotes speakers download`, or let the first labelling do it (about 35 MB, a pinned commit
    set by `speaker_model_revision`). `meetingnotes speakers status` shows what is missing without
@@ -226,13 +265,13 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `devices` | Names of the microphones and outputs, for the settings file. | `meetingnotes devices` |
 | `words` | Shows or replaces the custom word list that helps transcription with names and terms. | `meetingnotes words --set "Kubernetes,Grafana"` |
 | `speakers` | Speaker labels: `status [--online]`, `set-token`, `remove-token`, `download`, and `label ID [--summary]` to label a processed meeting while its audio is kept (see Speaker labels). | `meetingnotes speakers label 12 --summary` |
-| `engines` | Summary engines: `list` (where each sends the text, whether it is ready), `set NAME [--model] [--base-url] [--name] [--context-tokens]`, `set-key NAME` (asked for hidden, or read from stdin; kept in the Windows Credential Manager), `delete-key NAME`, `test NAME` (one tiny fixed prompt, no meeting text) and `use NAME [--force]` (the default for new meetings). | `meetingnotes engines set openai --base-url http://127.0.0.1:1234/v1 --model m` |
+| `engines` | Summary engines: `list` (where each sends the text, whether it is ready), `set NAME [--model] [--base-url] [--name] [--context-tokens]`, `set-key NAME` (asked for hidden, or read from stdin; kept in the credential store), `delete-key NAME`, `test NAME` (one tiny fixed prompt, no meeting text) and `use NAME [--force]` (the default for new meetings). | `meetingnotes engines set openai --base-url http://127.0.0.1:1234/v1 --model m` |
 | `code` | Where in the code: `add PATH --space KEY [--name N] [--no-index]` links a repo folder and indexes it, `list`, `remove ID` (deletes the index, not the folder), `index [ID]` re-indexes changed files, `matches ID [--refresh] [--topics]` shows the files and symbols per topic of a meeting's summary (topic text only with `--topics`). See Where in the code. | `meetingnotes code add C:\src\shop --space work` |
 | `reindex` | Checks the search index against the meetings and rebuilds it; `--check` only checks (exit 1 when it is out of step). For repair only: the index follows every change by itself. | `meetingnotes reindex --check` |
 | `settings` | Prints the settings file path and values; creates the file with defaults if missing. | `meetingnotes settings` |
 | `serve` | Starts the local API (below) and a worker process for the queue. | `meetingnotes serve --port 8765` |
 | `export` | Prints a meeting as Markdown (`--to stdout`, the default; `--format llm` adds the Copy for LLM header), saves it as a file in the export folder (`--to file`), sends it to the Logseq graph folder (`--to logseq`) or to a Logseq database graph (`--to logseq-db`, with `--dry-run` and `--show-title`). `--parts` picks from `summary combined notes other_notes transcript` (default all; a file leaves the transcript out unless it is named). See Export. | `meetingnotes export 12 --parts summary notes --to file` |
-| `logseq` | Logseq database graphs through Logseq's API server: `set-token` (asked for hidden, or read from stdin; kept in the Windows Credential Manager), `clear-token`, `set-graph NAME` (the only graph exports may write to) and `status` (token stored yes/no, whether the server answers, open versus chosen graph; read-only). See Export. | `meetingnotes logseq set-graph "Work notes"` |
+| `logseq` | Logseq database graphs through Logseq's API server: `set-token` (asked for hidden, or read from stdin; kept in the credential store), `clear-token`, `set-graph NAME` (the only graph exports may write to) and `status` (token stored yes/no, whether the server answers, open versus chosen graph; read-only). See Export. | `meetingnotes logseq set-graph "Work notes"` |
 | `backup` | Backs up the database, settings and audio into a new folder inside FOLDER (default: the folder chosen in Settings); `--list` shows the database copies the app made by itself; `--verify BACKUP` checks a backup folder against its `backup.json` (exit 1 when something is missing or changed). See Backup and restore. | `meetingnotes backup E:\MeetingNotes` |
 | `retention` | The rules for old meetings (see Old meetings): `--preview` prints how many meetings each saved rule would archive or delete now and changes nothing; `--run` applies the saved rules once, with the same safety as the daily run (exit 1 when it waited for a recording, the copy failed, the clock looked wrong or it held back many deletes); `--run --allow-many` deletes even when that is more than half of all meetings. When a run is going on already, it says so and does nothing. Counts only, never titles. | `meetingnotes retention --preview` |
 | `openapi` | Writes the API schema as JSON; starts nothing and needs no data folder. | `meetingnotes openapi --out openapi.json` |
@@ -483,7 +522,7 @@ the command line (`--to logseq-db`), or in the app, where the meeting's menu get
 - **One line per block**: Logseq keeps only a block's first line, so line breaks in the text become
   spaces, and a fenced code block becomes a `Code (language)` block with one inline-code block per
   line (blank lines left out).
-- **Stored**: the token only in the Windows Credential Manager (never in a file, a log, an error or
+- **Stored**: the token only in the credential store (never in a file, a log, an error or
   the output). The settings file holds the address (`logseq_api_url`) and the chosen graph
   (`logseq_db_graph`). The database (`logseq_pages`) holds per meeting and graph name the page's
   uuid and name and the app block's uuid (empty between creating the page and adding that block).
@@ -804,7 +843,7 @@ folder `AfterWords backup <local date> <time>` inside the chosen folder:
 Left out: the database copies in `backups/`; `last-backup.json`; `openvino-cache`, `models` and `speaker-models`, which are made or
 downloaded again; lock files and scratch files; audio of deleted meetings; the audio of a meeting
 that is still being recorded, since it is being written (the result says so); and the API keys and
-the Hugging Face token, which stay in the Windows Credential Manager and are never exported. The
+the Hugging Face token, which stay in the credential store and are never exported. The
 access token of the service is made new at each start and is not stored. Audio deleted by the
 retention setting while the backup runs is left out of `backup.json` too.
 
@@ -885,6 +924,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `stop_after_silence_min` | `0` | Stops a recording when the computer audio has been silent this many minutes, once it has carried a minute of sound (a call). `0` is off, otherwise 5 to 120: the others in a call are often quiet for a minute or two. The desktop app's notification says when a recording was stopped this way. A recording that never had computer audio, a paused one and one whose output device is lost are not stopped |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
 | `transcriber` | `openvino` | `openvino` or `faster-whisper` (see Transcription) |
+| `live_transcript` | `true` | Transcribe a recording while it runs, as far as this PC keeps up (`openvino` only, see Transcription) |
 | `openvino_model` | `OpenVINO/whisper-large-v3-turbo-int8-ov` | Hugging Face repo id (`owner/name`) or a local folder with an OpenVINO Whisper model |
 | `openvino_model_revision` | a fixed commit | Commit of the Hugging Face model; empty takes the latest. Change it together with `openvino_model` |
 | `openvino_device` | `GPU` | OpenVINO device: `GPU` (integrated graphics), `CPU` or `NPU` (the AI chip; its first load takes minutes). When the first-run setup is finished and this is still the default, it is set to the device that suits the PC: a graphics card OpenVINO can use, else the processor's built-in graphics, else `CPU` (`GET /speech/devices` lists them; the NPU is never picked) |
@@ -897,7 +937,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `ollama_model` | empty | Ollama model name; needed for the `ollama` engine |
 | `ollama_num_ctx` | `8192` | Ollama context size |
 | `ollama_timeout_s` | `900` | Seconds before an Ollama call gives up |
-| `claude_api_model` | `claude-sonnet-5-5` | Model for the `claude_api` engine (own API key, kept in the Windows Credential Manager) |
+| `claude_api_model` | `claude-sonnet-5-5` | Model for the `claude_api` engine (own API key, kept in the credential store) |
 | `claude_api_timeout_s` | `600` | Seconds before a `claude_api` call gives up |
 | `openai_base_url` | empty | Base URL of an OpenAI-compatible service, such as `https://api.example.com/v1`; `https://` unless it is on this PC. Its key belongs to this address (scheme, host and port): a new address needs its key again, and the old address's key is deleted |
 | `openai_model` | empty | Model name; needed for the `openai` engine |
@@ -905,8 +945,8 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `openai_context_tokens` | `32768` | The model's context window (at least 4096) |
 | `openai_timeout_s` | `600` | Seconds before an `openai` call gives up |
 | `setup_done` | `false` | The first-run setup was finished. Choosing `default_engine` (in settings or with `engines use`) also finishes it, and `GET /setup` counts an install with meetings, or a settings file from before this setting, as set up |
-| `mic_device` | empty | Microphone name from `meetingnotes devices`; empty is the Windows default |
-| `system_device` | empty | Output to capture; empty is the Windows default |
+| `mic_device` | empty | Microphone name from `meetingnotes devices`; empty is the system default |
+| `system_device` | empty | Output to capture; empty is the system default |
 | `export_dir` | empty | Folder for Markdown files; empty uses `AfterWords` in the user's Documents folder. Must be a full path on this PC, not a network path |
 | `logseq_graph_dir` | empty | Logseq graph folder; empty turns Logseq export off. Same rules as `export_dir` |
 | `logseq_content` | `summary` | What a Logseq export holds when no parts are named: `executive` (the summary's first section), `summary` or `all`. A meeting without a summary sends its notes |
@@ -930,7 +970,7 @@ no service and download no model.
 
 - A headset is the supported setup. With speakers, the microphone also picks up the other people,
   so their words can appear twice.
-- Recording needs Windows (WASAPI).
+- Recording works on Windows (WASAPI) and Linux (PulseAudio, or PipeWire with its PulseAudio part).
 - The Ollama engine needs Ollama installed and the model pulled. The Claude engine needs your own
   API key.
 - The first transcription downloads the speech model from Hugging Face: 828 MB for the default

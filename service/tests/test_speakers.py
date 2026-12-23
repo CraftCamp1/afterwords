@@ -10,9 +10,10 @@ import types
 import numpy as np
 import pytest
 
-from fakes import FakeDiarizer, make_deps, write_wav
+from fakes import FakeDiarizer, keyring_errors, make_deps, write_wav
 from meetingnotes import api, cli, diarize_pyannote, speakers, store
 from meetingnotes.config import Settings
+from meetingnotes.models import Segment
 from meetingnotes.ports import SpeakerTurn
 from meetingnotes.speakers import SpeakersUnavailableError
 from test_api import add_meeting, client_for, client_with_worker, wait_for_status
@@ -37,7 +38,7 @@ def keyring_store(monkeypatch):
     module.get_password = lambda service, name: saved.get((service, name))
     module.set_password = lambda service, name, value: saved.__setitem__((service, name), value)
     module.delete_password = delete_password
-    module.errors = types.SimpleNamespace(PasswordDeleteError=PasswordDeleteError)
+    module.errors = keyring_errors(PasswordDeleteError)
     monkeypatch.setitem(sys.modules, "keyring", module)
     return saved
 
@@ -540,7 +541,7 @@ def broken_keyring(monkeypatch):
     module.get_password = lambda service, name: None
     module.set_password = fail
     module.delete_password = fail
-    module.errors = types.SimpleNamespace(PasswordDeleteError=KeyError)
+    module.errors = keyring_errors(KeyError)
     monkeypatch.setitem(sys.modules, "keyring", module)
 
 
@@ -638,6 +639,41 @@ def test_api_labels_again_looks_for_the_number_of_voices_the_person_gave(tmp_pat
         assert client.post(f"/meetings/{meeting_id}/speaker-labels", json={}).status_code == 202
         assert wait_for_status(client, meeting_id, "done")["meeting"]["other_voices"] is None
         assert diarizer.speakers is None
+
+
+def test_api_takes_the_number_of_people_in_the_room_until_labelling(deps):
+    with client_for(deps) as client:
+        client.post("/recording/start")
+        meeting_id = client.get("/meetings").json()[0]["id"]
+        url = f"/meetings/{meeting_id}"
+        for bad in (-1, 31):
+            assert client.patch(url, json={"room_voices": bad}).status_code == 422
+        assert client.patch(url, json={"room_voices": 1}).json()["room_voices"] == 1
+        assert client.patch(url, json={"room_voices": None}).json()["room_voices"] is None
+        client.post("/recording/stop")
+        conn = deps.connect()
+        store.update_meeting(conn, meeting_id, status="done")
+        conn.execute("UPDATE jobs SET state = 'done'")
+        conn.close()
+        assert client.patch(url, json={"room_voices": 2}).status_code == 409
+
+
+def test_api_says_which_voice_is_the_user(deps):
+    conn = deps.connect()
+    meeting = store.create_meeting(conn, title="Room", space="work", engine="ollama")
+    store.update_meeting(conn, meeting.id, status="done")
+    lines = [Segment(0, 900, "hi", "mic", "me"), Segment(1000, 1900, "hello", "mic", "Speaker 1")]
+    store.replace_segments(conn, meeting.id, lines)
+    conn.close()
+    with client_for(deps) as client:
+        url = f"/meetings/{meeting.id}/speakers"
+        assert client.post(f"{url}/Speaker 7/own").status_code == 404
+        assert client.post(f"{url}/me/own").status_code == 409
+        speakers_ = client.post(f"{url}/Speaker 1/own").json()
+        assert [(s["label"], s["is_me"], s["on_mic"]) for s in speakers_] == [
+            ("me", True, True),
+            ("Speaker 2", False, True),
+        ]
 
 
 def test_api_plays_a_clip_of_a_speaker_while_the_audio_is_kept(tmp_path, monkeypatch):
