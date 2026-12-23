@@ -184,7 +184,7 @@ def build_parser() -> argparse.ArgumentParser:
             "--label-speakers",
             action=argparse.BooleanOptionalAction,
             default=None,
-            help="label who speaks on the computer audio; default from settings (label_speakers_default)",
+            help="label who speaks; default from settings (label_speakers_default)",
         )
         p.add_argument("--no-process", action="store_true", help="only queue the job; `worker` runs it")
 
