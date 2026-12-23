@@ -74,13 +74,23 @@ class LiveTranscriber(Protocol):
 
     def model_presence(self) -> ModelPresence: ...
 
-    def live_language(self, tracks: list[np.ndarray], speech_s: float) -> str | None:
-        """The language heard across the tracks; None with less than speech_s of speech, or none."""
+    def live_language(self, tracks: list[tuple[np.ndarray, float]], speech_s: float) -> str | None:
+        """The language heard across the tracks, each with its gain (see transcribe_next). None with less
+        than speech_s of speech, or none."""
         ...
 
     def transcribe_next(
-        self, audio: np.ndarray, track: Track, *, language: str, hotwords: list[str] | None = None
-    ) -> LivePiece: ...
+        self,
+        audio: np.ndarray,
+        track: Track,
+        *,
+        language: str,
+        hotwords: list[str] | None = None,
+        gain: float = 1.0,
+    ) -> LivePiece:
+        """gain: how much to raise the audio to find speech in it. The caller knows the whole track; a
+        piece without speech says nothing about how quiet the track is."""
+        ...
 
 
 @dataclass(frozen=True)

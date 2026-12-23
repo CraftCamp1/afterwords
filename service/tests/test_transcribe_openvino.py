@@ -1367,9 +1367,9 @@ def test_live_silence_is_passed_over_but_for_its_end():
 
 def test_live_language_needs_the_speech_asked_for():
     transcriber = make(Factory(FakePipeline(languages=("<|no|>",))), [(0.0, 8.0)])
-    assert transcriber.live_language([sound(8)], 15) is None
-    assert transcriber.live_language([sound(8), sound(8)], 15) == "no"
-    assert transcriber.live_language([np.zeros(RATE, dtype=np.float32)], 0) is None
+    assert transcriber.live_language([(sound(8), 1.0)], 15) is None
+    assert transcriber.live_language([(sound(8), 1.0), (sound(8), 1.0)], 15) == "no"
+    assert transcriber.live_language([(np.zeros(RATE, dtype=np.float32), 1.0)], 0) is None
 
 
 def test_a_transcription_can_start_inside_the_track(wav):
@@ -1380,3 +1380,38 @@ def test_a_transcription_can_start_inside_the_track(wav):
     )
     assert result.segments == [Segment(14_000, 15_000, "rest", "mic")]
     assert progress[-1] == 1.0
+
+
+def test_live_a_quiet_track_is_raised_by_what_it_is_told():
+    peaks = []
+
+    def regions(track):
+        peaks.append(float(np.abs(track).max()))
+        return [(0.0, 8.0)] if peaks[-1] > 0.1 else []
+
+    transcriber = OpenVinoTranscriber(
+        Settings(),
+        pipeline_factory=Factory(FakePipeline(languages=("<|no|>",))),
+        speech_regions=regions,
+        resolve_model=lambda name, revision, on_progress=None: name,
+    )
+    quiet = sound(20) * np.float32(0.02)
+    assert transcriber.transcribe_next(quiet, "mic", language="no").transcribed is False
+    assert len(peaks) == 1
+    assert transcriber.transcribe_next(quiet, "mic", language="no", gain=30.0).transcribed is True
+    assert transcriber.live_language([(quiet, 1.0)], 5) is None
+    assert transcriber.live_language([(quiet, 30.0)], 5) == "no"
+
+
+def test_the_rest_of_a_loud_track_is_not_raised(tmp_path):
+    path = tmp_path / "mic.wav"
+    sf.write(path, np.concatenate([sound(10), sound(10) * np.float32(0.01)]), RATE, subtype="PCM_16")
+    looks = []
+    transcriber = OpenVinoTranscriber(
+        Settings(),
+        pipeline_factory=Factory(),
+        speech_regions=lambda track: looks.append(len(track) / RATE) or [],
+        resolve_model=lambda name, revision, on_progress=None: name,
+    )
+    transcriber.transcribe(path, "mic", language="en", start_s=12.0)
+    assert looks == [8.0]

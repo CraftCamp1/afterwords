@@ -80,7 +80,8 @@ While a meeting records, the worker transcribes it between its jobs (`live.py`, 
 OpenVINO only, and never when that would download a model). It reads what the recorder has written so far
 and never touches the recorder. A stretch of speech is transcribed when a pause of 5 seconds follows it, or
 at 25 seconds when somebody talks on; the last line is then left for the next stretch, because the cut may
-fall inside it. The lines go into `segments`, and how far each track is done into `live_transcripts`; the
+fall inside it. A quiet track waits for 2 minutes of recording first: only then is it clear that it is
+quiet, and not just a microphone nobody has spoken into. The lines go into `segments`, and how far each track is done into `live_transcripts`; the
 transcribe step goes on from there, a `retry` starts from the beginning. The worker runs at low priority
 while recording. When a track is 3 minutes behind and gets no closer for 2 minutes, or the model fails 3
 times or ended the worker, live work ends for that recording. `live_transcript` in `GET /recording/status`

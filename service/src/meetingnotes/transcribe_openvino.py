@@ -167,12 +167,16 @@ class OpenVinoTranscriber:
         start_s: float = 0.0,
     ) -> TrackTranscript:
         self._start_call()
-        audio = load_audio(audio_path)[round(start_s * SAMPLE_RATE) :]
+        whole = load_audio(audio_path)
+        audio = whole[round(start_s * SAMPLE_RATE) :]
         fallback = normalize_language(language) if language else self._settings.default_language
         if is_silent(audio):
             return empty_transcript(track, fallback, on_progress)
         windows = self._found.pop(file_key(audio_path), None)
-        if windows is None or start_s:
+        if start_s:
+            # How quiet the track is shows in all of it: the rest may be only a pause at the end.
+            windows = self._raised_windows(audio, quiet_gain(whole))
+        elif windows is None:
             windows = self._windows(audio)
         if language is None:
             votes = self._votes(detection_samples(audio, windows))
@@ -195,9 +199,11 @@ class OpenVinoTranscriber:
         )
         return TrackTranscript(track=track, language=language, segments=segments)
 
-    def live_language(self, tracks: list[np.ndarray], speech_s: float) -> str | None:
+    def live_language(self, tracks: list[tuple[np.ndarray, float]], speech_s: float) -> str | None:
         heard = [
-            detection_samples(audio, self._live_windows(audio)) for audio in tracks if not is_silent(audio)
+            detection_samples(audio, self._raised_windows(audio, gain))
+            for audio, gain in tracks
+            if not is_silent(audio)
         ]
         samples = in_turn(heard)
         if not samples or sum(seconds for _, seconds in samples) < speech_s:
@@ -206,13 +212,19 @@ class OpenVinoTranscriber:
         return max(votes, key=lambda k: votes[k]) if votes else None
 
     def transcribe_next(
-        self, audio: np.ndarray, track: Track, *, language: str, hotwords: list[str] | None = None
+        self,
+        audio: np.ndarray,
+        track: Track,
+        *,
+        language: str,
+        hotwords: list[str] | None = None,
+        gain: float = 1.0,
     ) -> LivePiece:
         """The first stretch of speech that has ended, or, when somebody talks on, its first lines: the
         last line is left for the next call, since a cut may have fallen inside it. That is also how
         the model itself moves on through long audio, so the text is the same as afterwards."""
         duration = len(audio) / SAMPLE_RATE
-        windows = [] if is_silent(audio) else self._live_windows(audio)
+        windows = [] if is_silent(audio) else self._raised_windows(audio, gain)
         if not windows:
             return LivePiece([], max(0.0, duration - LIVE_TAIL_S), transcribed=False)
         start, end = windows[0]
@@ -228,8 +240,13 @@ class OpenVinoTranscriber:
             raw = raw[:-1]
         return LivePiece(collect_segments(raw, track, duration, None), end, transcribed=True)
 
-    def _live_windows(self, audio: np.ndarray) -> list[Region]:
-        return plan_windows(self._speech_regions(audio), len(audio) / SAMPLE_RATE)
+    def _raised_windows(self, audio: np.ndarray, gain: float) -> list[Region]:
+        regions = self._speech_regions(audio)
+        if gain > 1.0:
+            # Only voice detection hears the raised copy; the model levels its input itself. What was
+            # found at the recorded level always stays.
+            regions = regions + self._speech_regions(np.clip(audio * np.float32(gain), -1.0, 1.0))
+        return plan_windows(regions, len(audio) / SAMPLE_RATE)
 
     def _start_call(self) -> None:
         with self._lock:
@@ -242,14 +259,10 @@ class OpenVinoTranscriber:
     def _windows(self, audio: np.ndarray) -> list[Region]:
         self._fetch_model_early(audio)
         duration = len(audio) / SAMPLE_RATE
-        regions = self._speech_regions(audio)
         gain = quiet_gain(audio)
         if gain > 1.0:
-            # Only voice detection hears the raised copy; the model levels its input itself. What was
-            # found at the recorded level always stays.
             log.info("quiet track: raised %.0f times to find the speech", gain)
-            regions = regions + self._speech_regions(np.clip(audio * np.float32(gain), -1.0, 1.0))
-        windows = plan_windows(regions, duration)
+        windows = self._raised_windows(audio, gain)
         log.info("speech windows: %.0f s of %.0f s", sum(e - s for s, e in windows), duration)
         return windows
 

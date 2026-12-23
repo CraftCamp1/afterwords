@@ -18,16 +18,18 @@ class FakeLive(FakeTranscriber):
     def __init__(self, **kwargs):
         super().__init__(segments={}, **kwargs)
         self.pieces = []
+        self.gains = []
         self.wanted_speech = []
         self.starts = {}
         self.fail = False
 
     def live_language(self, tracks, speech_s):
         self.wanted_speech.append(speech_s)
-        heard = max((len(a) / TARGET_RATE for a in tracks if a.any()), default=0)
+        heard = max((len(a) / TARGET_RATE for a, _ in tracks if a.any()), default=0)
         return self.language if heard and heard >= speech_s else None
 
-    def transcribe_next(self, audio, track, *, language, hotwords=None):
+    def transcribe_next(self, audio, track, *, language, hotwords=None, gain=1.0):
+        self.gains.append((track, gain))
         if self.fail:
             raise RuntimeError("driver")
         seconds = len(audio) / TARGET_RATE
@@ -130,6 +132,32 @@ def test_silence_is_passed_over(conn, recording):
         pass
     assert recording.done.system_ms == 58_000
     assert {track for track, _, _ in live.ctx.transcriber.pieces} == {"mic", "system"}
+
+
+def test_a_quiet_track_waits_until_it_is_clear_that_it_is_quiet(conn, recording):
+    transcriber = FakeLive()
+    live = LiveTranscript(make_ctx(conn, transcriber))
+    recording.add(60, mic=0.002, system=0.2)
+    while live.step():
+        pass
+    assert {track for track, _ in transcriber.gains} == {"system"}
+    recording.add(70, mic=0.002, system=0.2)
+    while live.step():
+        pass
+    assert max(gain for track, gain in transcriber.gains if track == "mic") > 20
+    assert recording.done.mic_ms == 130_000
+
+
+def test_a_pause_in_a_loud_track_is_not_raised(conn, recording):
+    transcriber = FakeLive()
+    live = LiveTranscript(make_ctx(conn, transcriber))
+    recording.add(30, mic=0.2, system=0.2)
+    while live.step():
+        pass
+    recording.add(120, mic=0.002, system=0.2)
+    while live.step():
+        pass
+    assert {gain for _, gain in transcriber.gains} == {1.0}
 
 
 def test_the_language_waits_for_enough_speech(conn, recording):
