@@ -24,10 +24,12 @@ interface Props {
   liveJob: Job | undefined
   /** Lies over the page (narrow window) instead of beside it. */
   overlay: boolean
+  /** Closed, and on its way out: seen, but no longer there to use. */
+  leaving: boolean
   onClose: () => void
 }
 
-export function TranscriptDrawer({ meetingId, focusLine, searchPhrases, liveJob, overlay, onClose }: Props) {
+export function TranscriptDrawer({ meetingId, focusLine, searchPhrases, liveJob, overlay, leaving, onClose }: Props) {
   const detail = useMeeting(meetingId)
   const ref = useRef<HTMLElement>(null)
   const onCloseRef = useRef(onClose)
@@ -39,7 +41,7 @@ export function TranscriptDrawer({ meetingId, focusLine, searchPhrases, liveJob,
 
   // Over the page it takes focus when it opens, and a click on the page closes it.
   useEffect(() => {
-    if (!overlay || !ready) return
+    if (!overlay || !ready || leaving) return
     ref.current?.querySelector<HTMLElement>('[data-close]')?.focus()
     const onDown = (event: PointerEvent) => {
       if (!(event.target instanceof Node) || ref.current?.contains(event.target)) return
@@ -48,7 +50,7 @@ export function TranscriptDrawer({ meetingId, focusLine, searchPhrases, liveJob,
     }
     document.addEventListener('pointerdown', onDown)
     return () => document.removeEventListener('pointerdown', onDown)
-  }, [overlay, ready])
+  }, [overlay, ready, leaving])
 
   if (!meeting) return null
   const recording = meeting.status === 'recording'
@@ -59,8 +61,10 @@ export function TranscriptDrawer({ meetingId, focusLine, searchPhrases, liveJob,
   return (
     <aside
       ref={ref}
-      className={styles.drawer}
+      className={cx(styles.drawer, leaving && styles.leaving)}
       aria-label="Transcript"
+      aria-hidden={leaving || undefined}
+      inert={leaving}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.defaultPrevented || !overlay) return
         event.preventDefault()
@@ -86,7 +90,7 @@ function Content({
   searchPhrases,
   liveJob,
   onClose,
-}: Omit<Props, 'meetingId' | 'overlay'> & { meeting: Meeting; recording: boolean }) {
+}: Omit<Props, 'meetingId' | 'overlay' | 'leaving'> & { meeting: Meeting; recording: boolean }) {
   const transcript = useTranscript(meeting.id, !recording)
   const state = meetingState(meeting, liveJob)
   const speakers = transcript.data?.speakers ?? []
