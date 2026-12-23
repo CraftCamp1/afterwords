@@ -78,11 +78,31 @@ def test_series_are_made_renamed_and_removed_only_without_decisions(deps):
         assert client.get("/series").json()[1]["meetings"] == 1
         client.post(f"/meetings/{meeting_id}/decisions", json={"kind": "agreed", "text": "Ship on Friday"})
         assert client.delete(f"/series/{series['id']}").status_code == 409
+        assert client.get("/series").json()[1]["decisions"] == 1
         assert client.delete(f"/series/{other['id']}").status_code == 204
         assert client.delete(f"/series/{other['id']}").status_code == 404
         assert (
             client.put(f"/meetings/{meeting_id}/series", json={"series_id": None}).json()["series_id"] is None
         )
+
+
+def test_deleting_a_series_with_its_log_keeps_the_meetings_and_asks_about_their_lines_again(deps):
+    meeting_id = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00")
+    with client_for(deps) as client:
+        series = client.post("/series", json={"name": "Customer X"}).json()["id"]
+        kept = client.post("/series", json={"name": "Board"}).json()["id"]
+        client.post(f"/series/{kept}/decisions", json={"kind": "agreed", "text": "Stays"})
+        client.put(f"/meetings/{meeting_id}/series", json={"series_id": series})
+        line = client.get(f"/meetings/{meeting_id}/decisions").json()["found"][0]
+        body = {"kind": "agreed", "text": line["text"], "candidate_key": line["key"]}
+        client.post(f"/meetings/{meeting_id}/decisions", json=body)
+
+        assert client.delete(f"/series/{series}", params={"with_decisions": True}).status_code == 204
+        assert [(s["id"], s["decisions"]) for s in client.get("/series").json()] == [(kept, 1)]
+        detail = client.get(f"/meetings/{meeting_id}").json()
+        assert detail["meeting"]["series_id"] is None and detail["summary"] is not None
+        after = client.get(f"/meetings/{meeting_id}/decisions").json()
+        assert after["recorded"] == [] and after["found"][0]["outcome"] is None
 
 
 def test_a_decision_is_agreed_changed_and_dropped_across_meetings(deps, caplog):

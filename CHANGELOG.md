@@ -35,6 +35,8 @@ What changed in each release of AfterWords, newest first. The format follows
   get the right number; empty finds out by itself, and 0 leaves your microphone as only you.
 - **This is me** beside a participant, for when someone else in the room was taken for you.
 - Action items have a Reset filters button while the list is filtered.
+- Settings > **Series** renames and deletes meeting series. Deleting one keeps its meetings; its decision
+  log goes with it, and the question says how many decisions that is.
 - A test version for Linux: one file (AppImage) to download and open, for systems as new as Ubuntu 24.04.
   It records through PipeWire or PulseAudio and updates itself like the Windows app.
 

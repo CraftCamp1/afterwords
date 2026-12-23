@@ -141,10 +141,11 @@ def set_series_kind(conn: sqlite3.Connection, series_id: int, kind: SeriesKind) 
     return get_series(conn, series_id)
 
 
-def delete_series(conn: sqlite3.Connection, series_id: int) -> None:
-    """Its meetings stay, without a series. A series with decisions is kept: the log would go with it."""
-    if get_series(conn, series_id).decisions:
-        raise DecisionError("this series has decisions in its log; it cannot be removed")
+def delete_series(conn: sqlite3.Connection, series_id: int, *, with_decisions: bool = False) -> None:
+    """Its meetings stay, without a series. Its decision log goes with it, so a series that has one is
+    only deleted when that is asked for."""
+    if get_series(conn, series_id).decisions and not with_decisions:
+        raise DecisionError("this series has decisions in its log, which would be deleted with it")
     conn.execute("DELETE FROM series WHERE id = ?", (series_id,))
 
 

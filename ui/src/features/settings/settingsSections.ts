@@ -21,7 +21,10 @@ export const SETTINGS_GROUPS: { title: string; items: { id: string; label: strin
   },
   {
     title: 'Organising',
-    items: [{ id: 'tags', label: 'Tags' }],
+    items: [
+      { id: 'tags', label: 'Tags' },
+      { id: 'series', label: 'Series' },
+    ],
   },
   {
     title: 'Storage',

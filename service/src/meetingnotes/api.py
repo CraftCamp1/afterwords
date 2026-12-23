@@ -2122,11 +2122,15 @@ def create_app(
         status_code=204,
         responses=NOT_FOUND_OR_CONFLICT,
     )
-    async def delete_series(series_id: m.DbId) -> None:
-        """Its meetings stay, without a series. 409 when the series has decisions in its log."""
+    async def delete_series(
+        series_id: m.DbId,
+        with_decisions: Annotated[bool, Query(description="Delete its decision log too")] = False,
+    ) -> None:
+        """Its meetings stay, without a series. 409 when the series has decisions in its log, unless
+        with_decisions is set."""
         series_or_404(series_id)
         try:
-            decisions.delete_series(conn(), series_id)
+            decisions.delete_series(conn(), series_id, with_decisions=with_decisions)
         except decisions.DecisionError as exc:
             raise HTTPException(409, str(exc)) from None
 

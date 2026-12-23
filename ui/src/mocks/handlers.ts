@@ -2417,6 +2417,31 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json(seriesOut(created), 201)
     }),
 
+    http.patch(url('/series/:id'), async ({ params, request }) => {
+      const series = db.series.find((s) => s.id === Number(params.id))
+      if (!series) return problem(404, `series ${String(params.id)} not found`)
+      const name = ((await request.json()) as { name: string }).name.trim()
+      if (db.series.some((s) => s !== series && s.name.toLowerCase() === name.toLowerCase())) {
+        return problem(409, 'a series with that name exists already')
+      }
+      series.name = name
+      bump()
+      return json(seriesOut(series))
+    }),
+
+    http.delete(url('/series/:id'), ({ params, request }) => {
+      const series = db.series.find((s) => s.id === Number(params.id))
+      if (!series) return problem(404, `series ${String(params.id)} not found`)
+      if (seriesOut(series).decisions > 0 && new URL(request.url).searchParams.get('with_decisions') !== 'true') {
+        return problem(409, 'this series has decisions in its log, which would be deleted with it')
+      }
+      db.series = db.series.filter((s) => s !== series)
+      db.decisions = db.decisions.filter((d) => d.series_id !== series.id)
+      for (const m of db.meetings) if (m.series_id === series.id) m.series_id = null
+      bump()
+      return new HttpResponse(null, { status: 204 })
+    }),
+
     http.get(url('/series/:id/decisions'), ({ params }) => {
       const id = Number(params.id)
       if (!db.series.some((s) => s.id === id)) return problem(404, `series ${String(params.id)} not found`)
