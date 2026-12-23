@@ -2,10 +2,12 @@ import { useEffect, useRef } from 'react'
 import { useDevices, useSettings, useSpeechDevices } from '../../api/queries'
 import type { Settings } from '../../api/types'
 import { Advanced } from '../../components/Advanced'
+import { Checkbox } from '../../components/Checkbox'
 import { ErrorState, Loading } from '../../components/States'
 import controls from '../../styles/controls.module.css'
 import { hasRetention } from '../../lib/retention'
 import { speechDeviceOptions } from '../../lib/speechDevices'
+import { OTHER_MODEL, SPEECH_MODELS, speechModelId } from '../../lib/speechModels'
 import type { ThemePreference } from '../../lib/theme'
 import { RecordingNotice } from '../recording/RecordingNotice'
 import { SidebarButton } from '../sidebar/Sidebar'
@@ -17,7 +19,7 @@ import { ExportSettings } from './ExportSettings'
 import { NumberField, SelectField, TextField, type Option } from './fields'
 import { RetentionSettings } from './RetentionSettings'
 import styles from './SettingsPage.module.css'
-import { SettingsSection } from './SettingsSection'
+import { SettingsSection, type Draft } from './SettingsSection'
 import { SpeakersSettings } from './SpeakersSettings'
 import { TagsSettings } from './TagsSettings'
 import { TemplatesSettings } from './TemplatesSettings'
@@ -78,6 +80,25 @@ export function SettingsPage({ theme, section }: Props) {
         </div>
       </div>
     </div>
+  )
+}
+
+function SpeechModelField({ draft }: { draft: Draft }) {
+  const current = speechModelId(draft.get('openvino_model'), draft.get('openvino_model_revision'))
+  return (
+    <SelectField
+      label="Speech model"
+      hint="Faster suits a slow PC, but makes more mistakes, clearly more in Norwegian. A model is downloaded once, when it is first used."
+      value={current}
+      onChange={(id) => {
+        const chosen = SPEECH_MODELS.find((m) => m.id === id)
+        if (chosen) draft.chooseAll({ openvino_model: chosen.model, openvino_model_revision: chosen.revision })
+      }}
+      options={[
+        ...SPEECH_MODELS.map((m) => ({ value: m.id, label: m.label })),
+        ...(current === OTHER_MODEL ? [{ value: OTHER_MODEL, label: 'Other, see Advanced' }] : []),
+      ]}
+    />
   )
 }
 
@@ -151,6 +172,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
         keys={[
           'default_language',
           'transcriber',
+          'live_transcript',
           'openvino_device',
           'openvino_model',
           'openvino_model_revision',
@@ -180,13 +202,23 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
             />
             {d.get('transcriber') === 'openvino' ? (
               <>
-                <TextField
-                  label="Model"
-                  value={d.get('openvino_model')}
-                  onChange={(v) => d.set('openvino_model', v)}
-                  onBlur={d.commit}
-                />
+                <SpeechModelField draft={d} />
+                <div className={styles.wide}>
+                  <Checkbox
+                    label="Transcribe while recording"
+                    hint="The text follows about half a minute behind. If this PC cannot keep up, the rest is written afterwards. Turn it off if your calls stutter."
+                    checked={d.get('live_transcript')}
+                    onChange={(v) => d.choose('live_transcript', v)}
+                  />
+                </div>
                 <Advanced>
+                  <TextField
+                    label="Model name"
+                    hint="A Whisper model for OpenVINO on Hugging Face, or a folder on this PC."
+                    value={d.get('openvino_model')}
+                    onChange={(v) => d.set('openvino_model', v)}
+                    onBlur={d.commit}
+                  />
                   <SelectField
                     label="Device"
                     value={d.get('openvino_device')}

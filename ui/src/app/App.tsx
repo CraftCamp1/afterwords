@@ -497,6 +497,7 @@ export function App() {
                 focusLine={lineFocus?.line ?? null}
                 searchPhrases={searching ? searchPhrases : []}
                 liveJob={liveJobs.get(selectedId)}
+                live={live.snapshot?.recording.live_transcript}
                 overlay={drawerOverlay}
                 onClose={() => setDrawerOpen(false)}
               />

@@ -517,6 +517,15 @@ export function useRetryMeeting(id: number) {
   })
 }
 
+export function useStopTranscription(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api((c) => c.POST('/meetings/{meeting_id}/stop-transcription', { params: { path: { meeting_id: id } } })),
+    // Also after a refusal: it finished meanwhile, so the page is out of date.
+    onSettled: () => invalidateAfterJob(queryClient, id),
+  })
+}
+
 export function useRedoSummary(id: number) {
   const queryClient = useQueryClient()
   return useMutation({

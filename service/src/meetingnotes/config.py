@@ -67,6 +67,8 @@ class Settings:
 
     # "openvino" or "faster-whisper".
     transcriber: str = "openvino"
+    # Transcribe a recording while it runs, as far as this PC keeps up (openvino only).
+    live_transcript: bool = True
     # Hugging Face repo id or a local folder with an OpenVINO Whisper model.
     openvino_model: str = "OpenVINO/whisper-large-v3-turbo-int8-ov"
     # Commit of a Hugging Face model; empty takes the latest. Change it together with openvino_model.

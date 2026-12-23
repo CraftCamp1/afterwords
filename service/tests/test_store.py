@@ -214,10 +214,16 @@ def test_latest_job_is_the_newest_for_that_meeting(conn):
 def test_start_job_attempt_counts_and_clears_the_error(conn):
     job = store.enqueue_job(conn, new_meeting(conn).id)
     assert job.attempts == 0
-    store.update_job(conn, job.id, state="failed", error="boom")
+    store.update_job(conn, job.id, error="boom")
     started = store.start_job_attempt(conn, job.id)
     assert (started.state, started.error, started.attempts) == ("running", None, 1)
     assert store.start_job_attempt(conn, job.id).attempts == 2
+
+
+def test_start_job_attempt_leaves_a_job_that_was_stopped_meanwhile(conn):
+    job = store.enqueue_job(conn, new_meeting(conn).id)
+    stopped = store.update_job(conn, job.id, state="failed", error="stopped")
+    assert store.start_job_attempt(conn, job.id) == stopped
 
 
 def test_summary_remembers_its_job(conn):
@@ -388,7 +394,7 @@ INSERT INTO a VALUES (';')"""
 
 
 def test_database_is_at_the_latest_migration(conn):
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 27
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 30
     assert "engine" in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
 
 

@@ -47,9 +47,18 @@ needs one, a key. The service's own pages say what to use.
    or the chat, and so does **Copy recording notice** in a recorded meeting's ··· menu.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
    to keep a picture with them.
-3. Stop the recording. The app transcribes it on your PC and then asks your summary engine for a
+3. Read along in the transcript panel if you want. The text comes about half a minute behind, written on
+   your PC. A PC that cannot keep up stops trying and writes the rest after the meeting. To save power,
+   or if your calls stutter, turn off **Transcribe while recording** in Settings > Transcription. The
+   first recording has no live text, as the speech model is not on the PC yet.
+4. Stop the recording. The app transcribes what is left on your PC and then asks your summary engine for a
    summary. The status line shows which step it is on. A recording you have not named gets a title
    from its summary; click the title to change it.
+
+Transcribing uses the PC's Intel graphics when it has them. Without, it can take as long as the meeting
+or longer, more so while other heavy programs run. **Stop transcribing** on the meeting's page puts it
+off: the recording is kept, and **Transcribe now** starts it again. In Settings > Transcription you can
+choose a faster speech model, which makes more mistakes, clearly more in Norwegian.
 
 The first recording downloads the speech model once (about 830 MB). **New meeting** also offers
 **Notes only**, a meeting without a recording, and **From an audio file**.
