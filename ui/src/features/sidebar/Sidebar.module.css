@@ -178,6 +178,7 @@
 
 /* Scrolls when all tags are shown, so the meeting list keeps its room; the padding stops focus rings clipping. */
 .tagRows {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;

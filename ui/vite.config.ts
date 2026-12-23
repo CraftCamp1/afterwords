@@ -41,7 +41,7 @@ export default defineConfig(({ command, mode }) => {
       // Fixed zone with daylight saving, so the day-boundary tests mean the same on every PC.
       env: { TZ: 'Europe/Oslo' },
       // The contrast test reads the colours; other stylesheets stay empty in tests.
-      css: { include: [/styles\/tokens\.css/], modules: { classNameStrategy: 'non-scoped' } },
+      css: { include: [/styles\/tokens\.css/, /\?raw/], modules: { classNameStrategy: 'non-scoped' } },
     },
   }
 })
