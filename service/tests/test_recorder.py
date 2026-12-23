@@ -459,3 +459,24 @@ def test_a_long_pause_does_not_count_as_sleep_after_resuming(tmp_path):
     rec.resume()
     run(rec, clock, 1.0, mic, system)
     assert rec.stop().duration_ms == pytest.approx(2000, abs=100)
+
+
+def test_a_slow_reopen_of_one_source_cuts_nothing_from_the_other(tmp_path):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic, system)
+    mic.lost = True
+
+    def slow_open():
+        # The system goes on delivering while the microphone does not answer.
+        clock.t += 1.0
+        system.feed(1.0)
+        raise core.DeviceLost("no answer")
+
+    mic.open = slow_open
+    run(rec, clock, 2.0, system)
+    result = rec.stop()
+
+    heard = read(result.system_path)
+    assert len(heard) >= 3 * TARGET_RATE
+    assert np.allclose(heard[:-SLACK], -0.25, atol=1e-3)

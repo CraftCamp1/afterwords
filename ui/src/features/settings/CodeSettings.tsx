@@ -16,6 +16,7 @@ import controls from '../../styles/controls.module.css'
 import bar from '../meeting/MeetingTopBar.module.css'
 import { ChooseFolder } from './ChooseFolder'
 import styles from './SettingsPage.module.css'
+import { isLinux } from '../../lib/system'
 
 export function CodeSettings({ settings }: { settings: Settings }) {
   const repos = useCodeRepos()
@@ -234,7 +235,7 @@ function AddRepo() {
               {pathProblem}
             </span>
           ) : (
-            'The full path on this PC, typed or pasted from Explorer (Copy as path).'
+            isLinux() ? 'The full path on this PC.' : 'The full path on this PC, typed or pasted from Explorer (Copy as path).'
           )
         }
       >

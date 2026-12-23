@@ -35,6 +35,8 @@ What changed in each release of AfterWords, newest first. The format follows
   get the right number; empty finds out by itself, and 0 leaves your microphone as only you.
 - **This is me** beside a participant, for when someone else in the room was taken for you.
 - Action items have a Reset filters button while the list is filtered.
+- AfterWords runs on Linux from the source code, with recording through PulseAudio or PipeWire. There
+  is no Linux installer yet.
 
 ### Changed
 
