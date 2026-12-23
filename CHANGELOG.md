@@ -15,6 +15,8 @@ What changed in each release of AfterWords, newest first. The format follows
 
 - A recording without a name gets its title from the summary also with models that think before they
   answer, such as OpenAI's reasoning models. Before, those recordings often kept the date as their title.
+- With the same models, a meeting in a series now gets suggestions for which decisions repeat or
+  change earlier ones. Before, these could be missing without a word.
 
 ## [0.2.0] - 2026-12-22
 
