@@ -1047,7 +1047,10 @@ def create_app(
                     f"meeting {meeting_id} is past the label step; "
                     "use addSpeakerLabels or removeSpeakerLabels",
                 )
-            store.update_meeting(db, meeting_id, **changes)
+            updated = store.update_meeting(db, meeting_id, **changes)
+            if "started_at" in changes:
+                decisions.redate(db, updated)
+                standups.redate(db, updated)
             if "engine" in changes:
                 jobqueue.refresh_destination(db, meeting_id, deps.settings)
             db.execute("COMMIT")

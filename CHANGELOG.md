@@ -58,6 +58,10 @@ What changed in each release of AfterWords, newest first. The format follows
   subtitle credits are left out.
 - A name changed under Participants is saved when you click outside the list to close it. Before, only
   Enter or moving to another field saved it.
+- With Ollama, a summary or an answer that stopped at the length limit was shown as if it were whole. It
+  now says that it was cut off, as with the other engines.
+- Correcting a meeting's date also moves its decisions in the decision log and its updates in the standup
+  log. Before, they kept the old date, and a decision could show the wrong status.
 - A recording without a name gets its title from the summary also with models that think before they
   answer, such as OpenAI's reasoning models. Before, those recordings often kept the date as their title.
 - With the same models, a meeting in a series now gets suggestions for which decisions repeat or
