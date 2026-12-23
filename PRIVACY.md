@@ -12,14 +12,15 @@ nothing from it: no meetings, no statistics, no crash reports.
   meeting into "Speaker 1", "Speaker 2" and so on. No voice profile is kept, and nothing about a voice
   is carried from one meeting to the next.
 - Your notes, transcripts, summaries, action items, the search index and the settings, in one folder
-  (`%LOCALAPPDATA%\MeetingNotes`).
-- Keys, in Windows Credential Manager. They stay there after uninstalling: remove them in Settings
-  first, or delete the `MeetingNotes` entries in Credential Manager.
+  (`%LOCALAPPDATA%\MeetingNotes`, on Linux `~/.local/share/MeetingNotes`).
+- Keys, in Windows Credential Manager, or on Linux in the desktop's password store. They stay there after uninstalling: remove them in Settings
+  first, or delete the `MeetingNotes` entries there.
 
 The app does not encrypt these files itself. Anyone who can sign in to your Windows account, or who
 gets hold of the disk, can read them. Turn on device encryption (Settings > Privacy & security >
 Device encryption) or, on Windows Pro, BitLocker (Control Panel > BitLocker Drive Encryption), so a
-lost or stolen PC does not expose your meetings.
+lost or stolen PC does not expose your meetings. On Linux, disk encryption is chosen when the system is
+installed.
 
 ## Leaves your PC, and when
 

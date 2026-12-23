@@ -28,7 +28,7 @@ questions. The first screen asks you to choose one; you can change it later in S
 3. Under Limits, set a monthly spend limit, so a leaked key costs no more than that.
 4. Under API keys, create a key and copy it.
 5. In AfterWords, choose **Claude (API key)** and paste the key. It is kept in Windows Credential
-   Manager, and the app never shows it again.
+   Manager (on Linux, the desktop's password store), and the app never shows it again.
 
 **Ollama on this PC** (free, and the text never leaves the PC, but slower and it needs a strong PC):
 

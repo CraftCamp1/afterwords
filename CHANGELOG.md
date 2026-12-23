@@ -8,8 +8,8 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ### Added
 
-- AfterWords runs on Linux from the source code, with recording through PulseAudio or PipeWire. There
-  is no Linux installer yet.
+- A test version for Linux: one file (AppImage) to download and open, for systems as new as Ubuntu 24.04.
+  It records through PipeWire or PulseAudio and updates itself like the Windows app.
 
 ### Changed
 
