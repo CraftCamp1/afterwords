@@ -42,12 +42,16 @@ import type {
   SeriesKind,
   Settings,
   SettingsPatch,
+  SpeechModelStatus,
   StandupUpdate,
   StateSnapshot,
 } from './types'
 
 export const keys = {
   state: ['state'] as const,
+  speechModel: ['speechModel'] as const,
+  // Not under 'engines', which is asked again after each change: this one asks the hosted service.
+  engineModels: (name: EngineName, baseUrl: string) => ['engineModels', name, baseUrl] as const,
   meetings: (query?: MeetingsQuery) => (query ? (['meetings', query] as const) : (['meetings'] as const)),
   search: (q: string, query: MeetingsQuery) => ['search', q, query] as const,
   meeting: (id: number) => ['meeting', id] as const,
@@ -258,6 +262,53 @@ export function useSettings() {
 
 export function useEngines() {
   return useQuery({ queryKey: keys.engines, queryFn: () => api((c) => c.GET('/engines')), staleTime: 15_000 })
+}
+
+/** The service gives the list up to about 15 s, and a long one comes in several parts. */
+const ENGINE_MODELS_TIMEOUT_MS = 30_000
+
+/** What the engine's service offers. Sends it the stored key, so it is asked only on a person's action. */
+export function engineModels(status: EngineStatus) {
+  return {
+    queryKey: keys.engineModels(status.name, status.base_url ?? ''),
+    queryFn: () =>
+      api((c) =>
+        c.GET('/engines/{name}/models', {
+          params: { path: { name: status.name } },
+          fetch: timedFetch(ENGINE_MODELS_TIMEOUT_MS),
+        }),
+      ),
+    staleTime: 5 * 60_000,
+  }
+}
+
+export function useEngineModels(status: EngineStatus, enabled: boolean) {
+  return useQuery({ ...engineModels(status), enabled, refetchOnWindowFocus: false, refetchOnReconnect: false })
+}
+
+/** The speech model and its download from the setup page, asked each second while that runs. */
+export function useSpeechModel(enabled: boolean) {
+  const queryClient = useQueryClient()
+  const query = useQuery({
+    queryKey: keys.speechModel,
+    queryFn: () => api((c) => c.GET('/speech-model')),
+    enabled,
+    refetchInterval: ({ state }) => (state.data?.downloading ? 1000 : false),
+  })
+  const present = query.data?.present
+  useEffect(() => {
+    // Other places tell from the setup whether the first transcription still has it to download.
+    if (present) void queryClient.invalidateQueries({ queryKey: keys.setup })
+  }, [present, queryClient])
+  return query
+}
+
+export function useDownloadSpeechModel() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api((c) => c.POST('/speech-model/download')),
+    onSuccess: (status) => queryClient.setQueryData<SpeechModelStatus>(keys.speechModel, status),
+  })
 }
 
 export function useSetup() {

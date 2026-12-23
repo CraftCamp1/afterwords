@@ -35,6 +35,8 @@ from meetingnotes.transcribe import (
 log = logging.getLogger(__name__)
 
 FALLBACK_DEVICE = "CPU"
+# How much of a recording is looked through for speech before the model's first download.
+EARLY_SPEECH_S = 120.0
 # Language is detected from up to this many windows of speech per track. Each costs a full pass of the
 # model (about 17 s on a processor with 4 cores), so it ends once two of them agree.
 DETECT_WINDOWS = 3
@@ -74,8 +76,12 @@ _REPO_ID = re.compile(r"[\w-][\w.-]*/[\w.-]+")
 # Size of the default model at its pinned revision (openvino_model_revision), all files: said before
 # the first download, which only then lists the files with their sizes.
 DEFAULT_MODEL_BYTES = 828_096_445
-# snapshot_download's bar of the bytes written to disk; its other bars count files and network bytes.
+# snapshot_download's bars of the bytes written to disk and of the bytes received. The received ones
+# move first: a file is put together on disk only once its first parts are here.
 WRITTEN_BAR = "huggingface_hub.snapshot_download"
+RECEIVED_BAR = "huggingface_hub.snapshot_download.transfer"
+# Received bytes alone never look finished: they can be more than the files hold.
+RECEIVED_MAX = 0.99
 OFFLINE = (
     "The speech model is not on this PC yet, and downloads from Hugging Face are turned off on this PC "
     "by the HF_HUB_OFFLINE setting. Remove that setting (or set it to 0), then retry."
@@ -124,6 +130,10 @@ class OpenVinoTranscriber:
 
     def model_presence(self) -> ModelPresence:
         return model_presence(self._settings)
+
+    def download_model(self, on_progress: Progress | None = None) -> None:
+        """Fetches the speech model now when it is not on this PC, instead of at the first transcription."""
+        resolve_model_path(self._settings.openvino_model, self._settings.openvino_model_revision, on_progress)
 
     def prepare(self, on_progress: Progress | None = None) -> None:
         # The model is fetched only once speech needs it, so a silent meeting needs no download.
@@ -247,6 +257,7 @@ class OpenVinoTranscriber:
                 self._pipe, self.device, self._fell_back = None, None, False
 
     def _windows(self, audio: np.ndarray) -> list[Region]:
+        self._fetch_model_early(audio)
         duration = len(audio) / SAMPLE_RATE
         gain = quiet_gain(audio)
         if gain > 1.0:
@@ -392,15 +403,26 @@ class OpenVinoTranscriber:
     def _pipeline(self) -> Any:
         with self._lock:
             if self._pipe is None:
-                if self._model_path is None:
-                    self._model_path = self._resolve_model(
-                        self._settings.openvino_model,
-                        self._settings.openvino_model_revision,
-                        self._download_progress,
-                    )
-                    self._download_progress = None
-                self._pipe, self.device = self._compile(self._model_path)
+                self._pipe, self.device = self._compile(self._fetch_model())
             return self._pipe
+
+    def _fetch_model_early(self, audio: np.ndarray) -> None:
+        """Voice detection takes a while on a long recording. When the model still has to be downloaded
+        and the start already has speech in it, the download comes first, so it is seen to move."""
+        if self._model_path is None and not self.model_presence().present:
+            if self._speech_regions(audio[: round(EARLY_SPEECH_S * SAMPLE_RATE)]):
+                self._fetch_model()
+
+    def _fetch_model(self) -> str:
+        with self._lock:
+            if self._model_path is None:
+                self._model_path = self._resolve_model(
+                    self._settings.openvino_model,
+                    self._settings.openvino_model_revision,
+                    self._download_progress,
+                )
+                self._download_progress = None
+            return self._model_path
 
     def _properties(self) -> dict[str, str]:
         if self._cache_dir is None:
@@ -702,15 +724,16 @@ def _lost_connection(error: BaseException) -> bool:
 
 
 class DownloadProgress:
-    """Bytes of the model on this PC over its whole size, from snapshot_download's own bar of bytes
-    written. The library updates it from its download threads, so a reporting error is kept for after
-    the call, as PassCounter does."""
+    """Bytes of the model on this PC over its whole size, from snapshot_download's own bars of bytes
+    written and received, whichever is ahead. The library updates it from its download threads, so a
+    reporting error is kept for after the call, as PassCounter does."""
 
     def __init__(self, report: Progress) -> None:
         self._report = report
         self._lock = threading.Lock()
         self._total = 0
         self._done = 0
+        self._received = 0
         self._error: Exception | None = None
 
     def plan(self, files: Any) -> None:
@@ -719,6 +742,7 @@ class DownloadProgress:
         with self._lock:
             self._total = sum(size for size, _ in sizes)
             self._done = sum(size for size, download in sizes if not download)
+            self._received = self._done
             self._send()
 
     def add(self, count: float) -> None:
@@ -727,11 +751,17 @@ class DownloadProgress:
             self._done += int(count)
             self._send()
 
+    def receive(self, count: float) -> None:
+        with self._lock:
+            self._received += int(count)
+            self._send()
+
     def _send(self) -> None:
         if self._error is not None or self._total <= 0:
             return
         try:
-            self._report(min(max(self._done / self._total, 0.0), 1.0))
+            written = min(max(self._done / self._total, 0.0), 1.0)
+            self._report(max(written, min(self._received / self._total, RECEIVED_MAX)))
         except Exception as exc:
             self._error = exc
 
@@ -746,17 +776,17 @@ class DownloadProgress:
 
     def bar_class(self, base: type) -> type:
         """A subclass of the hub's own tqdm, as snapshot_download's tqdm_class asks; it shows nothing."""
-        add = self.add
+        counters = {WRITTEN_BAR: self.add, RECEIVED_BAR: self.receive}
 
         class Bar(base):  # type: ignore[misc, valid-type]
             def __init__(self, *args: Any, **kwargs: Any) -> None:
-                self._counts = kwargs.get("name") == WRITTEN_BAR
+                self._count = counters.get(kwargs.get("name"))
                 kwargs["disable"] = True
                 super().__init__(*args, **kwargs)
 
             def update(self, n: float | None = 1) -> bool | None:
-                if self._counts and n:
-                    add(n)
+                if self._count is not None and n:
+                    self._count(n)
                 return super().update(n)
 
         return Bar

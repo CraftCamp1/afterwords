@@ -32,6 +32,11 @@ class Transcriber(Protocol):
         present."""
         ...
 
+    def download_model(self, on_progress: Progress | None = None) -> None:
+        """Fetches a speech model that model_presence says is missing. Raises
+        TranscriberUnavailableError with a sentence for the person when it cannot."""
+        ...
+
     def prepare(self, on_progress: Progress | None = None) -> None:
         """Gets ready for the step's tracks. The speech model is fetched when speech first needs it; that
         download reports its own progress, then progress starts again from 0."""

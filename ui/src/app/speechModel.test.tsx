@@ -36,7 +36,8 @@ function renderApp(scenario: Scenario, hash = '#/') {
 }
 
 const WAIT = { timeout: 4000 }
-const NOTE = 'The first transcription downloads the speech model once (about 828 MB, from Hugging Face). The audio stays on this PC.'
+const NOTE =
+  'To write down what is said, AfterWords needs a speech model (about 828 MB, from Hugging Face). It is downloaded once, and the audio stays on this PC.'
 
 describe('the speech model download', () => {
   it('shows the download with its bytes, then transcription from 0', async () => {
@@ -60,5 +61,25 @@ describe('the speech model download', () => {
     renderApp('firstrun')
     await screen.findByRole('heading', { name: 'Choose a summary engine' })
     expect(screen.getByText(NOTE)).toBeInTheDocument()
+  })
+
+  it('downloads it from the setup page, with progress from the start, until it is there', async () => {
+    const { db, user } = renderApp('firstrun')
+    await user.click(await screen.findByRole('button', { name: 'Download now' }, WAIT))
+    expect(await screen.findByText(/^Downloading, \d+ of 828 MB\. You can go on/)).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Downloading the speech model' })).toBeInTheDocument()
+    db.speechDownloadStarted = Date.now() - SPEECH_DOWNLOAD_MS
+    expect(await screen.findByText('The speech model is on this PC.', undefined, WAIT)).toBeInTheDocument()
+  })
+
+  it('says why the download failed and lets it be tried again', async () => {
+    const { db, user } = renderApp('firstrun')
+    const start = await screen.findByRole('button', { name: 'Download now' }, WAIT)
+    db.speechDownloadError = 'Hugging Face could not be reached.'
+    await user.click(start)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not downloaded: Hugging Face could not be reached.')
+    db.speechDownloadError = null
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText(/^Downloading, /)).toBeInTheDocument()
   })
 })
