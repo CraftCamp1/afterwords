@@ -18,7 +18,12 @@ interface Props {
 /** A small non-modal dialog under its trigger. Focus starts on the element marked data-autofocus. */
 export function Popover({ label, anchor, trigger, onClose, align = 'start', className, children }: Props) {
   const ref = useRef<HTMLDivElement>(null)
-  useOutsideClose(true, anchor, onClose)
+  useOutsideClose(true, anchor, () => {
+    // A field removed while it has the focus never says it was left, so what was typed would be lost.
+    const field = document.activeElement
+    if (field instanceof HTMLElement && ref.current?.contains(field)) field.blur()
+    onClose()
+  })
 
   useEffect(() => {
     const first =
