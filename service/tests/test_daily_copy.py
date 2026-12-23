@@ -75,6 +75,25 @@ def test_the_copies_have_their_own_limit(deps, monkeypatch):
     assert len(safety.list_auto_backups(deps.data_dir, safety.RETENTION_PREFIX)) == 1
 
 
+@pytest.mark.parametrize("tick", range(9))
+def test_the_limit_holds_wherever_the_second_changes(deps, monkeypatch, tick):
+    made = 0
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 1, 1, 12, 0, int(made >= tick), tzinfo=tz)
+
+    monkeypatch.setattr(safety, "datetime", Clock)
+    version = deps.connect().execute("PRAGMA user_version").fetchone()[0]
+    for made in range(8):  # noqa: B007 the clock reads it
+        latest = safety.safety_copy(
+            deps.db_path, version, purpose="a test", prefix=safety.DAILY_PREFIX, keep=safety.DAILY_KEEP
+        )
+        assert copies(deps)[0].path == latest
+    assert len(copies(deps)) == safety.DAILY_KEEP
+
+
 def test_a_copy_dated_by_a_wrong_clock_does_not_stop_the_daily_ones(deps):
     add(deps)
     now = datetime.now(UTC)

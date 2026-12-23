@@ -15,6 +15,7 @@ import numpy as np
 
 from meetingnotes import store
 from meetingnotes.core.language import normalize_language
+from meetingnotes.core.speech_level import gain_for, loud_level
 from meetingnotes.models import Meeting, Track
 from meetingnotes.pipeline import TRACK_FILES, PipelineContext, track_paths
 from meetingnotes.ports import LiveTranscriber
@@ -45,6 +46,8 @@ class LiveTranscript:
         self._failures = 0
         self._least_lag: tuple[float, float] | None = None
         self._heard_s = 0.0
+        # The loudest each track has been: how quiet a track is does not show in a piece of it.
+        self._levels: dict[Track, float] = {}
 
     def step(self) -> bool:
         """True when a stretch was transcribed, so there may be more to do at once."""
@@ -76,6 +79,7 @@ class LiveTranscript:
         self._failures = 0
         self._least_lag = None
         self._heard_s = 0.0
+        self._levels = {}
         done = store.live_transcript(self.ctx.conn, meeting.id)
         if done is not None and done.busy:
             # The worker restarts only a few times, and the finished recording needs it.
@@ -100,8 +104,13 @@ class LiveTranscript:
         # The track that is furthest behind first.
         for track in sorted(recorded, key=lambda t: position[t] - recorded[t]):
             audio = read_track(paths[track], position[track], READ_S)
+            gain = self._gain(track, audio)
+            if gain > 1.0 and recorded[track] < READ_S:
+                # A quiet microphone, or nobody has spoken into it yet: raising what it hears of the
+                # others would write their words as the person's own.
+                continue
             store.set_live_busy(conn, meeting.id, True)
-            piece = transcriber.transcribe_next(audio, track, language=language, hotwords=words)
+            piece = transcriber.transcribe_next(audio, track, language=language, hotwords=words, gain=gain)
             store.set_live_busy(conn, meeting.id, False)
             if not piece.transcribed and piece.seconds < SKIP_S:
                 continue
@@ -132,8 +141,9 @@ class LiveTranscript:
         self._heard_s = heard_s
         tracks = {track: read_track(paths[track], position[track], READ_S) for track in paths}
         full = any(len(audio) >= READ_S * TARGET_RATE for audio in tracks.values())
+        heard = [(audio, self._gain(track, audio) if full else 1.0) for track, audio in tracks.items()]
         store.set_live_busy(conn, meeting.id, True)
-        language = transcriber.live_language(list(tracks.values()), 0.0 if full else DETECT_SPEECH_S)
+        language = transcriber.live_language(heard, 0.0 if full else DETECT_SPEECH_S)
         store.set_live_busy(conn, meeting.id, False)
         if language is not None:
             store.update_meeting(conn, meeting.id, language=normalize_language(language))
@@ -145,6 +155,10 @@ class LiveTranscript:
                 end_s = position[track] + max(0.0, len(audio) / TARGET_RATE - SKIP_S)
                 store.add_live_segments(conn, meeting.id, track, [], round(end_s * 1000))
         return False
+
+    def _gain(self, track: Track, audio: np.ndarray) -> float:
+        self._levels[track] = max(self._levels.get(track, 0.0), loud_level(audio))
+        return gain_for(self._levels[track])
 
     def _too_slow(self, lag_s: float) -> bool:
         if lag_s <= MAX_LAG_S:

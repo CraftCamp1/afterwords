@@ -231,13 +231,14 @@ def same_content(a: Path, b: Path) -> bool:
 
 
 def _free_name(folder: Path, prefix: str, version: int, moment: datetime) -> Path:
+    """Numbered after every copy of the same second, never into a gap that pruning left: the copy would
+    count as older than it is."""
     stamp = moment.strftime("%Y%m%dT%H%M%SZ")
-    target = folder / f"{prefix}.v{version}.{stamp}.db"
-    n = 1
-    while target.exists():
-        n += 1
-        target = folder / f"{prefix}.v{version}.{stamp}-{n}.db"
-    return target
+    pattern = _copy_name(prefix)
+    matches = (pattern.match(entry.name) for entry in os.scandir(folder))
+    n = max((int(m[3] or 1) for m in matches if m and m[2] == stamp), default=0) + 1
+    suffix = f"-{n}" if n > 1 else ""
+    return folder / f"{prefix}.v{version}.{stamp}{suffix}.db"
 
 
 def list_auto_backups(data_dir: Path, prefix: str = AUTO_PREFIX) -> list[AutoBackup]:
