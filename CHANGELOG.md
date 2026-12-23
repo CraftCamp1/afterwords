@@ -19,6 +19,8 @@ What changed in each release of AfterWords, newest first. The format follows
   subtitle credits are left out.
 - A name changed under Participants is saved when you click outside the list to close it. Before, only
   Enter or moving to another field saved it.
+- With Ollama, a summary or an answer that stopped at the length limit was shown as if it were whole. It
+  now says that it was cut off, as with the other engines.
 
 ## [0.2.0] - 2026-12-22
 
