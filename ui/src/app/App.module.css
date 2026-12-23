@@ -3,6 +3,8 @@
   display: flex;
   height: 100%;
   min-width: 720px;
+  /* Clip, not hidden: nothing that lands outside may scroll the window, not even from code. */
+  overflow: clip;
   background: var(--side);
 }
 
@@ -11,7 +13,7 @@
   display: flex;
   flex: 1;
   min-width: 0;
-  overflow: hidden;
+  overflow: clip;
   /* The page is a sheet on the window, which the title bar and side menu share. */
   margin: 0 8px 8px 0;
   border-radius: var(--radius-drawer);

@@ -1,4 +1,5 @@
 import type { CompareInfo, Comparison, Disagreement } from '../api/types'
+import { withoutClass } from './status'
 
 /** The service's limits for notes from others. */
 export const MAX_AUTHOR_CHARS = 100
@@ -29,9 +30,6 @@ export const EDITED_SINCE_UPDATE_STARTED = 'The combined notes changed after thi
 
 /** An update whose answer rewrote more than the choices; said as it is, with Retry. */
 export const CHANGED_TOO_MUCH = 'The answer changed more than your choices; nothing was saved. Try again.'
-
-// The service keeps the error's class name in front, as in "CompareError: …".
-const withoutClass = (error: string) => error.trim().replace(/^[A-Za-z]+Error: /, '')
 
 export const editedSinceStarted = (error: string) => [EDITED_SINCE_STARTED, EDITED_SINCE_UPDATE_STARTED].includes(withoutClass(error))
 

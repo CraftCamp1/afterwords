@@ -54,6 +54,8 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ### Fixed
 
+- With many meetings in the side menu, the whole window could be scrolled, which cut off the top and left
+  an empty strip below. Only the page and the lists scroll now.
 - A meeting recorded with a very quiet microphone could lose many of its words, or come out as having no
   speech at all. AfterWords now looks for speech in quiet recordings at a higher level too.
 - In Norwegian, the transcript could end with "Teksting av" and a name that nobody said. Such invented
@@ -68,6 +70,9 @@ What changed in each release of AfterWords, newest first. The format follows
   answer, such as OpenAI's reasoning models. Before, those recordings often kept the date as their title.
 - With the same models, a meeting in a series now gets suggestions for which decisions repeat or
   change earlier ones. Before, these could be missing without a word.
+- When a summary fails, the reason no longer starts with a code word such as "EngineError:".
+- In a narrow window, the heading of a summary no longer breaks into pieces beside its date, versions and
+  cost.
 
 ## [0.2.0] - 2026-12-22
 
