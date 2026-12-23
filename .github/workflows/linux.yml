@@ -1,0 +1,62 @@
+name: Linux app
+
+# Builds the Linux AppImage and tries it. The release uses it; it also runs when something that goes
+# into the image changes, and from Actions > Linux app > Run workflow, which leaves a test version under
+# Artifacts.
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/linux.yml
+      - packaging/**
+      - service/uv.lock
+      - ui/src-tauri/**
+
+permissions:
+  contents: read
+
+jobs:
+  appimage:
+    # Not ubuntu-latest: the app starts only on systems at least as new as the one it is built on.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # No cache here or for Rust: a release is built from a clean install.
+          node-version: 24
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install --quiet uv==0.12.7
+      - name: Install what the build and the test need
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            xvfb openbox xdotool wmctrl imagemagick dbus pulseaudio pulseaudio-utils > /dev/null
+      - run: npm ci
+        working-directory: ui
+      - run: packaging/linux/build.sh
+      - name: Start it, record a test tone and quit
+        run: packaging/linux/test-appimage.sh packaging/out/installer/*.AppImage "$RUNNER_TEMP/appimage-test"
+      # The app's logs and pictures of its window, to see what went wrong.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: appimage-test
+          path: ${{ runner.temp }}/appimage-test
+      - name: Checksum
+        working-directory: packaging/out/installer
+        run: sha256sum ./*.AppImage | sed 's| \./| |' | tee SHA256SUMS-linux.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux
+          if-no-files-found: error
+          path: |
+            packaging/out/installer/*.AppImage
+            packaging/out/installer/SHA256SUMS-linux.txt

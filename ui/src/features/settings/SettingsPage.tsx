@@ -25,6 +25,7 @@ import { TagsSettings } from './TagsSettings'
 import { TemplatesSettings } from './TemplatesSettings'
 import { UsageSettings } from './UsageSettings'
 import { WordsSettings } from './WordsSettings'
+import { isLinux } from '../../lib/system'
 
 const SILENCE_MINUTES = [5, 10, 15, 30, 60]
 // The settings file allows values outside the list.
@@ -107,7 +108,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
   const devices = useDevices()
   const speech = useSpeechDevices().data
   const deviceOptions = (names: readonly string[] | undefined): Option[] => [
-    { value: '', label: 'Windows default' },
+    { value: '', label: isLinux() ? 'System default' : 'Windows default' },
     ...(names ?? []).map((name) => ({ value: name, label: name })),
   ]
 
@@ -314,7 +315,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
                 checked={theme.preference === value}
                 onChange={() => theme.choose(value)}
               />
-              {value === 'system' ? 'Same as Windows' : value === 'light' ? 'Light' : 'Dark'}
+              {value === 'system' ? (isLinux() ? 'Same as the system' : 'Same as Windows') : value === 'light' ? 'Light' : 'Dark'}
             </label>
           ))}
         </fieldset>

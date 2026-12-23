@@ -262,6 +262,8 @@ fn stop_cleanly(mut running: Running, wait: Duration) {
 
 fn try_port(command: &ServiceCommand, token: &str, port: u16) -> Result<Started, Failure> {
     let mut cmd = Command::new(&command.program);
+    #[cfg(target_os = "linux")]
+    crate::appimage::clean_environment(&mut cmd);
     cmd.args(&command.args)
         .arg("--port")
         .arg(port.to_string())

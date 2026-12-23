@@ -125,7 +125,8 @@ module.exports.tourNew = async function (p, shot, api, { rec, long, only }) {
     try {
       await api('PATCH', '/engines/ollama', { model: 'invented' }); await api('POST', `/meetings/${rec}/summaries`, { engine: 'ollama' }); await sleep(1000); await until('the job to end', 90, async () => !(await api('GET', '/events/state')).jobs.some((j) => ['queued', 'running'].includes(j.status ?? 'running')))
       const m = await api('GET', `/meetings/${rec}`); await go(`#/meetings/${rec}`); await sleep(1000); await shot('ollama-cut'); const text = await p.getByRole('main').innerText()
-      ok(seen.includes('/api/chat'), 'Ollama was not asked'); ok(!/stops in the mid/.test(m.summary.body_markdown), 'the cut answer was saved'); eq(m.summary.body_markdown, before, 'summary'); ok(/cut off/i.test(text + JSON.stringify(m)), 'nothing says so'); return text.match(/[^\n]*cut off[^\n]*/i)?.[0] ?? 'only in the API: ' + JSON.stringify(m).match(/.{80}cut off.{40}/i)?.[0]
+      ok(seen.includes('/api/chat'), 'Ollama was not asked'); ok(!/stops in the mid/.test(m.summary.body_markdown), 'the cut answer was saved'); eq(m.summary.body_markdown, before, 'summary'); ok(/cut off/i.test(text + JSON.stringify(m)), 'nothing says so'); ok(!/AnswerCutOff|EngineError/.test(text), 'a code word is shown');
+      const lines = () => p.locator('main').getByRole('heading', { name: 'Summary', exact: true }).last().evaluate((h) => [h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).lineHeight), !!document.querySelector('main')]); const tall = (await lines())[0]; ok(tall < 1.5, `the heading takes ${tall.toFixed(1)} lines`); return text.match(/[^\n]*cut off[^\n]*/i)?.[0] ?? 'only in the API: ' + JSON.stringify(m).match(/.{80}cut off.{40}/i)?.[0]
     } finally { srv.close() }
   })
   let stopped

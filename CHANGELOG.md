@@ -35,6 +35,8 @@ What changed in each release of AfterWords, newest first. The format follows
   get the right number; empty finds out by itself, and 0 leaves your microphone as only you.
 - **This is me** beside a participant, for when someone else in the room was taken for you.
 - Action items have a Reset filters button while the list is filtered.
+- A test version for Linux: one file (AppImage) to download and open, for systems as new as Ubuntu 24.04.
+  It records through PipeWire or PulseAudio and updates itself like the Windows app.
 
 ### Changed
 
@@ -68,6 +70,9 @@ What changed in each release of AfterWords, newest first. The format follows
   answer, such as OpenAI's reasoning models. Before, those recordings often kept the date as their title.
 - With the same models, a meeting in a series now gets suggestions for which decisions repeat or
   change earlier ones. Before, these could be missing without a word.
+- When a summary fails, the reason no longer starts with a code word such as "EngineError:".
+- In a narrow window, the heading of a summary no longer breaks into pieces beside its date, versions and
+  cost.
 
 ## [0.2.0] - 2026-12-22
 

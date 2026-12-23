@@ -1,4 +1,6 @@
-# Windows installer
+# Windows installer and Linux AppImage
+
+The Linux part is at the [end](#linux-appimage).
 
 `build.ps1` makes one installer that runs on a Windows PC without Python, Node, Rust, uv or any
 account: a per-user NSIS installer (no administrator rights) with the desktop app, a standalone Python
@@ -79,7 +81,7 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
 3. Run the checks under "Before each shared build" below.
 4. Merge `dev` into `main`, tag that commit (`git tag v0.2.0`) and push the tag.
 5. The workflow checks that the tag is on `main` and matches the versions and the changelog, runs
-   `build.ps1` on a Windows runner, writes `SHA256SUMS.txt`, tests the installer (below), signs it with
+   `build.ps1` on a Windows runner and `linux/build.sh` on a Linux one, writes `SHA256SUMS.txt`, tests both files (below), signs them with
    the updater key, writes `latest.json`, attests the installer's build provenance and opens a draft
    release with the changelog section as its notes.
 6. Install the draft's installer on a clean PC, then publish the release. Publish it as a normal
@@ -204,3 +206,39 @@ only the `models--OpenVINO--whisper-...` folder there.
   data. The installer's own windows have not been clicked through.
 - The installer needs the WebView2 runtime (part of Windows 11); on a PC without it, the installer
   downloads Microsoft's bootstrapper.
+
+## Linux AppImage
+
+`linux/build.sh` makes one file that runs on Linux (x86_64) without installing anything. Build it on
+Ubuntu 24.04: the app starts only on systems with a glibc at least as new as the build's, and
+`check_runtime.py` refuses anything newer than that release has.
+
+You need uv, Node 24, Rust, and these packages:
+
+```
+sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+  gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+```
+
+Run `npm ci` in `ui/`, then `packaging/linux/build.sh`. `--runtime-only` stops after the runtime. The
+steps are those of `build.ps1`, with these differences:
+
+- `Removing what the app does not use` also drops the Berkeley DB module, for its licence.
+- Tauri makes an AppImage without the Python runtime. Its helper linuxdeploy changes every library it
+  finds, which breaks the Python packages. `linux/pack.sh` then adds the runtime, leaves out a GPL
+  library the app has no use for, lists the Ubuntu packages in the notices and makes the file again.
+- `linux/tauri.appimage.json` lists the few GStreamer parts needed to play a clip of a speaker. Without
+  them WebKitGTK plays no sound.
+- The start script inside the image points the libraries, among others through `LD_LIBRARY_PATH`, to the
+  image. The shell takes that out again for the service (`ui/src-tauri/src/appimage.rs`), which uses
+  the system's sound library.
+
+`linux/test-appimage.sh <file>` starts the AppImage on a virtual screen with its own home folder and
+sound server, records a test tone on both tracks, and closes the window. The Linux app workflow
+(`.github/workflows/linux.yml`) builds and tests on every pull request that changes a part of the image,
+and can be run by hand to get a test version. It does not test transcription, a real sound card,
+Wayland or the update; the update was tried once by hand with a test key.
+
+When the Linux app does not build or pass its test, the release goes on with Windows alone: the run shows
+a warning, and the draft and `latest.json` have no Linux file. Linux apps then stay on their version until
+a later release has one. Take the Linux lines out of the notes before publishing such a draft.

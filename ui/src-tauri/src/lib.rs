@@ -1,4 +1,6 @@
 mod api;
+#[cfg(target_os = "linux")]
+mod appimage;
 mod config;
 mod dialog;
 mod job;
@@ -204,7 +206,7 @@ pub fn run() {
         .on_window_event(|window, event| match (window.label(), event) {
             (MAIN, WindowEvent::CloseRequested { api, .. }) => {
                 api.prevent_close();
-                hide_to_tray(window.app_handle());
+                close_main(window.app_handle());
             }
             (MAIN, WindowEvent::Focused(true)) => {
                 // Windows are closed off the event loop's own thread.
@@ -381,7 +383,14 @@ fn update_and_restart(app: &AppHandle) {
     log::logger().flush();
     match update::install(&pending, &bytes) {
         // Reached only where the installer does not end the app itself (not on Windows).
-        Ok(()) => app.restart(),
+        Ok(()) => {
+            #[cfg(target_os = "linux")]
+            if appimage::start_after_exit() {
+                app.exit(0);
+                return;
+            }
+            app.restart()
+        }
         Err(message) => {
             if let Some(tray) = &tray {
                 tray.set_visible(true);
@@ -560,6 +569,24 @@ fn hide_main(app: &AppHandle) {
 fn busy(app: &AppHandle, message: Option<&str>) {
     let _ = app.emit_to(MAIN, "shell-busy", message);
     tray::set_busy(app, message);
+}
+
+/// Closing the window hides it to the tray. Some Linux desktops show no tray icons: a hidden app
+/// could then not be ended, so there closing means Quit.
+fn close_main(app: &AppHandle) {
+    #[cfg(target_os = "linux")]
+    {
+        let app = app.clone();
+        thread::spawn(move || {
+            if tray::desktop_shows_icons() {
+                hide_to_tray(&app);
+            } else {
+                quit(&app);
+            }
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    hide_to_tray(app);
 }
 
 fn hide_to_tray(app: &AppHandle) {

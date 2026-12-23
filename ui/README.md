@@ -335,8 +335,10 @@ In mock mode, `?scenario=newpc` shows the download and `?scenario=firstrun` the 
 ## Desktop app
 
 The Tauri 2 shell in `src-tauri/` runs the interface as a window with a tray icon and no terminal. It
-starts the service itself, so there is nothing to start by hand. Windows only. It needs Rust (stable,
-with the MSVC toolchain), the WebView2 runtime (part of Windows 11) and, for the service, uv.
+starts the service itself, so there is nothing to start by hand. It runs on Windows and, from source
+only, on Linux. It needs Rust (stable) and, for the service, uv. On Windows also the MSVC toolchain and
+the WebView2 runtime (part of Windows 11); on Ubuntu or Debian also the packages
+`libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential`.
 
 | Script | What it does |
 | --- | --- |
@@ -396,7 +398,8 @@ Windows shows notifications as coming from PowerShell.
 - **Process tree.** The service starts suspended inside a Windows job object with "kill on close",
   then resumes, so uv, Python and the job worker are all in the job. Stopping terminates the job;
   when the app crashes or is killed, Windows closes the handle and ends the tree. (The worker also
-  stops by itself when the API process is gone.)
+  stops by itself when the API process is gone.) On Linux the service gets a process group of its own
+  instead; when the app is gone, its stdin closes and it stops by itself.
 - **Clean stop.** The service runs with `--exit-on-stdin-eof` and a pipe as stdin. To stop it (Quit,
   or a restart from the error screen) the shell closes that pipe: the service shuts down as on
   Ctrl+C, stops a running recording and stops the worker, which gives a cut-off processing step its
@@ -411,7 +414,8 @@ Windows shows notifications as coming from PowerShell.
   asks before stopping it through the API (so the audio is finalized) and quitting. If a meeting is
   being processed it says that processing continues at the next start. Then the service is stopped
   cleanly (above); the window, or the tray tooltip, says "Closing" while that runs. A second start of
-  the app shows and focuses the running one.
+  the app shows and focuses the running one. On a Linux desktop without tray icons, such as GNOME
+  without an extension, closing the window is Quit: a hidden app could not be ended.
 - **Service failure.** When the service cannot start or stops, the window shows what failed, where
   the log is and a Retry button. The app stays mounted behind that screen, so typed notes are kept.
 - **Notifications.** Recording started and stopped, meeting processed or failed, and a new summary

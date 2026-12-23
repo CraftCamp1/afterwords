@@ -18,7 +18,8 @@ ZIP_NAME = "pure-packages.zip"
 
 
 def main(runtime: Path, packages: list[str]) -> int:
-    site = runtime / "Lib" / "site-packages"
+    windows = sys.platform == "win32"
+    site = runtime / ("Lib" if windows else "lib/python3.13") / "site-packages"
     archive = site / ZIP_NAME
     scratch = runtime.parent / "pure-pyc"
     if scratch.exists():
@@ -74,7 +75,8 @@ def main(runtime: Path, packages: list[str]) -> int:
         "            if (exc.name or '').split('.')[0] in sys.argv[1:]:\n"
         "                raise\n"
     )
-    result = subprocess.run([str(runtime / "python.exe"), "-I", "-B", "-c", check, *packages], check=False)
+    python = runtime / ("python.exe" if windows else "bin/python3")
+    result = subprocess.run([str(python), "-I", "-B", "-c", check, *packages], check=False)
     if result.returncode != 0:
         print("the packed packages do not import")
         return 1

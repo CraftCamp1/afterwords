@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-# Written next to python.exe by packaging/build.ps1.
+# Written to the runtime folder by packaging/build.ps1 and packaging/linux/build.sh.
 MARKER = "meetingnotes-installed"
 
 

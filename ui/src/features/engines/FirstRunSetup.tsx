@@ -11,6 +11,7 @@ import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineLines, EngineSetup } from './EngineSetup'
 import { SpeechModelDownload } from './SpeechModelDownload'
 import styles from './FirstRun.module.css'
+import { keyStore } from '../../lib/system'
 
 const NEEDS: Record<EngineName, string> = {
   claude_api: 'Needs your own Claude API key.',
@@ -137,7 +138,7 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
             )}
           </div>
           <p className={styles.keys}>
-            Keys are kept in Windows Credential Manager on this PC. Nothing is shared with anyone else who uses the app.
+            Keys are kept in {keyStore()} on this PC. Nothing is shared with anyone else who uses the app.
           </p>
         </div>
       </div>

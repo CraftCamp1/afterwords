@@ -9,6 +9,11 @@ pub const CONFIG_FILE: &str = "shell.json";
 pub const CONFIG_ENV: &str = "MEETINGNOTES_SHELL_CONFIG";
 /// The installer puts the standalone Python with the service here, under the resource folder.
 pub const RUNTIME_DIR: &str = "runtime";
+/// Where Python is in the runtime folder: the standalone builds differ by system.
+#[cfg(windows)]
+const PYTHON: &str = "python.exe";
+#[cfg(not(windows))]
+const PYTHON: &str = "bin/python3";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -106,7 +111,7 @@ fn dev_command() -> Vec<String> {
 /// uses the .pyc files compiled at build time and never writes into the install folder.
 #[cfg_attr(debug_assertions, allow(dead_code))]
 pub fn bundled_command(resource_dir: &Path) -> Vec<String> {
-    let python = resource_dir.join(RUNTIME_DIR).join("python.exe");
+    let python = resource_dir.join(RUNTIME_DIR).join(PYTHON);
     vec![
         plain_path(&python),
         "-I".into(),
@@ -191,6 +196,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_release_command_runs_the_bundled_python_isolated() {
         let dir = Path::new(r"C:\Users\someone\AppData\Local\Meeting notes");
@@ -204,12 +210,22 @@ mod tests {
         assert_eq!(cmd.source, "the bundled runtime");
     }
 
+    #[cfg(not(windows))]
+    #[test]
+    fn the_release_command_runs_the_bundled_python_isolated() {
+        let cmd = bundled_command(Path::new("/usr/lib/AfterWords"));
+        assert_eq!(cmd[0], "/usr/lib/AfterWords/runtime/bin/python3");
+        assert_eq!(cmd[1..], ["-I", "-B", "-m", "meetingnotes.cli", "serve"]);
+    }
+
+    #[cfg(windows)]
     #[test]
     fn a_unc_path_keeps_its_server_and_share() {
         let cmd = bundled_command(Path::new(r"\\?\UNC\server\share\Meeting notes"));
         assert_eq!(cmd[0], r"\\server\share\Meeting notes\runtime\python.exe");
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_bundled_python_path_has_no_extended_length_prefix() {
         let cmd = bundled_command(Path::new(r"\\?\C:\Apps\Meeting notes"));

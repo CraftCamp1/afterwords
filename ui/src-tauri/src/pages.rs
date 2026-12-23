@@ -60,8 +60,35 @@ fn launch(url: &str) -> bool {
 }
 
 #[cfg(not(windows))]
-fn launch(_url: &str) -> bool {
-    false
+fn launch(url: &str) -> bool {
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let mut command = std::process::Command::new(opener);
+    command.arg(url);
+    #[cfg(target_os = "linux")]
+    crate::appimage::clean_environment(&mut command);
+    started(command)
+}
+
+/// Starts the command, and says no when it fails within a moment. It can go on for as long as the
+/// browser is open, so it is not waited for longer than that.
+#[cfg(not(windows))]
+fn started(mut command: std::process::Command) -> bool {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let Ok(mut child) = command.stdin(std::process::Stdio::null()).spawn() else {
+        return false;
+    };
+    let (tx, rx) = mpsc::channel();
+    // Waits to the end, so no ended process is left behind.
+    std::thread::spawn(move || {
+        let _ = tx.send(child.wait().is_ok_and(|status| status.success()));
+    });
+    rx.recv_timeout(Duration::from_secs(2)).unwrap_or(true)
 }
 
 #[cfg(test)]
@@ -84,6 +111,15 @@ mod tests {
         ] {
             assert!(known(page).is_none(), "{page}");
         }
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn says_whether_the_browser_was_started() {
+        use std::process::Command;
+        assert!(started(Command::new("true")));
+        assert!(!started(Command::new("false")));
+        assert!(!started(Command::new("no-such-program-anywhere")));
     }
 
     #[test]

@@ -4,8 +4,8 @@ name: Release
 # - push a tag such as v0.1.0 on main, or
 # - Actions > Release > Run workflow on main (also from the GitHub phone app). The version comes from
 #   ui/package.json, and the tag is made when the draft release is published.
-# The installer is built here from that code, with its SHA-256 and a build provenance attestation,
-# and lands in a draft release that the maintainer reads and publishes. The installer is also signed
+# The Windows installer and the Linux AppImage are built here from that code, with their SHA-256 and a build provenance attestation,
+# and land in a draft release that the maintainer reads and publishes. Both are also signed
 # with the updater key (repository secrets TAURI_SIGNING_PRIVATE_KEY and
 # TAURI_SIGNING_PRIVATE_KEY_PASSWORD), and latest.json tells installed apps where to find it: the app
 # reads it from the latest published release that is not a pre-release.
@@ -149,7 +149,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release download --dir old --pattern '*-setup.exe' --pattern SHA256SUMS.txt
-          cd old && sha256sum -c SHA256SUMS.txt
+          cd old && sha256sum --ignore-missing -c SHA256SUMS.txt
       - name: Install, start and update
         run: |
           tag="$(cat new/tag.txt)"
@@ -162,13 +162,23 @@ jobs:
           name: installer-test
           path: ${{ runner.temp }}/installer-test
 
-  # The updater signature is made here: this job has the signing key and nothing else, and no write
+  # The Linux AppImage, tried on a virtual screen with a test tone before it is kept. It has no secrets
+  # and only reads the repository. "build" checks the version first. The Linux app is a test version, so
+  # when this fails the release goes on with Windows alone: the jobs below look at its result.
+  linux:
+    needs: build
+    uses: ./.github/workflows/linux.yml
+    permissions:
+      contents: read
+
+  # The updater signatures are made here: this job has the signing key and nothing else, and no write
   # permission. From the repository it takes only packaging/signer, the lockfile that pins the Tauri
   # CLI by hash. That comes from the commit, not from the build job's files, because the build runs
   # third-party install scripts that could change it. The signature is checked against the app's
   # public key.
   sign:
-    needs: [build, installer]
+    needs: [build, installer, linux]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.installer.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -183,59 +193,89 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ needs.linux.result == 'success' }}
+        with:
+          name: linux
+          path: packaging/out/installer
+      # The installer's line stays first: the README's PowerShell line reads that one.
       - name: Check the checksums
         working-directory: packaging/out/installer
-        run: sha256sum -c SHA256SUMS.txt
+        env:
+          LINUX: ${{ needs.linux.result }}
+        run: |
+          if [ "$LINUX" = success ]; then
+            cat SHA256SUMS-linux.txt >> SHA256SUMS.txt
+          else
+            echo "::warning::The Linux app was not built or did not pass its test. This release is for Windows only."
+          fi
+          sha256sum -c SHA256SUMS.txt
       # Before the step that has the key, and without install scripts.
       - name: Install the Tauri CLI from its lockfile
         working-directory: packaging/signer
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Sign the installer for the updater
+      - name: Sign for the updater
         env:
+          LINUX: ${{ needs.linux.result }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           test -n "$TAURI_SIGNING_PRIVATE_KEY" || { echo "::error::The TAURI_SIGNING_PRIVATE_KEY secret is missing"; exit 1; }
           shopt -s nullglob
-          exes=(packaging/out/installer/*-setup.exe)
-          [ "${#exes[@]}" -eq 1 ] || { echo "::error::Expected one installer, found ${#exes[@]}"; exit 1; }
+          files=(packaging/out/installer/*-setup.exe packaging/out/installer/*.AppImage)
+          expected=1
+          if [ "$LINUX" = success ]; then expected=2; fi
+          [ "${#files[@]}" -eq "$expected" ] || { echo "::error::Expected $expected files, found: ${files[*]}"; exit 1; }
           # The version goes into the signature, so a changed latest.json cannot offer an older installer
           # under a newer number (the app sets requireSignedVersion).
           tag="$(cat tag.txt)"
-          packaging/signer/node_modules/.bin/tauri signer sign --app-version "${tag#v}" "${exes[0]}"
-          test -s "${exes[0]}.sig"
-      - name: Check the signature with the app's public key
+          for file in "${files[@]}"; do
+            packaging/signer/node_modules/.bin/tauri signer sign --app-version "${tag#v}" "$file"
+            test -s "$file.sig"
+          done
+      - name: Check the signatures with the app's public key
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq minisign >/dev/null
-          exe="$(ls packaging/out/installer/*-setup.exe)"
+          shopt -s nullglob
           base64 -d updater-pubkey.txt > "$RUNNER_TEMP/updater.pub"
-          base64 -d "$exe.sig" > "$RUNNER_TEMP/installer.minisig"
-          minisign -V -m "$exe" -p "$RUNNER_TEMP/updater.pub" -x "$RUNNER_TEMP/installer.minisig"
+          for file in packaging/out/installer/*-setup.exe packaging/out/installer/*.AppImage; do
+            base64 -d "$file.sig" > "$RUNNER_TEMP/file.minisig"
+            minisign -V -m "$file" -p "$RUNNER_TEMP/updater.pub" -x "$RUNNER_TEMP/file.minisig"
+          done
       - name: Write latest.json
         env:
           REPO: ${{ github.repository }}
         run: |
           tag="$(cat tag.txt)"
-          exe="$(ls packaging/out/installer/*-setup.exe)"
-          name="$(basename "$exe")"
-          jq -n --arg version "${tag#v}" --rawfile notes notes.md --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --rawfile signature "$exe.sig" --arg url "https://github.com/$REPO/releases/download/$tag/$name" \
-            '{version: $version, notes: $notes, pub_date: $date,
-              platforms: {"windows-x86_64": {signature: ($signature | rtrimstr("\n")), url: $url}}}' > latest.json
+          shopt -s nullglob
+          # entry <system> <file>: what an installed app on that system downloads, and its signature.
+          entry() {
+            jq -n --arg system "$1" --rawfile signature "$2.sig" \
+              --arg url "https://github.com/$REPO/releases/download/$tag/$(basename "$2")" \
+              '{($system): {signature: ($signature | rtrimstr("\n")), url: $url}}'
+          }
+          {
+            for file in packaging/out/installer/*-setup.exe; do entry windows-x86_64 "$file"; done
+            for file in packaging/out/installer/*.AppImage; do entry linux-x86_64 "$file"; done
+          } | jq -s --arg version "${tag#v}" --rawfile notes notes.md --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{version: $version, notes: $notes, pub_date: $date, platforms: add}' > latest.json
+          jq -e '.platforms["windows-x86_64"].signature' latest.json > /dev/null
           cat latest.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: update
           if-no-files-found: error
           path: |
-            packaging/out/installer/*-setup.exe.sig
+            packaging/out/installer/*.sig
+            packaging/out/installer/SHA256SUMS.txt
             latest.json
 
   # Only this job can write to the repository or get a signing token, and it runs nothing from the
   # checkout: the build's install scripts never see these permissions.
   release:
-    needs: [build, installer, sign]
+    needs: [build, installer, linux, sign]
+    if: ${{ !cancelled() && needs.installer.result == 'success' && needs.sign.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -247,6 +287,12 @@ jobs:
         with:
           name: release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ needs.linux.result == 'success' }}
+        with:
+          name: linux
+          path: packaging/out/installer
+      # Last: its SHA256SUMS.txt has every file.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: update
       - name: Check the checksums
@@ -257,7 +303,9 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         if: ${{ !github.event.repository.private }}
         with:
-          subject-path: packaging/out/installer/*-setup.exe
+          subject-path: |
+            packaging/out/installer/*-setup.exe
+            packaging/out/installer/*.AppImage
       # From a tag push the tag exists; from Run workflow the draft names the tag and its commit, and
       # GitHub makes the tag when the draft is published.
       - name: Draft release
@@ -268,6 +316,7 @@ jobs:
         run: |
           tag="$(cat tag.txt)"
           if [ "$EVENT" = workflow_dispatch ]; then where=(--target "$GITHUB_SHA"); else where=(--verify-tag); fi
+          shopt -s nullglob
           gh release create "$tag" --draft "${where[@]}" --title "AfterWords ${tag#v}" \
-            --notes-file notes.md packaging/out/installer/*-setup.exe packaging/out/installer/SHA256SUMS.txt \
-            packaging/out/installer/*-setup.exe.sig latest.json
+            --notes-file notes.md packaging/out/installer/*-setup.exe packaging/out/installer/*.AppImage \
+            packaging/out/installer/SHA256SUMS.txt packaging/out/installer/*.sig latest.json
