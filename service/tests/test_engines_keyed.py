@@ -545,14 +545,14 @@ def test_status_of_the_new_engines_says_what_is_missing(fake_keyring, monkeypatc
     assert engine_status.claude_api_status(settings).reason == "No Claude API key is set."
     assert engine_status.openai_status(settings).reason == "No service address is set."
     settings.openai_base_url = HOSTED
-    assert engine_status.openai_status(settings).reason == "No model is chosen."
-    settings.openai_model = "m"
     status = engine_status.openai_status(settings)
     assert (
         status.reason == "No API key is set for llm.example.test." and status.uses_key and not status.key_set
     )
     engine_keys.save_key("openai", settings, KEY)
     engine_keys.save_key("claude_api", settings, KEY)
+    assert engine_status.openai_status(settings).reason == "No model is chosen."
+    settings.openai_model = "m"
     status = engine_status.openai_status(settings)
     assert status.usable and status.key_set and not status.is_local
     assert (status.destination, status.host, status.label) == (

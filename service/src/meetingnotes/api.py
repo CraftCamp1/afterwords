@@ -62,10 +62,12 @@ from meetingnotes.core.prices import PRICES_CHECKED
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.standup import Update
 from meetingnotes.db import safety
+from meetingnotes.engines import catalog
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
 from meetingnotes.pipeline import iso, track_paths
 from meetingnotes.recorder import RecorderStateError
+from meetingnotes.speech_download import DownloadState, SpeechModelDownload
 from meetingnotes.worker_process import WorkerProcess
 
 log = logging.getLogger(__name__)
@@ -149,6 +151,14 @@ class Worker(Protocol):
     def is_alive(self) -> bool: ...
 
 
+class SpeechDownload(Protocol):
+    def state(self) -> DownloadState: ...
+
+    def start(self) -> None: ...
+
+    def stop(self) -> None: ...
+
+
 @dataclass
 class _State:
     conn: sqlite3.Connection | None = None
@@ -156,6 +166,7 @@ class _State:
     # (meeting, minutes) of the latest recording stopped after silence, for the notification.
     silence_stop: tuple[int, int] | None = None
     worker: Worker | None = None
+    speech_download: SpeechDownload | None = None
     index_threads: dict[int, threading.Thread] = dataclasses.field(default_factory=dict)
     index_progress: dict[int, float] = dataclasses.field(default_factory=dict)
     stop_indexing: threading.Event = dataclasses.field(default_factory=threading.Event)
@@ -600,6 +611,7 @@ def create_app(
     retention_schedule: bool | None = None,
     backup_schedule: bool | None = None,
     daily_copies: bool | None = None,
+    speech_download: SpeechDownload | None = None,
 ) -> FastAPI:
     """run_jobs starts the job worker as a child process; tests pass their own worker or run_jobs=False.
     The daily retention run, the scheduled backups and the daily database copies follow run_jobs unless
@@ -611,6 +623,21 @@ def create_app(
     if daily_copies is None:
         daily_copies = run_jobs
     state = _State()
+
+    def ahead_download() -> DownloadState:
+        return state.speech_download.state() if state.speech_download else DownloadState()
+
+    def speech_model_status() -> m.SpeechModelStatus:
+        presence = deps.transcriber.model_presence()
+        # The files are complete only when the download has ended.
+        download = DownloadState() if presence.present else ahead_download()
+        return m.SpeechModelStatus(
+            present=presence.present,
+            download_bytes=presence.download_bytes,
+            downloading=download.running,
+            progress=download.progress,
+            error=download.error,
+        )
 
     def _finish_removals() -> None:
         db = deps.connect()
@@ -705,6 +732,7 @@ def create_app(
         if worker is not None or run_jobs:
             state.worker = worker or WorkerProcess(deps.data_dir, drop_env=(TOKEN_ENV,))
             state.worker.start()
+        state.speech_download = speech_download or SpeechModelDownload(deps.data_dir, drop_env=(TOKEN_ENV,))
         call_end = asyncio.create_task(_stop_when_the_call_ends())
         try:
             yield
@@ -736,6 +764,7 @@ def create_app(
             if state.daily_copies is not None:
                 state.daily_copies.join(BACKUP_STOP_TIMEOUT_S)
             restores.close()
+            state.speech_download.stop()
             if state.worker is not None:
                 state.worker.stop()
             state.conn.close()
@@ -834,16 +863,21 @@ def create_app(
         speaker_download = any(_labelling(j) for j in active) and speakers.download_pending(
             deps.settings, deps.data_dir
         )
-        speech_download = (
+        speech_missing = (
             any(_transcribing(j) for j in active) and not deps.transcriber.model_presence().present
         )
 
         def activity(job: models.Job) -> str | None:
             if speaker_download and _labelling(job):
                 return "downloading_speaker_model"
-            if speech_download and _transcribing(job):
+            if speech_missing and _transcribing(job):
                 return "downloading_speech_model"
             return None
+
+        def shown(job: models.Job) -> models.Job:
+            # The download asked for on the setup page holds the files, so the job waits for it.
+            ahead = ahead_download().progress if speech_missing and _transcribing(job) else None
+            return dataclasses.replace(job, progress=max(job.progress, ahead)) if ahead else job
 
         return m.StateSnapshot(
             revision=store.revision(conn()),
@@ -853,7 +887,7 @@ def create_app(
                 if state.silence_stop
                 else None
             ),
-            jobs=[_job(j, activity=activity(j)) for j in active],
+            jobs=[_job(shown(j), activity=activity(j)) for j in active],
             worker=worker_alive(),
         )
 
@@ -2608,6 +2642,12 @@ def create_app(
             raise HTTPException(503, str(exc)) from None
         return one_engine(name)
 
+    @app.get("/engines/{name}/models", operation_id="listEngineModels", tags=["settings"])
+    def list_engine_models(name: m.EngineName) -> m.EngineModels:
+        """The models the engine's service offers for summaries, the suggested one first. Contacts the
+        service with the stored key and no meeting text, so it also tells whether the key is accepted."""
+        return m.EngineModels.model_validate(asdict(catalog.list_models(deps.settings, name)))
+
     @app.post("/engines/{name}/test", operation_id="testEngine", tags=["settings"])
     def test_engine(name: m.EngineName) -> m.EngineTest:
         """Send one tiny fixed prompt (no meeting text) and say whether it worked, within about 30 s in
@@ -2635,7 +2675,7 @@ def create_app(
             default_engine=cast(m.EngineName, deps.settings.default_engine),
             any_ready=any(e.usable for e in engines),
             engines=engines,
-            speech_model=m.SpeechModelStatus.model_validate(asdict(deps.transcriber.model_presence())),
+            speech_model=speech_model_status(),
         )
 
     @app.post(
@@ -2656,6 +2696,28 @@ def create_app(
         save_settings(changes)
         follow_default(old_default)
         return get_setup()
+
+    @app.get("/speech-model", operation_id="getSpeechModel", tags=["settings"])
+    def get_speech_model() -> m.SpeechModelStatus:
+        """Whether the speech model is on this PC, and how far its download is. Cheap to poll."""
+        return speech_model_status()
+
+    @app.post(
+        "/speech-model/download",
+        operation_id="downloadSpeechModel",
+        tags=["settings"],
+        responses={503: _PROBLEM},
+    )
+    def download_speech_model() -> m.SpeechModelStatus:
+        """Download the speech model from Hugging Face now instead of at the first transcription. Does
+        nothing when it is already here or already downloading."""
+        if state.speech_download and not deps.transcriber.model_presence().present:
+            try:
+                state.speech_download.start()
+            except OSError as exc:
+                log.warning("the speech model download did not start: %s", type(exc).__name__)
+                raise HTTPException(503, "The download could not be started.") from None
+        return speech_model_status()
 
     @app.get("/speech/devices", operation_id="getSpeechDevices", tags=["settings"])
     def get_speech_devices() -> m.SpeechDevices:
