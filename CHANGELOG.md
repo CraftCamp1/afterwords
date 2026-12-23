@@ -70,6 +70,9 @@ What changed in each release of AfterWords, newest first. The format follows
   answer, such as OpenAI's reasoning models. Before, those recordings often kept the date as their title.
 - With the same models, a meeting in a series now gets suggestions for which decisions repeat or
   change earlier ones. Before, these could be missing without a word.
+- When a summary fails, the reason no longer starts with a code word such as "EngineError:".
+- In a narrow window, the heading of a summary no longer breaks into pieces beside its date, versions and
+  cost.
 
 ## [0.2.0] - 2026-12-22
 

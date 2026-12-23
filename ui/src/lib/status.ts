@@ -68,6 +68,11 @@ export function workingText(what: string, detail: string, measured: boolean): st
 
 const clamp = (n: number) => Math.min(1, Math.max(0, Number.isFinite(n) ? n : 0))
 
+/** The service keeps the error's class name in front, as in "EngineError: …": not for people. */
+export const withoutClass = (error: string) => error.trim().replace(/^[A-Z][A-Za-z]*(Error|CutOff|Lost): /, '')
+
+const jobError = (error: string | null | undefined) => (error?.trim() ? withoutClass(error) : 'No reason was given.')
+
 export type MeetingState =
   | { kind: 'recording' }
   | { kind: 'queued'; redo: boolean; labels: boolean }
@@ -142,7 +147,7 @@ export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: nu
       // Only the summary is missing: the transcript and notes are usable.
       summary: redo || job?.step === 'summarize',
       step: job ? stepLabel(job.step) : '',
-      error: job?.error?.trim() ? job.error.trim() : 'No reason was given.',
+      error: jobError(job?.error),
       // The engine a retry would use: the job's own, or the meeting's.
       engine: job?.engine ?? meeting.engine,
     }
@@ -186,7 +191,7 @@ export function compareRun(meeting: Meeting, live?: Job): CompareRun {
       return { kind: 'running', choices, progress, percent: measured ? formatPercent(progress) : '', measured }
     }
     case 'failed':
-      return { kind: 'failed', choices, error: job.error?.trim() ? job.error.trim() : 'No reason was given.' }
+      return { kind: 'failed', choices, error: jobError(job.error) }
     case 'done':
       return { kind: 'idle' }
   }
