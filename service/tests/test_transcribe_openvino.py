@@ -1279,9 +1279,9 @@ def test_setup_says_whether_the_first_transcription_downloads_the_speech_model(d
     from test_api import client_for
 
     with client_for(deps) as client:
-        assert client.get("/setup").json()["speech_model"] ["present"] is True
+        assert client.get("/setup").json()["speech_model"]["present"] is True
         deps.transcriber.model_present = False
-        assert client.get("/setup").json()["speech_model"] ["download_bytes"] == 1000
+        assert client.get("/setup").json()["speech_model"]["download_bytes"] == 1000
 
 
 def test_a_quiet_track_is_searched_for_speech_again_at_a_higher_level(wav):
@@ -1292,7 +1292,7 @@ def test_a_quiet_track_is_searched_for_speech_again_at_a_higher_level(wav):
 
     def regions(track):
         heard.append(float(np.abs(track).max()))
-        return [(1.0, 2.0)] if len(heard) == 1 else [(1.0, 3.0), (12.0, 13.0)]
+        return [(1.0, 2.0)] if heard[-1] < 0.01 else [(1.0, 3.0), (12.0, 13.0)]
 
     pipeline = FakePipeline(chunks=[[chunk(0.0, 1.0, "one")], [chunk(0.0, 1.0, "two")]])
     transcriber = OpenVinoTranscriber(
@@ -1304,7 +1304,7 @@ def test_a_quiet_track_is_searched_for_speech_again_at_a_higher_level(wav):
 
     result = transcriber.transcribe(path, "mic", language="en")
 
-    assert heard[1] > 10 * heard[0]
+    assert heard[-1] > 10 * heard[-2]
     assert [length / RATE for length, _ in pipeline.calls] == [2.0, 1.0]
     assert [(s.start_ms, s.text) for s in result.segments] == [(1000, "one"), (12000, "two")]
 
