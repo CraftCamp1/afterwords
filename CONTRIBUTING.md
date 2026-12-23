@@ -66,7 +66,8 @@ and run `npm run api:types` in `ui/`.
   (`THIRD_PARTY.md`; the build stops on GPL).
 - Test data must be invented. Never commit real meetings, recordings or keys; CI scans every push for
   secrets with gitleaks.
-- Note a user-facing change under "Unreleased" in `CHANGELOG.md`.
+- Note a user-facing change in a file of its own in `changelog.d/`, not in `CHANGELOG.md`.
+  [changelog.d/README.md](changelog.d/README.md) says how.
 
 By sending a pull request you agree that your contribution is licensed under the Apache License 2.0,
 like the rest of the project (`LICENSE`).
