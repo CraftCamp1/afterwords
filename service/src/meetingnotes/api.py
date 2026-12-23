@@ -48,6 +48,7 @@ from meetingnotes import (
     speech_devices,
     standups,
     store,
+    usage,
 )
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.app import delete_meeting as app_delete_meeting
@@ -57,6 +58,7 @@ from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
 from meetingnotes.core.merge import format_transcript
+from meetingnotes.core.prices import PRICES_CHECKED
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.standup import Update
 from meetingnotes.db import safety
@@ -1807,6 +1809,38 @@ def create_app(
             raise HTTPException(409, str(exc)) from None
         log.info("meeting %d summary redo queued as job %d", meeting_id, job.id)
         return _job(job)
+
+    @app.get(
+        "/meetings/{meeting_id}/usage",
+        operation_id="getMeetingUsage",
+        tags=["summaries"],
+        responses=NOT_FOUND,
+    )
+    async def meeting_usage(meeting_id: m.DbId) -> m.MeetingUsage:
+        """The tokens and the cost of what engines wrote for this meeting."""
+        meeting_or_404(meeting_id)
+        versions = usage.summary_totals(conn(), meeting_id)
+        return m.MeetingUsage(
+            total=m.UsageTotals.model_validate(asdict(usage.meeting_totals(conn(), meeting_id))),
+            summaries=[m.SummaryUsage(summary_id=i, **asdict(t)) for i, t in versions.items()],
+            prices_checked=PRICES_CHECKED,
+        )
+
+    @app.get("/usage", operation_id="getUsage", tags=["summaries"])
+    async def get_usage(
+        since: Annotated[AwareDatetime | None, Query(description="Inclusive, with a UTC offset")] = None,
+        until: Annotated[AwareDatetime | None, Query(description="Exclusive, with a UTC offset")] = None,
+    ) -> m.Usage:
+        """The tokens and the cost of everything engines wrote in a period, deleted meetings included."""
+        return m.Usage(
+            total=m.UsageTotals.model_validate(asdict(usage.totals(conn(), since, until))),
+            models=[m.ModelUsage.model_validate(asdict(t)) for t in usage.by_model(conn(), since, until)],
+            purposes=[
+                m.PurposeUsage.model_validate(asdict(t)) for t in usage.by_purpose(conn(), since, until)
+            ],
+            first_at=usage.first_kept(conn()),
+            prices_checked=PRICES_CHECKED,
+        )
 
     # Transcript and speakers
 

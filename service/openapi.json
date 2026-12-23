@@ -3677,6 +3677,153 @@
         }
       }
     },
+    "/meetings/{meeting_id}/usage": {
+      "get": {
+        "tags": [
+          "summaries"
+        ],
+        "summary": "Meeting Usage",
+        "description": "The tokens and the cost of what engines wrote for this meeting.",
+        "operationId": "getMeetingUsage",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetingUsage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/usage": {
+      "get": {
+        "tags": [
+          "summaries"
+        ],
+        "summary": "Get Usage",
+        "description": "The tokens and the cost of everything engines wrote in a period, deleted meetings included.",
+        "operationId": "getUsage",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inclusive, with a UTC offset",
+              "title": "Since"
+            },
+            "description": "Inclusive, with a UTC offset"
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exclusive, with a UTC offset",
+              "title": "Until"
+            },
+            "description": "Exclusive, with a UTC offset"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/meetings/{meeting_id}/transcript": {
       "get": {
         "tags": [
@@ -14216,6 +14363,34 @@
         ],
         "title": "MeetingStandup"
       },
+      "MeetingUsage": {
+        "properties": {
+          "total": {
+            "$ref": "#/components/schemas/UsageTotals",
+            "description": "Everything engines were asked about this meeting"
+          },
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryUsage"
+            },
+            "type": "array",
+            "title": "Summaries",
+            "description": "Each summary version whose use was counted, with its title and the check against earlier decisions. Versions edited by hand or from older versions of the app are left out"
+          },
+          "prices_checked": {
+            "type": "string",
+            "format": "date",
+            "title": "Prices Checked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "summaries",
+          "prices_checked"
+        ],
+        "title": "MeetingUsage"
+      },
       "MentionedLabel": {
         "properties": {
           "label": {
@@ -14241,6 +14416,88 @@
           "name"
         ],
         "title": "MentionedLabel"
+      },
+      "ModelUsage": {
+        "properties": {
+          "answers": {
+            "type": "integer",
+            "title": "Answers"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd",
+            "description": "US dollars, before tax"
+          },
+          "estimated": {
+            "type": "integer",
+            "title": "Estimated",
+            "description": "Answers whose cost is from the app's price list, so an estimate"
+          },
+          "reported": {
+            "type": "integer",
+            "title": "Reported",
+            "description": "Answers whose cost the service gave itself"
+          },
+          "local": {
+            "type": "integer",
+            "title": "Local",
+            "description": "Answers from an engine on this PC, which cost nothing"
+          },
+          "unpriced": {
+            "type": "integer",
+            "title": "Unpriced",
+            "description": "Answers from a service whose price the app does not know"
+          },
+          "uncounted": {
+            "type": "integer",
+            "title": "Uncounted",
+            "description": "Answers without token counts"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "engine_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Display Name",
+            "description": "The engine's name when it answered"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answers",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd",
+          "estimated",
+          "reported",
+          "local",
+          "unpriced",
+          "uncounted",
+          "engine",
+          "engine_display_name",
+          "model"
+        ],
+        "title": "ModelUsage"
       },
       "NewMeeting": {
         "properties": {
@@ -14603,6 +14860,82 @@
           "detail"
         ],
         "title": "Problem"
+      },
+      "PurposeUsage": {
+        "properties": {
+          "answers": {
+            "type": "integer",
+            "title": "Answers"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd",
+            "description": "US dollars, before tax"
+          },
+          "estimated": {
+            "type": "integer",
+            "title": "Estimated",
+            "description": "Answers whose cost is from the app's price list, so an estimate"
+          },
+          "reported": {
+            "type": "integer",
+            "title": "Reported",
+            "description": "Answers whose cost the service gave itself"
+          },
+          "local": {
+            "type": "integer",
+            "title": "Local",
+            "description": "Answers from an engine on this PC, which cost nothing"
+          },
+          "unpriced": {
+            "type": "integer",
+            "title": "Unpriced",
+            "description": "Answers from a service whose price the app does not know"
+          },
+          "uncounted": {
+            "type": "integer",
+            "title": "Uncounted",
+            "description": "Answers without token counts"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "compare",
+              "ask",
+              "code_insights"
+            ],
+            "title": "Purpose"
+          },
+          "runs": {
+            "type": "integer",
+            "title": "Runs",
+            "description": "How many summaries, comparisons, questions or code insights; one can take several answers, and a try that failed after an answer counts too"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answers",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd",
+          "estimated",
+          "reported",
+          "local",
+          "unpriced",
+          "uncounted",
+          "purpose",
+          "runs"
+        ],
+        "title": "PurposeUsage"
       },
       "Question": {
         "properties": {
@@ -17521,6 +17854,70 @@
         ],
         "title": "SummaryEdit"
       },
+      "SummaryUsage": {
+        "properties": {
+          "answers": {
+            "type": "integer",
+            "title": "Answers"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd",
+            "description": "US dollars, before tax"
+          },
+          "estimated": {
+            "type": "integer",
+            "title": "Estimated",
+            "description": "Answers whose cost is from the app's price list, so an estimate"
+          },
+          "reported": {
+            "type": "integer",
+            "title": "Reported",
+            "description": "Answers whose cost the service gave itself"
+          },
+          "local": {
+            "type": "integer",
+            "title": "Local",
+            "description": "Answers from an engine on this PC, which cost nothing"
+          },
+          "unpriced": {
+            "type": "integer",
+            "title": "Unpriced",
+            "description": "Answers from a service whose price the app does not know"
+          },
+          "uncounted": {
+            "type": "integer",
+            "title": "Uncounted",
+            "description": "Answers without token counts"
+          },
+          "summary_id": {
+            "type": "integer",
+            "title": "Summary Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answers",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd",
+          "estimated",
+          "reported",
+          "local",
+          "unpriced",
+          "uncounted",
+          "summary_id"
+        ],
+        "title": "SummaryUsage"
+      },
       "SummaryVersion": {
         "properties": {
           "id": {
@@ -17865,6 +18262,116 @@
           "text"
         ],
         "title": "TranscriptLine"
+      },
+      "Usage": {
+        "properties": {
+          "total": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelUsage"
+            },
+            "type": "array",
+            "title": "Models",
+            "description": "The most expensive first"
+          },
+          "purposes": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeUsage"
+            },
+            "type": "array",
+            "title": "Purposes"
+          },
+          "first_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First At",
+            "description": "When the first answer of all was counted, whatever the period; earlier ones, from older versions of the app, are not known. Null when none was"
+          },
+          "prices_checked": {
+            "type": "string",
+            "format": "date",
+            "title": "Prices Checked",
+            "description": "The day the app's price list was compared with the services'"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "models",
+          "purposes",
+          "first_at",
+          "prices_checked"
+        ],
+        "title": "Usage"
+      },
+      "UsageTotals": {
+        "properties": {
+          "answers": {
+            "type": "integer",
+            "title": "Answers"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd",
+            "description": "US dollars, before tax"
+          },
+          "estimated": {
+            "type": "integer",
+            "title": "Estimated",
+            "description": "Answers whose cost is from the app's price list, so an estimate"
+          },
+          "reported": {
+            "type": "integer",
+            "title": "Reported",
+            "description": "Answers whose cost the service gave itself"
+          },
+          "local": {
+            "type": "integer",
+            "title": "Local",
+            "description": "Answers from an engine on this PC, which cost nothing"
+          },
+          "unpriced": {
+            "type": "integer",
+            "title": "Unpriced",
+            "description": "Answers from a service whose price the app does not know"
+          },
+          "uncounted": {
+            "type": "integer",
+            "title": "Uncounted",
+            "description": "Answers without token counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answers",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd",
+          "estimated",
+          "reported",
+          "local",
+          "unpriced",
+          "uncounted"
+        ],
+        "title": "UsageTotals",
+        "description": "What the engines' answers used. cost_usd leaves out the answers whose price is not known, and the\ntokens leave out answers that came without counts; unpriced and uncounted say how many those are."
       },
       "ValidationIssue": {
         "properties": {
