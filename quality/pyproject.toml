@@ -1,0 +1,30 @@
+[project]
+name = "afterwords-quality"
+version = "0.1.0"
+description = "Measures how good AfterWords' transcripts are, and why words go wrong"
+requires-python = ">=3.12"
+dependencies = [
+  "meetingnotes[openvino]",
+  "rapidfuzz",
+  "soundfile",
+  "numpy",
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.7"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+meetingnotes = { path = "../service", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["."]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
