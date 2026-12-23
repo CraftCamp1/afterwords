@@ -17,6 +17,8 @@ What changed in each release of AfterWords, newest first. The format follows
   speech at all. AfterWords now looks for speech in quiet recordings at a higher level too.
 - In Norwegian, the transcript could end with "Teksting av" and a name that nobody said. Such invented
   subtitle credits are left out.
+- A name changed under Participants is saved when you click outside the list to close it. Before, only
+  Enter or moving to another field saved it.
 
 ## [0.2.0] - 2026-12-22
 
