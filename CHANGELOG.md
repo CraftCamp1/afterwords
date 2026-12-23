@@ -6,6 +6,16 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Action items have a Reset filters button while the list is filtered.
+
+### Changed
+
+- "Select several" is gone from the top of Action items. Select, in the menu at the end of a row, starts
+  selecting items to delete.
+- The Transcript and Ask panels move out as smoothly as they move in.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

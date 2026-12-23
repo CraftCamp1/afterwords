@@ -148,7 +148,10 @@ const SHOTS = [
   { name: 'search-none', path: '/#/?q=zebra' },
   { name: 'settings', path: '/#/settings/recording' },
   { name: 'settings-transcription', path: '/#/settings/transcription' },
-  { name: 'action-items-select', path: '/#/action-items', act: (page) => page.getByRole('button', { name: 'Select', exact: true }).click() },
+  { name: 'action-items-select', path: '/#/action-items', act: async (page) => {
+    await page.getByRole('button', { name: /^More: / }).first().click()
+    await page.getByRole('menuitem', { name: 'Select' }).click()
+  } },
   { name: 'meeting-list-day-folded', path: '/#/meetings/1', act: (page) => page.locator('button[data-day]').first().click() },
   { name: 'settings-export-logseq', path: '/#/settings', act: (page) => scrollSettingsTo(page, '#export') },
   { name: 'menu-settings-1100', path: '/#/settings', size: { width: 1100, height: 800 } },
