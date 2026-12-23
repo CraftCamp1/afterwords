@@ -67,6 +67,8 @@ import {
   type MockActionItem,
   type MockCodeInsight,
   type MockDb,
+  STANDUP_TYPE_ID,
+  typePrompt,
   type MockSeries,
   type MockMeeting,
   type MockRepo,
@@ -254,6 +256,13 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     }
   }
 
+  const isType = (id: number | null | undefined) => db.templates.some((t) => t.id === id && t.kind === 'summary')
+  const summaryTypeOf = (m: MockMeeting) =>
+    db.summaries.filter((s) => s.meeting_id === m.id && isType(s.template_id)).at(-1)?.template_id ?? null
+  /** As the service: the meeting's own type, else its summary's, its series' and the general one. */
+  const typeOf = (m: MockMeeting) =>
+    m.type_id ?? summaryTypeOf(m) ?? db.series.find((s) => s.id === m.series_id)?.type_id ?? 1
+
   const meetingOut = (m: MockMeeting): Meeting => ({
     id: m.id,
     title: m.title,
@@ -273,6 +282,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     label_speakers_editable: labelsEditable(m),
     has_audio: m.has_audio,
     series_id: m.series_id ?? null,
+    type_id: typeOf(m),
+    summary_type_id: summaryTypeOf(m),
     audio_delete_after: null,
     audio_deleted_at: null,
     tags: db.tags
@@ -610,7 +621,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         meeting_id: meeting.id,
         engine,
         model: engineModel(engine),
-        template_id: 1,
+        template_id: typeOf(meeting),
         job_id: job.id,
         created_at: iso(new Date()),
         body_markdown: `${previous?.body_markdown ?? '## Summary\n'}\n_Redone with ${status.display_name ?? engine}._\n`,
@@ -1313,8 +1324,12 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     logged: db.standupLogged.filter((e) => e.meeting_id === meetingId).map(({ person, part, text }) => ({ person, part, text })),
   })
 
+  const typeNameTaken = (name: string, own?: number) =>
+    db.templates.some((t) => t.id !== own && [t.name, t.label].some((n) => n.toLowerCase() === name.trim().toLowerCase()))
+
   const seriesOut = (series: MockSeries) => ({
     ...series,
+    type_id: series.type_id ?? null,
     meetings: db.meetings.filter((m) => m.series_id === series.id).length,
     decisions: db.decisions.filter((d) => d.series_id === series.id).length,
   })
@@ -1655,6 +1670,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         labels_state: null,
         labels_reason: null,
         has_audio: true,
+        type_id: body.type_id ?? null,
         tagIds: [],
         note: '',
         otherNotes: [],
@@ -1991,7 +2007,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
       const body = (await request.json()) as Partial<
-        Pick<MockMeeting, 'title' | 'space' | 'engine' | 'started_at' | 'label_speakers' | 'room_voices' | 'keep'> & { archived: boolean }
+        Pick<MockMeeting, 'title' | 'space' | 'engine' | 'started_at' | 'label_speakers' | 'room_voices' | 'keep' | 'type_id'> & { archived: boolean }
       >
       if (db.noRetention && (body.archived !== undefined || body.keep !== undefined)) {
         return json({ detail: [{ loc: ['body', 'archived'], msg: 'Extra inputs are not permitted', type: 'extra_forbidden' }] }, 422)
@@ -2001,6 +2017,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         if (!body.archived) m.unarchived_at = iso(new Date())
       }
       if (body.keep !== undefined) m.keep = body.keep
+      if (body.type_id !== undefined) m.type_id = body.type_id
       if (body.label_speakers !== undefined) {
         if (!labelsEditable(m)) return problem(409, `meeting ${m.id} is past the label step; add speaker labels instead`)
         m.label_speakers = body.label_speakers
@@ -2205,7 +2222,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         return problem(409, `meeting ${m.id} can be summarized again once processing is done (it is ${state}${hint})`)
       }
       if (!m.recorded || m.segments.length === 0) return problem(409, `meeting ${m.id} has no transcript to summarize`)
-      const body = (await request.json().catch(() => null)) as { engine?: EngineName | null } | null
+      const body = (await request.json().catch(() => null)) as { engine?: EngineName | null; type_id?: number | null } | null
+      if (body?.type_id != null) m.type_id = body.type_id
       const job = newJob(m.id, { kind: 'redo', step: 'summarize', step_index: 3, engine: body?.engine ?? null })
       bump()
       return json(job, 202)
@@ -2406,12 +2424,12 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.get(url('/series'), () => json([...db.series].sort((a, b) => a.name.localeCompare(b.name)).map(seriesOut))),
 
     http.post(url('/series'), async ({ request }) => {
-      const body = (await request.json()) as { name: string; kind?: MockSeries['kind'] }
+      const body = (await request.json()) as { name: string; type_id?: number | null }
       const name = body.name.trim()
       if (db.series.some((s) => s.name.toLowerCase() === name.toLowerCase())) {
         return problem(409, 'a series with that name exists already')
       }
-      const created: MockSeries = { id: db.nextId++, name, kind: body.kind ?? 'other' }
+      const created: MockSeries = { id: db.nextId++, name, kind: body.type_id === STANDUP_TYPE_ID ? 'standup' : 'other', type_id: body.type_id ?? null }
       db.series.push(created)
       bump()
       return json(seriesOut(created), 201)
@@ -2466,10 +2484,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json({ path: `${exportFolder()}\\Decision log\\${series.name} decisions.${ext}` })
     }),
 
-    http.put(url('/series/:id/kind'), async ({ params, request }) => {
+    http.put(url('/series/:id/type'), async ({ params, request }) => {
       const series = db.series.find((s) => s.id === Number(params.id))
       if (!series) return problem(404, `series ${String(params.id)} not found`)
-      series.kind = ((await request.json()) as { kind: MockSeries['kind'] }).kind
+      series.type_id = ((await request.json()) as { type_id: number }).type_id
+      series.kind = series.type_id === STANDUP_TYPE_ID ? 'standup' : 'other'
       bump()
       return json(seriesOut(series))
     }),
@@ -2847,17 +2866,44 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.patch(url('/templates/:id'), async ({ params, request }) => {
       const t = db.templates.find((x) => x.id === Number(params.id))
       if (!t) return problem(404, `template ${String(params.id)} not found`)
-      const body = (await request.json()) as { prompt: string }
-      t.prompt = body.prompt
-      t.is_default = false
+      const body = (await request.json()) as { prompt?: string; name?: string }
+      if (body.name !== undefined) {
+        if (!t.own) return problem(409, 'a built-in template cannot be renamed')
+        if (typeNameTaken(body.name, t.id)) return problem(409, 'a meeting type with that name exists already')
+        t.name = t.label = body.name.trim()
+      }
+      if (body.prompt !== undefined) {
+        t.prompt = body.prompt
+        t.is_default = false
+      }
       return json(t)
+    }),
+
+    http.post(url('/templates'), async ({ request }) => {
+      const body = (await request.json()) as { prompt: string; name: string }
+      if (typeNameTaken(body.name)) return problem(409, 'a meeting type with that name exists already')
+      const name = body.name.trim()
+      const made: Template = { id: db.nextId++, name, label: name, own: true, kind: 'summary', prompt: body.prompt, is_default: false, has_default: false }
+      db.templates.push(made)
+      return json(made, 201)
+    }),
+
+    http.delete(url('/templates/:id'), ({ params }) => {
+      const t = db.templates.find((x) => x.id === Number(params.id))
+      if (!t) return problem(404, `template ${String(params.id)} not found`)
+      if (!t.own) return problem(409, 'a built-in template cannot be deleted')
+      db.templates = db.templates.filter((x) => x !== t)
+      for (const m of db.meetings) if (m.type_id === t.id) m.type_id = null
+      for (const s of db.series) if (s.type_id === t.id) s.type_id = null
+      bump()
+      return new HttpResponse(null, { status: 204 })
     }),
 
     http.post(url('/templates/:id/reset'), ({ params }) => {
       const t = db.templates.find((x) => x.id === Number(params.id))
       if (!t) return problem(404, `template ${String(params.id)} not found`)
       const prompts: Partial<Record<Template['kind'], string>> = {
-        summary: DEFAULT_SUMMARY_PROMPT,
+        summary: t.id === 1 ? DEFAULT_SUMMARY_PROMPT : typePrompt(t.label),
         code_insights: DEFAULT_CODE_PROMPT,
         combine: DEFAULT_COMBINE_PROMPT,
         resolve: DEFAULT_RESOLVE_PROMPT,
@@ -2874,6 +2920,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         space?: string | null
         engine?: EngineName | null
         label_speakers?: boolean | null
+        type_id?: number | null
+        series_id?: number | null
       } | null
       const id = db.nextId++
       const now = new Date()
@@ -2892,6 +2940,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         labels_state: null,
         labels_reason: null,
         has_audio: true,
+        type_id: body?.type_id ?? null,
+        series_id: body?.series_id ?? null,
         tagIds: [],
         note: '',
         otherNotes: [],

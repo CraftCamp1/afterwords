@@ -27,6 +27,7 @@ import type {
   ExportFormat,
   ExportPart,
   FilePart,
+  RecordAs,
   RecordDecision,
   RecordDecisionByHand,
   SetAsideDecision,
@@ -39,12 +40,12 @@ import type {
   RetentionPreview,
   RetentionStatus,
   SearchResults,
-  SeriesKind,
   Settings,
   SettingsPatch,
   SpeechModelStatus,
   StandupUpdate,
   StateSnapshot,
+  Template,
 } from './types'
 
 export const keys = {
@@ -533,6 +534,12 @@ export function useTemplates() {
   return useQuery({ queryKey: keys.templates, queryFn: () => api((c) => c.GET('/templates')) })
 }
 
+/** The meeting types: the summary templates, the general one first, the person's own last. */
+export function useMeetingTypes() {
+  const templates = useTemplates()
+  return { ...templates, data: templates.data?.filter((t) => t.kind === 'summary') }
+}
+
 // Mutations
 
 export function useUpdateMeeting(id: number) {
@@ -600,10 +607,9 @@ export function useStopTranscription(id: number) {
 export function useRedoSummary(id: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (engine: EngineName) =>
-      api((c) =>
-        c.POST('/meetings/{meeting_id}/summaries', { params: { path: { meeting_id: id } }, body: { engine } }),
-      ),
+    /** A type becomes the meeting's. */
+    mutationFn: (body: { engine: EngineName; type_id?: number }) =>
+      api((c) => c.POST('/meetings/{meeting_id}/summaries', { params: { path: { meeting_id: id } }, body })),
     onSuccess: () => invalidateAfterJob(queryClient, id),
   })
 }
@@ -1137,13 +1143,40 @@ export function useReplaceWords() {
 export function useUpdateTemplate() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, prompt, reset }: { id: number; prompt?: string; reset?: boolean }) =>
+    mutationFn: ({ id, prompt, name, reset }: { id: number; prompt?: string; name?: string; reset?: boolean }) =>
       api((c) =>
         reset
           ? c.POST('/templates/{template_id}/reset', { params: { path: { template_id: id } } })
-          : c.PATCH('/templates/{template_id}', { params: { path: { template_id: id } }, body: { prompt: prompt ?? '' } }),
+          : c.PATCH('/templates/{template_id}', { params: { path: { template_id: id } }, body: { prompt, name } }),
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.templates }),
+  })
+}
+
+/** A meeting type of the person's own. */
+export function useCreateMeetingType() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { name: string; prompt: string }) => api((c) => c.POST('/templates', { body })),
+    onSuccess: (made) => {
+      // Shown at once, so the page can go on to it.
+      queryClient.setQueryData<Template[]>(keys.templates, (old) => (old ? [...old, made] : old))
+      return queryClient.invalidateQueries({ queryKey: keys.templates })
+    },
+  })
+}
+
+/** Its meetings and series go back to the general type. */
+export function useDeleteMeetingType() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api((c) => c.DELETE('/templates/{template_id}', { params: { path: { template_id: id } } })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.series })
+      void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      void queryClient.invalidateQueries({ queryKey: ['meeting'] })
+      return queryClient.invalidateQueries({ queryKey: keys.templates })
+    },
   })
 }
 
@@ -1295,8 +1328,8 @@ export function useRecordingControls() {
     void queryClient.invalidateQueries({ queryKey: keys.meetings() })
   }
   const start = useMutation({
-    // No body: the service takes engine and speaker labels from the settings.
-    mutationFn: () => api((c) => c.POST('/recording/start')),
+    // The service takes engine and speaker labels from the settings.
+    mutationFn: (how: RecordAs | undefined) => api((c) => c.POST('/recording/start', { body: how ?? {} })),
     onSuccess: settle,
   })
   const pause = useMutation({ mutationFn: () => api((c) => c.POST('/recording/pause')), onSuccess: settle })
@@ -1501,8 +1534,8 @@ export function useDecisionLogText(seriesId: number) {
 export function useSetMeetingSeries(meetingId: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (to: { id: number | null } | { name: string; kind?: SeriesKind }) => {
-      const id = 'name' in to ? (await api((c) => c.POST('/series', { body: { name: to.name, kind: to.kind ?? 'other' } }))).id : to.id
+    mutationFn: async (to: { id: number | null } | { name: string; type_id: number | null }) => {
+      const id = 'name' in to ? (await api((c) => c.POST('/series', { body: { name: to.name, type_id: to.type_id } }))).id : to.id
       return api((c) =>
         c.PUT('/meetings/{meeting_id}/series', { params: { path: { meeting_id: meetingId } }, body: { series_id: id } }),
       )
@@ -1516,12 +1549,18 @@ export function useSetMeetingSeries(meetingId: number) {
   })
 }
 
-export function useSetSeriesKind() {
+/** For its coming meetings; the ones with a summary keep their type. */
+export function useSetSeriesType() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (to: { id: number; kind: SeriesKind }) =>
-      api((c) => c.PUT('/series/{series_id}/kind', { params: { path: { series_id: to.id } }, body: { kind: to.kind } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.series }),
+    mutationFn: (to: { id: number; type_id: number }) =>
+      api((c) => c.PUT('/series/{series_id}/type', { params: { path: { series_id: to.id } }, body: { type_id: to.type_id } })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.series })
+      // Its meetings without a summary follow it.
+      void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      void queryClient.invalidateQueries({ queryKey: ['meeting'] })
+    },
   })
 }
 

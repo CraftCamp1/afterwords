@@ -68,6 +68,17 @@ export interface MockTag {
   color: string | null
 }
 
+export const STANDUP_TYPE_ID = 11
+/** The built-in meeting types besides General. */
+const MOCK_TYPES: [number, string][] = [
+  [STANDUP_TYPE_ID, 'Standup'],
+  [12, '1-1'],
+  [13, 'Retro'],
+  [14, 'Project status'],
+  [15, 'Customer meeting'],
+]
+export const typePrompt = (label: string) => `${DEFAULT_SUMMARY_PROMPT}\n\nThis was a meeting of the type: ${label}.`
+
 export interface MockMeeting {
   id: number
   title: string
@@ -88,6 +99,7 @@ export interface MockMeeting {
   has_audio: boolean
   tagIds: number[]
   series_id?: number | null
+  type_id?: number | null
   note: string
   otherNotes: OtherNote[]
   pictures?: { id: number; mime: string; data_base64: string; size_bytes: number; created_at: string }[]
@@ -1430,10 +1442,20 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     speechDownloadError: null,
     words: ['Kubernetes', 'Grafana', 'OpenVINO', 'Logseq'],
     templates: [
-      { id: 1, name: 'summary', kind: 'summary', prompt: DEFAULT_SUMMARY_PROMPT, is_default: true, has_default: true },
-      { id: 2, name: 'Default code insight', kind: 'code_insights', prompt: DEFAULT_CODE_PROMPT, is_default: true, has_default: true },
-      { id: 3, name: 'combine', kind: 'combine', prompt: DEFAULT_COMBINE_PROMPT, is_default: true, has_default: true },
-      { id: 5, name: 'resolve', kind: 'resolve', prompt: DEFAULT_RESOLVE_PROMPT, is_default: true, has_default: true },
+      { id: 1, name: 'summary', label: 'General', own: false, kind: 'summary', prompt: DEFAULT_SUMMARY_PROMPT, is_default: true, has_default: true },
+      { id: 2, name: 'Default code insight', label: 'Default code insight', own: false, kind: 'code_insights', prompt: DEFAULT_CODE_PROMPT, is_default: true, has_default: true },
+      { id: 3, name: 'combine', label: 'combine', own: false, kind: 'combine', prompt: DEFAULT_COMBINE_PROMPT, is_default: true, has_default: true },
+      { id: 5, name: 'resolve', label: 'resolve', own: false, kind: 'resolve', prompt: DEFAULT_RESOLVE_PROMPT, is_default: true, has_default: true },
+      ...MOCK_TYPES.map(([id, label]) => ({
+        id,
+        name: `Default ${label.toLowerCase()}`,
+        label,
+        own: false,
+        kind: 'summary' as const,
+        prompt: typePrompt(label),
+        is_default: true,
+        has_default: true,
+      })),
     ],
     devices:
       scenario === 'nomic'
@@ -1849,11 +1871,12 @@ export interface MockSeries {
   id: number
   name: string
   kind: 'other' | 'standup'
+  type_id?: number | null
 }
 
 /** A standup series: the release sync has updates to go through, the vendor demo logged some the day before. */
 function addStandups(db: MockDb, now: Date) {
-  db.series.push({ id: 90, name: 'Team standup', kind: 'standup' })
+  db.series.push({ id: 90, name: 'Team standup', kind: 'standup', type_id: STANDUP_TYPE_ID })
   for (const m of db.meetings) if (m.id === 1 || m.id === 3) m.series_id = 90
   db.standupFound.set(1, [
     { person: 'Kari', part: 'done', text: 'Finished the export dialog' },

@@ -1019,7 +1019,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/series/{series_id}/kind": {
+    "/series/{series_id}/type": {
         parameters: {
             query?: never;
             header?: never;
@@ -1028,10 +1028,11 @@ export interface paths {
         };
         get?: never;
         /**
-         * Set Series Kind
-         * @description Makes a series a standup or not. What its meetings found or logged stays.
+         * Set Series Type
+         * @description The meeting type of its coming meetings; those with a summary keep theirs. The standup type
+         *     makes it a standup series. What its meetings found or logged stays.
          */
-        put: operations["setSeriesKind"];
+        put: operations["setSeriesType"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1673,7 +1674,11 @@ export interface paths {
         /** List Templates */
         get: operations["listTemplates"];
         put?: never;
-        post?: never;
+        /**
+         * Create Template
+         * @description A meeting type of the person's own, with the instructions for its summaries.
+         */
+        post: operations["createTemplate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1691,10 +1696,18 @@ export interface paths {
         get: operations["getTemplate"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Template
+         * @description Deletes a meeting type the person made. Summaries written with it stay, and its meetings and
+         *     series go back to the general type. 409 for a built-in template.
+         */
+        delete: operations["deleteTemplate"];
         options?: never;
         head?: never;
-        /** Update Template */
+        /**
+         * Update Template
+         * @description 409 for a name in use, or a name for a built-in template.
+         */
         patch: operations["updateTemplate"];
         trace?: never;
     };
@@ -3766,6 +3779,11 @@ export interface components {
              * @description null uses label_speakers_default
              */
             label_speakers?: boolean | null;
+            /**
+             * Type Id
+             * @description The meeting type; null is the general one
+             */
+            type_id?: number | null;
         };
         /** Job */
         Job: {
@@ -4114,6 +4132,16 @@ export interface components {
              * @description The meeting series whose decision log it adds to
              */
             series_id?: number | null;
+            /**
+             * Type Id
+             * @description The meeting type (a summary template) its next summary gets: the one set on it, else that of its latest summary, else its series' type, else the general one. Always sent
+             */
+            type_id?: number | null;
+            /**
+             * Summary Type Id
+             * @description The type its latest summary was written with; null without one, or when that type is deleted. Always sent
+             */
+            summary_type_id?: number | null;
             /** Tags */
             tags: components["schemas"]["Tag"][];
             /** @description The meeting's latest job, whatever its state */
@@ -4196,6 +4224,11 @@ export interface components {
              * @description Keep it from the retention rules
              */
             keep?: boolean;
+            /**
+             * Type Id
+             * @description The meeting type for the next summary; null follows the latest summary or the series
+             */
+            type_id?: number | null;
         };
         /** MeetingSeries */
         MeetingSeries: {
@@ -4744,6 +4777,11 @@ export interface components {
              * @description Engine for this redo only; null uses the meeting's
              */
             engine?: ("ollama" | "claude_api" | "openai") | null;
+            /**
+             * Type Id
+             * @description Becomes the meeting's type; null keeps the one it has
+             */
+            type_id?: number | null;
         };
         /** RestoreFailure */
         RestoreFailure: {
@@ -5092,6 +5130,11 @@ export interface components {
              * @enum {string}
              */
             kind: "other" | "standup";
+            /**
+             * Type Id
+             * @description The meeting type of its meetings; null is the general one
+             */
+            type_id: number | null;
         };
         /** SeriesBody */
         SeriesBody: {
@@ -5103,19 +5146,15 @@ export interface components {
             /** Name */
             name: string;
             /**
-             * Kind
-             * @default other
-             * @enum {string}
+             * Type Id
+             * @description The meeting type; null is the general one
              */
-            kind: "other" | "standup";
+            type_id?: number | null;
         };
-        /** SeriesKindBody */
-        SeriesKindBody: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "other" | "standup";
+        /** SeriesTypeBody */
+        SeriesTypeBody: {
+            /** Type Id */
+            type_id: number;
         };
         /** SetAsideDecision */
         SetAsideDecision: {
@@ -5671,6 +5710,16 @@ export interface components {
              * @description null uses label_speakers_default
              */
             label_speakers?: boolean | null;
+            /**
+             * Type Id
+             * @description The meeting type; null is the series' type, or the general one
+             */
+            type_id?: number | null;
+            /**
+             * Series Id
+             * @description The series it belongs to
+             */
+            series_id?: number | null;
         };
         /** StartRestore */
         StartRestore: {
@@ -5877,11 +5926,33 @@ export interface components {
              * @description Reset to default is possible
              */
             has_default: boolean;
+            /**
+             * Label
+             * @description The name to show; for a summary template, the meeting type's name
+             */
+            label: string;
+            /**
+             * Own
+             * @description A meeting type the person made: it can be renamed and deleted
+             */
+            own: boolean;
+        };
+        /** TemplateCreate */
+        TemplateCreate: {
+            /** Name */
+            name: string;
+            /** Prompt */
+            prompt: string;
         };
         /** TemplatePatch */
         TemplatePatch: {
             /** Prompt */
-            prompt: string;
+            prompt?: string;
+            /**
+             * Name
+             * @description Only for a meeting type the person made
+             */
+            name?: string;
         };
         /** Transcript */
         Transcript: {
@@ -9181,6 +9252,15 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Conflict */
             409: {
                 headers: {
@@ -9593,7 +9673,7 @@ export interface operations {
             };
         };
     };
-    setSeriesKind: {
+    setSeriesType: {
         parameters: {
             query?: never;
             header?: never;
@@ -9604,7 +9684,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SeriesKindBody"];
+                "application/json": components["schemas"]["SeriesTypeBody"];
             };
         };
         responses: {
@@ -11608,6 +11688,57 @@ export interface operations {
             };
         };
     };
+    createTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Template"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
     getTemplate: {
         parameters: {
             query?: never;
@@ -11639,6 +11770,62 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    deleteTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11692,6 +11879,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

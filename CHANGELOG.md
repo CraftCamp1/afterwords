@@ -35,6 +35,11 @@ What changed in each release of AfterWords, newest first. The format follows
   get the right number; empty finds out by itself, and 0 leaves your microphone as only you.
 - **This is me** beside a participant, for when someone else in the room was taken for you.
 - Action items have a Reset filters button while the list is filtered.
+- **Meeting types**: General, Standup, 1-1, Retro, Project status and Customer meeting. The type decides the
+  sections of the summary. Pick it with the arrow beside New recording, when you import an audio file, or
+  with **Type** under a meeting's title. A series remembers its type, so its next meetings get it by
+  themselves. Settings > Meeting types changes the instructions of each and makes your own types.
+- **New recording** has an arrow that records the next meeting straight into a series.
 - Settings > **Series** renames and deletes meeting series. Deleting one keeps its meetings; its decision
   log goes with it, and the question says how many decisions that is.
 - A test version for Linux: one file (AppImage) to download and open, for systems as new as Ubuntu 24.04.
@@ -42,6 +47,10 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ### Changed
 
+- New summaries in a standup series use the sections of the Standup type. Before, they used the same
+  sections as every other meeting. To go back, set the series to General in Settings > Series; its
+  meetings then no longer go into the standup log.
+- The instructions for the summary moved from Settings > Templates to Settings > Meeting types.
 - Transcribing starts sooner, most of all on a PC without Intel graphics: finding out the language took
   up to six rounds of the speech model, and now takes two when they agree.
 - The progress counts transcribing as most of the work, so it no longer stays near 0 %. Before the first
