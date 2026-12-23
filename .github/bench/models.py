@@ -12,6 +12,6 @@ for turn in (1, 2):
     for label, device, folder in (("plain", "CPU", None), ("cache", "CPU", cache), ("fallback+cache", "GPU", cache), ("fallback", "GPU", None)):
         tr = OpenVinoTranscriber(Settings(openvino_device=device), cache_dir=folder)
         t = time.perf_counter(); tr._pipeline(); load = time.perf_counter() - t
-        t = time.perf_counter(); tr.detect_meeting_language([Path("en.wav")]); d = time.perf_counter() - t
-        t = time.perf_counter(); res = tr.transcribe(Path("en.wav"), "system", language="en")
+        t = time.perf_counter(); tr.detect_meeting_language([Path("no.wav")]); d = time.perf_counter() - t
+        t = time.perf_counter(); res = tr.transcribe(Path("no.wav"), "system", language="no")
         print("RESULT", json.dumps({"turn": turn, "how": label, "load_s": round(load, 1), "detect_s": round(d, 1), "run_s": round(time.perf_counter() - t, 1), "lines": len(res.segments)}), flush=True)
