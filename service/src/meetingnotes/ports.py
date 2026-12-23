@@ -2,7 +2,9 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, runtime_checkable
+
+import numpy as np
 
 from meetingnotes.models import Segment, Track
 
@@ -45,6 +47,34 @@ class Transcriber(Protocol):
         hotwords: list[str] | None = None,
         on_progress: Progress | None = None,
     ) -> TrackTranscript: ...
+
+
+@dataclass(frozen=True)
+class LivePiece:
+    """The first finished stretch of a track that is still being recorded. Times count from the start of
+    the audio given."""
+
+    segments: list[Segment]
+    # How far the audio is done with, speech or silence.
+    seconds: float
+    # False when only silence was passed over.
+    transcribed: bool
+
+
+@runtime_checkable
+class LiveTranscriber(Protocol):
+    """A transcriber that can also follow a recording while it runs. Its transcribe() takes start_s: what
+    came before it is left out, and times still count from the start of the track."""
+
+    def model_presence(self) -> ModelPresence: ...
+
+    def live_language(self, tracks: list[np.ndarray], speech_s: float) -> str | None:
+        """The language heard across the tracks; None with less than speech_s of speech, or none."""
+        ...
+
+    def transcribe_next(
+        self, audio: np.ndarray, track: Track, *, language: str, hotwords: list[str] | None = None
+    ) -> LivePiece: ...
 
 
 @dataclass(frozen=True)
