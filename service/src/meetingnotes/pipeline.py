@@ -18,16 +18,25 @@ from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.prices import CallUsage
-from meetingnotes.core.speakers import assign_speakers, drop_minor_speakers, fill_gaps, final_labels
+from meetingnotes.core.speakers import (
+    assign_speakers,
+    drop_minor_speakers,
+    echoed_voices,
+    fill_gaps,
+    final_labels,
+    own_voice,
+)
 from meetingnotes.core.summarize import describe_meeting
 from meetingnotes.core.summarize import summarize as summarize_segments
 from meetingnotes.models import (
     ASK_STEP,
     CODE_INSIGHTS_STEP,
     COMPARE_STEP,
+    ME_LABEL,
     OTHERS_LABEL,
     Job,
     Meeting,
+    Segment,
     Track,
 )
 from meetingnotes.ports import Diarizer, Progress, SummaryEngine, TrackTranscript, Transcriber
@@ -173,8 +182,8 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
 
 
 def label(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
-    """Speakers for the computer-audio lines. In a meeting's first processing a failure only notes the
-    reason on the meeting, so the transcript and summary still come; a label job fails with it."""
+    """Speakers for the lines of the call and the room. In a meeting's first processing a failure only
+    notes the reason on the meeting, so the transcript and summary still come; a label job fails with it."""
     meeting = store.get_meeting(ctx.conn, meeting_id)
     job = store.latest_job(ctx.conn, meeting_id)
     asked = job is not None and job.kind == "label"
@@ -202,42 +211,114 @@ def label(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
 
 
 def label_speakers(ctx: PipelineContext, meeting: Meeting, on_progress: Progress) -> int:
-    """Label the computer-audio segments in place. Returns the number of speakers found."""
-    path = track_paths(meeting.audio_dir).get("system")
+    """Label the voices of the call, and those sharing the person's microphone, in place. Returns the
+    number of speakers found besides the person."""
     if meeting.audio_deleted_at:
         raise NoAudioError("the audio was deleted, so speaker labels can no longer be added")
-    if path is None or not path.is_file():
-        raise LabelsSkipped("the meeting has no computer-audio track")
-    minutes = audio_minutes(path)
+    paths = {t: p for t, p in track_paths(meeting.audio_dir).items() if p.is_file()}
+    if not paths:
+        raise LabelsSkipped("the meeting has no audio")
     limit = ctx.settings.speaker_labels_max_minutes
+    minutes = max(audio_minutes(path) for path in paths.values())
     if minutes > limit:
         raise LabelsSkipped(
-            f"the computer audio is {minutes:.0f} minutes long, more than the {limit}-minute limit "
+            f"the audio is {minutes:.0f} minutes long, more than the {limit}-minute limit "
             "(speaker_labels_max_minutes)"
         )
-    segments = store.get_segments(ctx.conn, meeting.id, track="system", raw_labels=True)
-    if not segments:
+    call, mic = (
+        store.get_segments(ctx.conn, meeting.id, track=track, raw_labels=True) if track in paths else []
+        for track in ("system", "mic")
+    )
+    # One line, or nobody else in the room, leaves nothing to tell apart on the microphone.
+    room = len(mic) > 1 and meeting.room_voices != 0
+    # So that saying nobody else was there also takes back those found before.
+    labels = {} if room else {s.id: ME_LABEL for s in mic if s.id is not None}
+    if not call and not room:
+        store.set_segment_speakers(ctx.conn, meeting.id, labels)
         return 0
     if ctx.diarizer is None:
         raise PipelineError("speaker labelling is not set up in this service")
-    turns = ctx.diarizer.diarize(
-        path, on_progress=lambda p: on_progress(min(max(p, 0.0), 1.0) * 0.95), speakers=meeting.other_voices
-    )
-    weights = [s.end_ms - s.start_ms for s in segments]
+    parts = int(bool(call)) + int(room)
+
+    def part(i: int) -> Progress:
+        return lambda p: on_progress((i + min(max(p, 0.0), 1.0)) / parts * 0.95)
+
+    # Both are found before anything is stored, so a failure leaves the transcript as it was.
+    reserved = store.used_labels(ctx.conn, meeting.id)
+    if call:
+        found = _found_voices(ctx.diarizer, paths["system"], call, meeting.other_voices, part(0))
+        taken = reserved | {s.speaker for s in mic if s.speaker}
+        labels |= _named(call, fill_gaps(found), taken, OTHERS_LABEL)
+    if room:
+        found = _room_voices(ctx.diarizer, paths["mic"], mic, call, meeting.room_voices, part(parts - 1))
+        taken = reserved | {s.speaker for s in call if s.speaker} | set(labels.values())
+        labels |= _named(mic, found, taken, ME_LABEL)
+    store.set_segment_speakers(ctx.conn, meeting.id, labels)
+    return len(set(labels.values()) - {ME_LABEL, OTHERS_LABEL})
+
+
+def _found_voices(
+    diarizer: Diarizer, path: Path, segments: list[Segment], count: int | None, on_progress: Progress
+) -> list[str | None]:
+    turns = diarizer.diarize(path, on_progress=on_progress, speakers=count)
     found = assign_speakers(segments, turns)
     # A number the person gave is kept: a quiet participant is not a fragment.
-    if meeting.other_voices is None:
-        found = drop_minor_speakers(found, weights)
-    found = fill_gaps(found)
-    labels = final_labels(
-        [s.speaker for s in segments], found, weights, reserved=store.used_labels(ctx.conn, meeting.id)
-    )
-    store.set_segment_speakers(
-        ctx.conn,
-        meeting.id,
-        {s.id: label or OTHERS_LABEL for s, label in zip(segments, labels, strict=True) if s.id is not None},
-    )
-    return len({label for label in labels if label})
+    return drop_minor_speakers(found, _weights(segments)) if count is None else found
+
+
+def _room_voices(
+    diarizer: Diarizer,
+    path: Path,
+    mic: list[Segment],
+    call: list[Segment],
+    others: int | None,
+    on_progress: Progress,
+) -> list[str | None]:
+    """The voice of each microphone line, with None for the person's own."""
+    count = None if others is None else others + 1
+    found = _found_voices(diarizer, path, mic, count, on_progress)
+    echoes = echoed_voices(mic, found, call)
+    if echoes and count is not None:
+        # The call took the place of someone in the room; look for that many more.
+        found = _found_voices(diarizer, path, mic, count + len(echoes), lambda p: on_progress(1.0))
+        echoes = echoed_voices(mic, found, call)
+    # A line of the call stays the person's own, as it is without labels.
+    heard = [None if voice in echoes else voice for voice in found]
+    in_room = fill_gaps(heard)
+    me = own_voice([s.speaker for s in mic], in_room, _weights(mic), voice_loudness(path, mic, heard))
+    return [
+        None if voice in echoes or room_voice == me else room_voice
+        for voice, room_voice in zip(found, in_room, strict=True)
+    ]
+
+
+def _weights(segments: list[Segment]) -> list[int]:
+    return [s.end_ms - s.start_ms for s in segments]
+
+
+def _named(
+    segments: list[Segment], found: list[str | None], reserved: set[str], fallback: str
+) -> dict[int, str]:
+    labels = final_labels([s.speaker for s in segments], found, _weights(segments), reserved=reserved)
+    return {s.id: label or fallback for s, label in zip(segments, labels, strict=True) if s.id is not None}
+
+
+def voice_loudness(path: Path, segments: list[Segment], found: list[str | None]) -> dict[str, float]:
+    """How loud each voice typically is: the middle of its lines, so one shout does not decide."""
+    import numpy as np
+    import soundfile as sf
+
+    lines: dict[str, list[float]] = {}
+    with sf.SoundFile(str(path)) as audio:
+        for segment, voice in zip(segments, found, strict=True):
+            start = segment.start_ms * audio.samplerate // 1000
+            frames = (segment.end_ms - segment.start_ms) * audio.samplerate // 1000
+            if voice is None or frames <= 0 or start >= audio.frames:
+                continue
+            audio.seek(start)
+            sound = audio.read(frames, dtype="float32")
+            lines.setdefault(voice, []).append(float(np.sqrt(np.mean(np.square(sound)))))
+    return {voice: float(np.median(levels)) for voice, levels in lines.items()}
 
 
 def audio_minutes(path: Path) -> float:

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isRemovable, speakersInOrder } from './speakers'
 
-const speaker = (label: string, display_name: string | null = null) => ({ label, display_name, is_me: label === 'me', added: false })
+const speaker = (label: string, display_name: string | null = null) => ({ label, display_name, is_me: label === 'me', added: false, on_mic: label === 'me' })
 
 describe('the speakers of a meeting', () => {
   it('puts the user first and sorts numbers as numbers', () => {

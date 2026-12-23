@@ -12,6 +12,12 @@ What changed in each release of AfterWords, newest first. The format follows
   cost has the totals for this month, last month, this year and in all, by model and by what it was for.
   Costs marked "About" are estimates from the services' public prices; a service whose price AfterWords
   does not know shows its tokens. Summaries made before this version are not counted.
+- People in the same room are told apart too. With **Label speakers** on, your microphone is split by
+  voice as the call is, so someone beside you becomes "Speaker 1" instead of being taken for you.
+  Before, everything the microphone heard counted as you.
+- **People in the room besides you** tells the labelling how many to look for. It is the surest way to
+  get the right number; empty finds out by itself, and 0 leaves your microphone as only you.
+- **This is me** beside a participant, for when someone else in the room was taken for you.
 - Action items have a Reset filters button while the list is filtered.
 
 ### Changed

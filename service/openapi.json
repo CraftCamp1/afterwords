@@ -4064,7 +4064,7 @@
           "transcript"
         ],
         "summary": "Remove Speaker Labels",
-        "description": "Put the computer-audio lines back under \"others\" and turn labelling off for the meeting.\nRenames of the removed speakers are lost; the summary is not changed.",
+        "description": "Put the call's lines back under \"others\" and the microphone's under \"me\", and turn labelling\noff for the meeting.\nRenames of the removed speakers are lost; the summary is not changed.",
         "operationId": "removeSpeakerLabels",
         "parameters": [
           {
@@ -4266,6 +4266,94 @@
                     "$ref": "#/components/schemas/Speaker"
                   },
                   "title": "Response Removespeaker"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/speakers/{label}/own": {
+      "post": {
+        "tags": [
+          "transcript"
+        ],
+        "summary": "Set Own Speaker",
+        "description": "Says that a voice from the person's microphone is the person, when labelling took someone\nelse in the room for them: the two trade lines. The summary is not changed. 409 for a voice\nthat is not on the microphone, or while the meeting is being processed.",
+        "operationId": "setOwnSpeaker",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "label",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Label"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Speaker"
+                  },
+                  "title": "Response Setownspeaker"
                 }
               }
             }
@@ -10399,7 +10487,21 @@
               }
             ],
             "title": "Other Voices",
-            "description": "How many people besides the person were heard; null lets the labelling find out"
+            "description": "How many people besides the person were in the call; null lets the labelling find out"
+          },
+          "room_voices": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 30.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Voices",
+            "description": "How many people shared the person's microphone, besides them; null lets the labelling find out"
           }
         },
         "additionalProperties": false,
@@ -13830,6 +13932,18 @@
             "title": "Other Voices",
             "description": "How many people besides the person labelling looks for; null: it finds out"
           },
+          "room_voices": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Voices",
+            "description": "How many people shared the person's microphone, besides them; null: labelling finds out"
+          },
           "recorded": {
             "type": "boolean",
             "title": "Recorded",
@@ -14081,6 +14195,20 @@
             "type": "boolean",
             "title": "Label Speakers",
             "description": "Only until processing reaches the label step (label_speakers_editable)"
+          },
+          "room_voices": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 30.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Voices",
+            "description": "How many people share the person's microphone, besides them; null lets labelling find out. Only until processing reaches the label step"
           },
           "archived": {
             "type": "boolean",
@@ -16961,6 +17089,12 @@
             "type": "boolean",
             "title": "Added",
             "description": "Added by hand, with no lines of their own in the transcript",
+            "default": false
+          },
+          "on_mic": {
+            "type": "boolean",
+            "title": "On Mic",
+            "description": "Heard on the person's microphone: them or someone beside them",
             "default": false
           }
         },

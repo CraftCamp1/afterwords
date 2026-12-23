@@ -567,11 +567,11 @@ export function useEditSummary(id: number) {
 export function useAddSpeakerLabels(id: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ withSummary, otherVoices }: { withSummary: boolean; otherVoices: number | null }) =>
+    mutationFn: ({ withSummary, otherVoices, roomVoices }: { withSummary: boolean; otherVoices: number | null; roomVoices: number | null }) =>
       api((c) =>
         c.POST('/meetings/{meeting_id}/speaker-labels', {
           params: { path: { meeting_id: id } },
-          body: { with_summary: withSummary, other_voices: otherVoices },
+          body: { with_summary: withSummary, other_voices: otherVoices, room_voices: roomVoices },
         }),
       ),
     onSuccess: () => invalidateAfterJob(queryClient, id),
@@ -946,6 +946,16 @@ export function useAddSpeaker(id: number) {
       void queryClient.invalidateQueries({ queryKey: keys.meeting(id) })
       void queryClient.invalidateQueries({ queryKey: keys.people })
     },
+  })
+}
+
+/** Says that a voice heard on the microphone is the user, who trades lines with it. */
+export function useSetOwnSpeaker(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (label: string) =>
+      api((c) => c.POST('/meetings/{meeting_id}/speakers/{label}/own', { params: { path: { meeting_id: id, label } } })),
+    onSuccess: () => invalidateContent(queryClient),
   })
 }
 

@@ -329,30 +329,32 @@ def add_speaker_labels(
     max_minutes: int | None = None,
     settings: Settings | None = None,
     other_voices: int | None = None,
+    room_voices: int | None = None,
 ) -> Job:
-    """Queue labelling of a processed meeting's computer audio, while that audio is still kept.
-    other_voices is how many people besides the person to look for; None finds the number.
+    """Queue labelling of a processed meeting's audio, while that is still kept. other_voices is how many
+    people to look for in the call, and room_voices how many shared the person's microphone; None finds
+    the number.
 
     Labels and renames already there are kept where the same voice is found again. The summary is
     written again only with with_summary; earlier versions stay.
     """
     meeting = store.get_meeting(conn, meeting_id)
-    _check_recorded(meeting.recorded, meeting_id, "no computer audio to label")
+    _check_recorded(meeting.recorded, meeting_id, "no audio to label")
     _check_processed(conn, meeting_id, "can get speaker labels")
-    system = track_paths(meeting.audio_dir).get("system")
+    tracks = [path for path in track_paths(meeting.audio_dir).values() if path.is_file()]
     if meeting.audio_deleted_at:
         raise ValueError(
             f"meeting {meeting_id}: the audio was deleted, so speaker labels can no longer be added"
         )
-    if system is None or not system.is_file():
-        raise ValueError(f"meeting {meeting_id} has no computer audio to label")
+    if not tracks:
+        raise ValueError(f"meeting {meeting_id} has no audio to label")
     try:
-        minutes = audio_minutes(system)
+        minutes = max(audio_minutes(path) for path in tracks)
     except PipelineError as exc:
         raise ValueError(f"meeting {meeting_id}: {exc}") from None
     if max_minutes is not None and minutes > max_minutes:
         raise ValueError(
-            f"meeting {meeting_id}: the computer audio is longer than the {max_minutes}-minute limit"
+            f"meeting {meeting_id}: the audio is longer than the {max_minutes}-minute limit"
             " (speaker_labels_max_minutes)"
         )
     if with_summary and not store.has_transcript(conn, meeting_id):
@@ -362,13 +364,15 @@ def add_speaker_labels(
         job = store.enqueue_job(
             conn, meeting_id, step="label", kind="label", with_summary=with_summary, destination=destination
         )
-        store.update_meeting(conn, meeting_id, status="queued", other_voices=other_voices)
+        store.update_meeting(
+            conn, meeting_id, status="queued", other_voices=other_voices, room_voices=room_voices
+        )
     return job
 
 
 def remove_speaker_labels(conn: sqlite3.Connection, meeting_id: int) -> int:
-    """Put the computer-audio lines back under "others" and turn the meeting's labelling off. Needs no
-    audio. Returns the number of lines changed."""
+    """Put the call's lines back under "others" and the microphone's under "me", and turn the meeting's
+    labelling off. Needs no audio. Returns the number of lines changed."""
     meeting = store.get_meeting(conn, meeting_id)
     _check_recorded(meeting.recorded, meeting_id, "no speaker labels")
     latest = store.latest_job(conn, meeting_id)
