@@ -540,6 +540,14 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+fn hide_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN)
+        && let Err(e) = window.hide()
+    {
+        log::warn!("could not hide the window: {e}");
+    }
+}
+
 /// A "please wait" screen in the window while quitting takes time; None removes it.
 fn busy(app: &AppHandle, message: Option<&str>) {
     let _ = app.emit_to(MAIN, "shell-busy", message);
@@ -570,10 +578,8 @@ fn hide_to_tray(app: &AppHandle) {
     };
     let mut state = lifecycle::load_state(&shell.state_file);
     let action = lifecycle::on_close(state.told_about_tray);
-    if action.hide
-        && let Some(window) = app.get_webview_window(MAIN)
-    {
-        let _ = window.hide();
+    if action.hide {
+        hide_main(app);
     }
     if action.tell_user {
         notify(
@@ -689,6 +695,9 @@ fn quit(app: &AppHandle) {
     }
     if try_quit(app, &shell) {
         log::info!("quitting");
+        // Notes are saved and every question is answered: the window goes at once, and the service
+        // stops behind it. The message is for a window opened again meanwhile.
+        hide_main(app);
         busy(app, Some("Closing AfterWords…"));
         shell.service.stop(service::STOP_WAIT);
         app.exit(0);

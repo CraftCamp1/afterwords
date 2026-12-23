@@ -84,9 +84,16 @@ describe('ShellGate', () => {
     renderGate({ state: 'running' })
     await screen.findByText('the app')
     act(() => shell.busy?.('Closing AfterWords…'))
-    expect(await screen.findByText('Closing AfterWords…')).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Closing AfterWords…$/)
     act(() => shell.busy?.(null))
     expect(screen.queryByText('Closing AfterWords…')).not.toBeInTheDocument()
+  })
+
+  it('says so while the service starts again', async () => {
+    renderGate({ state: 'running' })
+    await screen.findByText('the app')
+    act(() => shell.push?.({ state: 'starting' }))
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Starting the service again$/)
   })
 
   it('loads the page anew after a restore, and not after any other restart', async () => {

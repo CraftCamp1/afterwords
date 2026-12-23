@@ -3,7 +3,6 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { resetClient } from '../api/client'
 import { Button } from '../components/Button'
 import { LogoLoader } from '../components/LogoLoader'
-import { Loading } from '../components/States'
 import {
   answerFlushRequests,
   getServiceStatus,
@@ -67,16 +66,13 @@ export function ShellGate({ children }: { children: ReactNode }) {
   }
 
   const busyScreen = busy === null ? null : (
-    <div className={`${styles.screen} ${styles.overlay}`}>
-      <div className={styles.card} role="status">
-        <p className={styles.title}>{busy}</p>
-        <Loading label="Please wait" />
-      </div>
+    <div className={styles.screen}>
+      <LogoLoader label={busy} showLabel />
     </div>
   )
 
   const screen = busyScreen ?? (status.state === 'running' ? null : (
-    <div className={hasRun ? `${styles.screen} ${styles.overlay}` : styles.screen}>
+    <div className={hasRun && status.state === 'failed' ? `${styles.screen} ${styles.overlay}` : styles.screen}>
       {status.state === 'failed' ? (
         <div className={styles.card} role="alert">
           <p className={styles.title}>{hasRun ? 'The service stopped' : 'The service could not be started'}</p>
@@ -91,10 +87,7 @@ export function ShellGate({ children }: { children: ReactNode }) {
           </Button>
         </div>
       ) : hasRun ? (
-        <div className={styles.card}>
-          <p className={styles.title}>Starting the service again</p>
-          <Loading label="Starting the service" />
-        </div>
+        <LogoLoader label="Starting the service again" showLabel />
       ) : (
         <div className={styles.splash}>
           <LogoLoader label="Starting AfterWords" />
