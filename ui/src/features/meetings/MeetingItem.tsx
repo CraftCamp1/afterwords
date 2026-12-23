@@ -90,12 +90,14 @@ function Status({ state, paused }: { state: MeetingState; paused: boolean }) {
     case 'failed':
       return (
         <span className={cx(styles.status, styles.strong)}>
-          <span className={cx(styles.dot, styles.dotWarm)} aria-hidden="true" />
-          {state.summary
-            ? 'Summary failed, retry'
-            : state.labels
-              ? 'Speaker labels failed'
-              : `Failed${state.step ? ` at ${state.step.toLowerCase()}` : ''}`}
+          <span className={cx(styles.dot, state.stopped ? styles.dotMuted : styles.dotWarm)} aria-hidden="true" />
+          {state.stopped
+            ? 'Transcription stopped'
+            : state.summary
+              ? 'Summary failed, retry'
+              : state.labels
+                ? 'Speaker labels failed'
+                : `Failed${state.step ? ` at ${state.step.toLowerCase()}` : ''}`}
         </span>
       )
   }

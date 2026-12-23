@@ -305,10 +305,13 @@ def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> i
     shown = [s for s in standing if engine.is_local or allowed(s[2])][: text.MAX_JUDGED]
     answers: dict[int, tuple[text.Judged, int | None]] = {}
     if lines and shown:
+        user = text.judge_message([c.text for c in lines], [body for _, body, _ in shown])
+        # No cap on the answer when the input fits: a thinking model spends it before it writes.
+        fits = len(text.JUDGE_SYSTEM) + len(user) <= engine.input_limit()
         reply = engine.complete(
             system=text.JUDGE_SYSTEM,
-            user=text.judge_message([c.text for c in lines], [body for _, body, _ in shown]),
-            max_output_tokens=text.MAX_JUDGED * 12,
+            user=user,
+            max_output_tokens=None if fits else text.MAX_JUDGED * 12,
         )
         answers = text.parse_judgement(reply, len(lines), len(shown))
     # "new" is only known when the engine saw every standing decision.
@@ -511,6 +514,21 @@ def log_found_if_new(conn: sqlite3.Connection, meeting_id: int) -> int:
         conn.execute("ROLLBACK")
         raise
     return settled
+
+
+def redate(conn: sqlite3.Connection, meeting: store.Meeting) -> None:
+    """The meeting's day was corrected, and what it put in the log was decided on that day. Runs inside
+    the caller's transaction."""
+    day = meeting_date(meeting.started_at).isoformat()
+    moved = conn.execute(
+        "SELECT DISTINCT decision_id FROM decision_versions WHERE meeting_id = ? AND decided_on != ?",
+        (meeting.id, day),
+    ).fetchall()
+    conn.execute("UPDATE decision_versions SET decided_on = ? WHERE meeting_id = ?", (day, meeting.id))
+    now = store.now_iso()
+    for row in moved:
+        # Another version may be the newest now.
+        _refresh(conn, row["decision_id"], now)
 
 
 def _refresh(conn: sqlite3.Connection, decision_id: int, now: str) -> None:

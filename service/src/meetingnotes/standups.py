@@ -135,6 +135,12 @@ def log_found_if_new(conn: sqlite3.Connection, meeting_id: int) -> bool:
     return added > 0
 
 
+def redate(conn: sqlite3.Connection, meeting: store.Meeting) -> None:
+    """The meeting's day was corrected, and its updates were said on that day."""
+    said_on = meeting_date(meeting.started_at).isoformat()
+    conn.execute("UPDATE standup_entries SET said_on = ? WHERE meeting_id = ?", (said_on, meeting.id))
+
+
 def standup_log(conn: sqlite3.Connection) -> list[SeriesLog]:
     """Every standup series by name, its entries newest first, each with the earlier days it repeats."""
     logs = []
