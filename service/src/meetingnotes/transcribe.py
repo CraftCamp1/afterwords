@@ -61,6 +61,9 @@ class WhisperTranscriber:
         # faster-whisper fetches its models itself on first use; not checked.
         return ModelPresence(present=True)
 
+    def download_model(self, on_progress: Progress | None = None) -> None:
+        pass
+
     def prepare(self, on_progress: Progress | None = None) -> None:
         pass
 

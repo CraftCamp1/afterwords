@@ -1445,6 +1445,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/engines/{name}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Engine Models
+         * @description The models the engine's service offers for summaries, the suggested one first. Contacts the
+         *     service with the stored key and no meeting text, so it also tells whether the key is accepted.
+         */
+        get: operations["listEngineModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/engines/{name}/test": {
         parameters: {
             query?: never;
@@ -1487,6 +1508,47 @@ export interface paths {
          *     A speech device still at its default is set to the one that suits this PC.
          */
         post: operations["completeSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/speech-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Speech Model
+         * @description Whether the speech model is on this PC, and how far its download is. Cheap to poll.
+         */
+        get: operations["getSpeechModel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/speech-model/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Download Speech Model
+         * @description Download the speech model from Hugging Face now instead of at the first transcription. Does
+         *     nothing when it is already here or already downloading.
+         */
+        post: operations["downloadSpeechModel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3384,6 +3446,36 @@ export interface components {
              * @description Write-only: kept in the Windows Credential Manager, never returned
              */
             key: string;
+        };
+        /** EngineModel */
+        EngineModel: {
+            /**
+             * Id
+             * @description The value for the engine's model setting
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Context Tokens
+             * @description The most the model reads at once, when known
+             */
+            context_tokens: number | null;
+            /**
+             * Recommended
+             * @description The one to suggest; at most one, listed first
+             */
+            recommended: boolean;
+        };
+        /** EngineModels */
+        EngineModels: {
+            /** Models */
+            models: components["schemas"]["EngineModel"][];
+            /**
+             * Reason
+             * @description Why the models could not be listed, in one sentence
+             */
+            reason: string | null;
         };
         /**
          * EnginePatch
@@ -5438,6 +5530,22 @@ export interface components {
              * @description Bytes the first transcription downloads once from Hugging Face (the whole model; files already there are skipped); 0 when present, null when the size is not known (a model other than the default)
              */
             download_bytes: number | null;
+            /**
+             * Downloading
+             * @description POST /speech-model/download is running; a transcription's own download is not shown here
+             * @default false
+             */
+            downloading: boolean;
+            /**
+             * Progress
+             * @description How far that download is, null until the first bytes are counted
+             */
+            progress?: number | null;
+            /**
+             * Error
+             * @description Why the last such download failed, in one sentence
+             */
+            error?: string | null;
         };
         /** StandupEntry */
         StandupEntry: {
@@ -10835,6 +10943,46 @@ export interface operations {
             };
         };
     };
+    listEngineModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: "ollama" | "claude_api" | "openai";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineModels"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
     testEngine: {
         parameters: {
             query?: never;
@@ -10946,6 +11094,91 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSpeechModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechModelStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    downloadSpeechModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechModelStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

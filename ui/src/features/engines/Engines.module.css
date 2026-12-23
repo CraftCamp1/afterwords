@@ -85,10 +85,10 @@
   gap: var(--space-2);
 }
 
-.presetsLabel {
-  margin-right: var(--space-1);
-  color: var(--muted);
-  font-size: var(--fs-label);
+.presets button[aria-pressed='true'],
+.presets button[aria-pressed='true']:hover {
+  background: var(--text);
+  color: var(--bg);
 }
 
 .grid {
@@ -148,4 +148,130 @@
 
 .statusFailed {
   color: var(--text);
+}
+
+.guide {
+  grid-column: 1 / -1;
+  padding-bottom: var(--space-3);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.steps {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.step {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  padding-left: 36px;
+  font-size: var(--fs-ui);
+  line-height: 1.5;
+  counter-increment: step;
+}
+
+.step::before {
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  font-size: var(--fs-label);
+  font-weight: 600;
+}
+
+.choices {
+  display: grid;
+  gap: var(--space-2);
+  justify-self: stretch;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-row);
+  background: var(--surface-2);
+}
+
+.choices > div {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.choices dt {
+  color: var(--muted);
+}
+
+.choices dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.why {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-label);
+  font-weight: 400;
+}
+
+.choices .page {
+  margin-top: var(--space-2);
+  font-weight: 400;
+}
+
+.page {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+
+.page a {
+  text-decoration: none;
+}
+
+.pageFailed {
+  font-size: var(--fs-label);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.model {
+  display: flex;
+}
+
+.model > input {
+  padding-right: 34px;
+}
+
+.modelArrow {
+  position: absolute;
+  top: 0;
+  right: 10px;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.modelPanel {
+  width: 100%;
+  max-width: none;
+}
+
+.recommended {
+  margin-left: var(--space-2);
+  color: var(--accent-text);
+  font-size: var(--fs-meta);
+  font-weight: 600;
 }
