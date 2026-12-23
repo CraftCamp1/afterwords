@@ -10,7 +10,7 @@ Everything stays in out/ on this PC. Nothing is sent anywhere.
 import argparse
 import json
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
 import soundfile as sf
@@ -83,11 +83,14 @@ def run_sample(transcriber: Recorder, sample: Path, use_words: bool) -> Result:
     )
 
 
-def setting(text: str) -> tuple[str, str]:
+def setting(text: str) -> tuple[str, object]:
     key, equals, value = text.partition("=")
-    if not equals or key not in Settings.model_fields:
+    if not equals or key not in {f.name for f in fields(Settings)}:
         raise argparse.ArgumentTypeError(f"not a setting of the app: {text}")
-    return key, value
+    try:
+        return key, json.loads(value)
+    except json.JSONDecodeError:
+        return key, value
 
 
 def main() -> None:

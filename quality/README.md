@@ -28,6 +28,11 @@ uv sync
 uv run python prepare_ami.py
 ```
 
+For Norwegian, put `<day>.json` and `<day>_16K_mp3.tar.gz` from the
+[Norwegian Parliament Speech Corpus](https://huggingface.co/datasets/NbAiLab/NPSC) (CC0) in
+`data/npsc/` and run `prepare_npsc.py`. It is formal speech, one person at a time, so it says less about
+real meetings than the English samples do.
+
 Your own meetings can be samples too. `data/` and `out/` are ignored by git and nothing is sent
 anywhere, but a recording of other people stays private: never put it, its words or a report made from
 it in an issue or a pull request.

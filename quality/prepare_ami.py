@@ -1,4 +1,4 @@
-"""The first ten minutes of some AMI meetings, with who said each word and when.
+"""The first five minutes of some AMI meetings, with who said each word and when.
 
   uv run python prepare_ami.py                      the default meetings
   uv run python prepare_ami.py ES2004a IS1009b      these ones
@@ -19,7 +19,7 @@ DATA = Path(__file__).parent / "data"
 SOURCE = DATA / "ami"
 ANNOTATIONS = "ami_public_manual_1.6.2.zip"
 MEETINGS = ("ES2004a", "IS1009b", "TS3003c")
-SECONDS = 600
+SECONDS = 300
 RATE = 16_000
 
 
