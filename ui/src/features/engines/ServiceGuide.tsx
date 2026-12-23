@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Advanced } from '../../components/Advanced'
 import { Icon } from '../../components/Icon'
-import type { Guide, GuideStep } from '../../lib/services'
+import type { Guide, Page } from '../../lib/services'
 import { openPage, opensPages } from '../../shell/shell'
 import buttons from '../../components/Button.module.css'
 import { cx } from '../../lib/cx'
@@ -17,6 +17,20 @@ export function ServiceGuide({ guide, open }: { guide: Guide; open: boolean }) {
             <li key={step.text} className={styles.step}>
               <span>{step.text}</span>
               {step.page && <PageLink page={step.page} />}
+              {step.choices && (
+                <dl className={styles.choices}>
+                  {step.choices.map((c) => (
+                    <div key={c.setting}>
+                      <dt>{c.setting}</dt>
+                      <dd>
+                        {c.choose}
+                        {c.why && <span className={styles.why}>{c.why}</span>}
+                        {c.page && <PageLink page={c.page} />}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
             </li>
           ))}
         </ol>
@@ -26,7 +40,7 @@ export function ServiceGuide({ guide, open }: { guide: Guide; open: boolean }) {
   )
 }
 
-function PageLink({ page }: { page: NonNullable<GuideStep['page']> }) {
+function PageLink({ page }: { page: Page }) {
   const [failed, setFailed] = useState(false)
   return (
     <span className={styles.page}>

@@ -25,13 +25,27 @@ in your browser. You can change it later in Settings.
 **Claude with your own API key** (the quickest to set up, paid per use):
 
 1. Sign in to the Claude Console at [platform.claude.com](https://platform.claude.com), or make an
-   account. This is not the same as a Claude subscription.
-2. Under [Billing](https://platform.claude.com/spending/billing), buy credits. The smallest amount is
-   5 US dollars. Use is charged from it, per meeting summarized.
+   account. Summaries are paid for with credit there, also when you have a Claude
+   subscription.
+2. Get credit. How depends on your Claude subscription:
+   - **Max or Ultra**: the plan has monthly API credits. On claude.ai, under
+     [Billing](https://claude.ai/settings/billing), find **API credits** and link your Console
+     organization. You can do it once you have had the plan for 7 days.
+   - **Team**: the plan has them too. An owner of the team links them for everyone.
+   - **Free, Pro, Enterprise or no subscription**: under
+     [Billing](https://platform.claude.com/spending/billing), buy credits, from 5 US dollars.
 3. Under [Spend limits](https://platform.claude.com/spending/spend-limits), set a monthly limit, so a
    leaked key costs no more than that.
-4. Under [API keys](https://platform.claude.com/keys/api-keys), choose **Create key**. Its scope is a
-   workspace, not the whole organization. Copy the key.
+4. Under [API keys](https://platform.claude.com/keys/api-keys), choose **Create key**, and
+   **Somewhere else** if you are asked where you will use it. You need a personal API key, not an Admin
+   key, so fill in:
+   - **Name**: AfterWords.
+   - **Expires**: Never, or a date. It cannot be changed later, and after the date you need a new key.
+   - **Linked account**: your own name, marked (you).
+   - **Scope**: a workspace, such as the default one. A key for the whole Organization does not work in
+     AfterWords.
+
+   Copy the key at once, since it is shown only this one time.
 5. In AfterWords, choose **Claude (API key)**, paste the key and choose **Save key**. The app checks
    that the key works. It is kept in Windows Credential Manager, and the app never shows it again.
 

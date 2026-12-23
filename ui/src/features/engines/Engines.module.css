@@ -192,6 +192,43 @@
   font-weight: 600;
 }
 
+.choices {
+  display: grid;
+  gap: var(--space-2);
+  justify-self: stretch;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-row);
+  background: var(--surface-2);
+}
+
+.choices > div {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.choices dt {
+  color: var(--muted);
+}
+
+.choices dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.why {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-label);
+  font-weight: 400;
+}
+
+.choices .page {
+  margin-top: var(--space-2);
+  font-weight: 400;
+}
+
 .page {
   display: grid;
   gap: var(--space-1);

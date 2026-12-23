@@ -9,7 +9,9 @@ What changed in each release of AfterWords, newest first. The format follows
 ### Added
 
 - Setting up a summary engine shows the steps for each service: where to make an account, add credit, set
-  a spend limit and create a key, with a button that opens each page in your browser.
+  a spend limit and create a key, with a button that opens each page in your browser. They also
+  say which kind of key to make, what to choose for each of its settings, and what a Claude or ChatGPT
+  subscription pays for.
 - The model is picked from a list of what the service offers, with a recommended one, instead of typed.
   With a new key for OpenAI, OpenRouter, Groq or Mistral, the recommended model is chosen by itself.
 - Saving a key checks that it works.

@@ -90,16 +90,43 @@ questions. The first screen asks you to choose one, shows the steps for it and o
 in your browser. You can change it later in Settings.</p>
 <p><strong>Claude with your own API key</strong> (the quickest to set up, paid per use):</p>
 <ol>
-<li>Sign in to the Claude Console at <a href="https://platform.claude.com">platform.claude.com</a>, or make an
-account. This is not the same as a Claude subscription.</li>
-<li>Under <a href="https://platform.claude.com/spending/billing">Billing</a>, buy credits. The smallest amount is
-5 US dollars. Use is charged from it, per meeting summarized.</li>
-<li>Under <a href="https://platform.claude.com/spending/spend-limits">Spend limits</a>, set a monthly limit, so a
-leaked key costs no more than that.</li>
-<li>Under <a href="https://platform.claude.com/keys/api-keys">API keys</a>, choose <strong>Create key</strong>. Its scope is a
-workspace, not the whole organization. Copy the key.</li>
-<li>In AfterWords, choose <strong>Claude (API key)</strong>, paste the key and choose <strong>Save key</strong>. The app checks
-that the key works. It is kept in Windows Credential Manager, and the app never shows it again.</li>
+<li>
+<p>Sign in to the Claude Console at <a href="https://platform.claude.com">platform.claude.com</a>, or make an
+account. Summaries are paid for with credit there, also when you have a Claude
+subscription.</p>
+</li>
+<li>
+<p>Get credit. How depends on your Claude subscription:</p>
+<ul>
+<li><strong>Max or Ultra</strong>: the plan has monthly API credits. On claude.ai, under
+<a href="https://claude.ai/settings/billing">Billing</a>, find <strong>API credits</strong> and link your Console
+organization. You can do it once you have had the plan for 7 days.</li>
+<li><strong>Team</strong>: the plan has them too. An owner of the team links them for everyone.</li>
+<li><strong>Free, Pro, Enterprise or no subscription</strong>: under
+<a href="https://platform.claude.com/spending/billing">Billing</a>, buy credits, from 5 US dollars.</li>
+</ul>
+</li>
+<li>
+<p>Under <a href="https://platform.claude.com/spending/spend-limits">Spend limits</a>, set a monthly limit, so a
+leaked key costs no more than that.</p>
+</li>
+<li>
+<p>Under <a href="https://platform.claude.com/keys/api-keys">API keys</a>, choose <strong>Create key</strong>, and
+<strong>Somewhere else</strong> if you are asked where you will use it. You need a personal API key, not an Admin
+key, so fill in:</p>
+<ul>
+<li><strong>Name</strong>: AfterWords.</li>
+<li><strong>Expires</strong>: Never, or a date. It cannot be changed later, and after the date you need a new key.</li>
+<li><strong>Linked account</strong>: your own name, marked (you).</li>
+<li><strong>Scope</strong>: a workspace, such as the default one. A key for the whole Organization does not work in
+AfterWords.</li>
+</ul>
+<p>Copy the key at once, since it is shown only this one time.</p>
+</li>
+<li>
+<p>In AfterWords, choose <strong>Claude (API key)</strong>, paste the key and choose <strong>Save key</strong>. The app checks
+that the key works. It is kept in Windows Credential Manager, and the app never shows it again.</p>
+</li>
 </ol>
 <p><strong>OpenAI or another service</strong> (paid per use, some have a small free plan): choose the service&#x27;s button,
 OpenAI, OpenRouter, Groq or Mistral, and follow its steps to a key. When the key is saved, the app picks

@@ -4,8 +4,9 @@
 use tauri::Url;
 
 /// The hosts of the links in ui/src/lib/services.ts.
-const HOSTS: [&str; 8] = [
+const HOSTS: [&str; 9] = [
     "admin.mistral.ai",
+    "claude.ai",
     "console.groq.com",
     "console.mistral.ai",
     "lmstudio.ai",

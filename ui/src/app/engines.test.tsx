@@ -269,6 +269,12 @@ describe('the steps and the models of a service', () => {
     expect(guide).toHaveAttribute('open')
     const link = screen.getByRole('link', { name: /^Open API keys/ })
     expect(link).toHaveAttribute('href', 'https://platform.claude.com/keys/api-keys')
+    expect(screen.getByRole('link', { name: /^Open Billing on claude\.ai/ })).toHaveAttribute(
+      'href',
+      'https://claude.ai/settings/billing',
+    )
+    expect(screen.getByText('Linked account').nextElementSibling).toHaveTextContent(/^Your own name, marked \(you\)/)
+    expect(screen.getByText('Scope').nextElementSibling).toHaveTextContent(/^A workspace/)
     await user.type(screen.getByLabelText('API key'), FAKE_KEY)
     await user.click(screen.getByRole('button', { name: 'Save key' }))
     expect(await screen.findByText('The key works.')).toBeInTheDocument()

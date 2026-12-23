@@ -1,9 +1,25 @@
 import type { EngineStatus } from '../api/types'
 
+/** The desktop window opens only the hosts in src-tauri/src/pages.rs. */
+export interface Page {
+  label: string
+  url: string
+}
+
+export interface GuideChoice {
+  /** A setting's name, as the service's own page shows it, or the plan someone has. */
+  setting: string
+  choose: string
+  why?: string
+  page?: Page
+}
+
 export interface GuideStep {
   text: string
-  /** The page the step is done on. The desktop window opens only the hosts in src-tauri/src/pages.rs. */
-  page?: { label: string; url: string }
+  /** The page the step is done on. */
+  page?: Page
+  /** What to pick for each setting on that page, or what to do for each plan. */
+  choices?: readonly GuideChoice[]
 }
 
 export interface Guide {
@@ -28,20 +44,56 @@ export const CLAUDE_GUIDE: Guide = {
   title: KEY_TITLE,
   steps: [
     {
-      text: 'Sign in to the Claude Console, or make an account. This is not the same as a Claude subscription: use of the API is paid for by itself.',
+      text: 'Sign in to the Claude Console, or make an account. Summaries are paid for with credit there, also when you have a Claude subscription.',
       page: { label: 'Open the Claude Console', url: 'https://platform.claude.com/' },
     },
     {
-      text: 'Choose Buy credits. The smallest amount is 5 US dollars.',
-      page: { label: 'Open Billing', url: 'https://platform.claude.com/spending/billing' },
+      text: 'Get credit. How depends on your Claude subscription:',
+      choices: [
+        {
+          setting: 'Max or Ultra',
+          choose: 'Use the monthly API credits in your plan',
+          why: 'On claude.ai, under Billing, find API credits and link your Console organization. You can do it once you have had the plan for 7 days.',
+          page: { label: 'Open Billing on claude.ai', url: 'https://claude.ai/settings/billing' },
+        },
+        {
+          setting: 'Team',
+          choose: 'Ask an owner of the team',
+          why: 'The plan has monthly API credits too, and an owner links them for everyone.',
+        },
+        {
+          setting: 'Any other, or none',
+          choose: 'Buy credits, from 5 US dollars',
+          why: 'Free, Pro and Enterprise have no API credits in the plan.',
+          page: { label: 'Open Billing in the Console', url: 'https://platform.claude.com/spending/billing' },
+        },
+      ],
     },
     {
       text: 'Set a monthly spend limit, so that a mistake or a lost key can never cost more than that.',
       page: { label: 'Open Spend limits', url: 'https://platform.claude.com/spending/spend-limits' },
     },
     {
-      text: 'Choose Create key and give it a name, such as AfterWords. If you are asked where you will use it, choose Somewhere else. Under Scope, choose a workspace and not Organization.',
+      text: 'Make a personal API key, not an Admin key. Choose Create key, and Somewhere else if you are asked where you will use it. Then fill in:',
       page: { label: 'Open API keys', url: 'https://platform.claude.com/keys/api-keys' },
+      choices: [
+        { setting: 'Name', choose: 'AfterWords' },
+        {
+          setting: 'Expires',
+          choose: 'Never, or a date',
+          why: 'It cannot be changed later. After the date you need a new key.',
+        },
+        {
+          setting: 'Linked account',
+          choose: 'Your own name, marked (you)',
+          why: 'Not a service account, and not Not linked, which is an old kind of key.',
+        },
+        {
+          setting: 'Scope',
+          choose: 'A workspace, such as the default one',
+          why: 'Not Organization: AfterWords cannot use such a key.',
+        },
+      ],
     },
     PASTE,
   ],
@@ -71,7 +123,7 @@ export const SERVICES: readonly Service[] = [
       title: KEY_TITLE,
       steps: [
         {
-          text: 'Sign in to the OpenAI Platform, or make an account. This is not the same as a ChatGPT plan: use of the API is paid for by itself.',
+          text: 'Sign in to the OpenAI Platform, or make an account. A ChatGPT subscription, such as Plus or Pro, does not pay for use with a key.',
           page: { label: 'Open the OpenAI Platform', url: 'https://platform.openai.com/' },
         },
         {
@@ -79,8 +131,18 @@ export const SERVICES: readonly Service[] = [
           page: { label: 'Open Billing', url: 'https://platform.openai.com/settings/organization/billing' },
         },
         {
-          text: 'Choose Create new secret key and give it a name, such as AfterWords.',
+          text: 'Choose Create new secret key. Then fill in:',
           page: { label: 'Open API keys', url: 'https://platform.openai.com/api-keys' },
+          choices: [
+            { setting: 'Owned by', choose: 'You', why: 'Not a service account.' },
+            { setting: 'Name', choose: 'AfterWords' },
+            { setting: 'Project', choose: 'The default project, or one of your own' },
+            {
+              setting: 'Permissions',
+              choose: 'All',
+              why: 'Read Only cannot write summaries.',
+            },
+          ],
         },
         PASTE,
       ],
@@ -99,8 +161,18 @@ export const SERVICES: readonly Service[] = [
           page: { label: 'Open Credits', url: 'https://openrouter.ai/settings/credits' },
         },
         {
-          text: 'Choose Create and give the key a name, such as AfterWords. Fill in a credit limit that resets each month, so that a lost key can never cost more than that.',
+          text: 'Make an ordinary API key, not a management key. Choose Create, then fill in:',
           page: { label: 'Open Keys', url: 'https://openrouter.ai/settings/keys' },
+          choices: [
+            { setting: 'Name', choose: 'AfterWords' },
+            { setting: 'Owner', choose: 'Me' },
+            { setting: 'Expiration', choose: 'No expiration, or a date', why: 'After the date you need a new key.' },
+            {
+              setting: 'Credit limit',
+              choose: 'An amount that resets each month',
+              why: 'A lost key can never cost more than that.',
+            },
+          ],
         },
         PASTE,
       ],
@@ -122,8 +194,12 @@ export const SERVICES: readonly Service[] = [
           page: { label: 'Open Billing', url: 'https://console.groq.com/settings/billing' },
         },
         {
-          text: 'Choose Create API Key and give it a name, such as AfterWords.',
+          text: 'Choose Create API Key, then fill in:',
           page: { label: 'Open API keys', url: 'https://console.groq.com/keys' },
+          choices: [
+            { setting: 'Display Name', choose: 'AfterWords' },
+            { setting: 'Expiration', choose: 'No expiration, or a date', why: 'After the date you need a new key.' },
+          ],
         },
         PASTE,
       ],
@@ -145,8 +221,21 @@ export const SERVICES: readonly Service[] = [
           page: { label: 'Open Spending limits', url: 'https://admin.mistral.ai/organization/spending-limits' },
         },
         {
-          text: 'Choose New key and give it a name, such as AfterWords.',
+          text: 'Choose New key, then fill in:',
           page: { label: 'Open API keys', url: 'https://console.mistral.ai/api-keys' },
+          choices: [
+            { setting: 'Name', choose: 'AfterWords' },
+            {
+              setting: 'Expiration',
+              choose: 'None, or a date',
+              why: 'It cannot be changed later. After the date you need a new key.',
+            },
+            {
+              setting: 'Connector access',
+              choose: 'Shared connectors only',
+              why: 'AfterWords uses no connectors.',
+            },
+          ],
         },
         PASTE,
       ],
