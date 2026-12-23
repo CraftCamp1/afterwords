@@ -58,6 +58,19 @@ describe('speaker names', () => {
     expect(within(dialog).queryByText(/no longer in the list/)).not.toBeInTheDocument()
   })
 
+  it('saves a name typed under Participants when the list is closed by a click outside it', async () => {
+    const { user, db } = renderApp('#/meetings/1')
+    const speaker = () => db.meetings.find((m) => m.id === 1)?.speakers.find((s) => s.label === 'Speaker 1')
+    await user.click(await screen.findByRole('button', { name: /^Participants: / }))
+    const field = within(screen.getByRole('dialog', { name: 'Participants' })).getByRole('textbox', { name: 'Name of Speaker 1' })
+    await user.clear(field)
+    await user.type(field, 'Kari')
+    await user.click(screen.getByRole('tab', { name: /^Decisions/ }))
+    expect(screen.queryByRole('dialog', { name: 'Participants' })).not.toBeInTheDocument()
+    await waitFor(() => expect(speaker()?.display_name).toBe('Kari'))
+    expect(await screen.findByRole('button', { name: /^Participants: .*Kari/ })).toBeInTheDocument()
+  })
+
   it('lists everyone in the meeting for an item, whoever has it now', async () => {
     const { user, db } = renderApp('#/meetings/1', (d) => {
       const speakers = d.meetings.find((m) => m.id === 1)?.speakers ?? []
