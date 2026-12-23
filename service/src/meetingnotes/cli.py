@@ -24,6 +24,7 @@ from meetingnotes import (
     logseq_api,
     restore,
     retention,
+    secrets,
     speakers,
     store,
 )
@@ -1067,7 +1068,7 @@ def cmd_devices(args: argparse.Namespace, io: Io) -> int:
     for name in devices.system:
         io.say(f"  {name}")
     io.say(f"Configured: mic_device={settings.mic_device!r} system_device={settings.system_device!r}")
-    io.say("An empty value means the Windows default device.")
+    io.say("An empty value means the default device of the system.")
     return 0
 
 
@@ -1226,7 +1227,7 @@ def cmd_engines_set_key(args: argparse.Namespace, io: Io) -> int:
     except (ValueError, engine_keys.KeyStoreError) as exc:
         io.fail(str(exc))
         return 1
-    io.say("Key saved in the Windows Credential Manager.")
+    io.say(f"Key saved in {secrets.STORE}.")
     return 0
 
 
@@ -1291,7 +1292,7 @@ def cmd_logseq_set_token(args: argparse.Namespace, io: Io) -> int:
     except (ValueError, logseq_api.LogseqError) as exc:
         io.fail(str(exc))
         return 1
-    io.say("Token saved in the Windows Credential Manager.")
+    io.say(f"Token saved in {secrets.STORE}.")
     return 0
 
 
@@ -1354,7 +1355,7 @@ def cmd_speakers_set_token(args: argparse.Namespace, io: Io) -> int:
     except (ValueError, speakers.TokenStoreError) as exc:
         io.fail(str(exc))
         return 1
-    io.say("Token saved in the Windows Credential Manager.")
+    io.say(f"Token saved in {secrets.STORE}.")
     return 0
 
 

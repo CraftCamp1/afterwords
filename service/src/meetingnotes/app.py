@@ -16,9 +16,17 @@ from meetingnotes.db.connection import connect
 from meetingnotes.jobqueue import JobRunner, fixed_destination
 from meetingnotes.locks import FileLock
 from meetingnotes.models import Job, Meeting
+from meetingnotes.paths import keep_private
 from meetingnotes.pipeline import PipelineContext, cleanup, delete_audio
 from meetingnotes.ports import Diarizer, ModelPresence, Progress, SpeakerTurn, SummaryEngine, Transcriber
-from meetingnotes.recorder import AudioSource, Recorder, RecorderLevels, RecorderStatus, RecordingResult
+from meetingnotes.recorder import (
+    AudioSource,
+    DeviceLost,
+    Recorder,
+    RecorderLevels,
+    RecorderStatus,
+    RecordingResult,
+)
 from meetingnotes.recorder.room import low_space_min
 from meetingnotes.recovery import recover_recordings
 from meetingnotes.transcribe import TranscriberUnavailableError
@@ -138,6 +146,7 @@ def build_deps(
 ) -> Deps:
     folder = Path(directory) if directory else data_dir()
     folder.mkdir(parents=True, exist_ok=True)
+    keep_private(folder)
     settings = settings or Settings.load(folder)
     transcriber_factory = None
     if transcriber is None:
@@ -154,8 +163,8 @@ def build_deps(
         settings=settings,
         transcriber=transcriber,
         engine_for=engine_for,
-        open_sources=open_sources or (lambda: wasapi_sources(settings)),
-        list_devices=list_devices or wasapi_devices,
+        open_sources=open_sources or (lambda: system_sources(settings)),
+        list_devices=list_devices or system_devices,
         set_low_priority=set_low_priority or priority.set_low_priority,
         transcriber_factory=transcriber_factory,
         diarizer=diarizer or make_diarizer(settings, folder),
@@ -230,36 +239,57 @@ class UnknownTranscriber:
         raise TranscriberUnavailableError(self.message)
 
 
-def _require_audio() -> None:
-    if sys.platform != "win32":
-        raise AudioUnavailableError("recording needs Windows (WASAPI)")
-    try:
-        import pyaudiowpatch  # noqa: F401
-    except ImportError as exc:
-        raise AudioUnavailableError(
-            "audio support is not installed: "
-            + runtime.hint("run `uv sync --extra audio`", runtime.REINSTALL)
-        ) from exc
+def _audio_module() -> Any:
+    """The recorder's capture sources for this system. Fails here when there are none: the recorder
+    retries a source that cannot open, which would record silence forever."""
+    if sys.platform == "win32":
+        try:
+            import pyaudiowpatch  # noqa: F401
+        except ImportError as exc:
+            raise AudioUnavailableError(
+                "audio support is not installed: "
+                + runtime.hint("run `uv sync --extra audio`", runtime.REINSTALL)
+            ) from exc
+        from meetingnotes.recorder import wasapi
+
+        return wasapi
+    if sys.platform == "linux":
+        from meetingnotes.recorder import pulse
+
+        try:
+            pulse.library()
+        except OSError as exc:
+            raise AudioUnavailableError(
+                "recording needs the PulseAudio client library (libpulse), which PipeWire desktops use too"
+            ) from exc
+        return pulse
+    raise AudioUnavailableError("recording works on Windows and Linux only")
 
 
-def wasapi_sources(settings: Settings) -> tuple[AudioSource, AudioSource]:
-    # Fail here: the recorder retries a source that cannot open, which would record silence forever.
-    _require_audio()
-    from meetingnotes.recorder.wasapi import open_sources
-
-    return open_sources(settings)
+NO_SOUND_SERVER = "the sound server (PipeWire or PulseAudio) is not answering"
 
 
-# Two device listings at the same time crash the audio library.
+def system_sources(settings: Settings) -> tuple[AudioSource, AudioSource]:
+    module = _audio_module()
+    if sys.platform == "linux":
+        try:
+            module.check_server()
+        except DeviceLost as exc:
+            raise AudioUnavailableError(NO_SOUND_SERVER) from exc
+    return module.open_sources(settings)
+
+
+# Two device listings at the same time crash the Windows audio library.
 _devices_lock = threading.Lock()
 
 
-def wasapi_devices() -> Any:
-    _require_audio()
-    from meetingnotes.recorder.wasapi import list_devices
-
+def system_devices() -> Any:
+    module = _audio_module()
     with _devices_lock:
-        return list_devices()
+        try:
+            return module.list_devices()
+        except DeviceLost as exc:
+            raise AudioUnavailableError(NO_SOUND_SERVER) from exc
 
 
 class RecordingSession:

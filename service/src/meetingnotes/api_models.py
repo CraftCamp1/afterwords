@@ -1099,7 +1099,7 @@ class AudioDevices(BaseModel):
     reason: str | None = Field(description="Why the list is empty, when available is false")
     mic: list[str]
     system: list[str]
-    mic_device: str = Field(description="The configured microphone; empty is the Windows default")
+    mic_device: str = Field(description="The configured microphone; empty is the default of the system")
     system_device: str
 
 
@@ -1163,7 +1163,7 @@ KeyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 
 
 class EngineKey(Request):
-    key: KeyText = Field(description="Write-only: kept in the Windows Credential Manager, never returned")
+    key: KeyText = Field(description="Write-only: kept in the credential store, never returned")
 
     @field_validator("key")
     @classmethod
@@ -1249,7 +1249,7 @@ class SpeakersStatus(BaseModel):
 
 class SpeakersToken(Request):
     token: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)] = Field(
-        description="Write-only: stored in the Windows Credential Manager and never returned"
+        description="Write-only: stored in the credential store and never returned"
     )
 
     @field_validator("token")
@@ -1370,7 +1370,7 @@ class LogseqStatus(BaseModel):
 
 class LogseqToken(Request):
     token: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)] = Field(
-        description="Write-only: stored in the Windows Credential Manager and never returned"
+        description="Write-only: stored in the credential store and never returned"
     )
 
     @field_validator("token")

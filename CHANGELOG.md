@@ -6,6 +6,11 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- AfterWords runs on Linux from the source code, with recording through PulseAudio or PipeWire. There
+  is no Linux installer yet.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

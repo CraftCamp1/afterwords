@@ -13,8 +13,9 @@ few days.
 
 ## Set up
 
-You need Windows 10 or 11, [uv](https://docs.astral.sh/uv/), Node 24, and for the desktop shell Rust
-(stable, MSVC) with Visual Studio's C++ tools. The parts and how to run them:
+You need Windows 10 or 11, or Linux, with [uv](https://docs.astral.sh/uv/) and Node 24. The desktop
+shell also needs Rust (stable): on Windows the MSVC toolchain with Visual Studio's C++ tools, on Linux
+the packages that `ui/README.md` lists. There is no Linux installer yet. The parts and how to run them:
 
 | Part | Folder | Guide |
 | --- | --- | --- |

@@ -403,8 +403,9 @@ def test_the_data_folder_written_as_an_extended_length_path_is_refused(data):
 
 
 def test_a_folder_on_another_drive_or_share_is_allowed_by_the_rules(data):
-    assert backup.rule_problem("\\\\nas\\backups\\me", data.data_dir, data.settings, spaces(data)) is None
-    assert backup.rule_problem("E:\\", data.data_dir, data.settings, spaces(data)) is None
+    windows = ["\\\\nas\\backups\\me", "E:\\"]
+    for folder in windows if sys.platform == "win32" else ["/run/media/me/usb", "/mnt/nas/backups"]:
+        assert backup.rule_problem(folder, data.data_dir, data.settings, spaces(data)) is None
 
 
 def test_not_enough_free_space_is_refused_before_anything_is_written(data, target, monkeypatch):

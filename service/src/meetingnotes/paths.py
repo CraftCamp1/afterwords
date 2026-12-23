@@ -20,6 +20,12 @@ def is_link(path: str | Path) -> bool:
     return getattr(info, "st_reparse_tag", 0) == _JUNCTION_TAG
 
 
+def keep_private(folder: Path) -> None:
+    """Only this user may open the folder. On Windows the user's profile already sees to that."""
+    if sys.platform != "win32" and stat.S_IMODE(folder.stat().st_mode) & 0o077:
+        folder.chmod(0o700)
+
+
 def within(path_key: str, folder_key: str) -> bool:
     """Strictly inside; both are normcased real paths."""
     return path_key.startswith(folder_key.rstrip(os.sep) + os.sep)

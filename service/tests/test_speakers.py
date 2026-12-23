@@ -10,7 +10,7 @@ import types
 import numpy as np
 import pytest
 
-from fakes import FakeDiarizer, make_deps, write_wav
+from fakes import FakeDiarizer, keyring_errors, make_deps, write_wav
 from meetingnotes import api, cli, diarize_pyannote, speakers, store
 from meetingnotes.config import Settings
 from meetingnotes.ports import SpeakerTurn
@@ -37,7 +37,7 @@ def keyring_store(monkeypatch):
     module.get_password = lambda service, name: saved.get((service, name))
     module.set_password = lambda service, name, value: saved.__setitem__((service, name), value)
     module.delete_password = delete_password
-    module.errors = types.SimpleNamespace(PasswordDeleteError=PasswordDeleteError)
+    module.errors = keyring_errors(PasswordDeleteError)
     monkeypatch.setitem(sys.modules, "keyring", module)
     return saved
 
@@ -540,7 +540,7 @@ def broken_keyring(monkeypatch):
     module.get_password = lambda service, name: None
     module.set_password = fail
     module.delete_password = fail
-    module.errors = types.SimpleNamespace(PasswordDeleteError=KeyError)
+    module.errors = keyring_errors(KeyError)
     monkeypatch.setitem(sys.modules, "keyring", module)
 
 

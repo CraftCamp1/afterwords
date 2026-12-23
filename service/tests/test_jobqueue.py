@@ -330,6 +330,7 @@ class FakeKernel32:
 def fake_kernel32(monkeypatch, kernel32):
     monkeypatch.setattr(priority.sys, "platform", "win32")
     monkeypatch.setattr(ctypes, "WinDLL", lambda name, use_last_error=False: kernel32, raising=False)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5, raising=False)
 
 
 def test_set_low_priority_passes_the_priority_class_to_the_current_process(monkeypatch):

@@ -6628,7 +6628,7 @@
           "settings"
         ],
         "summary": "Set Engine Key",
-        "description": "Store the engine's API key in the Windows Credential Manager. It is never returned. The\nOpenAI-compatible engine's key belongs to its address (scheme, host and port): set the address\nfirst (409 otherwise).",
+        "description": "Store the engine's API key in the credential store. It is never returned. The\nOpenAI-compatible engine's key belongs to its address (scheme, host and port): set the address\nfirst (409 otherwise).",
         "operationId": "setEngineKey",
         "parameters": [
           {
@@ -7034,7 +7034,7 @@
           "settings"
         ],
         "summary": "Set Speakers Token",
-        "description": "Store the Hugging Face read token in the Windows Credential Manager. It is never returned.",
+        "description": "Store the Hugging Face read token in the credential store. It is never returned.",
         "operationId": "setSpeakersToken",
         "requestBody": {
           "content": {
@@ -8276,7 +8276,7 @@
           "export"
         ],
         "summary": "Set Logseq Token",
-        "description": "Store the token of Logseq's API server in the Windows Credential Manager. It is never\nreturned.",
+        "description": "Store the token of Logseq's API server in the credential store. It is never\nreturned.",
         "operationId": "setLogseqToken",
         "requestBody": {
           "content": {
@@ -10318,7 +10318,7 @@
           "mic_device": {
             "type": "string",
             "title": "Mic Device",
-            "description": "The configured microphone; empty is the Windows default"
+            "description": "The configured microphone; empty is the default of the system"
           },
           "system_device": {
             "type": "string",
@@ -12384,7 +12384,7 @@
             "maxLength": 500,
             "minLength": 1,
             "title": "Key",
-            "description": "Write-only: kept in the Windows Credential Manager, never returned"
+            "description": "Write-only: kept in the credential store, never returned"
           }
         },
         "additionalProperties": false,
@@ -13549,7 +13549,7 @@
             "maxLength": 300,
             "minLength": 1,
             "title": "Token",
-            "description": "Write-only: stored in the Windows Credential Manager and never returned"
+            "description": "Write-only: stored in the credential store and never returned"
           }
         },
         "additionalProperties": false,
@@ -16794,7 +16794,7 @@
             "maxLength": 300,
             "minLength": 1,
             "title": "Token",
-            "description": "Write-only: stored in the Windows Credential Manager and never returned"
+            "description": "Write-only: stored in the credential store and never returned"
           }
         },
         "additionalProperties": false,

@@ -62,7 +62,8 @@ def test_export_folder_from_before_the_rename_stays_in_use(documents):
 
 def test_export_folder_defaults_to_the_apps_name_in_documents(documents):
     assert exporter.export_dir(Settings()) == documents / "AfterWords"
-    assert exporter.export_dir(Settings(export_dir="D:\\Exports")).name == "Exports"
+    chosen = documents / "Exports"
+    assert exporter.export_dir(Settings(export_dir=str(chosen))) == chosen
 
 
 # Files
