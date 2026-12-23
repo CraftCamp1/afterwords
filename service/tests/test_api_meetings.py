@@ -42,6 +42,8 @@ NEW_ROUTES = [
     ("POST", "/templates/1/reset"),
 ]
 
+ME = {"label": "me", "display_name": None, "is_me": True, "added": False, "on_mic": True}
+
 
 def set_started(deps, meeting_id, started_at):
     conn = deps.connect()
@@ -127,7 +129,7 @@ def test_meeting_detail_lists_speakers(deps):
     meeting_id = add_meeting(deps)
     with client_for(deps) as client:
         body = client.get(f"/meetings/{meeting_id}").json()
-    assert body["speakers"] == [{"label": "me", "display_name": None, "is_me": True, "added": False}]
+    assert body["speakers"] == [ME]
     assert body["meeting"]["tags"] == []
 
 
@@ -434,11 +436,11 @@ def test_rename_speaker_changes_the_transcript_and_can_be_reset(deps):
     meeting_id = add_meeting(deps)
     with client_for(deps) as client:
         response = client.put(f"/meetings/{meeting_id}/speakers/me", json={"display_name": " Host "})
-        assert response.json() == {"label": "me", "display_name": "Host", "is_me": True, "added": False}
+        assert response.json() == ME | {"display_name": "Host"}
         body = client.get(f"/meetings/{meeting_id}/transcript").json()
         assert body["segments"][0]["speaker"] == "Host"
         assert body["text"].splitlines()[0] == f"[00:00:00] Host: {SECRET_SPEECH}"
-        assert {"label": "me", "display_name": "Host", "is_me": True, "added": False} in body["speakers"]
+        assert (ME | {"display_name": "Host"}) in body["speakers"]
         client.put(f"/meetings/{meeting_id}/speakers/me", json={"display_name": None})
         assert client.get(f"/meetings/{meeting_id}/transcript").json()["segments"][0]["speaker"] == "me"
         assert client.get(f"/meetings/{meeting_id}/speakers").json()[0]["display_name"] is None
@@ -470,7 +472,7 @@ def test_someone_can_be_added_to_a_meeting_and_removed_again(deps):
         assert client.post("/meetings/99/speakers", json={"name": "Kari"}).status_code == 404
         # Named as the user's own speaker, the two become one.
         merged = client.put(f"/meetings/{meeting_id}/speakers/{added['label']}", json={"display_name": "me"})
-        assert merged.json() == {"label": "me", "display_name": "me", "is_me": True, "added": False}
+        assert merged.json() == ME | {"display_name": "me"}
         again = client.post(f"/meetings/{meeting_id}/speakers", json={"name": "Ola"}).json()[1]
         left = client.delete(f"/meetings/{meeting_id}/speakers/{again['label']}").json()
         assert [s["label"] for s in left] == ["me"]
