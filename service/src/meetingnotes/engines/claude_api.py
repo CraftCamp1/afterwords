@@ -2,9 +2,11 @@
 import logging
 import re
 import time
+from collections.abc import Callable
 from typing import Any
 
-from meetingnotes.engines import AnswerCutOff, EngineError
+from meetingnotes.core.prices import CLAUDE_PRICES, CallUsage, Tokens, cost
+from meetingnotes.engines import AnswerCutOff, EngineError, report_usage
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +59,7 @@ class ClaudeApiEngine:
         self._timeout_s = timeout_s
         self._max_retries = max_retries
         self._http_client = http_client
+        self.on_usage: Callable[[CallUsage], None] | None = None
 
     def input_limit(self, max_output_tokens: int | None = None) -> int:
         return self.max_input_chars
@@ -97,12 +100,40 @@ class ClaudeApiEngine:
                 message = stream.get_final_message()
         except sdk.AnthropicError as exc:
             raise _error(sdk, exc, self.model) from None
+        report_usage(self.on_usage, lambda: _usage(message))
         text = _answer(message)
         if any(getattr(i, "type", None) == "fallback_message" for i in message.usage.iterations or []):
             log.info("claude api answer came from the fallback model %s", message.model)
         elapsed = time.monotonic() - started
         log.info("claude api call done: %d chars in, %d chars out, %.1f s", size, len(text), elapsed)
         return text
+
+
+def _usage(message: Any) -> CallUsage:
+    used = message.usage
+    # With a fallback the usage itself covers only the last model asked; the list covers every one.
+    parts = [i for i in used.iterations or [] if i.type in ("message", "fallback_message")] or [used]
+    answers = [
+        Tokens(
+            model=getattr(part, "model", None) or message.model,
+            input=part.input_tokens,
+            output=part.output_tokens,
+            cached=part.cache_read_input_tokens or 0,
+            cache_write=part.cache_creation_input_tokens or 0,
+        )
+        for part in parts
+    ]
+    price = cost(CLAUDE_PRICES, answers)
+    if price is not None and used.inference_geo == "us":
+        # A workspace can be set to stay in the US, which costs a tenth more.
+        price *= 1.1
+    return CallUsage(
+        message.model,
+        sum(a.prompt for a in answers),
+        sum(a.output for a in answers),
+        price,
+        "unknown" if price is None else "list",
+    )
 
 
 def _error(sdk: Any, exc: Exception, model: str) -> EngineError:

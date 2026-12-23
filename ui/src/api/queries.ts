@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { MAX_PICTURE_BYTES, toBase64, TOO_LARGE } from '../lib/pictures'
+import { toOffsetIso } from '../lib/dates'
 import { playWav } from '../lib/playClip'
 import { withChoices } from '../lib/compare'
 import { liveLink, type LiveLink } from '../lib/status'
@@ -87,6 +88,8 @@ export const keys = {
   restores: ['restore'] as const,
   restore: (folder: string) => ['restore', folder] as const,
   health: ['health'] as const,
+  usage: (since: string | null, until: string | null) => ['usage', since, until] as const,
+  meetingUsage: (id: number) => ['usage', 'meeting', id] as const,
   actionItems: (query?: ActionItemsQuery) => (query ? (['actionItems', query] as const) : (['actionItems'] as const)),
   people: ['people'] as const,
   retention: ['retention'] as const,
@@ -99,7 +102,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'export', 'pictures', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'people', 'retention', 'retentionPreview']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'export', 'pictures', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'people', 'usage', 'retention', 'retentionPreview']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -204,6 +207,23 @@ export function useSummaries(id: number, enabled: boolean) {
     queryKey: keys.summaries(id),
     queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/summaries', { params: { path: { meeting_id: id } } })),
     enabled,
+  })
+}
+
+/** The tokens and cost of everything engines wrote in a period. */
+export function useUsage(period: { since: Date | null; until: Date | null }) {
+  const since = period.since && toOffsetIso(period.since)
+  const until = period.until && toOffsetIso(period.until)
+  return useQuery({
+    queryKey: keys.usage(since, until),
+    queryFn: () => api((c) => c.GET('/usage', { params: { query: { since, until } } })),
+  })
+}
+
+export function useMeetingUsage(id: number) {
+  return useQuery({
+    queryKey: keys.meetingUsage(id),
+    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/usage', { params: { path: { meeting_id: id } } })),
   })
 }
 

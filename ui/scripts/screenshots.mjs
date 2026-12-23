@@ -147,6 +147,14 @@ const SHOTS = [
   { name: 'search-results', path: '/#/meetings/1?q=migration' },
   { name: 'search-none', path: '/#/?q=zebra' },
   { name: 'settings', path: '/#/settings/recording' },
+  { name: 'settings-usage', path: '/#/settings/usage' },
+  { name: 'narrow-720-settings-usage', path: '/#/settings/usage', size: { width: 720, height: 900 } },
+  {
+    name: 'summary-cost',
+    path: '/#/meetings/1',
+    drawer: false,
+    act: (page) => page.getByRole('button', { name: /cost of this summary$/ }).click(),
+  },
   { name: 'settings-transcription', path: '/#/settings/transcription' },
   { name: 'action-items-select', path: '/#/action-items', act: async (page) => {
     await page.getByRole('button', { name: /^More: / }).first().click()
