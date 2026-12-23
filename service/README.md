@@ -120,9 +120,12 @@ fails). Most of the size is one file, the 645 MB encoder.
 
 ## Speaker labels
 
-Optional. With labelling on, the computer-audio track is split by voice on the CPU, and each of its
-transcript lines gets "Speaker 1", "Speaker 2" and so on; the microphone track is always "me". With it
-off, the computer audio stays "others". Rename a speaker once (`PUT /meetings/{id}/speakers/{label}`,
+Optional. With labelling on, both tracks are split by voice on the CPU, one after the other, and their
+transcript lines get "Speaker 1", "Speaker 2" and so on. On the microphone track the loudest voice is
+"me" (`POST /meetings/{id}/speakers/{label}/own` corrects it, and labelling again keeps the correction),
+and a voice heard mostly while the call has speech is taken for the call on loudspeakers and stays "me".
+`room_voices` is how many people shared the microphone besides the person: 0 skips that track, null finds
+out. With labelling off, the microphone is "me" and the computer audio "others". Rename a speaker once (`PUT /meetings/{id}/speakers/{label}`,
 or the transcript tab) and the name shows on every line, in search hits and in the next summary, where
 it is also used for action-item owners.
 
