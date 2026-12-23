@@ -18,7 +18,6 @@
     <link rel="stylesheet" href="style.css" />
     <script src="release.js" defer></script>
     <script src="speech.js" type="module"></script>
-    <script src="steps.js" type="module"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to the content</a>
@@ -99,60 +98,56 @@
         </picture>
       </figure>
 
-      <!-- On a wide screen steps.js keeps this in place and changes the picture while you scroll. -->
-      <section class="steps" id="features">
-        <h2 class="wrap">Useful long after the meeting</h2>
-        <div class="track">
-          <div class="wrap stage">
-          <article class="feature">
-            <div>
-              <h3>“Didn’t we decide this already?”</h3>
-              <p>
-                Meetings that belong together share a decision log. New decisions go in by themselves. When a later
-                meeting changes or drops one, you confirm it, and the log keeps what was agreed before, when, and in
-                which meeting. Export it to Word, Markdown or PDF for people who weren’t there.
-              </p>
-            </div>
-            <picture>
-              <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/decision-log-phone-dark.webp" width="1380" height="1400" />
-              <source media="(max-width: 700px)" srcset="images/decision-log-phone-light.webp" width="1380" height="1400" />
-              <source media="(prefers-color-scheme: dark)" srcset="images/decision-log-dark.webp" />
-              <img src="images/decision-log-light.webp" width="1776" height="1244" loading="lazy" alt="A decision log. The release ships in March is marked as changed once, with its history: agreed for February in November, changed in December. Another decision is dropped, and a third still stands." />
-            </picture>
-          </article>
+      <section class="wrap features" id="features">
+        <h2>Useful long after the meeting</h2>
 
-          <article class="feature flip">
-            <div>
-              <h3>One list of what people said they would do</h3>
-              <p>
-                Action items from every meeting land on one page, with who took them and when they are due.
-              </p>
-            </div>
-            <picture>
-              <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/action-items-phone-dark.webp" width="1212" height="1444" />
-              <source media="(max-width: 700px)" srcset="images/action-items-phone-light.webp" width="1212" height="1444" />
-              <source media="(prefers-color-scheme: dark)" srcset="images/action-items-dark.webp" />
-              <img src="images/action-items-light.webp" width="1976" height="1282" loading="lazy" alt="The Action items page, with tasks grouped as overdue, later and no date." />
-            </picture>
-          </article>
-
-          <article class="feature">
-            <div>
-              <h3>Two people took notes, and they disagree</h3>
-              <p>
-                Paste in a colleague's notes and AfterWords shows where they differ from yours, with what was said
-                in the recording. You choose what is right, and get one combined summary.
-              </p>
-            </div>
-            <picture>
-              <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/differences-phone-dark.webp" width="1320" height="946" />
-              <source media="(max-width: 700px)" srcset="images/differences-phone-light.webp" width="1320" height="946" />
-              <source media="(prefers-color-scheme: dark)" srcset="images/differences-dark.webp" />
-              <img src="images/differences-light.webp" width="1432" height="892" loading="lazy" alt="The Differences tab: you wrote six weeks, a colleague wrote four weeks, and the recording supports four." />
-            </picture>
-          </article>
+        <article class="feature">
+          <div>
+            <h3>“Didn’t we decide this already?”</h3>
+            <p>
+              Meetings that belong together share a decision log. New decisions go in by themselves. When a later
+              meeting changes or drops one, you confirm it, and the log keeps what was agreed before, when, and in
+              which meeting. Export it to Word, Markdown or PDF for people who weren’t there.
+            </p>
           </div>
-        </div>
+          <picture>
+            <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/decision-log-phone-dark.webp" width="1380" height="1400" />
+            <source media="(max-width: 700px)" srcset="images/decision-log-phone-light.webp" width="1380" height="1400" />
+            <source media="(prefers-color-scheme: dark)" srcset="images/decision-log-dark.webp" />
+            <img src="images/decision-log-light.webp" width="1776" height="1244" loading="lazy" alt="A decision log. The release ships in March is marked as changed once, with its history: agreed for February in November, changed in December. Another decision is dropped, and a third still stands." />
+          </picture>
+        </article>
+
+        <article class="feature flip">
+          <div>
+            <h3>One list of what people said they would do</h3>
+            <p>
+              Action items from every meeting land on one page, with who took them and when they are due.
+            </p>
+          </div>
+          <picture>
+            <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/action-items-phone-dark.webp" width="1212" height="1444" />
+            <source media="(max-width: 700px)" srcset="images/action-items-phone-light.webp" width="1212" height="1444" />
+            <source media="(prefers-color-scheme: dark)" srcset="images/action-items-dark.webp" />
+            <img src="images/action-items-light.webp" width="1976" height="1282" loading="lazy" alt="The Action items page, with tasks grouped as overdue, later and no date." />
+          </picture>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>Two people took notes, and they disagree</h3>
+            <p>
+              Paste in a colleague's notes and AfterWords shows where they differ from yours, with what was said
+              in the recording. You choose what is right, and get one combined summary.
+            </p>
+          </div>
+          <picture>
+            <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/differences-phone-dark.webp" width="1320" height="946" />
+            <source media="(max-width: 700px)" srcset="images/differences-phone-light.webp" width="1320" height="946" />
+            <source media="(prefers-color-scheme: dark)" srcset="images/differences-dark.webp" />
+            <img src="images/differences-light.webp" width="1432" height="892" loading="lazy" alt="The Differences tab: you wrote six weeks, a colleague wrote four weeks, and the recording supports four." />
+          </picture>
+        </article>
       </section>
 
       <section class="wrap also">
@@ -163,7 +158,7 @@
           <li><b>Search everything</b> Transcripts, summaries and notes from all your meetings.</li>
           <li><b>Take it with you</b> Word, PDF, Markdown, Obsidian and Logseq.</li>
           <li><b>Notes without a recording</b> Write your own, with screenshots in them.</li>
-          <li><b>Find it in the code</b> Link a folder with code, and see the places a meeting talked about.</li>
+          <li><b>Find it in the code</b> Link a folder with code under Settings, and see the places a meeting talked about.</li>
         </ul>
       </section>
 

@@ -1248,3 +1248,38 @@ def test_setup_says_whether_the_first_transcription_downloads_the_speech_model(d
         assert client.get("/setup").json()["speech_model"] == {"present": True, "download_bytes": 0}
         deps.transcriber.model_present = False
         assert client.get("/setup").json()["speech_model"] == {"present": False, "download_bytes": 1000}
+
+
+def test_a_quiet_track_is_searched_for_speech_again_at_a_higher_level(wav):
+    path = wav(20.0)
+    audio, rate = sf.read(path, dtype="float32")
+    sf.write(path, audio * 0.01, rate, subtype="PCM_16")
+    heard = []
+
+    def regions(track):
+        heard.append(float(np.abs(track).max()))
+        return [(1.0, 2.0)] if len(heard) == 1 else [(1.0, 3.0), (12.0, 13.0)]
+
+    pipeline = FakePipeline(chunks=[[chunk(0.0, 1.0, "one")], [chunk(0.0, 1.0, "two")]])
+    transcriber = OpenVinoTranscriber(
+        Settings(),
+        pipeline_factory=Factory(pipeline),
+        speech_regions=regions,
+        resolve_model=lambda name, revision, on_progress=None: name,
+    )
+
+    result = transcriber.transcribe(path, "mic", language="en")
+
+    assert heard[1] > 10 * heard[0]
+    assert [length / RATE for length, _ in pipeline.calls] == [2.0, 1.0]
+    assert [(s.start_ms, s.text) for s in result.segments] == [(1000, "one"), (12000, "two")]
+
+
+def test_a_subtitle_credit_the_model_invents_is_left_out(wav):
+    pipeline = FakePipeline(
+        chunks=[[chunk(0.0, 1.0, "Takk for i dag."), chunk(1.0, 2.0, " Teksting av Nicolai Winther")]]
+    )
+
+    result = make(Factory(pipeline)).transcribe(wav(), "mic", language="no")
+
+    assert [s.text for s in result.segments] == ["Takk for i dag."]
