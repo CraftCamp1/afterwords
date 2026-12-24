@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { QueryClient } from '@tanstack/react-query'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { resetClient } from '../api/client'
 import { MOCK_CONNECTION } from '../api/connection'
 import type { Scenario } from '../mocks/data'
@@ -206,6 +206,33 @@ describe('Test', () => {
     await user.click(within(section).getByRole('button', { name: 'Test' }))
     const result = await within(section).findByText('Did not work: The service refused the key (401).')
     expect(result.closest('[aria-live]')).toHaveAttribute('aria-live', 'polite')
+  })
+
+  it.each([
+    ['tests what was just saved, and the result stays', undefined, 'Works (1.2 s).'],
+    ['does not test the old value when the save fails', { detail: 'disk full' }, 'Not saved: Disk full.'],
+  ])('%s', async (_, failure, shown) => {
+    const order: string[] = []
+    const { user } = renderApp(
+      'default',
+      '#/settings',
+      http.patch(url('/engines/openai'), async () => {
+        await delay(300)
+        order.push('saved')
+        return failure && HttpResponse.json(failure, { status: 503 })
+      }),
+      http.post(url('/engines/openai/test'), () => {
+        order.push('tested')
+      }),
+    )
+    const section = await card('llm.example.test')
+    const context = within(section).getByLabelText('Context size (tokens)')
+    await user.clear(context)
+    await user.type(context, '8192')
+    await user.click(within(section).getByRole('button', { name: 'Test' }))
+    expect(await within(section).findByText(shown, undefined, WAIT)).toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: 'Test' })).toBeInTheDocument()
+    expect(order).toEqual(failure ? ['saved'] : ['saved', 'tested'])
   })
 })
 
