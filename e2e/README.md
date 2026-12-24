@@ -99,7 +99,7 @@ about half an hour.
 | --- | --- |
 | `clicks` | All of `tests/click-through/`, with the real folder and file dialogs |
 | `calls`, `loudspeakers`, `interrupted` | `tests/recordings/`, on a virtual sound card and microphone. Only the unplugged headset is left out: the machine has one microphone |
-| `desktop` (`tests/installed/`) | Quit in the tray menu, also while recording, and an almost full disk |
+| `desktop` (`tests/installed/`) | Quit in the tray menu, also while recording, an almost full disk, Record while the app looks for microphones, and a recording with the network of the machine switched off |
 | `update` (`tests/update/`) | The last release updates itself to your branch from inside the app and keeps its meetings. After it, your branch refuses an update that is not signed with the right key |
 
 After a release is published, **Actions > After a release** does the update once more with the real files: the release
@@ -107,8 +107,8 @@ before it has to find the new one, accept its signature, update itself and keep 
 checksums, where the files were built and what the download page gives. When it fails, installed apps may not be able to
 update, so look at it at once. To start it by hand, choose the release's tag, so that its own tests are used.
 
-These tests add drivers, fill the disk and change settings of the whole machine, so they refuse to run anywhere but on
-GitHub. Don't get around that on a PC that is in use.
+These tests add drivers, fill the disk, switch off the network and change settings of the whole machine, so they
+refuse to run anywhere but on GitHub. Don't get around that on a PC that is in use.
 
 ## Write one
 
