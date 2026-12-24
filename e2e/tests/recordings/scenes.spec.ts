@@ -13,8 +13,8 @@ const TIME_S = 4
  * the app's own speech model GitHub's computers are too slow for the newest words, so half a minute behind is normal.
  */
 const LIVE = { shown: 0.3, behind: 60 }
-/** The same with the small model, which shows the newest words within 4 seconds. Without them it is over 20. */
-const NEWEST = { shown: 0.7, behind: 10 }
+/** The same with the small model: 3 to 8 seconds, by how slow the computer is. Without the newest words it is 16 to 21. */
+const NEWEST = { shown: 0.7, behind: 12 }
 
 const BOTH: Track[] = ['mic', 'system']
 /** Each scene, with the tracks that have text while the meeting still goes on, unless the computer is too slow for it. */
