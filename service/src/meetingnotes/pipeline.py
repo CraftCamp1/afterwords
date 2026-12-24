@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from meetingnotes import coderepos, decisions, runtime, standups, store, usage
+from meetingnotes import coderepos, decisions, meeting_types, runtime, standups, store, usage
 from meetingnotes.config import Settings
 from meetingnotes.core import ask as ask_notes
 from meetingnotes.core import code_insights as insights
@@ -385,7 +385,7 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         return
 
     meeting = store.get_meeting(ctx.conn, meeting_id)
-    template_id, template = store.get_template(ctx.conn, "summary")
+    meeting_type = meeting_types.for_meeting(ctx.conn, meeting_id)
     notes = store.get_note(ctx.conn, meeting_id)
     engine = engine_for_job(ctx, job, meeting, "summary")
     about = describe_meeting(
@@ -393,13 +393,14 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         meeting_date(meeting.started_at),
         meeting.duration_ms,
     )
-    body = summarize_segments(engine, template, store.get_segments(ctx.conn, meeting_id), notes, about)
+    segments = store.get_segments(ctx.conn, meeting_id)
+    body = summarize_segments(engine, meeting_type.prompt, segments, notes, about)
     store.add_summary(
         ctx.conn,
         meeting_id,
         engine=engine.name,
         model=engine.model,
-        template_id=template_id,
+        template_id=meeting_type.id,
         body_markdown=body,
         job_id=job.id if job else None,
         **writer(ctx.settings, engine.name),
@@ -427,7 +428,7 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         if ctx.conn.in_transaction:
             ctx.conn.execute("ROLLBACK")
         log.warning("meeting %d: decisions not judged: %s", meeting_id, type(exc).__name__)
-    if standups.is_standup(ctx.conn, meeting_id):
+    if standups.wants_updates(ctx.conn, meeting):
         try:
             found = standups.find(ctx.conn, meeting_id, engine)
             logged = standups.log_found_if_new(ctx.conn, meeting_id)
