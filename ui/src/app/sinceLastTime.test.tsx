@@ -1,6 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { resetClient } from '../api/client'
+import { MOCK_CONNECTION } from '../api/connection'
 import type { MockDb } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
@@ -33,7 +35,7 @@ function renderApp(hash: string, change: (db: MockDb) => void = () => undefined)
     client.clear()
     server.close()
   }
-  return { db, user: userEvent.setup() }
+  return { db, server, client, user: userEvent.setup() }
 }
 
 /** Meeting 1 in a series with one earlier meeting that left an open item. */
@@ -86,9 +88,52 @@ describe('since last time', () => {
     expect(link).toHaveAttribute('href', '#/meetings/1?tab=decisions')
   })
 
-  it('does not show without a series, or for the first meeting of one', async () => {
-    renderApp('#/meetings/3')
+  it('shows the first few and the rest on demand', async () => {
+    const { user } = renderApp('#/meetings/1', (d) => {
+      const before = inSeries(d)
+      const open = d.actionItems.find((i) => i.meeting_id === before.id && !i.done)
+      if (!open) throw new Error('no open item')
+      for (let n = 0; n < 6; n++) d.actionItems.push({ ...open, id: 700 + n, task: `Extra ${String(n)}` })
+    })
+    await user.click(await screen.findByRole('button', { name: /^Since last time/ }))
+    const list = within(screen.getByRole('list', { name: 'Open action items from earlier meetings' }))
+    expect(list.getAllByRole('checkbox')).toHaveLength(5)
+    await user.click(screen.getByRole('button', { name: 'Show all' }))
+    expect(list.getAllByRole('checkbox').length).toBeGreaterThan(5)
+    expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveFocus()
+  })
+
+  it('says when it could not be loaded, and tries again', async () => {
+    const { server, user } = renderApp('#/meetings/1', inSeries)
+    let failing = true
+    server.use(
+      http.get(`${MOCK_CONNECTION.baseUrl}/meetings/1/earlier`, () =>
+        failing ? HttpResponse.json({ detail: 'broken' }, { status: 500 }) : undefined,
+      ),
+    )
+    const alert = await screen.findByText(/^What is left since last time could not be loaded/, {}, { timeout: 5000 })
+    failing = false
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('button', { name: /^Since last time/ })).toBeInTheDocument()
+  })
+
+  it.each<[string, string, (db: MockDb) => void]>([
+    ['for the first meeting of a series', '#/meetings/3', () => undefined],
+    ['without a series', '#/meetings/1', (d) => d.meetings.forEach((m) => (m.series_id = null))],
+    [
+      'when nothing is left',
+      '#/meetings/1',
+      (d) => {
+        const before = inSeries(d)
+        for (const i of d.actionItems) if (i.meeting_id === before.id) i.done = true
+        d.summaries = d.summaries.filter((s) => s.meeting_id !== before.id)
+      },
+    ],
+  ])('does not show %s', async (_, hash, change) => {
+    const { client } = renderApp(hash, change)
     await screen.findByRole('button', { name: /^Series:/ })
-    await waitFor(() => expect(screen.queryByText('Since last time')).not.toBeInTheDocument())
+    // Every answer is in, so what is not there now does not come.
+    await waitFor(() => expect(client.isFetching()).toBe(0))
+    expect(screen.queryByText('Since last time')).not.toBeInTheDocument()
   })
 })

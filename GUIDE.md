@@ -123,7 +123,7 @@ you pay. For a service whose price AfterWords does not know, you see the tokens 
 
 **Since last time** shows above the tabs when the meeting is in a series and its earlier meetings left
 something: action items that are still open, to tick there, and decisions to go through. It is open while
-you record and folds away once there is a summary. Nothing is sent to an engine for it.
+you record, and folded when you open a meeting that has a summary. Nothing is sent to an engine for it.
 
 **Participants** under the title shows who took part. Open it to give each speaker a name; a speaker
 still called "Speaker 1" shows as needing a name. The plus adds someone. The name then shows in the

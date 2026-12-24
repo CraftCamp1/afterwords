@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { useActionItems, useEarlierMeetings } from '../../api/queries'
 import type { Meeting } from '../../api/types'
+import { Button } from '../../components/Button'
 import { Icon } from '../../components/Icon'
 import { formatDay, groupItems, isOverdue, isUnnamedVoice, ownerOf, setDate } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
@@ -10,8 +11,9 @@ import { useTicks } from '../actionItems/useTicks'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
 import styles from './SinceLastTime.module.css'
 
-/** More than this waits behind a button, so the meeting itself stays in view. */
+/** More than these wait behind a button, so the meeting itself stays in view. */
 const ITEMS = 5
+const DECISIONS = 3
 
 const counted = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`
 
@@ -24,8 +26,10 @@ interface Props {
 /** What the earlier meetings in the series left: open action items, and decisions to go through. */
 export function SinceLastTime({ meeting, startOpen }: Props) {
   const { pending } = usePendingDeletesState()
-  const earlier = (useEarlierMeetings(meeting.id).data ?? []).filter((e) => !pending.some((p) => p.id === e.meeting_id))
-  const all = useActionItems({}).data ?? []
+  const meetings = useEarlierMeetings(meeting.id)
+  const actionItems = useActionItems({})
+  const earlier = (meetings.data ?? []).filter((e) => !pending.some((p) => p.id === e.meeting_id))
+  const all = actionItems.data ?? []
   const ticks = useTicks(String(meeting.id))
   const today = useToday()
   const [open, setOpen] = useState(startOpen)
@@ -42,6 +46,17 @@ export function SinceLastTime({ meeting, startOpen }: Props) {
     .filter((g) => g.key !== 'done')
     .flatMap((g) => g.items)
   const decisions = earlier.filter((e) => e.to_decide > 0)
+  const failed = [meetings, actionItems].filter((q) => q.isError && !q.data)
+  if (failed.length > 0) {
+    return (
+      <p className={styles.failed} role="alert">
+        What is left since last time could not be loaded.
+        <Button size="sm" onClick={() => failed.forEach((q) => void q.refetch())}>
+          Try again
+        </Button>
+      </p>
+    )
+  }
   if (items.length === 0 && decisions.length === 0) return null
 
   const left = items.filter((i) => !i.done).length
@@ -51,6 +66,7 @@ export function SinceLastTime({ meeting, startOpen }: Props) {
     toDecide > 0 ? counted(toDecide, 'decision to go through', 'decisions to go through') : null,
   ].filter(Boolean)
   const shown = showAll ? items : items.slice(0, ITEMS)
+  const shownDecisions = showAll ? decisions : decisions.slice(0, DECISIONS)
   const day = (startedAt: string) =>
     new Date(startedAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
 
@@ -96,11 +112,6 @@ export function SinceLastTime({ meeting, startOpen }: Props) {
             })}
           </ul>
         )}
-        {items.length > shown.length && (
-          <button type="button" className={styles.more} onClick={() => setShowAll(true)}>
-            Show all {items.length} items
-          </button>
-        )}
         {ticks.error && (
           <p className={styles.error} role="alert">
             {ticks.error}
@@ -108,7 +119,7 @@ export function SinceLastTime({ meeting, startOpen }: Props) {
         )}
         {decisions.length > 0 && (
           <ul className={styles.list} aria-label="Decisions to go through in earlier meetings">
-            {decisions.map((e) => (
+            {shownDecisions.map((e) => (
               <li key={e.meeting_id}>
                 <a className={styles.decision} href={`#/meetings/${String(e.meeting_id)}?tab=decisions`} title={e.title}>
                   Go through {counted(e.to_decide, 'decision', 'decisions')} from {day(e.started_at)}
@@ -116,6 +127,11 @@ export function SinceLastTime({ meeting, startOpen }: Props) {
               </li>
             ))}
           </ul>
+        )}
+        {(items.length > ITEMS || decisions.length > DECISIONS) && (
+          <button type="button" className={styles.more} aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+            {showAll ? 'Show fewer' : 'Show all'}
+          </button>
         )}
       </div>
     </section>
