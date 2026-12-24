@@ -80,7 +80,9 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
    `PRIVACY.md`), and the pictures when the app looks different. The commands are `docs:images`,
    `site:images` and `site:guide`, see `ui/README.md`.
 3. Run the checks under "Before each shared build" below.
-4. Merge `dev` into `main`, tag that commit (`git tag v0.2.0`) and push the tag.
+4. Open the pull request from `dev` to `main`. It also runs **Installed Windows app**: the tests of the whole
+   app in the installed app, with recordings and an update from the last release (`e2e/README.md`). Merge it
+   when all is green, tag that commit (`git tag v0.2.0`) and push the tag.
 5. The workflow checks that the tag is on `main` and matches the versions and the changelog, runs
    `build.ps1` on a Windows runner and `linux/build.sh` on a Linux one, writes `SHA256SUMS.txt`, tests both files (below), signs them with
    the updater key, writes `latest.json`, attests the installer's build provenance and opens a draft
@@ -104,8 +106,8 @@ it backs up that meeting and one with a made-up sound file, changes one and dele
 the backup through the app's own restart, and checks that meetings, notes and audio are as they were.
 
 The run keeps the app's logs and pictures of its window under Artifacts, `installer-test`. The test
-does not record or transcribe, which need sound and the speech model, does not click through the
-installer's windows or the restore dialog, and does not download the update from inside the app. Do not run it on your own
+does not click through the installer's windows. Recording, the restore dialog and the update from inside
+the app are tested by **Installed Windows app**. Do not run it on your own
 PC: it deletes AfterWords and its data, and stops if it finds them.
 
 ### The updater key
