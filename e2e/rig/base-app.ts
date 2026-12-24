@@ -16,13 +16,14 @@ export abstract class App {
   readonly folder: string
   readonly summaries: SummaryService
   /** The window. The installed app has a new one after `restart` and `crash`. */
-  abstract readonly page: Page
+  abstract get page(): Page
   /** What the system's folder and file dialogs answer. */
-  abstract picks: string | null
+  abstract get picks(): string | null
+  abstract set picks(path: string | null)
   /** The pages the app opened in the person's browser. */
-  abstract readonly opened: string[]
+  abstract get opened(): string[]
   /** What the service wrote in its log. */
-  abstract readonly log: string
+  abstract get log(): string
 
   constructor(folder: string, summaries: SummaryService) {
     this.folder = folder

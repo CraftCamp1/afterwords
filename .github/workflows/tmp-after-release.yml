@@ -38,8 +38,9 @@ jobs:
         run: |
           ls -l
           sha256sum -c SHA256SUMS.txt
+          ls ./*-setup.exe
+          shopt -s nullglob
           for file in *-setup.exe *.AppImage; do
-            [ -e "$file" ] || continue
             grep -qF "$file" SHA256SUMS.txt || { echo "::error::$file is not in SHA256SUMS.txt"; exit 1; }
             gh attestation verify "$file" --repo "$GH_REPO"
           done
@@ -54,9 +55,10 @@ jobs:
             [ "$(jq -r --arg system "$1" '.platforms[$system].url' latest.json)" = "https://github.com/$GH_REPO/releases/download/v$VERSION/$2" ]
             [ "$(jq -r --arg system "$1" '.platforms[$system].signature' latest.json)" = "$(cat "$2.sig")" ]
           }
-          check windows-x86_64 "$(ls ./*-setup.exe | xargs basename)"
+          shopt -s nullglob
+          for file in *-setup.exe; do check windows-x86_64 "$file"; done
           # A release can come without the Linux app.
-          if ls ./*.AppImage > /dev/null 2>&1; then check linux-x86_64 "$(ls ./*.AppImage | xargs basename)"; fi
+          for file in *.AppImage; do check linux-x86_64 "$file"; done
 
   update:
     needs: files
