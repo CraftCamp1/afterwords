@@ -25,7 +25,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse
 from pydantic import AwareDatetime, BaseModel, ValidationError
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from meetingnotes import api_models as m
 from meetingnotes import (
@@ -142,6 +142,24 @@ class BearerAuth:
                 await response(scope, receive, send)
                 return
         await self.app(scope, receive, send)
+
+
+class CloseWhenStopping:
+    """Ends each connection with its next answer once the web server is stopping. It closes the
+    connections it knows by itself; one opened in that moment would stay, and the page asks over it
+    every second."""
+
+    def __init__(self, app: ASGIApp, stopping: Callable[[], bool]) -> None:
+        self.app = app
+        self._stopping = stopping
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def last(message: Message) -> None:
+            if message["type"] == "http.response.start" and self._stopping():
+                message = {**message, "headers": [*message.get("headers", []), (b"connection", b"close")]}
+            await send(message)
+
+        await self.app(scope, receive, last if scope["type"] == "http" else send)
 
 
 class Worker(Protocol):
@@ -557,6 +575,8 @@ def _new_app(token: str, allowed_origins: Iterable[str], lifespan: Any) -> FastA
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
             allow_headers=["Authorization", "Content-Type"],
         )
+    # Outermost of all, so that preflight answers and refusals close the connection too.
+    app.add_middleware(CloseWhenStopping, stopping=lambda: _shutting_down(app))
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Any, exc: RequestValidationError) -> JSONResponse:
