@@ -42,6 +42,8 @@ interface Status {
   mic_active: boolean
   system_active: boolean
   live_transcript: 'off' | 'starting' | 'on' | 'ended'
+  /** False while the computer is too slow for the newest words. */
+  live_keeps_up: boolean
 }
 const recording = (app: App) => app.api<Status>('GET', '/recording/status')
 
@@ -76,15 +78,18 @@ export async function written(app: App, id: number): Promise<Written[]> {
   return segments.map((line) => ({ track: line.track, speaker: line.speaker ?? '', text: line.text, start: line.start_ms / 1000 }))
 }
 
-/** Reads the transcript off the screen once a second for as long as the scene plays. */
+/** Reads the transcript off the screen once a second for as long as the scene plays, and when the app said that the computer is too slow. */
 async function watch(app: App, started: number, seconds: number) {
   const shots: Shot[] = []
+  const tooSlow: number[] = []
   while (Date.now() - started < seconds * 1000) {
     const text = await app.page.locator('[data-segment]').allTextContents()
-    shots.push({ at: (Date.now() - started) / 1000, text: text.join(' ') })
+    const at = (Date.now() - started) / 1000
+    shots.push({ at, text: text.join(' ') })
+    if (!(await recording(app)).live_keeps_up) tooSlow.push(Math.round(at))
     await app.page.waitForTimeout(1000)
   }
-  return shots
+  return { shots, tooSlow }
 }
 
 /** Adds a row to the table on the page of the run on GitHub. */
@@ -113,7 +118,7 @@ export async function recordScene(app: App, sound: Sound, name: string) {
   await expect(app.page.getByRole('heading', { name: 'Transcript' })).toBeVisible()
   const playing = await sound.play(scene.mic, scene.system)
   const ahead = (await recording(app)).elapsed_ms / 1000 - (Date.now() - playing.started) / 1000
-  const shots = await watch(app, playing.started, scene.length)
+  const { shots, tooSlow } = await watch(app, playing.started, scene.length)
   await playing.over
   await app.page.screenshot({ path: test.info().outputPath('end.png') })
   const { live_transcript: liveState } = await recording(app)
@@ -130,6 +135,7 @@ export async function recordScene(app: App, sound: Sound, name: string) {
     wrongBy: judgeTimes(scene.said, lines, ahead),
     live: judgeLive(scene.said, shots),
     liveState,
+    tooSlow: { seconds: tooSlow.length, of: shots.length, from: tooSlow[0] },
     readyAfter,
     // Some of GitHub's machines need longer than the meeting took. There the live text comes too late to be judged.
     slow: readyAfter > scene.length,
