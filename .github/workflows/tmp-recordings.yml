@@ -28,6 +28,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       - id: look
+        if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
