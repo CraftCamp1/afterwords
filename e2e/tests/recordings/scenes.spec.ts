@@ -4,7 +4,7 @@ import { expect, recordScene, test } from './record.ts'
 /** How much of what was said may be missing, or be written where nobody said it. The app does up to 4 % each. */
 const WORDS = 0.12
 /** How many of the lines have to carry the name of the one who said them. The app gets nearly all. */
-const PEOPLE = 0.7
+const PEOPLE = 0.85
 /** The most seconds that a line may stand before or after its time. */
 const TIME_S = 4
 /** Text while recording: the least share of what was said on a track, and the most that 9 of 10 words may be behind. */
@@ -32,7 +32,7 @@ const SCENES: Record<string, Expected> = {
 
 for (const [name, { live: tracks, echo }] of Object.entries(SCENES))
   test(name, async ({ app, sound }) => {
-    const { people, live, slow, wrongBy, ...heard } = await recordScene(app, sound, name)
+    const { people, live, liveState, slow, wrongBy, ...heard } = await recordScene(app, sound, name)
     for (const track of BOTH) {
       const { lost, added, missing, twice } = heard[track]
       expect.soft(lost, `lost on ${track}`).toBeLessThan(WORDS)
@@ -45,7 +45,10 @@ for (const [name, { live: tracks, echo }] of Object.entries(SCENES))
       expect.soft(twice, `lines written twice on ${track}`).toEqual([])
     }
     expect.soft(people.right, 'lines with the right name').toBeGreaterThan(PEOPLE)
+    expect.soft(people.own.me, 'the name of the person at the microphone').toBe('me')
     expect.soft(wrongBy, 'seconds that a line stands wrong').toBeLessThan(TIME_S)
+    // The app only gives up on live text in meetings this short when something breaks.
+    expect.soft(liveState, 'live text').not.toBe('ended')
     if (slow) return
     for (const track of tracks) expect.soft(live[track], `live text on ${track}`).toBeGreaterThan(LIVE_SHOWN)
     if (tracks.length) expect.soft(live.most, 'seconds until nine of ten of the live words stood there').toBeLessThan(LIVE_BEHIND_S)

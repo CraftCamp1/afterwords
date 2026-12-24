@@ -113,13 +113,12 @@ export function judgeTrack(track: Track, said: Said[], written: Written[]) {
 }
 
 /**
- * How many seconds the written line that is furthest from its place stands wrong. The recording starts a little before
- * the scene does, so the place is counted from the line in the middle.
+ * How many seconds the written line that is furthest from its place stands wrong. The recording had gone on for `ahead`
+ * seconds when the scene started.
  */
-export function judgeTimes(said: Said[], written: Written[]) {
-  const later = (['mic', 'system'] as const).flatMap((track) => find(track, said, written).later).sort((x, y) => x - y)
-  const middle = later[Math.floor(later.length / 2)] ?? 0
-  return Math.max(0, ...later.map((seconds) => Math.abs(seconds - middle)))
+export function judgeTimes(said: Said[], written: Written[], ahead: number) {
+  const later = (['mic', 'system'] as const).flatMap((track) => find(track, said, written).later)
+  return Math.max(0, ...later.map((seconds) => Math.abs(seconds - ahead)))
 }
 
 /**
