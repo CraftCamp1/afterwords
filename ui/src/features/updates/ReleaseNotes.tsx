@@ -3,6 +3,7 @@ import { useSetup } from '../../api/queries'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { MarkdownView } from '../../components/Markdown'
+import { cx } from '../../lib/cx'
 import { readNotesSeen, RELEASES, releasesSince, storeNotesSeen, type Release } from '../../lib/releaseNotes'
 import { canUpdate } from '../../shell/shell'
 import styles from './ReleaseNotes.module.css'
@@ -29,20 +30,33 @@ export function ReleaseNotesDialog({ open, title, releases, onClose }: Props) {
         </Button>
       }
     >
-      {/* Takes focus, so the arrow keys scroll it. */}
-      <div className={styles.notes} role="region" aria-label="Changes" tabIndex={0}>
-        {open &&
-          releases.map((release) => (
-            <section key={release.version} className={styles.release}>
-              <h3 className={styles.version}>
-                Version {release.version}
-                {release.date && <span className={styles.date}> {dateFormat.format(release.date)}</span>}
-              </h3>
-              <MarkdownView text={release.notes} />
-            </section>
-          ))}
-      </div>
+      {open && <Notes releases={releases} />}
     </Dialog>
+  )
+}
+
+/** Takes focus when the dialog opens, so the arrow keys scroll it. */
+function Notes({ releases }: { releases: readonly Release[] }) {
+  // A frame around the text the moment it opens looks like a fault; it shows once focus comes back to it.
+  const [opening, setOpening] = useState(true)
+  return (
+    <div
+      className={cx(styles.notes, opening && styles.opening)}
+      role="region"
+      aria-label="Changes"
+      tabIndex={0}
+      onBlur={() => setOpening(false)}
+    >
+      {releases.map((release) => (
+        <section key={release.version} className={styles.release}>
+          <h3 className={styles.version}>
+            Version {release.version}
+            {release.date && <span className={styles.date}> {dateFormat.format(release.date)}</span>}
+          </h3>
+          <MarkdownView text={release.notes} />
+        </section>
+      ))}
+    </div>
   )
 }
 

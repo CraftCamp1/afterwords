@@ -6,6 +6,10 @@
   color: var(--text);
 }
 
+.opening:focus-visible {
+  outline: none;
+}
+
 .release + .release {
   margin-top: var(--space-5);
   padding-top: var(--space-5);
