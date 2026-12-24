@@ -20,6 +20,7 @@ public static class Desktop {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder name, int size);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, StringBuilder text, int size);
   [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr window, int item);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr window);
   [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr window, uint message, IntPtr w, IntPtr l);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeoutW(IntPtr window, uint message, IntPtr w, string l, uint flags, uint milliseconds, out IntPtr result);
   [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendNumberTimeoutW(IntPtr window, uint message, IntPtr w, IntPtr l, uint flags, uint milliseconds, out IntPtr result);
@@ -58,6 +59,21 @@ public static class Desktop {
     return text.ToString();
   }
   public static void Press(uint process, int button) { PostMessageW(Find(process, "#32770", true), WM_COMMAND, (IntPtr)button, IntPtr.Zero); }
+  public static string Describe(uint process) {
+    var text = new StringBuilder();
+    EnumWindows((window, unused) => {
+      uint owner; GetWindowThreadProcessId(window, out owner);
+      if (owner != process || !IsWindowVisible(window)) return true;
+      var title = new StringBuilder(200); GetWindowTextW(window, title, 200);
+      text.AppendLine(ClassOf(window) + " '" + title + "'");
+      if (ClassOf(window) == "#32770") EnumChildWindows(window, (child, none) => {
+        var words = new StringBuilder(200); GetWindowTextW(child, words, 200);
+        text.AppendLine("    " + GetDlgCtrlID(child) + " " + ClassOf(child) + (IsWindowVisible(child) ? "" : " hidden") + " '" + words + "'"); return true;
+      }, IntPtr.Zero);
+      return true;
+    }, IntPtr.Zero);
+    return text.ToString();
+  }
   // A folder or file dialog is a box with a field to type a path in; a question has none.
   public static bool Pick(uint process, string path) {
     var box = Find(process, "#32770", true); var field = IntPtr.Zero; IntPtr result;
@@ -83,8 +99,12 @@ switch ($Do) {
   'question' { [Desktop]::Question($Process) }
   'answer' { [Desktop]::Press($Process, [int]$With) }
   'pick' {
+    Write-Output "waiting for dialogs of $Process, answer in $With"
+    $seen = ''
     while (Get-Process -Id $Process -ErrorAction SilentlyContinue) {
-      if ((Test-Path $With) -and [Desktop]::Pick($Process, (Get-Content -Raw -Encoding UTF8 $With))) { Start-Sleep -Milliseconds 1500 }
+      $now = [Desktop]::Describe($Process)
+      if ($now -ne $seen) { Write-Output "$(Get-Date -Format HH:mm:ss)`n$now"; $seen = $now }
+      if ((Test-Path $With) -and [Desktop]::Pick($Process, (Get-Content -Raw -Encoding UTF8 $With))) { Write-Output 'picked'; Start-Sleep -Milliseconds 1500 }
       Start-Sleep -Milliseconds 300
     }
   }

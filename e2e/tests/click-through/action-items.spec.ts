@@ -65,6 +65,7 @@ test('a finished item moves to Done, is still done after a new start, and can be
   await row(app.page, 'Order flour').getByRole('checkbox').click()
   await expect(app.page.locator('#sidebar').getByRole('button', { name: /^Action items/ })).toContainText('17')
   await app.restart()
+  await app.go('/action-items')
   const { page } = app
   const items = page.getByRole('main').getByRole('checkbox')
   await page.getByRole('button', { name: 'Done', exact: true }).click()

@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, expect, type Browser, type Page } from '@playwright/test'
 import { App, prepareData, type Start } from './base-app.ts'
@@ -9,7 +9,10 @@ import type { SummaryService } from './summary-service.ts'
 
 /** Where install.ps1 opens the app's window to the tests. */
 const WINDOW = 'http://127.0.0.1:9333'
-const LOG = join(process.env.LOCALAPPDATA ?? '', 'app.afterwords.desktop', 'logs', 'meetingnotes.log')
+const OWN = join(process.env.LOCALAPPDATA ?? '', 'app.afterwords.desktop')
+const LOG = join(OWN, 'logs', 'meetingnotes.log')
+/** What the window remembers, such as the width of the side menu. */
+const PROFILE = join(OWN, 'EBWebView')
 /** As install.ps1: Windows ends the session in at most this time, and stopping the service takes most of it. */
 const QUIT_MS = 60_000
 
@@ -64,6 +67,8 @@ export class InstalledApp extends App {
   static async start(folder: string, summaries: SummaryService, start: Start, env: NodeJS.ProcessEnv, look: Look, watch: (page: Page) => void) {
     const app = new InstalledApp(folder, summaries, env, look, watch)
     prepareData(folder, summaries, start)
+    // The web view of the test before ends a moment after its app.
+    rmSync(PROFILE, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
     await app.open()
     return app
   }
@@ -139,7 +144,9 @@ export class InstalledApp extends App {
     await this.page.emulateMedia({ colorScheme: this.#look.colorScheme })
     await this.connection()
     await expect(this.page.getByRole('main').getByRole('heading').first()).toBeVisible({ timeout: 30_000 })
-    spawn('powershell', desktop('pick', String(process), join(this.folder, 'picks.txt')), { stdio: 'ignore' }).unref()
+    const told = openSync(join(this.folder, 'desktop.log'), 'a')
+    spawn('powershell', desktop('pick', String(process), join(this.folder, 'picks.txt')), { stdio: ['ignore', told, told] }).unref()
+    closeSync(told)
   }
 
   async restart(whileClosed: () => void = () => undefined) {
@@ -175,8 +182,8 @@ export class InstalledApp extends App {
   async ended() {
     await this.#leave()
     await expect.poll(() => appProcesses().includes(this.#process), { timeout: QUIT_MS, intervals: [250] }).toBe(false)
-    const left = powershell(`(Get-Process | Where-Object Path -like '${INSTALLED}\\*').Name -join ', '`)
-    expect(left, 'still running after the app ended').toBe('')
+    const left = () => powershell(`(Get-Process | Where-Object Path -like '${INSTALLED}\\*').Name -join ', '`)
+    await expect.poll(left, { message: 'still running after the app ended', timeout: 10_000 }).toBe('')
   }
 
   /** What a person does outside the page, see windows/desktop.ps1. */
