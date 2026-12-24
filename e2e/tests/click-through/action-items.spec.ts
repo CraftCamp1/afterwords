@@ -1,0 +1,84 @@
+import type { Page } from '@playwright/test'
+import { expect, test } from '../../rig/app.ts'
+
+const row = (page: Page, task: string) =>
+  page.locator('li').filter({ hasText: task }).filter({ has: page.getByRole('combobox') })
+const owner = (page: Page, task: string) => row(page, task).getByRole('combobox')
+const people = (page: Page) => page.getByRole('listbox', { name: 'People' }).getByRole('option')
+
+test.beforeEach(({ app }) => app.go('/action-items'))
+
+test('"me" is shown with the own name, also in a meeting without one', async ({ app }) => {
+  await expect(owner(app.page, 'Check the contrast')).toHaveValue('Signe Testesen')
+  await expect(owner(app.page, 'Write the notes')).toHaveValue('Signe Testesen')
+})
+
+test('an owner is picked from the meeting, or found in another one by typing', async ({ app }) => {
+  const { page } = app
+  const logo = owner(page, 'Send the new logo')
+  await logo.click()
+  await expect(people(page)).toHaveText([/Signe Testesen/, /Ola Hansen/])
+  await logo.fill('kari')
+  await expect(people(page)).toHaveText([/Kari Nordmann\s*Bakery opening plan/])
+  await people(page).click()
+  await expect(logo).toHaveValue('Kari Nordmann')
+
+  // Now one of this meeting's people.
+  const contrast = owner(page, 'Check the contrast')
+  await contrast.click()
+  await expect(people(page)).toHaveText([/Signe Testesen/, /Kari Nordmann/, /Ola Hansen/])
+})
+
+test('a voice without a name is never offered as an owner', async ({ app }) => {
+  const { page } = app
+  const deposit = owner(page, 'Pay the deposit')
+  await deposit.click()
+  await expect(people(page).first()).toBeVisible()
+  await expect(people(page).filter({ hasText: /Speaker \d/ })).toHaveCount(0)
+  await deposit.fill('speaker')
+  await expect(page.getByRole('listbox', { name: 'People' })).toBeHidden()
+})
+
+test('owner and meeting filters work together, and Reset takes both away', async ({ app }) => {
+  const { page } = app
+  const items = page.getByRole('main').getByRole('checkbox')
+  const ownerFilter = page.getByLabel('Owner', { exact: true })
+  const meetingFilter = page.getByLabel('Meeting', { exact: true })
+  const reset = page.getByRole('button', { name: 'Reset filters' })
+  await expect(items).toHaveCount(18)
+  await expect(reset).toBeHidden()
+
+  await ownerFilter.selectOption({ label: 'Unnamed speakers' })
+  await expect(items).toHaveCount(3)
+  await meetingFilter.selectOption({ index: 1 })
+  await expect(items).toHaveCount(1)
+  await ownerFilter.selectOption('*')
+  await expect(items).toHaveCount(4)
+  await reset.click()
+  await expect(items).toHaveCount(18)
+  await expect(ownerFilter).toHaveValue('*')
+  await expect(meetingFilter).toHaveValue('*')
+  await expect(reset).toBeHidden()
+})
+
+test('a finished item moves to Done, is still done after a new start, and can be opened again', async ({ app }) => {
+  const { page } = app
+  const items = page.getByRole('main').getByRole('checkbox')
+  await row(page, 'Order flour').getByRole('checkbox').click()
+  await expect(page.locator('#sidebar').getByRole('button', { name: /^Action items/ })).toContainText('17')
+  await app.restart()
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(items).toHaveCount(1)
+  await row(page, 'Order flour').getByRole('checkbox').click()
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(items).toHaveCount(18)
+})
+
+test('several items are picked from the menu of a row', async ({ app }) => {
+  const { page } = app
+  const menus = row(page, 'Print the menus')
+  await menus.hover()
+  await menus.getByRole('button', { name: /more|menu|actions/i }).last().click()
+  await page.getByRole('menuitem', { name: 'Select', exact: true }).click()
+  await expect(page.getByRole('checkbox', { name: /^Select: /, checked: true })).toHaveCount(1)
+})
