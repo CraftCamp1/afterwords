@@ -5,11 +5,12 @@ import { expect, test as base, type App } from '../../rig/app.ts'
 import { judgeLive, judgePeople, judgeTrack, type Said, type Shot, type Written } from '../../rig/judge.ts'
 import { E2E, PYTHON } from '../../rig/paths.ts'
 import { PulseSound, type Sound } from '../../rig/sound.ts'
+import { WindowsSound } from '../../rig/windows-sound.ts'
 
 export const test = base.extend<{ sound: Sound }>({
   start: 'empty',
   sound: async ({}, use) => {
-    const sound = await PulseSound.start()
+    const sound = process.platform === 'win32' ? new WindowsSound() : await PulseSound.start()
     await use(sound)
     await sound.stop()
   },
