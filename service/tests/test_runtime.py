@@ -16,7 +16,7 @@ def installed(monkeypatch):
 def test_the_marker_next_to_the_interpreter_makes_an_installed_build(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "base_prefix", str(tmp_path))
     assert not runtime.installed_build()
-    (tmp_path / runtime.MARKER).write_text("Python 3.13")
+    (tmp_path / runtime.MARKER).write_text("Python 3.14")
     assert runtime.installed_build()
 
 
