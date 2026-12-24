@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import { RecordingWidget } from '../features/recording/RecordingWidget'
@@ -63,7 +63,7 @@ describe('the recording widget', () => {
     const { db, user } = renderWidget('recording')
     await screen.findByLabelText(/^Elapsed/)
     await user.click(screen.getByRole('button', { name: 'Stop' }))
-    await vi.waitFor(() => expect(db.recording).toBeNull())
+    await waitFor(() => expect(db.recording).toBeNull())
     expect(await screen.findByRole('button', { name: 'Stop' })).toBeDisabled()
   })
 
@@ -75,7 +75,7 @@ describe('the recording widget', () => {
       await user.click(screen.getByRole('button', { name: 'Pause recording' }))
       expect(await screen.findByLabelText(/^Paused at \d+:\d\d/)).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Stop' }))
-      await vi.waitFor(() => expect(db.recording).toBeNull())
+      await waitFor(() => expect(db.recording).toBeNull())
     } finally {
       // The query library keeps this for the whole page.
       fireEvent(window, new Event('online'))

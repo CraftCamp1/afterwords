@@ -70,7 +70,8 @@ describe('when the service is slow or down', () => {
     const recorder = await screen.findByRole('region', { name: /^Recorder/ })
     await within(recorder).findByRole('button', { name: 'Stop' })
     server.use(http.get(url('/events/state'), () => HttpResponse.error()))
-    await within(recorder).findAllByText(/Recording state unknown/)
+    // Told by the failed question, before the last answer is too old to be trusted (STALE_AFTER_MS).
+    await within(recorder).findAllByText(/Recording state unknown/, undefined, { timeout: 3000 })
     expect(recorder).toHaveTextContent('It was recording when last heard from')
     expect(within(recorder).queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
   })
