@@ -2538,6 +2538,23 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       ),
     ),
 
+    http.get(url('/meetings/:id/earlier'), ({ params }) => {
+      const meeting = find(params.id)
+      if (!meeting) return problem(404, `meeting ${String(params.id)} not found`)
+      return json(
+        db.meetings
+          .filter((m) => meeting.series_id != null && m.series_id === meeting.series_id && !m.archived_at)
+          .filter((m) => m.started_at < meeting.started_at)
+          .sort((a, b) => b.started_at.localeCompare(a.started_at))
+          .map((m) => ({
+            meeting_id: m.id,
+            title: m.title,
+            started_at: m.started_at,
+            to_decide: meetingDecisions(m).found.filter((line) => !line.outcome).length,
+          })),
+      )
+    }),
+
     http.post(url('/series/:id/decisions'), async ({ params, request }) => {
       const seriesId = Number(params.id)
       if (!db.series.some((s) => s.id === seriesId)) return problem(404, `series ${String(seriesId)} not found`)
