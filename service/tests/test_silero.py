@@ -1,4 +1,3 @@
-import subprocess
 import sys
 
 import numpy as np
@@ -59,20 +58,3 @@ def test_openvino_telemetry_is_opted_out_before_openvino_is_imported(monkeypatch
     sys.modules["openvino"].Core = Core
     assert silero._compiled_model.__wrapped__() == "compiled"
     assert seen["optout"] == "1"
-
-
-BLOCKED = """
-import sys
-for name in ("faster_whisper", "av", "ctranslate2", "onnxruntime"):
-    sys.modules[name] = None
-import numpy as np
-from meetingnotes.transcribe_openvino import silero_regions
-print(silero_regions(np.zeros(16000, dtype=np.float32)))
-"""
-
-
-def test_voice_detection_runs_without_faster_whisper():
-    result = subprocess.run([sys.executable, "-c", BLOCKED], capture_output=True, text=True, check=False)
-
-    assert result.returncode == 0, result.stderr[-2000:]
-    assert result.stdout.strip() == "[]"

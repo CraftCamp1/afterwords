@@ -44,6 +44,7 @@ export type Scenario =
   | 'nomic'
   | 'firstrun'
   | 'localgeneral'
+  | 'oldmodel'
   | 'nobackup'
   | 'backuprunning'
   | 'backupfailed'
@@ -161,8 +162,6 @@ export interface MockDb {
   jobStarted: Map<number, number>
   settings: Settings
   engines: MockEngines
-  /** Whether a Hugging Face token is set; the mock never keeps the value. */
-  speakersToken: boolean
   /** Whether the built-in speaker models were downloaded already. */
   speakerModelsPresent: boolean
   /** Whether the speech model was downloaded already; a new install and a new PC have it not. */
@@ -1043,22 +1042,15 @@ export const DEFAULT_SETTINGS: Settings = {
   label_speakers_default: false,
   code_tab: false,
   speaker_labels_max_minutes: 180,
-  speaker_backend: 'sherpa-onnx',
   audio_retention_hours: 24,
   stop_after_silence_min: 0,
   archive_after_days: null,
   delete_after_days: null,
   default_language: 'en',
-  transcriber: 'openvino',
   live_transcript: true,
   openvino_model: 'OpenVINO/whisper-large-v3-turbo-int8-ov',
   openvino_model_revision: 'b568445dd5dc8c695bde596f8acbb4694fd6ba64',
   openvino_device: 'GPU',
-  whisper_model: 'large-v3-turbo',
-  whisper_detect_model: '',
-  whisper_models_by_language: {},
-  whisper_compute_type: 'int8',
-  whisper_batch_size: 8,
   ollama_url: 'http://127.0.0.1:11434',
   ollama_model: 'qwen3:14b',
   mic_device: '',
@@ -1104,7 +1096,7 @@ export interface MockEngines {
   setupDone: boolean
   ollamaRunning: boolean
   ollamaContextTokens: number
-  claudeApi: { model: string; keySet: boolean; keyFromEnv?: boolean }
+  claudeApi: { model: string; keySet: boolean; keyFromEnv?: boolean; declinedModel?: string }
   openai: { baseUrl: string; name: string; model: string; contextTokens: number; keySet: boolean; serverUp: boolean }
   /** For trying Test: a fixed outcome per engine, instead of one that follows whether it is ready. */
   tests: Partial<Record<EngineName, { ok: boolean; reason: string | null; elapsedMs: number }>>
@@ -1121,7 +1113,7 @@ export function createEngines(scenario: Scenario): MockEngines {
     setupDone: scenario !== 'firstrun',
     ollamaRunning: false,
     ollamaContextTokens: 8192,
-    claudeApi: { model: 'claude-sonnet-5-5', keySet: true },
+    claudeApi: { model: 'claude-sonnet-5-6', keySet: true },
     openai: {
       baseUrl: 'https://llm.example.test/v1',
       name: '',
@@ -1137,6 +1129,7 @@ export function createEngines(scenario: Scenario): MockEngines {
   if (scenario === 'localgeneral') {
     engines.openai = { ...engines.openai, baseUrl: 'http://127.0.0.1:1234/v1', model: 'local-model', keySet: false }
   }
+  if (scenario === 'oldmodel') engines.claudeApi.model = 'claude-sonnet-5-5'
   if (scenario === 'firstrun') {
     engines.claudeApi.keySet = false
     engines.openai = { ...engines.openai, baseUrl: '', model: '', keySet: false }
@@ -1155,8 +1148,8 @@ export function engineModelList(engines: MockEngines, name: EngineName): EngineM
   if (name === 'ollama') return [model('qwen3:14b', 'qwen3:14b', null, true), model('gemma4:12b')]
   if (name === 'claude_api') {
     return [
-      model('claude-sonnet-5-5', 'Claude Sonnet 5.5', 1_000_000, true),
-      model('claude-sonnet-5-6', 'Claude Sonnet 5.6', 1_000_000),
+      model('claude-sonnet-5-6', 'Claude Sonnet 5.6', 1_000_000, true),
+      model('claude-sonnet-5-5', 'Claude Sonnet 5.5', 1_000_000),
       model('claude-opus-5-6', 'Claude Opus 5.6', 1_000_000),
       model('claude-haiku-5-5', 'Claude Haiku 5.5', 1_000_000),
     ]
@@ -1236,6 +1229,10 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
       uses_key: true,
       key_set: api.keySet || api.keyFromEnv === true,
       key_from_env: !api.keySet && api.keyFromEnv === true,
+      offer:
+        (api.keySet || api.keyFromEnv) && api.model === 'claude-sonnet-5-5' && api.declinedModel !== 'claude-sonnet-5-6'
+          ? { model: 'claude-sonnet-5-6', name: 'Sonnet 5.6', current_name: 'Sonnet 5.5' }
+          : null,
     },
     api.keySet || api.keyFromEnv ? null : 'No Claude API key is set.',
     KEY_CHECKED_LATER,
@@ -1423,7 +1420,6 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     jobStarted: new Map(),
     settings: { ...DEFAULT_SETTINGS },
     engines: createEngines(scenario),
-    speakersToken: false,
     speakerModelsPresent: false,
     speechModelPresent: scenario !== 'firstrun' && scenario !== 'newpc',
     speechDownloadStarted: null,
