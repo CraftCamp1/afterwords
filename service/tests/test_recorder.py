@@ -64,6 +64,24 @@ def test_silent_system_source_is_padded_so_later_audio_lands_at_its_clock_time(t
     assert len(sys_data) == len(read(result.mic_path))
 
 
+def test_after_silence_the_computers_sound_does_not_come_after_its_echo_in_the_microphone(tmp_path):
+    """The clock of the sound card is slow, so both tracks lag the PC's clock a little more all the time."""
+    rec, clock, mic, system = make(tmp_path)
+    slow = 0.97
+    rec.start()
+    for step in range(60):
+        clock.t += STEP_S
+        mic.feed(STEP_S * slow)
+        if step >= 40:
+            system.feed(STEP_S * slow)
+        rec.step()
+    result = rec.stop()
+
+    played = int(np.argmax(np.abs(read(result.system_path)) > 0.01))
+    # The microphone has that moment 60 ms before the clock's 2 seconds, and so must the computer's track.
+    assert abs(played - 40 * STEP_S * slow * TARGET_RATE) <= 0.005 * TARGET_RATE
+
+
 def test_system_that_never_delivers_still_gets_a_full_length_silent_track(tmp_path):
     rec, clock, mic, system = make(tmp_path)
     rec.start()
