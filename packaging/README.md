@@ -27,7 +27,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 
 The steps:
 
-1. Downloads the pinned python-build-standalone archive (CPython 3.13, `install_only`, x86_64
+1. Downloads the pinned python-build-standalone archive (CPython 3.14, `install_only`, x86_64
    Windows) from the project's GitHub releases into `out\downloads`, once, and checks its SHA-256
    against the value in the script.
 2. Builds the service wheel offline, with the build backend pinned by hash in
@@ -45,10 +45,10 @@ The steps:
    and the notices.
 5. Writes `runtime\meetingnotes-installed`, which tells the service it runs as an installed build.
 6. `notices.py` writes `THIRD_PARTY_NOTICES.txt` from the bundled tree's own package metadata and
-   licence files, plus the ONNX Runtime licence from `licenses\` (sherpa-onnx ships its DLL without
-   it), and stops the build if a package is GPL. `check_runtime.py` stops it if a left-out package
-   (faster-whisper, PyAV, ctranslate2, torch, pyannote, the Claude Agent SDK) or `claude.exe` is in
-   the tree, or if a binary imports a Visual C++ runtime DLL that is not bundled next to it. It also
+   licence files, plus the licences in `licenses\` that would be missing: ONNX Runtime (sherpa-onnx
+   ships its DLL without it) and Zstandard (left out of the Linux build of Python), and stops the build if a package is GPL. `check_runtime.py` stops it if a left-out package
+   (faster-whisper, PyAV, ctranslate2, torch, pyannote, the Claude Agent SDK), Tcl/Tk or
+   `claude.exe` is in the tree, or if a binary imports a Visual C++ runtime DLL that is not bundled next to it. It also
    prints the ten largest folders.
 7. Compiles every `.py` file to `.pyc` (`compileall --invalidation-mode unchecked-hash`). The app
    starts Python with `-B`, so it uses these files and never writes into the install folder, and
@@ -164,8 +164,7 @@ installer goes to anyone:
 | `runtime\` | CPython with the service and the extras above |
 | `THIRD_PARTY_NOTICES.txt` | Licences of everything bundled |
 
-Left out on purpose: `transcribe` (faster-whisper brings PyAV, with GPL codecs, and ctranslate2),
-and `speakers` (torch, and pyannote needs a Hugging Face account). The own-key Claude engine, an
+The own-key Claude engine, an
 OpenAI-compatible service and Ollama work. The speech model (about 830 MB) and the speaker label models are downloaded on first use.
 
 ## Installing over an older version

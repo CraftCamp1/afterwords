@@ -7,6 +7,7 @@ import os
 import threading
 import time
 from dataclasses import dataclass
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
@@ -15,7 +16,8 @@ from meetingnotes import runtime
 from meetingnotes.config import Settings
 from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, get_engine
 from meetingnotes.engines import keys as engine_keys
-from meetingnotes.engines.claude_api import API_HOST, INSTALL_COMMAND, MAX_INPUT_CHARS
+from meetingnotes.engines.catalog import ModelOffer
+from meetingnotes.engines.claude_api import API_HOST, INSTALL_COMMAND, MAX_INPUT_CHARS, SUCCESSORS
 from meetingnotes.engines.claude_api import PROVIDER as CLAUDE_API_PROVIDER
 from meetingnotes.engines.ollama import check_loopback_url
 from meetingnotes.engines.ollama import input_chars as ollama_input_chars
@@ -36,7 +38,7 @@ TEST_OUTPUT_TOKENS = 64
 # PATCH /engines/{name} and `engines set`: the fields and the settings they change, per engine.
 SETTING_FIELDS: dict[str, dict[str, str]] = {
     "ollama": {"model": "ollama_model", "context_tokens": "ollama_num_ctx"},
-    "claude_api": {"model": "claude_api_model"},
+    "claude_api": {"model": "claude_api_model", "declined_model": "claude_api_declined_model"},
     "openai": {
         "model": "openai_model",
         "base_url": "openai_base_url",
@@ -73,6 +75,8 @@ class EngineStatus:
     context_tokens: int | None = None
     # False: the engine's library is not in this app, so it cannot be set up here.
     included: bool = True
+    # A newer model to offer instead of the one in use.
+    offer: ModelOffer | None = None
 
 
 @dataclass(frozen=True)
@@ -198,7 +202,7 @@ def _status(
     note: str | None = None,
     hint: str | None = None,
     included: bool = True,
-    **extra: bool,
+    **extra: Any,
 ) -> EngineStatus:
     where, host = destination(settings, name)
     return EngineStatus(
@@ -238,6 +242,22 @@ def ollama_status(settings: Settings) -> EngineStatus:
     return _status(settings, "ollama", None)
 
 
+def model_offer(settings: Settings) -> ModelOffer | None:
+    offer = SUCCESSORS.get(engine_model(settings, "claude_api"))
+    return None if offer is None or offer.model == settings.claude_api_declined_model else offer
+
+
+def setting_updates(name: str, changes: dict[str, Any]) -> dict[str, Any]:
+    """The settings that these fields of one engine change."""
+    allowed = SETTING_FIELDS[name]
+    updates = {allowed[field]: value for field, value in changes.items()}
+    chosen = SUCCESSORS.get(str(updates.get("claude_api_model", "")).strip())
+    if chosen is not None:
+        # Picked by the person, not left over from an old default, so the newer one is not offered.
+        updates.setdefault("claude_api_declined_model", chosen.model)
+    return updates
+
+
 def claude_api_status(settings: Settings) -> EngineStatus:
     key_set, problem = engine_keys.key_state("claude_api", settings)
     from_env = not key_set and engine_keys.env_key("claude_api") is not None
@@ -255,7 +275,7 @@ def claude_api_status(settings: Settings) -> EngineStatus:
             reason = "ANTHROPIC_API_KEY is set but does not look like an API key."
             return _status(settings, "claude_api", reason, **extra)
         return _status(settings, "claude_api", "No Claude API key is set.", **extra)
-    return _status(settings, "claude_api", None, KEY_CHECKED_LATER, **extra)
+    return _status(settings, "claude_api", None, KEY_CHECKED_LATER, offer=model_offer(settings), **extra)
 
 
 def openai_status(settings: Settings, *, probe: bool = True) -> EngineStatus:
