@@ -30,9 +30,6 @@ lines above.
 | pyannote segmentation 3.0, ONNX conversion by sherpa-onnx (`sherpa-onnx-pyannote-segmentation-3-0.tar.bz2`, `model.onnx` and `LICENSE` kept) | https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-segmentation-models, converted from https://huggingface.co/pyannote/segmentation-3.0 | MIT (the LICENSE file inside the archive, kept next to the model as `pyannote-segmentation-3-0-LICENSE.txt`; the original model card also says MIT) | Downloaded at first use, not distributed with the app |
 | 3D-Speaker ERes2Net speaker verification, English VoxCeleb (`3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx`) | https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models, converted from ModelScope `iic/speech_eres2net_sv_en_voxceleb_16k` (project: https://github.com/modelscope/3D-Speaker) | Apache-2.0, as given for the original model by ModelScope (`"License": "Apache License 2.0"` at https://www.modelscope.cn/api/v1/models/iic/speech_eres2net_sv_en_voxceleb_16k) and for the 3D-Speaker project. The sherpa-onnx release says each model keeps the licence of its source and ships no licence file with this one | Downloaded at first use, not distributed with the app |
 
-The optional `pyannote` backend (the `speakers` extra) downloads its pipeline from Hugging Face under
-the terms the person accepts there.
-
 ## Windows installer
 
 The installer (`packaging/`) carries `THIRD_PARTY_NOTICES.txt` in the install folder. It is generated

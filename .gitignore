@@ -6,7 +6,8 @@ __pycache__/
 node_modules/
 dist/
 target/
-.claude/
+**/.claude/*
+!/.claude/agents/
 
 # phase 0: downloaded audio, model output and private meeting material stay local
 phase0/data/

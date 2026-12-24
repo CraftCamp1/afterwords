@@ -10,7 +10,6 @@ import { canSearch, hitFocus, sourceLabel, type HitFocus } from '../../lib/searc
 import { useToday } from '../../lib/useToday'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
 import list from '../meetings/MeetingList.module.css'
-import row from '../meetings/MeetingItem.module.css'
 import { SEARCH_INPUT_ID } from '../sidebar/searchFocus'
 import styles from './SearchResults.module.css'
 
@@ -140,18 +139,18 @@ function Result({ result, now, selected, selectedFocus, onOpen }: ResultProps) {
       <button
         type="button"
         data-search-result
-        className={cx(row.item, meetingCurrent && row.selected, 'press')}
+        className={cx(styles.meeting, meetingCurrent && styles.selected, 'press')}
         aria-current={meetingCurrent ? 'true' : undefined}
         onClick={() => onOpen(meeting.id, null)}
       >
-        <span id={headingId} className={row.title}>
+        <span id={headingId} className={styles.title}>
           {meeting.title}
         </span>
-        <span className={cx(row.meta, 'num')}>
+        <span className={cx(styles.meta, 'num')}>
           <span>{dayLabel(dayKey(started), now)}</span>
           <span>{formatTime(started)}</span>
           {meeting.archived && <span>Archived</span>}
-          {tags && <span className={row.tags}>{tags}</span>}
+          {tags && <span className={styles.tags}>{tags}</span>}
         </span>
       </button>
       <ul className={styles.hits}>
@@ -163,7 +162,7 @@ function Result({ result, now, selected, selectedFocus, onOpen }: ResultProps) {
               <button
                 type="button"
                 data-search-result
-                className={cx(styles.hit, current && row.selected, 'press')}
+                className={cx(styles.hit, current && styles.selected, 'press')}
                 aria-current={current ? 'true' : undefined}
                 onClick={() => onOpen(meeting.id, focus)}
               >

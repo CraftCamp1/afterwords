@@ -24,7 +24,6 @@ $PythonSha256 = 'f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee1
 $PythonUrl = "https://github.com/astral-sh/python-build-standalone/releases/download/$PythonRelease/" +
   [uri]::EscapeDataString($PythonArchive)
 
-# transcribe (PyAV with GPL codecs) and speakers (torch, needs an account) stay out of the installer.
 $Extras = @('audio', 'openvino', 'secrets', 'claude-api')
 
 $Root = Split-Path $PSScriptRoot -Parent
