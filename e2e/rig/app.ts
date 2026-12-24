@@ -112,6 +112,14 @@ export class App {
     }
   }
 
+  /** Makes a series, with a type for its meetings by the name a person sees, such as "Standup". */
+  async newSeries(name: string, type?: string) {
+    const templates = type ? await this.api<{ id: number; kind: string; label: string }[]>('GET', '/templates') : []
+    const found = templates.find((template) => template.kind === 'summary' && template.label === type)
+    if (type && !found) throw new Error(`There is no meeting type "${type}"`)
+    return this.api<{ id: number }>('POST', '/series', { name, type_id: found?.id })
+  }
+
   async #restartForPage() {
     await this.#tell('service-status', { state: 'starting' })
     await this.#service.stop()
