@@ -55,7 +55,8 @@ many lines have the right name, how long the live text took and how long the res
 
 On Linux you can also run them yourself. They start a PulseAudio server of their own, so nothing is heard and nothing of
 your PC is recorded. Most desktops have PipeWire, and installing `pulseaudio` there can replace it: use a container or
-a virtual machine with `pulseaudio` and `pulseaudio-utils`. The first time downloads the speech model (about 800 MB).
+a virtual machine with `pulseaudio` and `pulseaudio-utils`. The first time downloads the speech model
+(about 800 MB) to where AfterWords would look for it too, `~/.cache/huggingface/hub`.
 
 ```
 npm run test:recordings              # all of them, about 20 minutes
@@ -74,9 +75,13 @@ npm run test:recordings -- -g call   # one
 | `interrupted.spec.ts` | Pause, a second recording straight after the first, two seconds, the headset unplugged, the service killed |
 
 `scenes/scene.py` mixes the meetings from the lines in `scenes/speech/`. Change a level, an echo or an order there. The
-lines are spoken by synthetic voices of [Piper](https://github.com/OHF-Voice/piper1-gpl), trained on
-[VCTK](https://datashare.ed.ac.uk/handle/10283/3443) (CSTR, University of Edinburgh, CC BY 4.0) and NVCC (CC0), and
-`scenes/make_speech.py` makes them. Never add a recording of a real person.
+lines are spoken by synthetic voices and `scenes/make_speech.py` makes them. Never add a recording of a real person.
+
+The voices are [Piper](https://github.com/OHF-Voice/piper1-gpl)'s. The English one learned from
+[VCTK](https://datashare.ed.ac.uk/handle/10283/3443) (CSTR, University of Edinburgh) and before that from
+[Hi-Fi TTS](https://www.openslr.org/109/) (NVIDIA), both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The
+Norwegian one learned from [NVCC](https://www.nb.no/sprakbanken/en/resource-catalogue/oai-nb-no-sbr-75/) (the National
+Library of Norway, CC0).
 
 ## Write one
 

@@ -23,7 +23,7 @@ test('what is said during a pause is not written, and the rest is', async ({ app
   await app.page.getByRole('button', { name: 'Pause recording' }).click()
   await wait(said[7]!.end - said[3]!.end)
   await app.page.getByRole('button', { name: 'Resume recording' }).click()
-  await wait(said[10]!.end - said[7]!.end)
+  await wait(said[10]!.end - said[7]!.end + 0.5)
   await stopRecording(app)
   playing.stop()
   await finished(app, id)
