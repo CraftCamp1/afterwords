@@ -18,6 +18,7 @@ from meetingnotes.core.merge import moved
 from meetingnotes.core.speech_level import quiet_gain
 from meetingnotes.core.speech_timestamps import SpeechOptions, speech_timestamps
 from meetingnotes.core.speech_windows import MAX_GAP_S, MAX_WINDOW_S, Region, map_chunks, plan_windows
+from meetingnotes.core.word_times import SpokenWord, words_per_line
 from meetingnotes.models import Track
 from meetingnotes.ports import LivePiece, ModelPresence, Progress, TrackTranscript
 from meetingnotes.silero import speech_probabilities
@@ -56,6 +57,8 @@ LIVE_NEW_S = 0.5
 # The word list goes in front of every window and shares the model's 448 tokens with the text:
 # at about 380 the text was cut short, at about 440 the pipeline refuses the call.
 HOTWORD_TOKENS = 150
+# So many windows in a row that fail only with word times mean that the model or device cannot give them.
+WORD_TIME_REFUSALS = 3
 # Whisper's own threshold for text that is one phrase repeated in a loop.
 MAX_COMPRESSION_RATIO = 2.4
 # A window longer than the model's 30 s is decoded in passes; each moves on at its last full segment,
@@ -103,6 +106,7 @@ class RawSegment(NamedTuple):
     start: float
     end: float
     text: str
+    words: list[SpokenWord]
 
 
 class OpenVinoTranscriber:
@@ -128,6 +132,8 @@ class OpenVinoTranscriber:
         # Speech found while detecting the language, for the transcription of the same files after it.
         self._found: dict[FileKey, list[Region]] = {}
         self._streaming = True
+        # Windows in a row that failed with word times and not without.
+        self._refusals = 0
         self._download_progress: Progress | None = None
         self.device: str | None = None
 
@@ -272,6 +278,7 @@ class OpenVinoTranscriber:
         with self._lock:
             self._warned.clear()
             self._streaming = True
+            self._refusals = 0
             if self._fell_back:
                 # A device that failed during the last call gets another chance.
                 self._pipe, self.device, self._fell_back = None, None, False
@@ -320,23 +327,28 @@ class OpenVinoTranscriber:
             # A window of one pass is reported by its chunks; only longer ones need the streamer.
             long = window[1] - window[0] > MAX_WINDOW_S
             passes = PassCounter(window, at_position) if at_position and long else None
-            chunks = self._window_chunks(window_audio(audio, window), kwargs, passes)
+            chunks, words = self._window_chunks(window_audio(audio, window), kwargs, passes)
             spans = map_chunks([(c.start_ts, c.end_ts) for c in chunks], window)
-            for chunk, (start, end) in zip(chunks, spans, strict=True):
-                yield RawSegment(start, end, chunk.text)
+            times = map_chunks([(w.start_ts, w.end_ts) for w in words], window)
+            spoken = [(w.word, *time) for w, time in zip(words, times, strict=True)]
+            per_line = words_per_line([c.text for c in chunks], spoken)
+            for chunk, (start, end), said in zip(chunks, spans, per_line, strict=True):
+                yield RawSegment(start, end, chunk.text, said)
 
     def _window_chunks(
         self, audio: np.ndarray, kwargs: dict[str, Any], passes: "PassCounter | None" = None
-    ) -> list[Any]:
-        chunks = self._generate(audio, kwargs, passes).chunks or []
+    ) -> tuple[list[Any], list[Any]]:
+        answer = self._generate(audio, kwargs, passes)
+        chunks = answer.chunks or []
         if "hotwords" in kwargs and any(is_repetitive(c.text) for c in chunks):
             # The model can get stuck repeating a listed word until the token limit.
             self._warn_once(
                 "loop", "openvino text repeated in a loop with the word list, window redone without it"
             )
             without = {k: v for k, v in kwargs.items() if k != "hotwords"}
-            chunks = self._generate(audio, without, passes).chunks or []
-        return chunks
+            answer = self._generate(audio, without, passes)
+            chunks = answer.chunks or []
+        return chunks, getattr(answer, "words", None) or []
 
     def _hotwords(self, words: list[str]) -> str | None:
         words = unique_words(words)
@@ -361,7 +373,7 @@ class OpenVinoTranscriber:
             if passes is not None and self._streaming:
                 passes.restart()
                 try:
-                    result = pipe.generate(audio, streamer=passes, **kwargs)
+                    result = self._ask(pipe, audio, kwargs, passes)
                 except Exception as exc:
                     passes.raise_error()
                     # The pipeline documents its streamer for short audio only; a version that refuses
@@ -376,7 +388,7 @@ class OpenVinoTranscriber:
                     passes.raise_error()
                     return result
             try:
-                return pipe.generate(audio, **kwargs)
+                return self._ask(pipe, audio, kwargs)
             except Exception as exc:
                 error = exc
             if "hotwords" in kwargs:
@@ -388,10 +400,36 @@ class OpenVinoTranscriber:
                     type(error).__name__,
                 )
                 try:
-                    return pipe.generate(audio, **kwargs)
+                    return self._ask(pipe, audio, kwargs)
                 except Exception as exc:
                     error = exc
             return self._retry_on_cpu(audio, kwargs, error)
+
+    def _ask(
+        self, pipe: Any, audio: np.ndarray, kwargs: dict[str, Any], passes: "PassCounter | None" = None
+    ) -> Any:
+        """One run of the model, with the time of each word when it can: a model or a device that cannot
+        must not cost the transcript."""
+        more = {} if passes is None else {"streamer": passes}
+        if self._refusals >= WORD_TIME_REFUSALS or not kwargs.get("return_timestamps"):
+            return pipe.generate(audio, **kwargs, **more)
+        try:
+            answer = pipe.generate(audio, word_timestamps=True, **kwargs, **more)
+        except Exception as exc:
+            if passes is not None:
+                if passes.failed:
+                    raise
+                passes.restart()
+            answer = pipe.generate(audio, **kwargs, **more)
+            self._refusals += 1
+            self._warn_once(
+                "word times",
+                "openvino failed with word times (%s), going on without them",
+                type(exc).__name__,
+            )
+        else:
+            self._refusals = 0
+        return answer
 
     def _retry_on_cpu(self, audio: np.ndarray, kwargs: dict[str, Any], error: Exception) -> Any:
         failed = self.device
@@ -406,10 +444,11 @@ class OpenVinoTranscriber:
             FALLBACK_DEVICE,
         )
         assert self._model_path is not None
+        self._refusals = 0
         self._pipe = self._load(self._model_path, FALLBACK_DEVICE)
         self.device, self._fell_back = FALLBACK_DEVICE, True
         try:
-            return self._pipe.generate(audio, **kwargs)
+            return self._ask(self._pipe, audio, kwargs)
         except Exception:
             self._pipe = None
             raise
@@ -422,6 +461,7 @@ class OpenVinoTranscriber:
     def _pipeline(self) -> Any:
         with self._lock:
             if self._pipe is None:
+                self._refusals = 0
                 self._pipe, self.device = self._compile(self._fetch_model())
             return self._pipe
 
@@ -483,6 +523,10 @@ class PassCounter:
         self._at_position = at_position
         self._passes = 0
         self._error: Exception | None = None
+
+    @property
+    def failed(self) -> bool:
+        return self._error is not None
 
     def restart(self) -> None:
         self._passes = 0
@@ -815,4 +859,10 @@ def _default_pipeline_factory(path: str, device: str, properties: dict[str, str]
         import openvino_genai
     except ImportError as exc:
         raise TranscriberUnavailableError(openvino_missing()) from exc
-    return openvino_genai.WhisperPipeline(path, device, **properties)
+    try:
+        return openvino_genai.WhisperPipeline(path, device, word_timestamps=True, **properties)
+    except Exception as exc:
+        # Without word times on this device is better than with them on a slower one.
+        pipeline = openvino_genai.WhisperPipeline(path, device, **properties)
+        log.warning("openvino model loaded without word times (%s)", type(exc).__name__)
+        return pipeline

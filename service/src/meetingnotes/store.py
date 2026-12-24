@@ -6,7 +6,7 @@ import logging
 import re
 import sqlite3
 import threading
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import UTC, date, datetime
@@ -425,9 +425,9 @@ def replace_segments(
                 )
                 speaker_ids[s.speaker] = cur.lastrowid
             conn.execute(
-                "INSERT INTO segments (meeting_id, speaker_id, start_ms, end_ms, text, track)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (meeting_id, speaker_ids.get(s.speaker), s.start_ms, s.end_ms, s.text, s.track),
+                "INSERT INTO segments (meeting_id, speaker_id, start_ms, end_ms, text, track, words)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (meeting_id, speaker_ids.get(s.speaker), s.start_ms, s.end_ms, s.text, s.track, s.words),
             )
         conn.execute("COMMIT")
     except Exception:
@@ -441,7 +441,7 @@ def get_segments(
     """Segments in time order. speaker is the display name when renamed, unless raw_labels is set."""
     speaker = "p.label" if raw_labels else "COALESCE(p.display_name, p.label)"
     sql = (
-        f"SELECT s.id, s.start_ms, s.end_ms, s.text, s.track, {speaker} AS speaker"
+        f"SELECT s.id, s.start_ms, s.end_ms, s.text, s.track, s.words, {speaker} AS speaker"
         " FROM segments s LEFT JOIN speakers p ON p.id = s.speaker_id WHERE s.meeting_id = ?"
     )
     args: tuple = (meeting_id,)
@@ -482,8 +482,9 @@ def add_live_segments(
     with transaction(conn):
         _live_row(conn, meeting_id)
         conn.executemany(
-            "INSERT INTO segments (meeting_id, start_ms, end_ms, text, track) VALUES (?, ?, ?, ?, ?)",
-            [(meeting_id, s.start_ms, s.end_ms, s.text, track) for s in segments],
+            "INSERT INTO segments (meeting_id, start_ms, end_ms, text, track, words)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            [(meeting_id, s.start_ms, s.end_ms, s.text, track, s.words) for s in segments],
         )
         conn.execute(f"UPDATE live_transcripts SET {column} = ? WHERE meeting_id = ?", (done_ms, meeting_id))
         _drop_newest(conn, meeting_id, track, 0, done_ms)
@@ -753,23 +754,42 @@ def remove_speaker(conn: sqlite3.Connection, meeting_id: int, label: str) -> int
     return len(segment_ids)
 
 
-def set_segment_speakers(conn: sqlite3.Connection, meeting_id: int, labels: dict[int, str]) -> None:
+def set_segment_speakers(
+    conn: sqlite3.Connection, meeting_id: int, labels: dict[int, str], cut: Sequence[list[Segment]] = ()
+) -> None:
     """Give segments (by id) a speaker label in place, creating speakers for new labels. Speakers no
     segment uses any more are removed, except the user's own. Text and ids stay, so the search index
-    and links to lines are untouched."""
+    and links to lines are untouched. Only a line in cut is replaced by its pieces, each with its label:
+    the first keeps the row, so a link to the line leads there."""
     conn.execute("BEGIN")
     try:
         speaker_ids = {
             r["label"]: r["id"]
             for r in conn.execute("SELECT id, label FROM speakers WHERE meeting_id = ?", (meeting_id,))
         }
-        for segment_id, label in labels.items():
+        for label in dict.fromkeys([*labels.values(), *(p.speaker for pieces in cut for p in pieces)]):
             if label not in speaker_ids:
                 cur = conn.execute(
                     "INSERT INTO speakers (meeting_id, label, is_me) VALUES (?, ?, ?)",
                     (meeting_id, label, int(label == ME_LABEL)),
                 )
                 speaker_ids[label] = cur.lastrowid
+        for first, *rest in cut:
+            changed = conn.execute(
+                "UPDATE segments SET end_ms = ?, text = ?, words = ? WHERE id = ? AND meeting_id = ?",
+                (first.end_ms, first.text, first.words, first.id, meeting_id),
+            )
+            if not changed.rowcount:
+                continue
+            conn.executemany(
+                "INSERT INTO segments (meeting_id, speaker_id, start_ms, end_ms, text, track, words)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (meeting_id, speaker_ids[p.speaker], p.start_ms, p.end_ms, p.text, p.track, p.words)
+                    for p in rest
+                ],
+            )
+        for segment_id, label in labels.items():
             conn.execute(
                 "UPDATE segments SET speaker_id = ? WHERE id = ? AND meeting_id = ?",
                 (speaker_ids[label], segment_id, meeting_id),
