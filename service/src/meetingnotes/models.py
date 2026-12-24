@@ -77,6 +77,8 @@ class Meeting:
     created_at: str | None = None
     # The meeting series whose decision log this meeting adds to.
     series_id: int | None = None
+    # The meeting type set on the meeting itself; see meeting_types for the one it gets without.
+    type_id: int | None = None
 
 
 @dataclass(frozen=True)

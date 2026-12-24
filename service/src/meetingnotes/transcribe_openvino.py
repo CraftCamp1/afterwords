@@ -12,7 +12,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
-from meetingnotes.config import Settings
+from meetingnotes.config import ENV_PLAIN_CPU, Settings
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import moved
 from meetingnotes.core.speech_level import quiet_gain
@@ -445,7 +445,7 @@ class OpenVinoTranscriber:
         )
         assert self._model_path is not None
         self._refusals = 0
-        self._pipe = self._pipeline_factory(self._model_path, FALLBACK_DEVICE, self._properties())
+        self._pipe = self._load(self._model_path, FALLBACK_DEVICE)
         self.device, self._fell_back = FALLBACK_DEVICE, True
         try:
             return self._ask(self._pipe, audio, kwargs)
@@ -483,19 +483,22 @@ class OpenVinoTranscriber:
                 self._download_progress = None
             return self._model_path
 
-    def _properties(self) -> dict[str, str]:
-        if self._cache_dir is None:
-            return {}
-        # Compiled-model cache: later GPU loads take about 1 s instead of 4 s.
-        self._cache_dir.mkdir(parents=True, exist_ok=True)
-        return {"CACHE_DIR": str(self._cache_dir)}
+    def _load(self, path: str, device: str) -> Any:
+        properties = {}
+        if self._cache_dir is not None:
+            # Compiled-model cache: later GPU loads take about 1 s instead of 4 s.
+            self._cache_dir.mkdir(parents=True, exist_ok=True)
+            properties["CACHE_DIR"] = str(self._cache_dir)
+        if device.upper() == FALLBACK_DEVICE and os.environ.get(ENV_PLAIN_CPU):
+            # Slower on some processors, so only after a crash: without the newest instructions (BF16, FP16).
+            properties["INFERENCE_PRECISION_HINT"] = "f32"
+        return self._pipeline_factory(path, device, properties)
 
     def _compile(self, path: str) -> tuple[Any, str]:
         device = self._settings.openvino_device.strip() or FALLBACK_DEVICE
-        properties = self._properties()
         log.info("loading openvino speech model on %s", device)
         try:
-            return self._pipeline_factory(path, device, properties), device
+            return self._load(path, device), device
         except TranscriberUnavailableError:
             raise
         except Exception as exc:
@@ -507,7 +510,7 @@ class OpenVinoTranscriber:
                 type(exc).__name__,
                 FALLBACK_DEVICE,
             )
-        return self._pipeline_factory(path, FALLBACK_DEVICE, properties), FALLBACK_DEVICE
+        return self._load(path, FALLBACK_DEVICE), FALLBACK_DEVICE
 
 
 class PassCounter:
