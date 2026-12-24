@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test as base, type App } from '../../rig/app.ts'
 import { judgeLive, judgePeople, judgeTrack, type Said, type Shot, type Written } from '../../rig/judge.ts'
@@ -12,10 +12,12 @@ export const test = base.extend<{ sound: Sound }>({
   sound: async ({}, use) => {
     const sound = process.platform === 'win32' ? new WindowsSound() : await PulseSound.start()
     await use(sound)
-    sound.stop()
+    await sound.stop()
   },
   env: async ({ sound }, use) => use(sound.env),
 })
+
+type Track = ReturnType<typeof judgeTrack>
 
 export interface Scene {
   mic: string
@@ -75,6 +77,21 @@ async function watch(app: App, started: number, seconds: number) {
   return shots
 }
 
+/** Adds a row to the table on the page of the run on GitHub. */
+function tabulate(result: { scene: string; mic: Track; system: Track; people: { right: number }; live: ReturnType<typeof judgeLive>; readyAfter: number }) {
+  const file = process.env.GITHUB_STEP_SUMMARY
+  if (!file) return
+  if (!existsSync(file) || statSync(file).size === 0) {
+    const head = ['Meeting', 'Microphone: lost, added', 'Computer: lost, added', 'Right name', 'Live text behind', 'Ready after Stop']
+    appendFileSync(file, `| ${head.join(' | ')} |\n|${' --- |'.repeat(head.length)}\n`)
+  }
+  const percent = (share: number) => `${Math.round(share * 100)} %`
+  const words = ({ lost, added }: Track) => `${percent(lost)}, ${percent(added)}`
+  const { scene, mic, system, people, live, readyAfter } = result
+  const behind = live.middle === undefined ? 'nothing' : `${Math.round(live.middle)} s, at most ${Math.round(live.most!)} s for 9 of 10 words`
+  appendFileSync(file, `| ${[scene, words(mic), words(system), percent(people.right), behind, `${Math.round(readyAfter)} s`].join(' | ')} |\n`)
+}
+
 /** Records one scene from the first to the last word and judges what was written. */
 export async function recordScene(app: App, sound: Sound, name: string) {
   const scene = mix(app, name)
@@ -100,6 +117,7 @@ export async function recordScene(app: App, sound: Sound, name: string) {
     live: judgeLive(scene.said, shots),
     readyAfter: (Date.now() - stopped) / 1000,
   }
+  tabulate(result)
   console.log(JSON.stringify(result))
   for (const line of lines) console.log(`  ${line.start.toFixed(0).padStart(4)} s ${line.track.padEnd(6)} ${line.speaker}: ${line.text}`)
   return result

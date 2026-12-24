@@ -142,6 +142,8 @@ export class InstalledApp extends App {
     this.#watch(this.page)
     if (this.#look.viewport) await this.page.setViewportSize(this.#look.viewport)
     await this.page.emulateMedia({ colorScheme: this.#look.colorScheme })
+    // What a page opens beside another depends on the width it starts with.
+    await this.page.reload()
     await this.connection()
     await expect(this.page.getByRole('main').getByRole('heading').first()).toBeVisible({ timeout: 30_000 })
     const told = openSync(join(this.folder, 'desktop.log'), 'a')
@@ -182,7 +184,9 @@ export class InstalledApp extends App {
   async ended() {
     await this.#leave()
     await expect.poll(() => appProcesses().includes(this.#process), { timeout: QUIT_MS, intervals: [250] }).toBe(false)
-    const left = () => powershell(`(Get-Process | Where-Object Path -like '${INSTALLED}\\*').Name -join ', '`)
+    // Not the player of the tests (windows/play.py), which borrows the Python of the app.
+    const left = () =>
+      powershell(`(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '${INSTALLED}\\*' -and $_.CommandLine -notlike '*play.py*' }).Name -join ', '`)
     await expect.poll(left, { message: 'still running after the app ended', timeout: 10_000 }).toBe('')
   }
 

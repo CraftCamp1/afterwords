@@ -57,13 +57,10 @@ class Scene:
         self.people: dict[str, np.ndarray] = {}
         self.said = []
         start = PAUSE_S
-        for index, line in enumerate(lines):
+        for line in lines:
             person, text = texts[line]
             if over and line in over:
                 start -= PAUSE_S + over[line]
-            if person == "norsk":
-                # One voice for both ends of the call.
-                person = "me" if index % 2 == 0 else "kari"
             track = "mic" if person in mic else "system"
             own = self.people.setdefault(person, np.zeros_like(self.mic))
             at = int(start * RATE)

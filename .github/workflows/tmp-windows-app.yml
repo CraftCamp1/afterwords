@@ -32,6 +32,12 @@ jobs:
           - name: desktop
             run: --project=installed
             sound: true
+          - name: calls
+            run: --project=recordings --grep "call|quiet-microphone|norwegian|one-room"
+            sound: true
+          - name: loudspeakers
+            run: --project=recordings --grep "mostly-listening|loudspeakers|both-at-once"
+            sound: true
           - name: interrupted
             run: --project=recordings --grep interrupted
             sound: true

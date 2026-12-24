@@ -12,7 +12,7 @@ export interface Sound {
   play(mic: string, system: string): Promise<{ started: number; over: Promise<void>; stop: () => void }>
   /** Takes the headset away, so that the computer goes on with its built-in microphone. */
   unplug(): void
-  stop(): void
+  stop(): Promise<void>
 }
 
 /** Linux: a PulseAudio server for this test alone, so nothing is heard and nothing of the PC is recorded. */
@@ -24,7 +24,14 @@ export class PulseSound implements Sound {
 
   private constructor(folder: string) {
     this.#folder = folder
-    this.env = { PULSE_SERVER: `unix:${join(folder, 'pulse')}`, XDG_RUNTIME_DIR: folder, PULSE_RUNTIME_PATH: folder, PULSE_STATE_PATH: folder }
+    this.env = {
+      PULSE_SERVER: `unix:${join(folder, 'pulse')}`,
+      XDG_RUNTIME_DIR: folder,
+      PULSE_RUNTIME_PATH: folder,
+      PULSE_STATE_PATH: folder,
+      // Nothing listens there, so this server never talks to the desktop's own.
+      DBUS_SESSION_BUS_ADDRESS: `unix:path=${join(folder, 'no-bus')}`,
+    }
     // Without norewinds, a device takes its sound two seconds at a time, and hears a test up to two seconds late.
     const modules = [
       `module-native-protocol-unix auth-anonymous=1 socket=${join(folder, 'pulse')}`,
@@ -41,11 +48,14 @@ export class PulseSound implements Sound {
   static async start() {
     // Not in the test's folder: the path of a socket may only be about 100 characters long.
     const sound = new PulseSound(mkdtempSync(join(tmpdir(), 'aw-sound-')))
+    let problem = null as Error | null
+    sound.#server.on('error', (error) => (problem = error))
     for (let tries = 0; ; tries++) {
       try {
         sound.#pactl('info')
         break
       } catch (error) {
+        if (problem) throw new Error('The recording tests need PulseAudio, see e2e/README.md', { cause: problem })
         if (tries > 50) throw error
         await new Promise((resolve) => setTimeout(resolve, 100))
       }
@@ -70,8 +80,10 @@ export class PulseSound implements Sound {
     this.#pactl('set-default-source', 'builtin')
   }
 
-  stop() {
+  async stop() {
     this.#server.kill()
+    // It still writes in its folder while it ends.
+    if (this.#server.exitCode === null && this.#server.signalCode === null) await once(this.#server, 'exit')
     rmSync(this.#folder, { recursive: true, force: true })
   }
 

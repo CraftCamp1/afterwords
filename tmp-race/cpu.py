@@ -5,8 +5,6 @@ from pathlib import Path
 VARIANTS = {
     "default": ({}, {}),
     "f32": ({}, {"INFERENCE_PRECISION_HINT": "f32"}),
-    "isa avx2": ({"ONEDNN_MAX_CPU_ISA": "AVX2", "DNNL_MAX_CPU_ISA": "AVX2"}, {}),
-    "isa avx512_core": ({"ONEDNN_MAX_CPU_ISA": "AVX512_CORE", "DNNL_MAX_CPU_ISA": "AVX512_CORE"}, {}),
 }
 
 def child(name):

@@ -6,6 +6,8 @@ $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'Only on a GitHub runner' }
 if (Test-Path "$env:LOCALAPPDATA\MeetingNotes") { throw 'This machine has meetings of its own' }
 
+# Speech depends on the processor, and GitHub's machines have different ones.
+Write-Host (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
 $run = Start-Process (Resolve-Path $Setup) -ArgumentList '/S' -PassThru
 if (-not $run.WaitForExit(600000) -or $run.ExitCode -ne 0) { throw "The installer ended with $($run.ExitCode)" }
 $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AfterWords'

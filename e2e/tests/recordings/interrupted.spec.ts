@@ -1,18 +1,18 @@
 import type { App } from '../../rig/app.ts'
-import { judgeTrack, type Said } from '../../rig/judge.ts'
+import { hear, lost, type Said } from '../../rig/judge.ts'
 import { expect, finished, mix, startRecording, stopRecording, test, written } from './record.ts'
 
 const wait = (seconds: number) => new Promise((resolve) => setTimeout(resolve, seconds * 1000))
 
-/** The part of the lines that was wholly said between two moments of the scene. */
-const between = (said: Said[], from: number, to: number) => said.filter((line) => line.start >= from && line.end <= to)
-
-/** Of what was said in these lines, the share that is missing from the transcript, on both tracks. */
-async function lost(app: App, id: number, said: Said[]) {
+/** Gives the share that is missing of the lines `from` up to `to`, on each track. `said` is all that was played. */
+async function listen(app: App, id: number, said: Said[]) {
   const lines = await written(app, id)
   console.log(lines.map((line) => `  ${line.start.toFixed(0).padStart(4)} s ${line.track.padEnd(6)} ${line.text}`).join('\n'))
-  const [mic, system] = [judgeTrack('mic', said, lines), judgeTrack('system', said, lines)]
-  return { mic: mic.lost, system: system.lost }
+  const heard = hear(said, lines)
+  return (from: number, to: number) => {
+    const part = heard.filter((line) => line.start >= said[from]!.start && line.end <= said[to - 1]!.end)
+    return { mic: lost(part.filter((line) => line.track === 'mic')), system: lost(part.filter((line) => line.track === 'system')) }
+  }
 }
 
 test('what is said during a pause is not written, and the rest is', async ({ app, sound }) => {
@@ -27,15 +27,16 @@ test('what is said during a pause is not written, and the rest is', async ({ app
   await stopRecording(app)
   playing.stop()
   await finished(app, id)
-  const heard = await lost(app, id, [...said.slice(0, 4), ...said.slice(8, 11)])
-  expect(heard.mic).toBeLessThan(0.15)
-  expect(heard.system).toBeLessThan(0.15)
-  const paused = await lost(app, id, said.slice(4, 7))
-  expect(paused.mic).toBeGreaterThan(0.7)
-  expect(paused.system).toBeGreaterThan(0.7)
+  const missing = await listen(app, id, said.slice(0, 11))
+  for (const [from, to] of [[0, 4], [8, 11]] as const) {
+    expect(missing(from, to).mic).toBeLessThan(0.15)
+    expect(missing(from, to).system).toBeLessThan(0.15)
+  }
+  expect(missing(4, 7).mic).toBeGreaterThan(0.8)
+  expect(missing(4, 7).system).toBeGreaterThan(0.8)
 })
 
-test('a second recording can start right after the first, and both are written', async ({ app, sound }) => {
+test('a second recording starts straight after the first, and both are written', async ({ app, sound }) => {
   const { said, ...scene } = mix(app, 'call')
   const ids: number[] = []
   for (let turn = 0; turn < 2; turn++) {
@@ -48,9 +49,9 @@ test('a second recording can start right after the first, and both are written',
   expect(ids[0]).not.toBe(ids[1])
   for (const id of ids) {
     await finished(app, id)
-    const heard = await lost(app, id, said.slice(0, 4))
-    expect(heard.mic).toBeLessThan(0.15)
-    expect(heard.system).toBeLessThan(0.15)
+    const missing = (await listen(app, id, said.slice(0, 4)))(0, 4)
+    expect(missing.mic).toBeLessThan(0.15)
+    expect(missing.system).toBeLessThan(0.15)
   }
 })
 
@@ -72,13 +73,14 @@ test('when the headset is unplugged, the recording goes on with the other microp
   await stopRecording(app)
   await playing.over
   await finished(app, id)
-  expect((await lost(app, id, said.slice(0, 6))).mic).toBeLessThan(0.15)
+  const missing = await listen(app, id, said)
+  expect(missing(0, 6).mic).toBeLessThan(0.15)
   // The change itself may cost a line.
-  expect((await lost(app, id, between(said, said[7]!.start, said[13]!.end + 1))).mic).toBeLessThan(0.25)
-  expect((await lost(app, id, said)).system).toBeLessThan(0.15)
+  expect(missing(7, 14).mic).toBeLessThan(0.25)
+  expect(missing(0, 14).system).toBeLessThan(0.15)
 })
 
-test('when the PC loses its power, the recording so far is still there', async ({ app, sound }) => {
+test('when the service is killed, the recording so far is still there', async ({ app, sound }) => {
   const { said, ...scene } = mix(app, 'call')
   const id = await startRecording(app)
   const playing = await sound.play(scene.mic, scene.system)
@@ -87,7 +89,7 @@ test('when the PC loses its power, the recording so far is still there', async (
   playing.stop()
   await finished(app, id)
   // The last seconds may not have reached the disk.
-  const heard = await lost(app, id, said.slice(0, 6))
-  expect(heard.mic).toBeLessThan(0.15)
-  expect(heard.system).toBeLessThan(0.15)
+  const missing = (await listen(app, id, said.slice(0, 8)))(0, 6)
+  expect(missing.mic).toBeLessThan(0.15)
+  expect(missing.system).toBeLessThan(0.15)
 })

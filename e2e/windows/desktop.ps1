@@ -25,7 +25,7 @@ public static class Desktop {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeoutW(IntPtr window, uint message, IntPtr w, string l, uint flags, uint milliseconds, out IntPtr result);
   [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendNumberTimeoutW(IntPtr window, uint message, IntPtr w, IntPtr l, uint flags, uint milliseconds, out IntPtr result);
 
-  const uint WM_SETTEXT = 0x0C, WM_ENDSESSION = 0x16, WM_KEYDOWN = 0x100, WM_COMMAND = 0x111, WM_RBUTTONUP = 0x205;
+  const uint BM_CLICK = 0xF5, WM_SETTEXT = 0x0C, WM_ENDSESSION = 0x16, WM_KEYDOWN = 0x100, WM_COMMAND = 0x111, WM_RBUTTONUP = 0x205;
   // The message the tray icon's own window gets from Windows for a click (the tray-icon crate).
   const uint TRAY_CLICK = 6002;
 
@@ -74,14 +74,15 @@ public static class Desktop {
     }, IntPtr.Zero);
     return text.ToString();
   }
-  // A folder or file dialog is a box with a field to type a path in; a question has none.
+  // A folder or file dialog is a box with a field to type a path in; a question has none. A path that is typed first
+  // takes a folder dialog into that folder: then the button chooses it when nothing is typed.
   public static bool Pick(uint process, string path) {
     var box = Find(process, "#32770", true); var field = IntPtr.Zero; IntPtr result;
     if (box == IntPtr.Zero) return false;
     EnumChildWindows(box, (window, unused) => { if (ClassOf(window) == "Edit" && IsWindowVisible(window)) field = window; return true; }, IntPtr.Zero);
     if (field == IntPtr.Zero) return false;
     SendMessageTimeoutW(field, WM_SETTEXT, IntPtr.Zero, path, 0, 5000, out result);
-    PostMessageW(box, WM_COMMAND, (IntPtr)1, IntPtr.Zero);
+    PostMessageW(GetDlgItem(box, 1), BM_CLICK, IntPtr.Zero, IntPtr.Zero);
     return true;
   }
 }
@@ -101,10 +102,13 @@ switch ($Do) {
   'pick' {
     Write-Output "waiting for dialogs of $Process, answer in $With"
     $seen = ''
+    $typed = $false
     while (Get-Process -Id $Process -ErrorAction SilentlyContinue) {
       $now = [Desktop]::Describe($Process)
       if ($now -ne $seen) { Write-Output "$(Get-Date -Format HH:mm:ss)`n$now"; $seen = $now }
-      if ((Test-Path $With) -and [Desktop]::Pick($Process, (Get-Content -Raw -Encoding UTF8 $With))) { Write-Output 'picked'; Start-Sleep -Milliseconds 1500 }
+      $answer = if (-not (Test-Path $With)) { $null } elseif ($typed) { '' } else { Get-Content -Raw -Encoding UTF8 $With }
+      $typed = ($null -ne $answer) -and [Desktop]::Pick($Process, $answer) -and -not $typed
+      if ($typed) { Write-Output "typed $answer"; Start-Sleep -Milliseconds 1200 }
       Start-Sleep -Milliseconds 300
     }
   }

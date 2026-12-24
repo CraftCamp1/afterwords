@@ -22,5 +22,5 @@ export class WindowsSound implements Sound {
     throw new Error('This machine has only one microphone')
   }
 
-  stop() {}
+  async stop() {}
 }

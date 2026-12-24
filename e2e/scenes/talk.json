@@ -13,12 +13,12 @@
   "kari-4": ["kari", "Only the music. My brother offered to play the guitar in the window on the first morning."],
   "ola-4": ["ola", "What a lovely idea. The children can taste the cinnamon buns while their parents wait in the queue."],
   "me-6": ["me", "Agreed. Thank you both, and let us talk again next week at the same time."],
-  "norsk-1": ["norsk", "God morgen. La oss gå gjennom åpningen av bakeriet og se hva som fortsatt mangler."],
-  "norsk-2": ["norsk", "Den andre ovnen kommer fra leverandøren på torsdag ettermiddag, hvis veien over fjellet er åpen."],
-  "norsk-3": ["norsk", "Det er bra. Jeg ringer leverandøren i morgen tidlig for å være sikker på at de har adressen vår."],
-  "norsk-4": ["norsk", "Da bestiller jeg melet. Vi trenger nok til den første uken, og litt rug til det mørke brødet."],
-  "norsk-5": ["norsk", "Hvem trykker menyene? Prisene er endret igjen, så de gamle kan ikke brukes."],
-  "norsk-6": ["norsk", "Det gjør jeg på fredag, når prisene er klare. Søsteren min kan hjelpe meg med bildene."],
-  "norsk-7": ["norsk", "Elektrikeren kommer på mandag for å se på lysene over disken. Husk å spørre om sikringsskapet."],
-  "norsk-8": ["norsk", "Det skal jeg gjøre. Den nye ovnen bruker mer strøm enn den gamle, så det er viktig."]
+  "norsk-1": ["me", "God morgen. La oss gå gjennom åpningen av bakeriet og se hva som fortsatt mangler."],
+  "norsk-2": ["kari", "Kaffemaskinen kommer på torsdag, hvis veien over fjellet er åpen."],
+  "norsk-3": ["me", "Da kjøper jeg brød og kaffe. Vi trenger nok til den første uken."],
+  "norsk-4": ["kari", "Vi må også ha en person i butikken på lørdag og søndag."],
+  "norsk-5": ["me", "Jeg kan jobbe på lørdag, og broren min kan komme på søndag."],
+  "norsk-6": ["kari", "Det er bra. Jeg skal ringe dem i morgen tidlig og gi dem adressen vår."],
+  "norsk-7": ["me", "Det er en god plan. Da snakker vi sammen igjen neste uke."],
+  "norsk-8": ["kari", "Ja, det passer bra for meg. Takk for i dag."]
 }

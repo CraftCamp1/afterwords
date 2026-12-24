@@ -1,9 +1,10 @@
 """Speaks the lines of talk.json with synthetic voices and writes speech/<line>.ogg.
 
-Only needed after a change of talk.json. The voices are Piper's, as packed by sherpa-onnx:
-  curl -L https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/<voice>.tar.bz2 | tar xj
-  uv run --no-project --with "sherpa-onnx<2" --with soundfile --with numpy make_speech.py <the folder with both>
-sherpa-onnx 2.0 loads these voices but stays silent.
+Only needed after a change of talk.json. The voices are Piper's, trained from scratch on speech that may be used
+for anything: libritts (904 readers of LibriVox books, CC BY 4.0) and nvcc (ten Norwegian voices, CC0). Get both,
+the .onnx and the .onnx.json, from https://huggingface.co/rhasspy/piper-voices (en/en_US/libritts/high and
+no/no_NO/nvcc/medium), then:
+  uv run --no-project --with piper-tts==1.9.2 --with soundfile --with numpy make_speech.py <the folder with them>
 """
 
 import json
@@ -11,36 +12,29 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import sherpa_onnx
 import soundfile as sf
+from piper_tts import PiperVoice, SynthesisConfig
 
 HERE = Path(__file__).parent
-ENGLISH = "vits-piper-en_US-libritts_r-medium"  # LibriTTS-R, CC BY 4.0
-NORWEGIAN = "vits-piper-no_NO-talesyntese-medium"  # Språkbanken's talesyntese, CC0
-VOICES = {"me": (ENGLISH, 10), "kari": (ENGLISH, 57), "ola": (ENGLISH, 200), "norsk": (NORWEGIAN, 0)}
+ENGLISH, NORWEGIAN = "en_US-libritts-high", "no_NO-nvcc-medium"
+# Voices that differ clearly, and that the speech model understands. The Norwegian ones do better when they are calm.
+VOICES = {
+    ENGLISH: {"me": 112, "kari": 56, "ola": 168, "how": {"length_scale": 1.15}},
+    NORWEGIAN: {"me": 6, "kari": 9, "how": {"length_scale": 1.3, "noise_scale": 0.35, "noise_w_scale": 0.4}},
+}
 
 
-def load(folder: Path) -> sherpa_onnx.OfflineTts:
-    vits = sherpa_onnx.OfflineTtsVitsModelConfig(
-        model=str(next(folder.glob("*.onnx"))),
-        tokens=str(folder / "tokens.txt"),
-        data_dir=str(folder / "espeak-ng-data"),
-    )
-    return sherpa_onnx.OfflineTts(
-        sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(vits=vits, num_threads=4))
-    )
-
-
-def main(voices: Path) -> None:
-    models = {name: load(voices / name) for name in (ENGLISH, NORWEGIAN)}
+def main(folder: Path) -> None:
+    models = {name: PiperVoice.load(folder / f"{name}.onnx") for name in VOICES}
     (HERE / "speech").mkdir(exist_ok=True)
     for line, (person, text) in json.loads((HERE / "talk.json").read_text(encoding="utf-8")).items():
-        model, voice = VOICES[person]
-        made = models[model].generate(text, sid=voice, speed=0.85)
-        sound = np.array(made.samples, dtype=np.float32)
+        name = NORWEGIAN if line.startswith("norsk") else ENGLISH
+        how = SynthesisConfig(speaker_id=VOICES[name][person], **VOICES[name]["how"])
+        pieces = list(models[name].synthesize(text, how))
+        sound = np.concatenate([piece.audio_float_array for piece in pieces])
         loud = np.flatnonzero(np.abs(sound) > 0.01 * np.abs(sound).max())
         sound = sound[loud[0] : loud[-1] + 1]
-        sf.write(HERE / "speech" / f"{line}.ogg", 0.5 * sound / np.abs(sound).max(), made.sample_rate, "VORBIS")
+        sf.write(HERE / "speech" / f"{line}.ogg", 0.5 * sound / np.abs(sound).max(), pieces[0].sample_rate, "VORBIS")
 
 
 if __name__ == "__main__":
