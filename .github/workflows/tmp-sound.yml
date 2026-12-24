@@ -1,0 +1,21 @@
+# Temporary: finds out whether a GitHub Windows machine can hear its own sound. Never merged.
+name: Temporary sound probe
+on:
+  push:
+    branches: [test/windows-sound]
+permissions:
+  contents: read
+jobs:
+  sound:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, sparse-checkout: e2e }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.13" }
+      - shell: pwsh
+        run: e2e/sound/setup-windows.ps1
+      - run: pip install --quiet numpy pyaudiowpatch==0.2.12.9
+      - run: python e2e/sound/probe.py
+        shell: bash
