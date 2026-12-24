@@ -617,20 +617,15 @@ export function useRedoSummary(id: number) {
   })
 }
 
-export function useEditSummary(id: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: { base_id: number; body_markdown: string }) =>
-      api((c) => c.PUT('/meetings/{meeting_id}/summary', { params: { path: { meeting_id: id } }, body })),
-    onSuccess: (summary) => {
-      // Shown at once when the editor closes, before the meeting is fetched again.
-      queryClient.setQueryData<MeetingDetail>(keys.meeting(id), (old) => (old ? { ...old, summary } : old))
-      invalidateAfterJob(queryClient, id)
-      // A rewrite in place does not move the revision.
-      void queryClient.invalidateQueries({ queryKey: ['search'] })
-      void queryClient.invalidateQueries({ queryKey: ['export'] })
-    },
-  })
+export async function saveSummary(queryClient: QueryClient, id: number, body: { base_id: number; body_markdown: string }) {
+  const summary = await api((c) => c.PUT('/meetings/{meeting_id}/summary', { params: { path: { meeting_id: id } }, body }))
+  // Shown at once when the editor closes, before the meeting is fetched again.
+  queryClient.setQueryData<MeetingDetail>(keys.meeting(id), (old) => (old ? { ...old, summary } : old))
+  invalidateAfterJob(queryClient, id)
+  // A rewrite in place does not move the revision.
+  void queryClient.invalidateQueries({ queryKey: ['search'] })
+  void queryClient.invalidateQueries({ queryKey: ['export'] })
+  return summary
 }
 
 export function useAddSpeakerLabels(id: number) {

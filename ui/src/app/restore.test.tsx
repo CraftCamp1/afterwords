@@ -116,7 +116,7 @@ describe('restore in settings', () => {
     window.meetingNotes = { flushNotes: () => Promise.resolve(false) }
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: 'Restore' }))
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Some notes could not be saved')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Some of your text could not be saved')
     expect(db.restore.running).toBeNull()
     await user.click(within(dialog).getByRole('button', { name: 'Restore anyway' }))
     await waitFor(() => expect(db.restore.running).not.toBeNull())
@@ -131,7 +131,7 @@ describe('restore in settings', () => {
     const finish = await within(s).findByRole('button', { name: 'Finish the restore' })
     window.meetingNotes = { flushNotes: () => Promise.resolve(false) }
     await user.click(finish)
-    expect(await within(s).findByRole('alert')).toHaveTextContent('Some notes could not be saved')
+    expect(await within(s).findByRole('alert')).toHaveTextContent('Some of your text could not be saved')
     expect(shell.restart).not.toHaveBeenCalled()
     await user.click(within(s).getByRole('button', { name: 'Restore anyway' }))
     await waitFor(() => expect(shell.restart).toHaveBeenCalledOnce())
