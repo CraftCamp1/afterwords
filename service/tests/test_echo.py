@@ -117,14 +117,17 @@ def test_the_sound_is_as_recorded_while_the_computer_plays_nothing():
     assert at(without_echo(mic, call), 21, 39) == pytest.approx(at(mic, 21, 39), abs=1e-5)
 
 
-def test_a_quiet_person_is_kept_when_the_loud_call_has_gone_silent():
-    call, own = voice(2, 30), voice(1, 30) * np.float32(0.02)
+@pytest.mark.parametrize("noise", [0, 1, 3])
+def test_a_quiet_person_is_kept_when_the_loud_call_has_gone_silent(noise):
+    call, own = voice(2, 30), voice(1, 30) * np.float32(0.05)
     call[4 * SAMPLE_RATE :] = 0
+    # Somebody's open microphone in the call.
+    call += noise * hiss(len(call))
     own[: 5 * SAMPLE_RATE] = 0
-    mic = in_room(call, gain=1) + own
+    mic = in_room(call, gain=0.8) + own
     heard = without_echo(mic, call)
     assert not at(heard, 0, 4).any()
-    assert at(heard, 5, 30) == pytest.approx(at(mic, 5, 30), abs=1e-5)
+    assert abs(level(at(heard, 5, 30)) - level(at(own, 5, 30))) < 2
 
 
 def test_the_delay_may_change_during_the_meeting():

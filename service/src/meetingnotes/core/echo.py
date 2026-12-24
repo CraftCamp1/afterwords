@@ -66,6 +66,8 @@ SPEECH_HZ = (200, 4000)
 SPEECH_BANDS = 18
 # Below this the computer played nothing.
 SILENT_PEAK = 1e-3
+# And below this much of its loudest sound only the hiss of somebody's microphone, 30 dB.
+HISS = 0.03
 
 _WINDOW = np.sqrt(np.hanning(WIN + 1)[:-1]).astype(np.float32)
 _OVERLAP = float((_WINDOW**2)[::HOP].sum())
@@ -150,12 +152,13 @@ def own_moments(mic: np.ndarray, call: np.ndarray, rate: int = SAMPLE_RATE) -> n
 
 
 def _playing(call: np.ndarray, length: int, rate: int) -> np.ndarray:
-    """For each of length samples, whether the computer played something then, in steps of half a second."""
+    """For each of length samples, whether a sound to hear was played then, in steps of half a second."""
     size = rate // 2
     count = -(-length // size)
     padded = np.zeros(count * size, dtype=np.float32)
     padded[: len(call)] = np.abs(_samples(call[: len(padded)]))
-    played = padded.reshape(count, size).max(axis=1) >= SILENT_PEAK
+    peaks = padded.reshape(count, size).max(axis=1)
+    played = peaks >= max(SILENT_PEAK, HISS * peaks.max(initial=0.0))
     # What was played just before can still be in the room.
     played[1:] |= played[:-1].copy()
     return np.repeat(played, size)[:length]
