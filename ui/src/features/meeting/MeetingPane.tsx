@@ -550,7 +550,7 @@ function RedoAgain({ detail, failedEngine }: { detail: MeetingDetail; failedEngi
   return (
     <>
       <div className={styles.failureActions}>
-        <Button size="sm" variant="accent" onClick={() => redo.mutate(engine)} disabled={redo.isPending}>
+        <Button size="sm" variant="accent" onClick={() => redo.mutate({ engine })} disabled={redo.isPending}>
           {redo.isPending ? 'Queuing…' : 'Try again'}
         </Button>
         <EngineMenu value={engine} onChange={setPicked} label="Engine for the new try" />

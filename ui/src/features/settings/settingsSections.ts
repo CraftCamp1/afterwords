@@ -6,6 +6,7 @@ export const SETTINGS_GROUPS: { title: string; items: { id: string; label: strin
     title: 'Summaries',
     items: [
       { id: ENGINES_SECTION_ID, label: 'Engines' },
+      { id: 'types', label: 'Meeting types' },
       { id: 'templates', label: 'Templates' },
       { id: 'usage', label: 'Usage and cost' },
     ],

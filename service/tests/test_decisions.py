@@ -67,6 +67,7 @@ def test_series_are_made_renamed_and_removed_only_without_decisions(deps):
             "meetings": 0,
             "decisions": 0,
             "kind": "other",
+            "type_id": None,
         }
         assert client.post("/series", json={"name": "customer x"}).status_code == 409
         other = client.post("/series", json={"name": "Other"}).json()

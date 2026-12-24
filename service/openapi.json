@@ -4652,6 +4652,16 @@
               }
             }
           },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict",
             "content": {
@@ -5197,14 +5207,14 @@
         }
       }
     },
-    "/series/{series_id}/kind": {
+    "/series/{series_id}/type": {
       "put": {
         "tags": [
-          "standups"
+          "decisions"
         ],
-        "summary": "Set Series Kind",
-        "description": "Makes a series a standup or not. What its meetings found or logged stays.",
-        "operationId": "setSeriesKind",
+        "summary": "Set Series Type",
+        "description": "The meeting type of its coming meetings; those with a summary keep theirs. The standup type\nmakes it a standup series. What its meetings found or logged stays.",
+        "operationId": "setSeriesType",
         "parameters": [
           {
             "name": "series_id",
@@ -5223,7 +5233,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SeriesKindBody"
+                "$ref": "#/components/schemas/SeriesTypeBody"
               }
             }
           }
@@ -7636,6 +7646,66 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Create Template",
+        "description": "A meeting type of the person's own, with the instructions for its summaries.",
+        "operationId": "createTemplate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/templates/{template_id}": {
@@ -7706,6 +7776,7 @@
           "settings"
         ],
         "summary": "Update Template",
+        "description": "409 for a name in use, or a name for a built-in template.",
         "operationId": "updateTemplate",
         "parameters": [
           {
@@ -7770,6 +7841,82 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Delete Template",
+        "description": "Deletes a meeting type the person made. Summaries written with it stay, and its meetings and\nseries go back to the general type. 409 for a built-in template.",
+        "operationId": "deleteTemplate",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         }
       }
@@ -13470,6 +13617,20 @@
             ],
             "title": "Label Speakers",
             "description": "null uses label_speakers_default"
+          },
+          "type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type Id",
+            "description": "The meeting type; null is the general one"
           }
         },
         "additionalProperties": false,
@@ -14229,6 +14390,34 @@
             "title": "Series Id",
             "description": "The meeting series whose decision log it adds to"
           },
+          "type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type Id",
+            "description": "The meeting type (a summary template) its next summary gets: the one set on it, else that of its latest summary, else its series' type, else the general one. Always sent"
+          },
+          "summary_type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Type Id",
+            "description": "The type its latest summary was written with; null without one, or when that type is deleted. Always sent"
+          },
           "tags": {
             "items": {
               "$ref": "#/components/schemas/Tag"
@@ -14443,6 +14632,20 @@
             "type": "boolean",
             "title": "Keep",
             "description": "Keep it from the retention rules"
+          },
+          "type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type Id",
+            "description": "The meeting type for the next summary; null follows the latest summary or the series"
           }
         },
         "additionalProperties": false,
@@ -15727,6 +15930,20 @@
             ],
             "title": "Engine",
             "description": "Engine for this redo only; null uses the meeting's"
+          },
+          "type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type Id",
+            "description": "Becomes the meeting's type; null keeps the one it has"
           }
         },
         "additionalProperties": false,
@@ -16580,6 +16797,20 @@
             ],
             "title": "Kind",
             "description": "standup: its meetings list each person's updates for the standup log"
+          },
+          "type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type Id",
+            "description": "The meeting type of its meetings; null is the general one"
           }
         },
         "type": "object",
@@ -16588,7 +16819,8 @@
           "name",
           "meetings",
           "decisions",
-          "kind"
+          "kind",
+          "type_id"
         ],
         "title": "Series"
       },
@@ -16616,14 +16848,19 @@
             "minLength": 1,
             "title": "Name"
           },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "other",
-              "standup"
+          "type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Kind",
-            "default": "other"
+            "title": "Type Id",
+            "description": "The meeting type; null is the general one"
           }
         },
         "additionalProperties": false,
@@ -16633,23 +16870,21 @@
         ],
         "title": "SeriesCreate"
       },
-      "SeriesKindBody": {
+      "SeriesTypeBody": {
         "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "other",
-              "standup"
-            ],
-            "title": "Kind"
+          "type_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": -9.223372036854776e+18,
+            "title": "Type Id"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "kind"
+          "type_id"
         ],
-        "title": "SeriesKindBody"
+        "title": "SeriesTypeBody"
       },
       "SetAsideDecision": {
         "properties": {
@@ -17703,6 +17938,34 @@
             ],
             "title": "Label Speakers",
             "description": "null uses label_speakers_default"
+          },
+          "type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type Id",
+            "description": "The meeting type; null is the series' type, or the general one"
+          },
+          "series_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Id",
+            "description": "The series it belongs to"
           }
         },
         "additionalProperties": false,
@@ -18182,6 +18445,16 @@
             "type": "boolean",
             "title": "Has Default",
             "description": "Reset to default is possible"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "The name to show; for a summary template, the meeting type's name"
+          },
+          "own": {
+            "type": "boolean",
+            "title": "Own",
+            "description": "A meeting type the person made: it can be renamed and deleted"
           }
         },
         "type": "object",
@@ -18191,12 +18464,20 @@
           "kind",
           "prompt",
           "is_default",
-          "has_default"
+          "has_default",
+          "label",
+          "own"
         ],
         "title": "Template"
       },
-      "TemplatePatch": {
+      "TemplateCreate": {
         "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          },
           "prompt": {
             "type": "string",
             "maxLength": 50000,
@@ -18207,8 +18488,29 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "name",
           "prompt"
         ],
+        "title": "TemplateCreate"
+      },
+      "TemplatePatch": {
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "maxLength": 50000,
+            "minLength": 1,
+            "title": "Prompt"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name",
+            "description": "Only for a meeting type the person made"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
         "title": "TemplatePatch"
       },
       "Transcript": {
