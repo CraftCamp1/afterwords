@@ -3,6 +3,7 @@
 What changed in each release of AfterWords, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). The section for a version is used as its release notes.
+What is new since the last release is in [`changelog.d/`](changelog.d/), one file per change.
 
 ## [Unreleased]
 

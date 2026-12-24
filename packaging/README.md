@@ -72,8 +72,9 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
 
 1. On `dev`, set the new version in `ui/package.json`, `ui/package-lock.json`,
    `ui/src-tauri/tauri.conf.json`, `ui/src-tauri/Cargo.toml` and `ui/src-tauri/Cargo.lock` (the
-   `meetingnotes-shell` package; the build stops if it was missed), and move the "Unreleased" notes in
-   `CHANGELOG.md` under a heading for it with the date, such as `## [0.2.0] - 2027-01-15`.
+   `meetingnotes-shell` package; the build stops if it was missed). Then run
+   `node packaging/changelog.mjs release 0.2.0`: it gathers the files in `changelog.d/` into a dated section
+   in `CHANGELOG.md` and removes them. Read that section through as someone who uses the app would.
 2. Compare `README.md`, `GUIDE.md` and the download page (`site/`) with the changelog section for this
    version, and update what no longer fits, on `dev`: the text, the privacy table on the page (from
    `PRIVACY.md`), and the pictures when the app looks different. The commands are `docs:images`,
