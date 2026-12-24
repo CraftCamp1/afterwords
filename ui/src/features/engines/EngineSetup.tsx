@@ -133,7 +133,8 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   const saveAddress = async (address: string) => {
     // Away from a known service: its name and model do not go along.
     const ok = await saveEngine('base_url', { base_url: address, ...(service && { display_name: '', model: '' }) })
-    if (ok) setAnother(false)
+    // The save can resolve before the new status arrives. Keep the custom fields mounted in between.
+    if (ok && (!address || SERVICES.some((s) => s.url === address))) setAnother(false)
     return ok
   }
 
@@ -204,8 +205,6 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   })
   const model = (
     <ModelField
-      // A list, or something half typed, belongs to one service.
-      key={status.base_url}
       status={status}
       error={errors.model ?? null}
       onClear={() => setErrors((old) => ({ ...old, model: undefined }))}
