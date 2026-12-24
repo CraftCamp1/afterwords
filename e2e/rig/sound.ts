@@ -48,11 +48,21 @@ export class PulseSound implements Sound {
   static async start() {
     // Not in the test's folder: the path of a socket may only be about 100 characters long.
     const sound = new PulseSound(mkdtempSync(join(tmpdir(), 'aw-sound-')))
+    try {
+      await sound.#ready()
+    } catch (error) {
+      await sound.stop()
+      throw error
+    }
+    return sound
+  }
+
+  async #ready() {
     let problem = null as Error | null
-    sound.#server.on('error', (error) => (problem = error))
+    this.#server.on('error', (error) => (problem = error))
     for (let tries = 0; ; tries++) {
       try {
-        sound.#pactl('info')
+        this.#pactl('info')
         break
       } catch (error) {
         if (problem) throw new Error('The recording tests need PulseAudio, see e2e/README.md', { cause: problem })
@@ -60,10 +70,9 @@ export class PulseSound implements Sound {
         await new Promise((resolve) => setTimeout(resolve, 100))
       }
     }
-    sound.#headset = sound.#pactl('load-module', 'module-remap-source', 'source_name=headset', 'master=voice.monitor', 'source_properties=device.description=Headset').trim()
-    sound.#pactl('set-default-sink', 'speakers')
-    sound.#pactl('set-default-source', 'headset')
-    return sound
+    this.#headset = this.#pactl('load-module', 'module-remap-source', 'source_name=headset', 'master=voice.monitor', 'source_properties=device.description=Headset').trim()
+    this.#pactl('set-default-sink', 'speakers')
+    this.#pactl('set-default-source', 'headset')
   }
 
   async play(mic: string, system: string) {
@@ -81,9 +90,11 @@ export class PulseSound implements Sound {
   }
 
   async stop() {
-    this.#server.kill()
-    // It still writes in its folder while it ends.
-    if (this.#server.exitCode === null && this.#server.signalCode === null) await once(this.#server, 'exit')
+    // It still writes in its folder while it ends. Without a number it never started.
+    if (this.#server.pid !== undefined && this.#server.exitCode === null && this.#server.signalCode === null) {
+      this.#server.kill()
+      await once(this.#server, 'exit')
+    }
     rmSync(this.#folder, { recursive: true, force: true })
   }
 

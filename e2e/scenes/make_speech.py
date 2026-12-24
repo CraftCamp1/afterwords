@@ -1,10 +1,10 @@
 """Speaks the lines of talk.json with synthetic voices and writes speech/<line>.ogg.
 
 Only needed after a change of talk.json, and then only for the lines that changed: a line sounds a little
-different each time, and the speech model may get a word less. The voices are Piper's, trained on speech that
-was recorded for this and may be used for anything: vctk (109 speakers, CC BY 4.0) and nvcc (ten Norwegian
-voices, CC0). Get both, the .onnx and the .onnx.json, from https://huggingface.co/rhasspy/piper-voices
-(en/en_GB/vctk/medium and no/no_NO/nvcc/medium), then:
+different each time, and the speech model may get a word less. The voices are Piper's; ../README.md says what
+they learned from and its licence. Get vctk (109 English voices) and nvcc (ten Norwegian ones), the .onnx and
+the .onnx.json, from https://huggingface.co/rhasspy/piper-voices (en/en_GB/vctk/medium and
+no/no_NO/nvcc/medium), then:
   uv run --no-project --with piper-tts==1.9.2 --with soundfile --with numpy
     make_speech.py <the folder with them> [<line> ...]
 """

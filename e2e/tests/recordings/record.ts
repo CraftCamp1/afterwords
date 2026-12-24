@@ -2,15 +2,14 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test as base, type App } from '../../rig/app.ts'
-import { judgeLive, judgePeople, judgeTrack, type Said, type Shot, type Written } from '../../rig/judge.ts'
+import { judgeLive, judgePeople, judgeTimes, judgeTrack, type Said, type Shot, type Written } from '../../rig/judge.ts'
 import { E2E, PYTHON } from '../../rig/paths.ts'
 import { PulseSound, type Sound } from '../../rig/sound.ts'
-import { WindowsSound } from '../../rig/windows-sound.ts'
 
 export const test = base.extend<{ sound: Sound }>({
   start: 'empty',
   sound: async ({}, use) => {
-    const sound = process.platform === 'win32' ? new WindowsSound() : await PulseSound.start()
+    const sound = await PulseSound.start()
     await use(sound)
     await sound.stop()
   },
@@ -78,18 +77,18 @@ async function watch(app: App, started: number, seconds: number) {
 }
 
 /** Adds a row to the table on the page of the run on GitHub. */
-function tabulate(result: { scene: string; mic: Track; system: Track; people: { right: number }; live: ReturnType<typeof judgeLive>; readyAfter: number }) {
+function tabulate(result: { scene: string; mic: Track; system: Track; people: { right: number }; live: ReturnType<typeof judgeLive>; readyAfter: number; slow: boolean }) {
   const file = process.env.GITHUB_STEP_SUMMARY
   if (!file) return
   if (!existsSync(file) || statSync(file).size === 0) {
-    const head = ['Meeting', 'Microphone: lost, added', 'Computer: lost, added', 'Right name', 'Live text behind', 'Ready after Stop']
+    const head = ['Meeting', 'Microphone: lost, added', 'Computer: lost, added', 'Right name', 'Live text: microphone, computer', 'Live text behind', 'Ready after Stop']
     appendFileSync(file, `| ${head.join(' | ')} |\n|${' --- |'.repeat(head.length)}\n`)
   }
   const percent = (share: number) => `${Math.round(share * 100)} %`
   const words = ({ lost, added }: Track) => `${percent(lost)}, ${percent(added)}`
-  const { scene, mic, system, people, live, readyAfter } = result
-  const behind = live.middle === undefined ? 'nothing' : `${Math.round(live.middle)} s, at most ${Math.round(live.most!)} s for 9 of 10 words`
-  appendFileSync(file, `| ${[scene, words(mic), words(system), percent(people.right), behind, `${Math.round(readyAfter)} s`].join(' | ')} |\n`)
+  const { scene, mic, system, people, live, readyAfter, slow } = result
+  const behind = live.middle === undefined ? (slow ? 'the computer is too slow' : 'nothing') : `${Math.round(live.middle)} s, at most ${Math.round(live.most!)} s for 9 of 10 words`
+  appendFileSync(file, `| ${[scene, words(mic), words(system), percent(people.right), `${percent(live.mic)}, ${percent(live.system)}`, behind, `${Math.round(readyAfter)} s`].join(' | ')} |\n`)
 }
 
 /** Records one scene from the first to the last word and judges what was written. */
@@ -109,13 +108,17 @@ export async function recordScene(app: App, sound: Sound, name: string) {
   const stopped = Date.now()
   await finished(app, id)
   const lines = await written(app, id)
+  const readyAfter = (Date.now() - stopped) / 1000
   const result = {
     scene: name,
     mic: judgeTrack('mic', scene.said, lines),
     system: judgeTrack('system', scene.said, lines),
     people: judgePeople(scene.said, lines),
+    wrongBy: judgeTimes(scene.said, lines),
     live: judgeLive(scene.said, shots),
-    readyAfter: (Date.now() - stopped) / 1000,
+    readyAfter,
+    // Some of GitHub's machines need longer than the meeting took. There the app leaves the live text out.
+    slow: readyAfter > scene.length,
   }
   tabulate(result)
   console.log(JSON.stringify(result))

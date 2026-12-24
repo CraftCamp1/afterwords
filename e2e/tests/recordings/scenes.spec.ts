@@ -1,39 +1,52 @@
+import type { Track } from '../../rig/judge.ts'
 import { expect, recordScene, test } from './record.ts'
 
-/** How much of what was said may be missing, or be written where nobody said it. The app does about 3 % each. */
+/** How much of what was said may be missing, or be written where nobody said it. The app does up to 4 % each. */
 const WORDS = 0.12
-/** How many of the lines have to carry the name of the one who said them. The app gets 8 to 10 of 10. */
+/** How many of the lines have to carry the name of the one who said them. The app gets nearly all. */
 const PEOPLE = 0.7
-/** Text while recording: the least share of all words, and the most that 9 of 10 of them may be behind. */
-const LIVE_SHOWN = 0.2
+/** The most seconds that a line may stand before or after its time. */
+const TIME_S = 4
+/** Text while recording: the least share of what was said on a track, and the most that 9 of 10 words may be behind. */
+const LIVE_SHOWN = 0.3
 const LIVE_BEHIND_S = 60
 
-for (const name of ['call', 'quiet-microphone', 'one-room', 'norwegian'])
+const BOTH: Track[] = ['mic', 'system']
+interface Expected {
+  /** The tracks that have text while the meeting still goes on, unless the computer is too slow for it. */
+  live: Track[]
+  /** The microphone hears the others too, and the app writes them there as "me": a fault (#155). */
+  echo?: true
+}
+const SCENES: Record<string, Expected> = {
+  call: { live: BOTH },
+  // The app waits two minutes before it decides how much louder a quiet microphone has to be.
+  'quiet-microphone': { live: ['system'] },
+  'one-room': { live: BOTH },
+  // Half a minute of speech is over before the first text comes.
+  norwegian: { live: [] },
+  'mostly-listening': { live: ['system'], echo: true },
+  loudspeakers: { live: BOTH, echo: true },
+  'both-at-once': { live: BOTH, echo: true },
+}
+
+for (const [name, { live: tracks, echo }] of Object.entries(SCENES))
   test(name, async ({ app, sound }) => {
-    const { mic, system, people, live } = await recordScene(app, sound, name)
-    for (const [track, { lost, added, missing, twice }] of Object.entries({ mic, system })) {
+    const { people, live, slow, wrongBy, ...heard } = await recordScene(app, sound, name)
+    for (const track of BOTH) {
+      const { lost, added, missing, twice } = heard[track]
       expect.soft(lost, `lost on ${track}`).toBeLessThan(WORDS)
-      expect.soft(added, `added on ${track}`).toBeLessThan(WORDS)
       expect.soft(missing, `lines missing on ${track}`).toEqual([])
+      if (echo && track === 'mic') {
+        expect.soft(added, '#155 looks repaired for this scene: take its "echo" away').toBeGreaterThan(WORDS)
+        continue
+      }
+      expect.soft(added, `added on ${track}`).toBeLessThan(WORDS)
       expect.soft(twice, `lines written twice on ${track}`).toEqual([])
     }
     expect.soft(people.right, 'lines with the right name').toBeGreaterThan(PEOPLE)
-    // Half a minute of speech in Norwegian is over before the first text comes.
-    if (name === 'norwegian') return
-    expect.soft(live.shown, 'share of the words that stood there before the end').toBeGreaterThan(LIVE_SHOWN)
-    expect.soft(live.most, 'seconds until nine of ten of them stood there').toBeLessThan(LIVE_BEHIND_S)
-  })
-
-for (const name of ['mostly-listening', 'loudspeakers', 'both-at-once'])
-  test(name, async ({ app, sound }) => {
-    const { mic, system } = await recordScene(app, sound, name)
-    for (const [track, { lost, missing }] of Object.entries({ mic, system })) {
-      expect.soft(lost, `lost on ${track}`).toBeLessThan(WORDS)
-      expect.soft(missing, `lines missing on ${track}`).toEqual([])
-    }
-    expect.soft(system.added, 'added on system').toBeLessThan(WORDS)
-    expect.soft(system.twice, 'lines written twice on system').toEqual([])
-    // A fault of the app: what the others say is also written as "me" (#155). The change that repairs it moves
-    // these scenes up to the others.
-    expect.soft(mic.added, '#155 looks repaired for this scene: move it up to the others').toBeGreaterThan(WORDS)
+    expect.soft(wrongBy, 'seconds that a line stands wrong').toBeLessThan(TIME_S)
+    if (slow) return
+    for (const track of tracks) expect.soft(live[track], `live text on ${track}`).toBeGreaterThan(LIVE_SHOWN)
+    if (tracks.length) expect.soft(live.most, 'seconds until nine of ten of the live words stood there').toBeLessThan(LIVE_BEHIND_S)
   })

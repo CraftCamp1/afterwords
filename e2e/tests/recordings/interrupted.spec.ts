@@ -23,7 +23,7 @@ test('what is said during a pause is not written, and the rest is', async ({ app
   await app.page.getByRole('button', { name: 'Pause recording' }).click()
   await wait(said[7]!.end - said[3]!.end)
   await app.page.getByRole('button', { name: 'Resume recording' }).click()
-  await wait(said[10]!.end - said[7]!.end)
+  await wait(said[10]!.end - said[7]!.end + 0.5)
   await stopRecording(app)
   playing.stop()
   await finished(app, id)
@@ -63,7 +63,6 @@ test('a recording of two seconds ends well', async ({ app }) => {
 })
 
 test('when the headset is unplugged, the recording goes on with the other microphone', async ({ app, sound }) => {
-  test.skip(process.platform === 'win32', 'the machines on GitHub have only one microphone')
   const { said, ...scene } = mix(app, 'call')
   const id = await startRecording(app)
   const playing = await sound.play(scene.mic, scene.system)

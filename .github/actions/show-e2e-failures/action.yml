@@ -14,7 +14,7 @@ runs:
         for page in out/results/**/error-context.md; do
           echo "::group::$(basename "$(dirname "$page")")"
           cat "$page"
-          tail -n 100 "$(dirname "$page")"/app/*.log
+          tail -n 100 "$(dirname "$page")/app/service.log" || true
           echo "::endgroup::"
         done
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

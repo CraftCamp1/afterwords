@@ -42,6 +42,14 @@ export function matching(a: string[], b: string[]): [number, number][] {
 
 const share = (part: number, whole: number) => (whole === 0 ? 0 : part / whole)
 
+/** Every word of these lines and when it ends, as if each word took the same time. */
+const spokenWords = (lines: Said[]) =>
+  lines.flatMap((line, index) => {
+    const words = wordsOf(line.text)
+    const each = (line.end - line.start) / words.length
+    return words.map((word, i) => ({ word, index, track: line.track, start: line.start + each * i, end: line.start + each * (i + 1) }))
+  })
+
 /** What became of one line that was said. */
 export interface Heard extends Said {
   /** How many words it has, and how many of them were written on its track. */
@@ -62,15 +70,23 @@ const count = (things: (string | undefined)[]) => {
 /** Finds the lines of one track in what was written there. All at once, so no word is counted for two lines. */
 function find(track: Track, said: Said[], written: Written[]) {
   const lines = said.filter((line) => line.track === track)
-  const spoken = lines.flatMap((line, index) => wordsOf(line.text).map((word) => ({ word, index })))
-  const got = written.filter((line) => line.track === track).flatMap((line) => wordsOf(line.text).map((word) => ({ word, speaker: line.speaker })))
+  const spoken = spokenWords(lines)
+  const got = written
+    .filter((line) => line.track === track)
+    .flatMap((line) => wordsOf(line.text).map((word, i, all) => ({ word, speaker: line.speaker, start: line.start, i, all: all.length })))
   const pairs = matching(spoken.map((w) => w.word), got.map((w) => w.word))
   const heard = lines.map((line, index): Heard => {
     const own = pairs.filter(([a]) => spoken[a]!.index === index)
     return { ...line, words: wordsOf(line.text).length, written: own.length, tag: mostly(count(own.map(([, b]) => got[b]!.speaker))) }
   })
   const used = new Set(pairs.map(([, b]) => b))
-  return { heard, over: got.filter((_, b) => !used.has(b)).map((w) => w.word) }
+  // How much later than it was said each written line stands, when it begins with the right word and most of the rest
+  // is right too: a line that belongs to the other track can share a word by chance.
+  const later = pairs.flatMap(([a, b]) => {
+    const { start, i, all } = got[b]!
+    return i === 0 && pairs.filter(([, other]) => other >= b && other < b + all).length > all / 2 && spoken[a] ? [start - spoken[a].start] : []
+  })
+  return { heard, later, over: got.filter((_, b) => !used.has(b)).map((w) => w.word) }
 }
 
 const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0)
@@ -97,14 +113,26 @@ export function judgeTrack(track: Track, said: Said[], written: Written[]) {
 }
 
 /**
- * Whether each person has a name tag of their own. `right` is the share of lines whose tag is the one its person
- * mostly has, and that nobody else mostly has.
+ * How many seconds the written line that is furthest from its place stands wrong. The recording starts a little before
+ * the scene does, so the place is counted from the line in the middle.
+ */
+export function judgeTimes(said: Said[], written: Written[]) {
+  const later = (['mic', 'system'] as const).flatMap((track) => find(track, said, written).later).sort((x, y) => x - y)
+  const middle = later[Math.floor(later.length / 2)] ?? 0
+  return Math.max(0, ...later.map((seconds) => Math.abs(seconds - middle)))
+}
+
+/**
+ * Whether each person has a name tag of their own, and the person at the microphone the tag "me". `right` is the share
+ * of lines whose tag is the one its person mostly has, and that nobody else mostly has.
  */
 export function judgePeople(said: Said[], written: Written[]) {
   const heard = hear(said, written)
   const own = new Map([...new Set(said.map((line) => line.person))].map((person) => [person, mostly(count(heard.filter((line) => line.person === person).map((line) => line.tag)))]))
   const holders = count([...own.values()])
-  const right = heard.filter((line) => line.tag !== undefined && line.tag === own.get(line.person) && holders.get(line.tag) === 1).length
+  const right = heard.filter(
+    ({ tag, person }) => tag !== undefined && tag === own.get(person) && holders.get(tag) === 1 && (tag === 'me') === (person === 'me'),
+  ).length
   return { tags: new Set(written.map((line) => line.speaker)).size, right: share(right, heard.length), own: Object.fromEntries(own) }
 }
 
@@ -114,12 +142,12 @@ export interface Shot {
   text: string
 }
 
-/** How long after a word was said it stood on the screen, in seconds: for the middle word, and for nine out of ten. */
+/**
+ * The share of what was said on each track that stood on the screen before the end, and how long after a word was said
+ * it stood there, in seconds: for the middle word, and for nine out of ten.
+ */
 export function judgeLive(said: Said[], shots: Shot[]) {
-  const spoken = said.flatMap((line) => {
-    const words = wordsOf(line.text)
-    return words.map((word, i) => ({ word, end: line.start + ((line.end - line.start) * (i + 1)) / words.length }))
-  })
+  const spoken = spokenWords(said)
   const seen = new Map<number, number>()
   let before = ''
   for (const shot of shots) {
@@ -131,5 +159,6 @@ export function judgeLive(said: Said[], shots: Shot[]) {
     }
   }
   const behind = [...seen.values()].sort((x, y) => x - y)
-  return { shown: share(behind.length, spoken.length), middle: behind[Math.floor(behind.length / 2)], most: behind[Math.floor(behind.length * 0.9)] }
+  const shown = (track: Track) => share([...seen.keys()].filter((index) => spoken[index]!.track === track).length, spoken.filter((word) => word.track === track).length)
+  return { mic: shown('mic'), system: shown('system'), middle: behind[Math.floor(behind.length / 2)], most: behind[Math.floor(behind.length * 0.9)] }
 }

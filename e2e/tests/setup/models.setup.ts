@@ -11,7 +11,7 @@ for (const [name, ...command] of [['speech model', 'speech-model'], ['speaker mo
     const data = join(OUT, 'model-download')
     for (const folder of [data, MODELS]) mkdirSync(folder, { recursive: true })
     if (!existsSync(join(data, 'models'))) symlinkSync(MODELS, join(data, 'models'), 'junction')
-    // It stops when nobody holds its input open, so it never goes on after the tests.
+    // The download of the speech model stops when nobody holds its input open, so it never goes on after the tests.
     const download = spawn(PYTHON, ['-m', 'meetingnotes.cli', ...command], {
       env: { ...process.env, MEETINGNOTES_DATA_DIR: data },
       stdio: ['pipe', 'inherit', 'inherit'],
