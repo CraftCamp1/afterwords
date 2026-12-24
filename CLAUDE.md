@@ -26,10 +26,30 @@ anything that touches security or privacy. Show pictures of a bigger look change
 Faults, package updates, small look changes and features Mia has agreed to go into `dev` without asking, once
 the checks are green and a separate review is done.
 
+## How issues are divided
+
+- **Feature:** a parent issue, labelled `feature`. It is something people would see as one thing, too big for
+  one pull request. It says why, what is in it and what is not, without a "Done when" list. Don't build from it:
+  take one of its issues, or split it first. Close it with its last issue.
+- **Issue:** one job and one pull request, with a "Done when" list. Make it a sub-issue of its feature, or let
+  it stand alone. Sub-issues have no sub-issues.
+- **Task:** a checkbox in a "Done when" list, never an issue of its own.
+
+Kinds: `bug`, `enhancement`, `upkeep` (people using the app don't notice it) and `research`. Research ends with
+the answer in a comment on the issue, and needs a pull request only when a file changes. Building what it found
+is a new issue.
+
+Put `idea` on every new feature that Mia has not agreed to, also your own, and don't build it. Take the label off
+only after Mia's yes. If you find no yes, ask, even when the label is missing. Write an idea as one issue, and
+split it after the yes. A milestone is a version and holds only agreed work.
+
+To link a sub-issue, use the `id` that `gh api repos/miapb/afterwords/issues/<number> --jq .id` gives, not the
+number: `gh api -X POST repos/miapb/afterwords/issues/<parent>/sub_issues -F sub_issue_id=<id>`.
+
 ## One job, from start to finish
 
-1. **Issue.** Each job has one, with a "Done when" list that can be checked in the app; add the list when it is
-   missing. Search first. If the issue is unclear, ask before you build. A pure chore needs no issue.
+1. **Issue.** Each job has one, with a "Done when" list that can be checked, in the app where people notice the
+   change; add the list when it is missing. Search first. If the issue is unclear, ask before you build. A pure chore needs no issue.
 2. **Branch** from a fresh `dev`, named `<type>/<issue>-<few-words>`.
 3. **Draft pull request** against `dev` with the first commit, with `Closes #<issue>`. It shows that the job is
    taken, so look at the open ones before you start. Keep one job per pull request, and split a big one.
@@ -43,8 +63,8 @@ the checks are green and a separate review is done.
    a time. The coordinator, the Claude session that hands out the work for Mia, gives the order; without one, ask
    Mia. Merge only when all checks are green, with a merge commit.
 
-Labels: `ready for dev` (waits for its turn), `needs Mia` (waits for an answer or a step from Mia; say which in a
-comment), `handoff` (stopped half-way).
+Labels for the queue: `ready for dev` (waits for its turn), `needs Mia` (waits for an answer or a step from Mia;
+say which in a comment), `handoff` (stopped half-way).
 
 If you stop before the job is done, push the branch, add `handoff`, and comment on the pull request: what is
 done, what is left, the next step, and what to look out for. Whoever continues uses that pull request.
