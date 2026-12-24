@@ -92,6 +92,8 @@ class Segment:
     speaker: str | None = None
     # The stored row's id, set when read from the database; not part of a segment's value.
     id: int | None = field(default=None, compare=False)
+    # When each word was said, as core/word_times.py writes it. None when that is not known.
+    words: str | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
