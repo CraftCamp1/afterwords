@@ -206,6 +206,7 @@ class _Track:
     rate: int = 0
     active: bool = False
     retry_at: float = 0.0
+    lost: bool = False  # not closed yet
     backoff: float = RETRY_FIRST_S
     starved: bool = False
     # (level, when, last sound): replaced as one tuple, so levels() reads it without the lock.
@@ -381,12 +382,6 @@ class Recorder:
 
     def _poll(self, now: float) -> None:
         self._skip_sleep(now)
-        lost = [track for track in self._tracks if not track.active and now >= track.retry_at]
-        if lost:
-            for track in lost:
-                self._open(track, now)
-            # Opening can take a second, and the other track's sound of that time is waiting to be read.
-            now = self._clock()
         target = self._target(now)
         failure: Exception | None = None
         for track in self._tracks:
@@ -410,6 +405,7 @@ class Recorder:
                 # The next poll tries again. The gap becomes silence, so later sound keeps its time.
                 track.starved = True
                 failure = exc
+        self._mend(now)
         self._note_save(self._save_problem_kind() if failure else None, failure)
 
     def _newest_end(self, track: _Track, target: int) -> int:
@@ -469,18 +465,29 @@ class Recorder:
     def _drain(self, now: float) -> None:
         # Paused time is cut from both tracks: whatever arrives meanwhile is discarded.
         for track in self._tracks:
-            if not track.active and now >= track.retry_at:
-                self._open(track, now)
             if track.active:
                 self._read(track, now)
+        self._mend(now)
+
+    def _mend(self, now: float) -> None:
+        """Closes a device that was lost, and opens it again when it is time. Both can take a second, so
+        they come after the reading: the other device's sound of that time belongs to the next poll."""
+        for track in self._tracks:
+            if track.active:
+                continue
+            if track.lost:
+                self._close_source(track)
+                track.lost = False
+            elif now >= track.retry_at:
+                self._open(track, now)
 
     def _read(self, track: _Track, now: float) -> np.ndarray | None:
         try:
             return track.source.read()
         except Exception as exc:
             log.warning("%s source lost (%s), retrying", track.name, type(exc).__name__)
-            self._close_source(track)
             track.active = False
+            track.lost = True
             track.backoff = RETRY_FIRST_S
             track.retry_at = now + track.backoff
             return None

@@ -12850,6 +12850,12 @@
             "minimum": 4096.0,
             "title": "Context Tokens",
             "description": "openai and ollama"
+          },
+          "declined_model": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Declined Model",
+            "description": "claude_api only: the offered model that is not to be offered again"
           }
         },
         "additionalProperties": false,
@@ -13033,6 +13039,17 @@
             ],
             "title": "Included",
             "description": "False: this app does not include the engine, so it cannot be set up here"
+          },
+          "offer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelOffer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A newer model at the same price per token, for the person to take (model) or refuse (declined_model); null when there is none, it was refused, or the engine cannot be used"
           }
         },
         "type": "object",
@@ -14560,6 +14577,31 @@
           "name"
         ],
         "title": "MentionedLabel"
+      },
+      "ModelOffer": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "The newer model, as the value for the engine's model setting"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "current_name": {
+            "type": "string",
+            "title": "Current Name",
+            "description": "The name of the model in use"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "name",
+          "current_name"
+        ],
+        "title": "ModelOffer"
       },
       "ModelUsage": {
         "properties": {

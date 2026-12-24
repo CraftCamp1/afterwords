@@ -2673,7 +2673,7 @@ def create_app(
                 [{"loc": ("body", f), "msg": "This engine has no such setting.", "type": "value_error"}
                  for f in wrong]
             )
-        updates = {allowed[field]: value for field, value in changes.items()}
+        updates = engine_status.setting_updates(name, changes)
         if "openai_base_url" in updates:
             try:
                 engine_keys.forget_moved_key(deps.settings, dataclasses.replace(deps.settings, **updates))

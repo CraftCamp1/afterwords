@@ -8,6 +8,9 @@ export const DIST = process.env.E2E_UI ?? join(REPO, 'ui', 'dist')
 /** A data folder with the invented meetings of seed.py; every test gets a copy. */
 export const SEEDED = join(OUT, 'seeded')
 
+/** The speaker models, which the app downloads once; all tests share them. */
+export const MODELS = join(OUT, 'models')
+
 /** The Python of the service's own environment (`uv sync` in service/). */
 export const PYTHON = join(REPO, 'service', '.venv', ...(process.platform === 'win32' ? ['Scripts', 'python.exe'] : ['bin', 'python']))
 
