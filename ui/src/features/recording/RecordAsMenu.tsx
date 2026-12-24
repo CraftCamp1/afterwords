@@ -5,13 +5,15 @@ import { Menu, type MenuItem } from '../../components/Menu'
 
 interface Props {
   buttonClassName: string
+  /** Around the button and its menu. */
+  className?: string
   alignEnd: boolean
   disabled: boolean
   onStart: (how: RecordAs) => void
 }
 
 /** Starts a recording in a series, which brings its type, or as one type of meeting. */
-export function RecordAsMenu({ buttonClassName, alignEnd, disabled, onStart }: Props) {
+export function RecordAsMenu({ buttonClassName, className, alignEnd, disabled, onStart }: Props) {
   const types = useMeetingTypes().data ?? []
   const series = useSeries().data ?? []
   const typeLabel = (id: number | null) => (types.find((t) => t.id === id) ?? types[0])?.label
@@ -37,6 +39,7 @@ export function RecordAsMenu({ buttonClassName, alignEnd, disabled, onStart }: P
     <Menu
       label="Record as"
       buttonLabel="Choose a type or series to record"
+      className={className}
       buttonClassName={buttonClassName}
       button={<Icon name="chevron" size={12} />}
       align={alignEnd ? 'end' : 'start'}

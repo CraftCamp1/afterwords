@@ -9,7 +9,7 @@ from fakes import FakeEngine
 from meetingnotes import decisions, meeting_types, pipeline, standups, store
 from meetingnotes.core import action_items, standup
 from meetingnotes.core import decisions as decision_text
-from meetingnotes.core.prompts import MEETING_TYPES, STANDUP_TYPE
+from meetingnotes.core.prompts import GENERAL_TYPE, MEETING_TYPES, STANDUP_TYPE
 from test_api import client_for
 from test_pipeline import make_ctx, make_meeting, run_until_summary
 
@@ -71,6 +71,27 @@ def test_the_summary_follows_the_meeting_then_its_summary_then_the_series(conn, 
     assert types() == (status, retro)
     summarize(conn, meeting, engine)
     assert prompts[status] in [system for system, _ in engine.calls] and types() == (status, status)
+
+
+def test_a_summary_is_kept_when_its_type_is_deleted_while_it_is_written(conn, tmp_path):
+    store.seed_templates(conn)
+    general = meeting_types.built_in_id(conn, GENERAL_TYPE)
+    board = meeting_types.create(conn, "Board", "Write about the board.").id
+    meeting = make_meeting(conn, tmp_path / "a")
+    summarize(conn, meeting, FakeEngine(reply=SUMMARY))
+    store.update_meeting(conn, meeting.id, type_id=board)
+
+    class DeletesTheType(FakeEngine):
+        def complete(self, **kwargs):
+            if any(t.id == board for t in store.list_templates(conn)):
+                meeting_types.delete(conn, board)
+            return super().complete(**kwargs)
+
+    summarize(conn, meeting, DeletesTheType(reply="## Summary\nThe board met."))
+    latest = store.latest_summary(conn, meeting.id)
+    assert latest.body_markdown == "## Summary\nThe board met." and latest.template_id is None
+    # It has no type any more, and does not borrow that of the version before it.
+    assert meeting_types.in_use(conn, [meeting.id])[meeting.id] == meeting_types.TypeInUse(general, None)
 
 
 def test_an_odd_meeting_in_a_standup_series_is_not_searched_for_updates(conn, tmp_path):

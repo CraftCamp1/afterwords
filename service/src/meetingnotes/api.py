@@ -379,10 +379,6 @@ def _settings(settings: Settings, conn: sqlite3.Connection) -> m.SettingsOut:
     return m.SettingsOut.model_validate(values)
 
 
-# The writer of a summary version the person edited; no engine has this name.
-EDITED_ENGINE = "edited"
-
-
 def _summary(conn: sqlite3.Connection, summary: models.Summary) -> m.Summary:
     # Only when the items were taken from this very summary can they stand in for its section.
     taken = store.action_items_taken_from(conn, summary.meeting_id) == summary.id
@@ -1825,12 +1821,12 @@ def create_app(
             raise HTTPException(404, f"meeting {meeting_id} has no summary yet")
         if latest.id != body.base_id:
             raise HTTPException(409, "the summary has a newer version; open it and edit that one")
-        if latest.engine == EDITED_ENGINE:
+        if latest.engine == store.EDITED_ENGINE:
             return _summary(conn(), store.rewrite_summary(conn(), latest, body.body_markdown))
         summary = store.add_summary(
             conn(),
             meeting_id,
-            engine=EDITED_ENGINE,
+            engine=store.EDITED_ENGINE,
             model="",
             template_id=None,
             body_markdown=body.body_markdown,

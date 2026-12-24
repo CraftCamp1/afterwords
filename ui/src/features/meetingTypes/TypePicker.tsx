@@ -31,7 +31,10 @@ export function TypePicker({ meeting }: { meeting: Meeting }) {
     items.push({
       key: 'series',
       label: `Use ${current.label} for ${series.name} from now on`,
-      hint: 'Meetings that already have a summary keep their type',
+      hint:
+        series.kind === 'standup'
+          ? 'It leaves the standup log. What is logged is kept, and comes back with the Standup type.'
+          : 'Meetings that already have a summary keep their type',
       onSelect: () => setSeries.mutate({ id: series.id, type_id: current.id }),
     })
   }

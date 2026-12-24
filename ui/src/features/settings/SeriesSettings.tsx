@@ -45,6 +45,12 @@ export function SeriesSettings() {
           ))}
         </ul>
       )}
+      {series.data?.some((s) => s.kind === 'standup') && (
+        <p className={styles.hint}>
+          A series leaves the standup log when it gets another type than Standup. What is logged is kept, and comes
+          back with the Standup type.
+        </p>
+      )}
       {series.data?.length === 0 && <p className={styles.hint}>No series yet.</p>}
     </section>
   )
