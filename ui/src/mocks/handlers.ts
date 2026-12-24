@@ -485,9 +485,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   }
 
   const LIVE_LINES: [atS: number, track: 'mic' | 'system', text: string][] = [
-    [5, 'mic', 'Hei, da er vi i gang. Vi tar kapasiteten først.'],
-    [9, 'system', 'Vi har to servere som er nesten fulle, så vi bør flytte noe før jul.'],
-    [13, 'mic', 'Da setter vi av mandag til det.'],
+    [5, 'mic', 'Hi, let us start. We take the capacity first.'],
+    [9, 'system', 'Two of our servers are almost full, so we should move something this week.'],
+    [13, 'mic', 'Then we set aside Monday for it.'],
   ]
 
   /** As the service: lines come while the recording runs, a little behind. */
