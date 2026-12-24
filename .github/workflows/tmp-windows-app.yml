@@ -33,7 +33,7 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.14"
       - run: pip install --quiet uv==0.12.7
       - run: npm ci
         working-directory: ui
@@ -67,7 +67,8 @@ jobs:
             run: --project=recordings --grep "mostly-listening|loudspeakers|both-at-once"
             sound: true
           - name: interrupted
-            run: --project=recordings --grep interrupted
+            # All that the two above leave.
+            run: --project=recordings --grep-invert "call|quiet-microphone|norwegian|one-room|mostly-listening|loudspeakers|both-at-once"
             sound: true
           - name: update
             run: --project=update
@@ -102,7 +103,7 @@ jobs:
           echo "E2E_UPDATE=$(cygpath -w "$PWD"/installer/*-setup.exe)" >> "$GITHUB_ENV"
           gh release download --dir last --pattern '*-setup.exe' --pattern SHA256SUMS.txt
           (cd last && sha256sum --ignore-missing -c SHA256SUMS.txt)
-          npm ci --prefix packaging/signer
+          npm ci --ignore-scripts --prefix packaging/signer
       - name: Install the app
         shell: pwsh
         run: e2e/windows/install.ps1 (Get-Item ${{ matrix.name == 'update' && 'last' || 'installer' }}/*-setup.exe)
