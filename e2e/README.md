@@ -38,6 +38,7 @@ and the pictures are in the run's `e2e-report`.
 | `action-items.spec.ts` | Tick, filter, owners |
 | `side-menu.spec.ts` | Search, tags, width, long lists |
 | `summary-faults.spec.ts` | The summary service refuses, stops half-way or is not there |
+| `no-network.spec.ts` | The PC loses its network: a meeting opens, a change is saved |
 | `backup.spec.ts`, `export.spec.ts` | Back up and restore, export |
 | `pages.spec.ts` | Every page, light and dark, wide and narrow: contrast and names for screen readers (WCAG A and AA), nothing wider than the window, no text without room |
 
