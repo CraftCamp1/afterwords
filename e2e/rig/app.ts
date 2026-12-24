@@ -163,9 +163,12 @@ export const test = base.extend<{ start: Start; app: App }, { ui: { origin: stri
     const summaries = await SummaryService.start()
     const app = await App.start(page, folder, ui.origin, summaries, start)
     await use(app)
-    await keepLog(app, testInfo)
-    await app.stop()
-    summaries.stop()
+    try {
+      await app.stop()
+    } finally {
+      await keepLog(app, testInfo)
+      summaries.stop()
+    }
     expect(seen, 'errors in the page').toEqual([])
     expect(app.log, 'the service had an error that it did not expect').not.toContain('Traceback')
   },

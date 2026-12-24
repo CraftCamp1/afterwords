@@ -17,7 +17,7 @@ const PLACES: [place: string, words: string][] = [
 
 /** Waits until a page stands still: it has its content, and nothing moves or fades any more. */
 async function settled(page: Page) {
-  await expect(page.getByRole('status').filter({ hasText: /^Loading/ })).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: /^(Loading|Checking)/ })).toHaveCount(0)
   await page.evaluate(async () => {
     const moving = document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
     await Promise.all(moving.map((a) => a.finished.catch(() => undefined)))
@@ -39,7 +39,7 @@ function squeezed(page: Page) {
 
 async function check(page: Page, name: string) {
   await settled(page)
-  await expect.soft(page.getByText(/could not (be )?load/i), name).toHaveCount(0)
+  await expect.soft(page.getByRole('main').getByRole('alert'), name).toHaveCount(0)
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   const found = violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
   expect.soft(found, name).toEqual([])

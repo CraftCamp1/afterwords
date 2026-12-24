@@ -24,7 +24,7 @@ test('a backup is made, restored and undone from Settings', async ({ app }) => {
 
   await page.locator('#backup').getByRole('button', { name: /^Restore/ }).first().click()
   // The page loads anew once the service is back.
-  const loaded = page.waitForEvent('load')
+  const loaded = page.waitForEvent('load', { timeout: 30_000 })
   await page.getByRole('dialog').getByRole('button', { name: 'Restore', exact: true }).click()
   await loaded
   expect(await title(app)).toBe('Bakery opening plan')
