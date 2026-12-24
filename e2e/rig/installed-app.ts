@@ -74,6 +74,7 @@ export class InstalledApp extends App {
       await app.open()
     } catch (error) {
       if (appProcesses().includes(app.process)) app.#kill()
+      writeFileSync(join(folder, 'service.log'), app.log)
       throw error
     }
     return app

@@ -12,7 +12,7 @@ service, so nothing costs money or leaves the PC.
 Once, and again when `service/uv.lock` or a `package-lock.json` changes:
 
 ```
-cd service && uv sync --frozen --extra audio --extra transcribe --extra openvino --extra claude-api --extra secrets
+cd service && uv sync --frozen --extra audio --extra openvino --extra claude-api --extra secrets
 cd ../ui && npm ci
 cd ../e2e && npm ci && npx playwright install chromium
 ```

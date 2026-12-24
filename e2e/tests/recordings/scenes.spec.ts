@@ -48,7 +48,7 @@ for (const [name, { live: tracks, echo }] of Object.entries(SCENES))
     expect.soft(people.own.me, 'the name of the person at the microphone').toBe('me')
     expect.soft(wrongBy, 'seconds that a line stands wrong').toBeLessThan(TIME_S)
     // The app only gives up on live text in meetings this short when something breaks.
-    expect.soft(liveState, 'live text').not.toBe('ended')
+    expect.soft(['starting', 'on'], 'live text').toContain(liveState)
     if (slow) return
     for (const track of tracks) expect.soft(live[track], `live text on ${track}`).toBeGreaterThan(LIVE_SHOWN)
     if (tracks.length) expect.soft(live.most, 'seconds until nine of ten of the live words stood there').toBeLessThan(LIVE_BEHIND_S)

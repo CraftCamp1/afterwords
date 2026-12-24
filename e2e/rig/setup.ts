@@ -8,6 +8,6 @@ export default function setup() {
     if (!process.env.GITHUB_ACTIONS) throw new Error('The installed app is only tested on a GitHub machine: Actions > Installed Windows app')
     return need(PYTHON, 'E2E_INSTALLED is not the folder of an installed AfterWords')
   }
-  need(PYTHON, 'run "uv sync --frozen --extra transcribe --extra openvino --extra claude-api --extra secrets" in service/')
+  need(PYTHON, 'run "uv sync --frozen --extra openvino --extra claude-api --extra secrets" in service/')
   need(join(DIST, 'index.html'), 'run "npm ci" and "npm run build" in ui/')
 }
