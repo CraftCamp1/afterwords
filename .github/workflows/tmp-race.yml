@@ -27,7 +27,7 @@ jobs:
         run: cp tmp-race/wasapi_fixed.txt service/src/meetingnotes/recorder/wasapi.py
       - shell: bash
         working-directory: service
-        run: uv run --locked --no-dev python -u ../tmp-race/race.py
+        run: uv run --frozen --no-dev --extra audio --extra transcribe --extra openvino python -u ../tmp-race/race.py
   cpu:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -47,4 +47,4 @@ jobs:
         working-directory: service
         env:
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
-        run: uv run --locked --no-dev python -u ../tmp-race/cpu.py
+        run: uv run --frozen --no-dev --extra audio --extra transcribe --extra openvino python -u ../tmp-race/cpu.py
