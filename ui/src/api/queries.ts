@@ -1031,6 +1031,8 @@ export function usePlaySpeakerClip(id: number) {
 export function useRenameSpeaker(id: number) {
   const queryClient = useQueryClient()
   return useMutation({
+    // One at a time, so that a name corrected at once is not overtaken by the first one.
+    scope: { id: `speakers-${String(id)}` },
     mutationFn: ({ label, displayName }: { label: string; displayName: string | null }) =>
       api((c) =>
         c.PUT('/meetings/{meeting_id}/speakers/{label}', {
