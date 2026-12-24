@@ -12,15 +12,14 @@ runs:
         PACKAGES: ${{ inputs.packages }}
       run: |
         read -ra packages <<< "$PACKAGES"
-        # The first server that GitHub's machines ask, Microsoft's, took up to 27 minutes instead of 20 seconds (#198).
-        # What was fetched by then is kept.
+        # The server that the machine asks first, one near it, took up to 27 minutes instead of 20 seconds (#198).
         fetch() {
           sudo timeout "$1" apt-get update -qq &&
             sudo timeout "$1" apt-get install -y -qq --download-only "${packages[@]}" > /dev/null
         }
         if ! fetch 90; then
           echo "::notice::The nearest server for Ubuntu's packages is slow, so the next one is asked"
-          sudo sed -i /azure/d /etc/apt/apt-mirrors.txt
+          sudo sed -i '/priority:1$/d' /etc/apt/apt-mirrors.txt
           fetch 600
         fi
         sudo apt-get install -y -qq "${packages[@]}" > /dev/null
