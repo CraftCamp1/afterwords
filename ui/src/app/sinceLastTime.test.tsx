@@ -103,6 +103,17 @@ describe('since last time', () => {
     expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveFocus()
   })
 
+  it('shows three meetings with decisions and the rest on demand', async () => {
+    const { server, user } = renderApp('#/meetings/1', inSeries)
+    const earlier = [21, 22, 23, 24].map((id) => ({ meeting_id: id, title: 'Earlier', started_at: '2026-11-20T09:00:00Z', to_decide: 1 }))
+    server.use(http.get(`${MOCK_CONNECTION.baseUrl}/meetings/1/earlier`, () => HttpResponse.json(earlier)))
+    await user.click(await screen.findByRole('button', { name: /^Since last time4 decisions/ }))
+    const list = within(screen.getByRole('list', { name: 'Decisions to go through in earlier meetings' }))
+    expect(list.getAllByRole('link')).toHaveLength(3)
+    await user.click(screen.getByRole('button', { name: 'Show all' }))
+    expect(list.getAllByRole('link')).toHaveLength(4)
+  })
+
   it('says when it could not be loaded, and tries again', async () => {
     const { server, user } = renderApp('#/meetings/1', inSeries)
     let failing = true

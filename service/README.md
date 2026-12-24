@@ -632,7 +632,8 @@ this PC only sees decisions whose every version came from a meeting that an engi
 already summarised or compared; for the rest, and whenever the engine gave no usable answer, shared
 words decide as before. A meeting put in a series after its summary gets the word matching until its
 summary is redone. Lines of a meeting without a series are listed too, and `GET /decisions/pending`
-lists the newest meetings with lines nobody answered. `POST /series/{id}/decisions` adds a decision by
+lists the newest meetings with lines nobody answered. `GET /meetings/{id}/earlier` lists the meetings held
+before one in its series, newest first, with how many such lines the newest 30 have. `POST /series/{id}/decisions` adds a decision by
 hand, with no meeting behind it. `POST /meetings/{id}/decisions` adds a version (a new decision, or
 the next version of one in the same series),
 `PUT /meetings/{id}/decisions/found` sets a line aside as the same as before or not a decision, and
