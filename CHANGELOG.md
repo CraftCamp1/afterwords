@@ -42,6 +42,8 @@ What changed in each release of AfterWords, newest first. The format follows
 - **New recording** has an arrow that records the next meeting straight into a series.
 - Settings > **Series** renames and deletes meeting series. Deleting one keeps its meetings; its decision
   log goes with it, and the question says how many decisions that is.
+- **From an audio file** also takes M4A and MP4: a recording from an iPhone or Android phone, or a call that
+  was saved as a film. Windows decodes them itself; on Linux the program ffmpeg has to be installed.
 - A test version for Linux: one file (AppImage) to download and open, for systems as new as Ubuntu 24.04.
   It records through PipeWire or PulseAudio and updates itself like the Windows app.
 
