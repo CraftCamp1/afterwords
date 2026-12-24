@@ -121,6 +121,10 @@ def _kind(conn: sqlite3.Connection, type_id: int | None) -> SeriesKind:
     return "standup" if type_id is not None and meeting_types.is_standup(conn, type_id) else "other"
 
 
+def series_made(conn: sqlite3.Connection, series_id: int) -> str:
+    return conn.execute("SELECT created_at FROM series WHERE id = ?", (series_id,)).fetchone()[0]
+
+
 def create_series(conn: sqlite3.Connection, name: str, type_id: int | None = None) -> Series:
     if type_id is not None:
         meeting_types.check(conn, type_id)

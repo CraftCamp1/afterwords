@@ -99,7 +99,7 @@ function SeriesRow({ series, rename, setType }: RowProps) {
             <Button
               variant="danger"
               disabled={remove.isPending}
-              onClick={() => remove.mutate(series.id, { onSuccess: () => setConfirm(false) })}
+              onClick={() => remove.mutate({ id: series.id, with_decisions: series.decisions > 0 }, { onSuccess: () => setConfirm(false) })}
             >
               Delete series
             </Button>
