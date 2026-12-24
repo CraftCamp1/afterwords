@@ -5,6 +5,7 @@ import shutil
 import socket
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -380,6 +381,26 @@ def test_serve_shuts_down_when_stdin_closes_with_the_flag(deps, monkeypatch):
     stdin = io.StringIO("ignored\n")
     api.serve(deps, out=io.StringIO(), stdin=stdin, exit_on_stdin_eof=True, run=fake_run)
     assert seen["exit"] is True
+
+
+def test_every_answer_closes_its_connection_once_the_service_is_stopping(deps):
+    app = api.create_app(deps, TOKEN, allowed_origins=["http://tauri.localhost"], run_jobs=False)
+    app.state.server = SimpleNamespace(should_exit=False)
+    preflight = {"Origin": "http://tauri.localhost", "Access-Control-Request-Method": "GET"}
+
+    def connections(client):
+        answers = [
+            client.get("/health"),
+            client.get("/health", headers={"Authorization": ""}),
+            client.options("/health", headers=preflight),
+        ]
+        assert [a.status_code for a in answers] == [200, 401, 200]
+        return [a.headers.get("connection") for a in answers]
+
+    with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as client:
+        assert connections(client) == [None, None, None]
+        app.state.server.should_exit = True
+        assert connections(client) == ["close", "close", "close"]
 
 
 def test_serve_ignores_stdin_without_the_flag(deps, monkeypatch):
