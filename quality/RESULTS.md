@@ -11,7 +11,7 @@ of the person alone.
 
 | | Before | With the call taken out |
 | --- | --- | --- |
-| Words of the others written as the person's | 506 | 15 |
+| Words of the others written as the person's | 506 | 12 |
 | The person's words wrong while both talk | 54.7 % | 13.8 % |
 
 Most devices leave nothing of the others. The rest have a loudspeaker that distorts, or a delay that
