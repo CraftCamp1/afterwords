@@ -48,19 +48,19 @@ describe('the transcript while recording', () => {
     expect(await within(drawer).findByText(/^The transcript appears here while you record/, undefined, WAIT)).toBeInTheDocument()
     if (!db.recording) throw new Error('not recording')
     db.recording.startedAt -= 10_000
-    expect(await within(drawer).findByText(/to servere som er nesten fulle/, undefined, WAIT)).toBeInTheDocument()
+    expect(await within(drawer).findByText(/servers are almost full/, undefined, WAIT)).toBeInTheDocument()
     expect(within(drawer).getByText(/^Live, about half a minute behind/)).toBeInTheDocument()
-    expect(within(drawer).queryByText(/servere/)?.closest('li')).toHaveTextContent('others')
+    expect(within(drawer).queryByText(/servers/)?.closest('li')).toHaveTextContent('others')
   })
 
   it('says when the PC did not keep up, and keeps what was written', async () => {
     const { db, drawer } = await record()
     if (!db.recording) throw new Error('not recording')
     db.recording.startedAt -= 6000
-    await within(drawer).findByText(/Vi tar kapasiteten først/, undefined, WAIT)
+    await within(drawer).findByText(/We take the capacity first/, undefined, WAIT)
     db.recording.liveEnded = true
     expect(await within(drawer).findByText(/^This PC could not keep up/, undefined, WAIT)).toBeInTheDocument()
-    expect(within(drawer).getByText(/Vi tar kapasiteten først/)).toBeInTheDocument()
+    expect(within(drawer).getByText(/We take the capacity first/)).toBeInTheDocument()
   })
 
   it('waits until the recording ends when it is turned off', async () => {

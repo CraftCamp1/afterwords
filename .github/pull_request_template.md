@@ -8,4 +8,4 @@
 
 - [ ] The checks in `CONTRIBUTING.md` pass for the parts I changed
 - [ ] No real meeting content, recordings or keys in the code, tests or screenshots
-- [ ] `CHANGELOG.md` updated, if the change is user-facing
+- [ ] A file in `changelog.d/`, if the change is user-facing
