@@ -54,11 +54,13 @@ not part of a pull request. GitHub runs them at night when dev has changed. For 
 transcription, the live transcript or the names of the voices, run them for your branch from **Actions > Test
 recordings > Run workflow**. The table on the run's page shows for every meeting how many words were lost or added, how
 many lines have the right name, how long the live text took and how long the rest took after Stop.
+GitHub's computers are too slow to show the newest words with the app's own speech model, so one test checks that part
+with a small, quick and less exact model (`rig/small-model.ts`).
 
 On Linux you can also run them yourself. They start a PulseAudio server of their own, so nothing is heard and nothing of
 your PC is recorded. Most desktops have PipeWire, and installing `pulseaudio` there can replace it: use a container or
-a virtual machine with `pulseaudio` and `pulseaudio-utils`. The first time downloads the speech model
-(about 800 MB) to where AfterWords would look for it too, `~/.cache/huggingface/hub`.
+a virtual machine with `pulseaudio` and `pulseaudio-utils`. The first time downloads the speech models
+(about 900 MB) to where AfterWords would look for it too, `~/.cache/huggingface/hub`.
 
 ```
 npm run test:recordings              # all of them, about 23 minutes
