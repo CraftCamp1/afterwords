@@ -6,7 +6,7 @@ change terminates it, which also closes the other source's stream; that source t
 and reopens a moment later (the recorder pads the gap with silence).
 
 PortAudio is not thread-safe either: starting, opening or ending it in two threads at once ends the whole
-process. Each request for the device list runs in a thread of its own, so the lists and the sources take turns.
+process. Each request for the device list runs in a thread of its own, so lists and sources take turns.
 """
 import ctypes
 import logging
