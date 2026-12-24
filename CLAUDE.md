@@ -1,0 +1,60 @@
+# Working on AfterWords
+
+AfterWords records, transcribes and summarizes meetings on the user's own PC: a Python service (`service/`), a
+React interface in a Tauri shell (`ui/`), and a Windows installer and Linux AppImage (`packaging/`). Mia
+(`miapb`) maintains it. This repository is public.
+
+`CONTRIBUTING.md` has the checks, the branch names and the commit style. Follow it. This page has what an AI
+agent needs besides.
+
+## Never
+
+- Force-close a running AfterWords on someone's PC. That can damage its database. Close it the
+  normal way (Quit), and use a scratch `MEETINGNOTES_DATA_DIR` for your own tests.
+- Put real meeting text, recordings, names from meetings or keys in code, tests, pictures, issues or pull
+  requests. Test data is invented.
+- Write about a security hole in an issue, a pull request or a commit before it is fixed in a release. Tell
+  Mia, or report it privately as `SECURITY.md` says.
+- Skip, disable or loosen a test or a check to get green.
+- Run `packaging/test_installer.mjs` on a PC that is in use: it deletes AfterWords and its data.
+
+## Mia decides
+
+Ask before: a merge to `main` or a release, a new feature, a bigger redesign, anything that costs money, and
+anything that touches security or privacy. Show pictures of a bigger look change first.
+
+Faults, package updates, small look changes and features Mia has agreed to go into `dev` without asking, once
+the checks are green and a separate review is done.
+
+## One job, from start to finish
+
+1. **Issue.** Each job has one, with a "Done when" list that can be checked in the app; add the list when it is
+   missing. Search first. If the issue is unclear, ask before you build. A pure chore needs no issue.
+2. **Branch** from a fresh `dev`, named `<type>/<issue>-<few-words>`.
+3. **Draft pull request** against `dev` with the first commit, with `Closes #<issue>`. It shows that the job is
+   taken, so look at the open ones before you start. Keep one job per pull request, and split a big one.
+4. **Build** what the issue says and nothing else. A fault you find on the way gets its own issue. Write a test
+   that fails without the change.
+5. **Check** with the commands in `CONTRIBUTING.md` for the parts you changed, and add a file in
+   `changelog.d/` when people using the app will notice the change.
+6. **Review** by the `reviewer` agent, before you mark the pull request ready. Fix each "must fix". After three
+   rounds, stop: the issue is unclear, so say what is open and ask.
+7. **Ready.** Mark the pull request ready and add the label `ready for dev`. Pull requests go into `dev` one at
+   a time. The coordinator, the Claude session that hands out the work for Mia, gives the order; without one, ask
+   Mia. Merge only when all checks are green, with a merge commit.
+
+Labels: `ready for dev` (waits for its turn), `needs Mia` (waits for an answer or a step from Mia; say which in a
+comment), `handoff` (stopped half-way).
+
+If you stop before the job is done, push the branch, add `handoff`, and comment on the pull request: what is
+done, what is left, the next step, and what to look out for. Whoever continues uses that pull request.
+
+## Easy to get wrong
+
+- **API:** after a change, run `uv run meetingnotes openapi --out openapi.json` in `service/`, then
+  `npm run api:types` in `ui/`. When `dev` brings conflicts in those files, generate them again.
+- **Database:** migrations are numbered files in `service/src/meetingnotes/db/migrations/`. Take the next free
+  number again when it is your turn for `dev`, and never change one that has been released.
+- **Guide:** after a change to `GUIDE.md` or `site/index.html`, run `npm run site:guide` in `ui/`.
+- **Two systems:** the app runs on Windows and Linux. Paths, sound and the password store differ.
+- **Words in the app** are plain and short, and say what the person can do next.
