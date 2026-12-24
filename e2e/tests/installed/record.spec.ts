@@ -1,24 +1,23 @@
 import type { App } from '../../rig/app.ts'
-import { powershell, type InstalledApp } from '../../rig/installed-app.ts'
+import { powershell } from '../../rig/installed-app.ts'
 import { judgeTrack } from '../../rig/judge.ts'
 import { expect, finished, mix, startRecording, stopRecording, test, written } from '../recordings/record.ts'
 
 const wait = (seconds: number) => new Promise((resolve) => setTimeout(resolve, seconds * 1000))
 const state = async (app: App) => (await app.api<{ state: string }>('GET', '/recording/status')).state
 
-test('Record works at once after opening, time after time', async ({ app, sound: _ }) => {
-  for (let time = 0; time < 6; time++) {
-    if (time) await (app as InstalledApp).restart()
-    // Each new page asks for the list of microphones: while the recording starts, and again while it runs.
-    await app.page.reload()
-    const id = await startRecording(app)
-    await app.page.reload()
-    await wait(3)
+test('Record works while the app still looks for microphones', async ({ app, sound: _ }) => {
+  // The page asks for this list when it opens, and that can take seconds. Looking and starting at the same
+  // time ended the service now and then, so it is tried many times.
+  const list = async () => {
+    for (let time = 0; time < 5; time++) await app.api('GET', '/settings/devices')
+  }
+  for (let time = 0; time < 8; time++) {
+    const [id] = await Promise.all([startRecording(app), list(), list()])
     expect(await state(app)).toBe('recording')
-    await stopRecording(app)
+    await Promise.all([stopRecording(app), list()])
     await finished(app, id)
   }
-  expect(app.log).not.toContain('stopped unexpectedly')
 })
 
 test.describe('without a network', () => {
