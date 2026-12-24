@@ -22,6 +22,7 @@ the packages that `ui/README.md` lists. The parts and how to run them:
 | Local service (Python) | `service/` | `service/README.md` |
 | Interface and desktop shell (React, Tauri) | `ui/` | `ui/README.md` |
 | Windows installer and Linux AppImage | `packaging/` | `packaging/README.md` |
+| Tests that use the whole app | `e2e/` | `e2e/README.md` |
 
 `npm run dev:mock` in `ui/` runs the interface with sample data and no service, which is enough for
 most interface changes.
@@ -45,6 +46,11 @@ cargo test --locked
 uv sync --frozen --extra audio --extra transcribe --extra openvino --extra claude-api --extra secrets
 uv run --frozen ruff check src tests
 uv run --frozen pytest -q
+
+# e2e/, for any change of ui/ or service/, after "npm run build" in ui/
+npm ci
+npm run typecheck
+npm test
 ```
 
 Add or change tests with the code. If you change the service's API, update `service/openapi.json`
