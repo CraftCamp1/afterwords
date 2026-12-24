@@ -78,10 +78,7 @@ const asInstalled = common.extend<{ app: App }>({
     mkdirSync(folder, { recursive: true })
     const app = await InstalledApp.start(folder, summaries, start, env, { viewport, colorScheme }, (page) => watch(page, faults))
     try {
-      await run(app, faults, async (given) => {
-        await use(given)
-        if (testInfo.status !== testInfo.expectedStatus) await app.picture(testInfo.outputPath('window.png'))
-      })
+      await run(app, faults, use)
     } finally {
       writeFileSync(join(folder, 'service.log'), app.log)
     }

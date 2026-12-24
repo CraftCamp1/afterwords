@@ -158,7 +158,7 @@ export class InstalledApp extends App {
   async stop() {
     if (!appProcesses().includes(this.#process)) return
     // The keys are in the password store of Windows, which the next test uses too.
-    for (const name of ['openai', 'claude-api']) await this.api('DELETE', `/engines/${name}/key`)
+    for (const name of ['openai', 'claude_api']) await this.api('DELETE', `/engines/${name}/key`)
     await this.quit()
   }
 
@@ -182,11 +182,6 @@ export class InstalledApp extends App {
   /** What a person does outside the page, see windows/desktop.ps1. */
   desktop(what: 'end-session' | 'tray-quit' | 'question' | 'answer', ...args: string[]) {
     return execFileSync('powershell', desktop(what, String(this.#process), ...args), { encoding: 'utf8', timeout: 90_000 }).trim()
-  }
-
-  /** What the window shows, for the report of a test that failed. */
-  async picture(file: string) {
-    await this.#page?.screenshot({ path: file }).catch(() => undefined)
   }
 
   get log() {

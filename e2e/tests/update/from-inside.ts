@@ -8,9 +8,9 @@ const DECISION = 'Buy the oven in Voss'
 
 /** What the meeting holds, in words that mean the same in both versions. */
 async function kept(app: App, id: number) {
-  const { meeting, note } = await app.api<{ meeting: { title: string }; note: string }>('GET', `/meetings/${id}`)
+  const { meeting, note } = await app.api<{ meeting: { title: string; series_id: number }; note: string }>('GET', `/meetings/${id}`)
   const decisions = JSON.stringify(await app.api('GET', `/meetings/${id}/decisions`))
-  return { title: meeting.title, note, series: JSON.stringify(meeting).includes('Bakery meetings'), decision: decisions.includes(DECISION) }
+  return { title: meeting.title, note, series: meeting.series_id, decision: decisions.includes(DECISION) }
 }
 
 /**
@@ -25,7 +25,7 @@ export async function updateFromInside(app: InstalledApp, offered: string, insta
   const series = await app.api<{ id: number }>('POST', '/series', { name: 'Bakery meetings', kind: 'other' })
   await app.api('PUT', `/meetings/${id}/series`, { series_id: series.id })
   await app.api('POST', `/meetings/${id}/decisions`, { kind: 'agreed', text: DECISION })
-  const before = { title: TITLE, note: NOTE, series: true, decision: true }
+  const before = { title: TITLE, note: NOTE, series: series.id, decision: true }
   expect(await kept(app, id)).toEqual(before)
 
   await app.page.reload()
