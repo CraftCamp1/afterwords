@@ -62,6 +62,8 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   const [choosing, setChoosing] = useState<Service | null>(null)
   const next = useRef<Service | null>(null)
   const saving = useRef(false)
+  // The save that has not been answered yet.
+  const lastSave = useRef<Promise<boolean> | null>(null)
   const queryClient = useQueryClient()
 
   const settle = (field: FieldName, error: string | null) => {
@@ -72,31 +74,30 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   const problem = (field: FieldName, e: unknown) =>
     e instanceof ApiError ? (e.fields[field] ?? e.message) : errorText(e)
 
-  /** Saves one field, with what follows from it; an error shows at that field. */
-  const saveEngine = async (field: keyof EnginePatch, patch: EnginePatch) => {
-    try {
-      await update.mutateAsync(patch)
-      settle(field, null)
-      return true
-    } catch (e) {
-      settle(field, problem(field, e))
-      return false
-    } finally {
-      // The patch may hold what was typed into the address; nothing keeps it after the answer.
-      update.reset()
-    }
+  const save = (field: FieldName, sent: Promise<unknown>) => {
+    const answer = sent.then(
+      () => {
+        settle(field, null)
+        return true
+      },
+      (e: unknown) => {
+        settle(field, problem(field, e))
+        return false
+      },
+    )
+    lastSave.current = answer
+    void answer.then(() => {
+      if (lastSave.current === answer) lastSave.current = null
+    })
+    return answer
   }
 
-  const saveOllamaUrl = async (value: string) => {
-    try {
-      await updateSettings.mutateAsync({ ollama_url: value })
-      settle('ollama_url', null)
-      return true
-    } catch (e) {
-      settle('ollama_url', problem('ollama_url', e))
-      return false
-    }
-  }
+  /** Saves one field, with what follows from it; an error shows at that field. */
+  const saveEngine = (field: keyof EnginePatch, patch: EnginePatch) =>
+    // The patch may hold what was typed into the address; nothing keeps it after the answer.
+    save(field, update.mutateAsync(patch).finally(() => update.reset()))
+
+  const saveOllamaUrl = (value: string) => save('ollama_url', updateSettings.mutateAsync({ ollama_url: value }))
 
   const saveContext = (text: string) => {
     const number = Number(text)
@@ -177,8 +178,10 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
 
   const runTest = async () => {
     setTesting(true)
-    announce('Testing. This can take up to 30 seconds.')
     try {
+      // It tests what was just chosen, and a late "Saved." does not take the place of its result.
+      while (lastSave.current) if (!(await lastSave.current)) return
+      announce('Testing. This can take up to 30 seconds.')
       const result = await testEngine(status.name)
       const seconds = (result.elapsed_ms / 1000).toFixed(1)
       if (result.ok) announce(`Works (${seconds} s).`)
@@ -192,9 +195,10 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
     }
   }
 
-  const field = (name: FieldName, props: Omit<FieldProps, 'error' | 'onClear'>) => (
-    <EngineField {...props} error={errors[name] ?? null} onClear={() => setErrors((old) => ({ ...old, [name]: undefined }))} />
-  )
+  const errorOf = (name: FieldName) => ({
+    error: errors[name] ?? null,
+    onClear: () => setErrors((old) => ({ ...old, [name]: undefined })),
+  })
   const model = (
     <ModelField
       // A list, or something half typed, belongs to one service.
@@ -233,19 +237,25 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
     )
   }
 
-  const address = field('base_url', {
-    label: 'Address',
-    hint: 'Any address that answers like OpenAI; the service calls it the base URL. Plain http only on this PC.',
-    saved: status.base_url ?? '',
-    placeholder: 'https://',
-    onSave: saveAddress,
-  })
-  const displayName = field('display_name', {
-    label: 'Display name',
-    hint: 'Shown instead of the host name. Optional.',
-    saved: ownDisplayName(status),
-    onSave: (v) => saveEngine('display_name', { display_name: v }),
-  })
+  const address = (
+    <EngineField
+      {...errorOf('base_url')}
+      label="Address"
+      hint="Any address that answers like OpenAI; the service calls it the base URL. Plain http only on this PC."
+      saved={status.base_url ?? ''}
+      placeholder="https://"
+      onSave={saveAddress}
+    />
+  )
+  const displayName = (
+    <EngineField
+      {...errorOf('display_name')}
+      label="Display name"
+      hint="Shown instead of the host name. Optional."
+      saved={ownDisplayName(status)}
+      onSave={(v) => saveEngine('display_name', { display_name: v })}
+    />
+  )
   // Nothing to fill in or test before a service is chosen.
   const chosen = status.name !== 'openai' || other || service !== undefined
 
@@ -296,23 +306,25 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
             <Advanced>
               {!other && address}
               {!other && displayName}
-              {field('context_tokens', {
-                label: 'Context size (tokens)',
-                hint: 'How much the model reads at once, at least 4096. Filled in when you pick a model, if the service says it.',
-                saved: String(status.context_tokens ?? ''),
-                inputMode: 'numeric',
-                onSave: saveContext,
-              })}
+              <EngineField
+                {...errorOf('context_tokens')}
+                label="Context size (tokens)"
+                hint="How much the model reads at once, at least 4096. Filled in when you pick a model, if the service says it."
+                saved={String(status.context_tokens ?? '')}
+                inputMode="numeric"
+                onSave={saveContext}
+              />
             </Advanced>
           )}
           {status.name === 'ollama' && settings.data && (
             <Advanced>
-              {field('ollama_url', {
-                label: 'Ollama address',
-                hint: 'Must be on this PC.',
-                saved: settings.data.ollama_url,
-                onSave: saveOllamaUrl,
-              })}
+              <EngineField
+                {...errorOf('ollama_url')}
+                label="Ollama address"
+                hint="Must be on this PC."
+                saved={settings.data.ollama_url}
+                onSave={saveOllamaUrl}
+              />
             </Advanced>
           )}
           <div className={styles.actions}>
