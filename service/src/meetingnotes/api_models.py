@@ -278,6 +278,16 @@ class Meeting(BaseModel):
     series_id: DbId | None = Field(
         default=None, description="The meeting series whose decision log it adds to"
     )
+    type_id: DbId | None = Field(
+        default=None,
+        description="The meeting type (a summary template) its next summary gets: the one set on it, else"
+        " that of its latest summary, else its series' type, else the general one. Always sent",
+    )
+    summary_type_id: DbId | None = Field(
+        default=None,
+        description="The type its latest summary was written with; null without one, or when that type is"
+        " deleted. Always sent",
+    )
     tags: list[Tag]
     job: Job | None = Field(description="The meeting's latest job, whatever its state")
 
@@ -481,6 +491,10 @@ class MeetingPatch(Request):
         " archive rule again",
     )
     keep: bool | MISSING = Field(default=MISSING, description="Keep it from the retention rules")
+    type_id: DbId | None | MISSING = Field(
+        default=MISSING,
+        description="The meeting type for the next summary; null follows the latest summary or the series",
+    )
 
 
 class NoteBody(Request):
@@ -536,11 +550,15 @@ class ImportAudio(Request):
     space: SpaceName | None = Field(default=None, description="null uses default_space")
     engine: EngineName | None = Field(default=None, description="null uses default_engine")
     label_speakers: bool | None = Field(default=None, description="null uses label_speakers_default")
+    type_id: DbId | None = Field(default=None, description="The meeting type; null is the general one")
 
 
 class RedoSummary(Request):
     engine: EngineName | None = Field(
         default=None, description="Engine for this redo only; null uses the meeting's"
+    )
+    type_id: DbId | None = Field(
+        default=None, description="Becomes the meeting's type; null keeps the one it has"
     )
 
 
@@ -891,6 +909,10 @@ class StartRecording(Request):
     space: SpaceName | None = None
     engine: EngineName | None = None
     label_speakers: bool | None = Field(default=None, description="null uses label_speakers_default")
+    type_id: DbId | None = Field(
+        default=None, description="The meeting type; null is the series' type, or the general one"
+    )
+    series_id: DbId | None = Field(default=None, description="The series it belongs to")
 
 
 class RecordingStatus(BaseModel):
@@ -1180,10 +1202,22 @@ class Template(BaseModel):
     prompt: str
     is_default: bool = Field(description="The prompt equals the built-in default")
     has_default: bool = Field(description="Reset to default is possible")
+    label: str = Field(description="The name to show; for a summary template, the meeting type's name")
+    own: bool = Field(description="A meeting type the person made: it can be renamed and deleted")
+
+
+TemplatePrompt = Annotated[str, StringConstraints(min_length=1, max_length=MAX_PROMPT_CHARS)]
+TypeName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+
+
+class TemplateCreate(Request):
+    name: TypeName
+    prompt: TemplatePrompt
 
 
 class TemplatePatch(Request):
-    prompt: Annotated[str, StringConstraints(min_length=1, max_length=MAX_PROMPT_CHARS)]
+    prompt: TemplatePrompt | MISSING = MISSING
+    name: TypeName | MISSING = Field(default=MISSING, description="Only for a meeting type the person made")
 
 
 class ModelOffer(BaseModel):
@@ -1912,6 +1946,7 @@ class Series(BaseModel):
     kind: SeriesKind = Field(
         description="standup: its meetings list each person's updates for the standup log"
     )
+    type_id: DbId | None = Field(description="The meeting type of its meetings; null is the general one")
 
 
 class SeriesBody(Request):
@@ -1919,11 +1954,11 @@ class SeriesBody(Request):
 
 
 class SeriesCreate(SeriesBody):
-    kind: SeriesKind = "other"
+    type_id: DbId | None = Field(default=None, description="The meeting type; null is the general one")
 
 
-class SeriesKindBody(Request):
-    kind: SeriesKind
+class SeriesTypeBody(Request):
+    type_id: DbId
 
 
 class StandupUpdate(Request):
@@ -2029,6 +2064,15 @@ class PendingDecisions(BaseModel):
     started_at: datetime
     series_id: DbId | None
     count: int = Field(description="Found decisions nobody has said anything about yet")
+
+
+class EarlierMeeting(BaseModel):
+    meeting_id: DbId
+    title: str
+    started_at: datetime
+    to_decide: int = Field(
+        description="Found decisions nobody has said anything about yet; counted for the newest 30 meetings"
+    )
 
 
 class SetAsideDecision(Request):

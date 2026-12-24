@@ -14,6 +14,7 @@ import soundfile as sf
 from fakes import make_ctx
 from meetingnotes import app, silero, store, transcribe_openvino
 from meetingnotes.config import ENV_PLAIN_CPU, Settings
+from meetingnotes.jobqueue import PROGRESS_WRITE_DELTA
 from meetingnotes.models import Segment
 from meetingnotes.ports import ModelPresence
 from meetingnotes.transcribe import AudioFormatError, TranscriberUnavailableError
@@ -1214,7 +1215,7 @@ def test_the_transcribe_step_downloads_first_and_the_job_row_starts_again_from_z
     def resolve(name, revision, on_progress):
         def spy(p):
             on_progress(p)
-            rows.append(round(store.get_job(conn, job.id).progress, 3))
+            rows.append(store.get_job(conn, job.id).progress)
 
         return resolve_model_path(name, revision, spy)
 
@@ -1225,7 +1226,10 @@ def test_the_transcribe_step_downloads_first_and_the_job_row_starts_again_from_z
         resolve_model=resolve,
     )
     assert runner(make_ctx(conn, transcriber=transcriber)).run_next()
-    assert rows[-2:] == [1.0, 0.0] and rows[:-1] == sorted(rows[:-1]) and len(set(rows)) > 5
+    *download, reset = rows
+    # The row is written in steps, so the last one before the reset may be just under 1.
+    assert reset == 0.0 and download[-1] > 1 - PROGRESS_WRITE_DELTA
+    assert download == sorted(download) and len(set(download)) > 5
     assert store.get_meeting(conn, meeting.id).status == "done"
 
 
