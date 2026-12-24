@@ -203,6 +203,14 @@ describe("release notes", () => {
     expect(screen.queryByRole("dialog", whatsNew)).not.toBeInTheDocument();
   });
 
+  it("shows after an update also when the setup was put off", async () => {
+    localStorage.setItem(NOTES_SEEN_KEY, BEFORE);
+    renderApp("#/", "firstrun");
+    expect(versions(await screen.findByRole("dialog", whatsNew))).toEqual([
+      NEWEST,
+    ]);
+  });
+
   it("does not show by itself in a browser tab", async () => {
     shell.canUpdate.mockReturnValue(false);
     localStorage.removeItem(NOTES_SEEN_KEY);

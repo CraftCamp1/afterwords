@@ -70,12 +70,12 @@ function NewSinceUpdate() {
   const setupDone = useSetup().data?.setup_done
   const [seen, setSeen] = useState(readNotesSeen)
   const newest = RELEASES[0]?.version ?? null
-  // Someone who has not set the app up yet just installed it: to them nothing is new.
-  if (setupDone === false && seen !== newest) setSeen(newest)
+  // Not set up, and no version seen before: it was just installed, and nothing is new.
+  if (setupDone === false && seen === null && newest !== null) setSeen(newest)
   useEffect(() => {
     if (seen !== null) storeNotesSeen(seen)
   }, [seen])
   const news = releasesSince(RELEASES, seen)
-  const open = setupDone === true && news.length > 0
+  const open = setupDone !== undefined && news.length > 0
   return <ReleaseNotesDialog open={open} title="What’s new in AfterWords" releases={news} onClose={() => setSeen(newest)} />
 }
