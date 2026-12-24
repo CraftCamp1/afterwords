@@ -41,8 +41,9 @@ PIECE = 32768
 # How far the best delay stands out from the others. In 156 pairs of sounds without an echo it was about 6
 # at most for 30 s and 7 for 5 s. With one, on 78 real devices, it was above 12 for 19 of 20.
 CLEAR_PEAK = 10.0
-# Frames of the computer's sound that one microphone frame can hold: 32 ms before the delay to 130 after.
-TAPS = 10
+# Frames of the computer's sound that one microphone frame can hold: 32 ms before the delay to 210 after, as
+# a room goes on sounding.
+TAPS = 16
 TAPS_BEFORE = 2
 ROUNDS = 2
 # The echo of one frame dies out by this much per frame (16 ms) at most.

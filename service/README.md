@@ -62,8 +62,8 @@ it finds the delay between the two, works out how loudspeaker, room and micropho
 subtracts that. People in the room stay, and nearly all they say while the others talk. A microphone that
 does not hear the call is used as recorded. The files themselves never change. Live text and the voice
 labels hear the microphone the same way (`load_track` and `load_rest` in `transcribe.py`, `read_own` in
-`live.py`). It takes about 40 seconds of one processor core for an hour of a call on loudspeakers, and
-while recording about a sixth of one core. `quality/echo.py` measures how well it works.
+`live.py`). It takes about a minute of one processor core for an hour of a call on loudspeakers, and
+while recording about a fifth of one core. `quality/echo.py` measures how well it works.
 
 The language is heard from up to three stretches of speech per track, the tracks in turn, and finding it
 ends as soon as two stretches (15 seconds of speech or more in all) agree and none differs: each costs a
