@@ -27,7 +27,8 @@ from meetingnotes.transcribe import (
     collect_segments,
     empty_transcript,
     is_silent,
-    load_audio,
+    load_rest,
+    load_track,
     openvino_missing,
     unique_words,
 )
@@ -148,7 +149,7 @@ class OpenVinoTranscriber:
         self._found.clear()
         heard: list[list[tuple[np.ndarray, float]]] = []
         for path in paths:
-            audio = load_audio(path)
+            audio = load_track(path)
             if is_silent(audio):
                 continue
             windows = self._found[file_key(path)] = self._windows(audio)
@@ -169,15 +170,16 @@ class OpenVinoTranscriber:
         start_s: float = 0.0,
     ) -> TrackTranscript:
         self._start_call()
-        whole = load_audio(audio_path)
-        audio = whole[round(start_s * SAMPLE_RATE) :]
+        if start_s:
+            audio, gain = load_rest(audio_path, start_s)
+        else:
+            audio, gain = load_track(audio_path), None
         fallback = normalize_language(language) if language else self._settings.default_language
         if is_silent(audio):
             return empty_transcript(track, fallback, on_progress)
         windows = self._found.pop(file_key(audio_path), None)
-        if start_s:
-            # How quiet the track is shows in all of it: the rest may be only a pause at the end.
-            windows = self._raised_windows(audio, quiet_gain(whole))
+        if gain is not None:
+            windows = self._raised_windows(audio, gain)
         elif windows is None:
             windows = self._windows(audio)
         if language is None:
