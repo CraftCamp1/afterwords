@@ -94,11 +94,13 @@ class LiveTranscriber(Protocol):
         hotwords: list[str] | None = None,
         gain: float = 1.0,
         heard: float | None = None,
+        on_model: Callable[[], None] | None = None,
     ) -> LivePiece:
         """gain: how much to raise the audio to find speech in it. The caller knows the whole track; a
         piece without speech says nothing about how quiet the track is.
         language: None lets the model guess it, stretch by stretch.
-        heard: also give the newest words when somebody has spoken after this. None: leave them."""
+        heard: also give the newest words when somebody has spoken after this. None: leave them.
+        on_model: told just before the speech model runs, which it does not at every call."""
         ...
 
 

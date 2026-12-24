@@ -1,5 +1,7 @@
 """The transcript of a running recording: reading the growing tracks, the pieces, and the hand over to
 the transcribe step."""
+import sqlite3
+
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -41,8 +43,11 @@ class FakeLive(FakeTranscriber):
         heard = max((len(a) / TARGET_RATE for a, _ in tracks if a.any()), default=0)
         return self.language if heard and heard >= speech_s else None
 
-    def transcribe_next(self, audio, track, *, language, hotwords=None, gain=1.0, heard=None):
-        self.gains.append((track, gain))
+    def transcribe_next(
+        self, audio, track, *, language, hotwords=None, gain=1.0, heard=None, on_model=lambda: None
+    ):
+        if len(audio):
+            self.gains.append((track, gain))
         if self.fail:
             raise RuntimeError("driver")
         seconds = len(audio) / TARGET_RATE
@@ -52,6 +57,7 @@ class FakeLive(FakeTranscriber):
         finished = seconds >= 10
         if not finished and (heard is None or seconds - heard < 0.5):
             return LivePiece([], 0.0, transcribed=False)
+        on_model()
         self.passes += 1
         self.on_pass()
         if finished:
@@ -303,18 +309,25 @@ def test_the_newest_words_are_written_every_two_seconds_while_somebody_speaks(co
     store.update_meeting(conn, recording.meeting.id, language="no")
     recording.add(2)
     live.step()
-    assert (transcriber.passes, live.rest_s()) == (1, NEWEST_EVERY_S)
+    # The first one tells nothing about this PC yet, as it loads the model too.
+    assert (transcriber.passes, live.rest_s()) == (1, 0)
     recording.add(1)
     live.step()
-    assert transcriber.passes == 1
+    assert (transcriber.passes, live.rest_s()) == (2, NEWEST_EVERY_S)
+    recording.add(1)
+    live.step()
+    assert transcriber.passes == 2
     clock.t += NEWEST_EVERY_S
     assert live.rest_s() == 0
     live.step()
-    assert transcriber.passes == 2
-    # Nobody has spoken since: a look, and no work for the model.
+    assert transcriber.passes == 3
+    # Nobody has spoken since: a look, no work for the model, and nothing written to the disk.
     clock.t += NEWEST_EVERY_S
+    commits = []
+    conn.set_trace_callback(lambda sql: commits.append(sql) if sql.startswith("COMMIT") else None)
     live.step()
-    assert (transcriber.passes, live.rest_s()) == (2, LOOK_S)
+    conn.set_trace_callback(None)
+    assert (transcriber.passes, live.rest_s(), commits) == (3, LOOK_S, [])
 
 
 def test_the_first_words_do_not_wait_for_the_language(conn, recording):
@@ -352,8 +365,27 @@ def test_a_quiet_microphone_is_on_the_screen_at_once_when_nobody_else_is_heard(c
     recording.add(4, mic=0.002, system=0.2)
     clock.t += NEWEST_EVERY_S
     live.step()
-    # From now on it may be the others that it hears.
+    # Now it may be the others that it hears.
     assert ("mic", 1.0) in transcriber.gains and recording.lines == []
+
+
+def test_a_sound_from_the_pc_does_not_hold_a_quiet_microphone_back_for_long(conn, recording):
+    clock = FakeClock()
+    transcriber = FakeLive()
+    live = watch(conn, transcriber, clock)
+    store.update_meeting(conn, recording.meeting.id, language="no")
+    # Such as the chime of a call that starts.
+    recording.add(3, mic=0.002, system=0.2)
+    live.step()
+    recording.add(8, mic=0.002)
+    clock.t += NEWEST_EVERY_S
+    while live.step():
+        pass
+    transcriber.gains.clear()
+    recording.add(3, mic=0.002)
+    clock.t += NEWEST_EVERY_S
+    live.step()
+    assert dict(transcriber.gains)["mic"] == pytest.approx(25, abs=0.5)
 
 
 def test_a_pc_too_slow_for_the_newest_words_leaves_them_for_a_while(conn, recording):
@@ -362,36 +394,44 @@ def test_a_pc_too_slow_for_the_newest_words_leaves_them_for_a_while(conn, record
     transcriber.on_pass = lambda: setattr(clock, "t", clock.t + 5)
     live = watch(conn, transcriber, clock)
     store.update_meeting(conn, recording.meeting.id, language="no")
-    recording.add(2)
-    live.step()
-    assert recording.done.keeps_up is True and live.rest_s() == 10
-    clock.t += 10
+    for rest_s in (0, 10):
+        recording.add(2)
+        live.step()
+        assert recording.done.keeps_up is True and live.rest_s() == rest_s
+        clock.t += rest_s
     recording.add(2)
     live.step()
     assert recording.done.keeps_up is False and live.rest_s() == PAUSE_S
-    # The finished lines come as before.
+    # The finished lines come as before, and do not end the pause.
     recording.add(10)
     assert live.step() is True and recording.lines == [(1000, "mic line")]
-    assert transcriber.passes == 3
+    assert transcriber.passes == 4 and live.rest_s() == PAUSE_S - 5
+    assert live.step() is False and transcriber.passes == 4
     transcriber.on_pass = lambda: None
     clock.t += PAUSE_S
     live.step()
-    assert recording.done.keeps_up is True
+    assert transcriber.passes == 5 and recording.done.keeps_up is True
 
 
 def test_the_pause_gets_longer_while_the_pc_stays_slow():
     pace = NewestPace()
-    now, waits = 0.0, []
+    pace.look(0.0)
+    pace.passed(0.1)
+    now, waits = 0.1, []
     for _ in range(4):
         assert pace.look(now) and not pace.look(now)
         pace.passed(5.0)
         waits.append(pace.due_at - now - 5)
         now = pace.due_at
-    assert waits == [10, PAUSE_S, 2 * PAUSE_S, 4 * PAUSE_S]
+    assert waits == pytest.approx([10, PAUSE_S, 2 * PAUSE_S, 4 * PAUSE_S])
 
 
 def test_the_model_rests_two_thirds_of_the_time():
     pace = NewestPace()
+    pace.look(0.0)
+    pace.passed(9.0)
+    # That one had to load the model as well: the next can come at once.
+    assert (pace.due_at, pace.keeps_up) == (9.0, True)
     pace.look(100.0)
     pace.passed(0.5)
     assert pace.due_at == 102.0
@@ -509,7 +549,27 @@ def test_the_worker_looks_more_often_while_it_follows_a_recording(conn, recordin
                 conn.execute("DELETE FROM jobs")
 
     runner.run_forever(Stop())
-    assert 0 < waits[0] <= NEWEST_EVERY_S and waits[1] == 5.0
+    assert waits[0] <= NEWEST_EVERY_S and waits[1] == 5.0
+
+
+def test_the_worker_waits_after_an_error_while_recording(conn, recording, monkeypatch):
+    recording.add(3)
+    runner = make_runner(make_ctx(conn, FakeLive()))
+    waits = []
+
+    class Stop:
+        def is_set(self):
+            return len(waits) == 3
+
+        def wait(self, seconds):
+            waits.append(seconds)
+            monkeypatch.setattr(runner, "run_next", full)
+
+    def full():
+        raise sqlite3.OperationalError("database or disk is full")
+
+    runner.run_forever(Stop())
+    assert waits[1:] == [5.0, 5.0]
 
 
 def test_lines_of_a_deleted_meeting_are_dropped(conn, recording):

@@ -6,7 +6,6 @@ import re
 import threading
 import zlib
 from collections.abc import Callable, Iterator
-from dataclasses import replace
 from itertools import zip_longest
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -15,10 +14,11 @@ import numpy as np
 
 from meetingnotes.config import Settings
 from meetingnotes.core.language import normalize_language
+from meetingnotes.core.merge import moved
 from meetingnotes.core.speech_level import quiet_gain
 from meetingnotes.core.speech_timestamps import SpeechOptions, speech_timestamps
 from meetingnotes.core.speech_windows import MAX_GAP_S, MAX_WINDOW_S, Region, map_chunks, plan_windows
-from meetingnotes.models import Segment, Track
+from meetingnotes.models import Track
 from meetingnotes.ports import LivePiece, ModelPresence, Progress, TrackTranscript
 from meetingnotes.silero import speech_probabilities
 from meetingnotes.transcribe import (
@@ -222,6 +222,7 @@ class OpenVinoTranscriber:
         hotwords: list[str] | None = None,
         gain: float = 1.0,
         heard: float | None = None,
+        on_model: Callable[[], None] | None = None,
     ) -> LivePiece:
         """The first stretch of speech that has ended, or, when somebody talks on, its first lines: the
         last line is left for the next call, since a cut may have fallen inside it. That is also how
@@ -239,6 +240,8 @@ class OpenVinoTranscriber:
         spoken = end = min(end, start + MAX_WINDOW_S)
         if not finished and (heard is None or spoken - max(heard, start) < LIVE_NEW_S):
             return LivePiece([], max(0.0, start - LIVE_TAIL_S), transcribed=False)
+        if on_model:
+            on_model()
         raw = list(self._run(audio, [(start, end)], language, hotwords or []))
         left: list[RawSegment] = []
         if not finished:
@@ -524,12 +527,6 @@ def detection_samples(audio: np.ndarray, windows: list[Region]) -> list[tuple[np
 def in_turn(heard: list[list[tuple[np.ndarray, float]]]) -> list[tuple[np.ndarray, float]]:
     """The tracks' samples in turn, so that both are heard before detection can end early."""
     return [sample for turn in zip_longest(*heard) for sample in turn if sample]
-
-
-def moved(segments: list[Segment], by_ms: int) -> list[Segment]:
-    if not by_ms:
-        return segments
-    return [replace(s, start_ms=s.start_ms + by_ms, end_ms=s.end_ms + by_ms) for s in segments]
 
 
 def window_audio(audio: np.ndarray, window: Region) -> np.ndarray:

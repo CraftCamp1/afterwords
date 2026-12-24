@@ -12,15 +12,15 @@ import math
 import struct
 import time
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
 from meetingnotes import store
 from meetingnotes.core.language import normalize_language
+from meetingnotes.core.merge import moved
 from meetingnotes.core.speech_level import gain_for, loud_level
-from meetingnotes.models import Meeting, Segment, Track
+from meetingnotes.models import Meeting, Track
 from meetingnotes.pipeline import TRACK_FILES, PipelineContext, track_paths
 from meetingnotes.ports import LivePiece, LiveTranscriber
 from meetingnotes.recorder.core import SIGNAL_PEAK, TARGET_RATE
@@ -59,6 +59,7 @@ class NewestPace:
         self.keeps_up = True
         self._looked_at = 0.0
         self._spent_s = 0.0
+        self._first = True
         self._slow = 0
         self._pause_s = PAUSE_S
 
@@ -71,10 +72,16 @@ class NewestPace:
         return True
 
     def look_again(self) -> None:
-        self.due_at = self._looked_at
+        """A stretch was finished, and the newest words are after it. A pause goes on."""
+        if self.keeps_up:
+            self.due_at = self._looked_at
 
     def passed(self, took_s: float) -> None:
         """The model wrote newest words, in took_s."""
+        if self._first:
+            # It loaded the model too, which says nothing about the next one.
+            self._first, self.due_at = False, self._looked_at + took_s
+            return
         self._spent_s += took_s
         self.due_at = self._looked_at + max(NEWEST_EVERY_S, NEWEST_REST * self._spent_s)
         if took_s <= SLOW_PASS_S:
@@ -175,15 +182,14 @@ class LiveTranscript:
             # A quiet microphone, or nobody has spoken into it yet: raising what it hears of the others
             # would write their words as the person's own.
             unsure = gain > 1.0 and recorded[track] < READ_S
-            if unsure and self._others_heard(track):
-                gain = 1.0
             # Without the language, or on such a track, the lines are only for the screen.
             draft = unsure or not language
             if draft and not newest:
                 continue
             start = max(position[track], self._drafted.get(track, 0.0)) if draft else position[track]
             sound = audio[track][round((start - position[track]) * TARGET_RATE) :]
-            store.set_live_busy(conn, meeting.id, True)
+            if unsure and track == "mic" and "system" in paths and _has_sound(paths["system"], start):
+                gain = 1.0
             began = self._clock()
             piece = transcriber.transcribe_next(
                 sound,
@@ -192,6 +198,7 @@ class LiveTranscript:
                 hotwords=words,
                 gain=gain,
                 heard=self._heard.get(track, 0.0) - start if newest else None,
+                on_model=lambda: store.set_live_busy(conn, meeting.id, True),
             )
             if piece.newest is not None:
                 self._failures = 0
@@ -209,20 +216,23 @@ class LiveTranscript:
         conn = self.ctx.conn
         passed_on = piece.transcribed or piece.seconds >= SKIP_S
         newest, from_s = piece.newest, piece.newest_from
+        start_ms = round(start_s * 1000)
+        if draft and passed_on:
+            self._drafted[track] = start_s + piece.seconds
+        if not passed_on and newest is None:
+            return
         with store.transaction(conn):
             store.set_live_busy(conn, meeting.id, False)
             if draft and piece.transcribed:
                 newest, from_s = piece.segments + (newest or []), 0.0
             elif not draft and passed_on:
-                done_ms = round(start_s * 1000) + round(piece.seconds * 1000)
-                store.add_live_segments(conn, meeting.id, track, moved(piece.segments, start_s), done_ms)
+                done_ms = start_ms + round(piece.seconds * 1000)
+                store.add_live_segments(conn, meeting.id, track, moved(piece.segments, start_ms), done_ms)
             if newest is not None:
-                span_ms = round((start_s + from_s) * 1000), round((start_s + piece.heard) * 1000)
+                span_ms = start_ms + round(from_s * 1000), start_ms + round(piece.heard * 1000)
                 store.set_live_newest(
-                    conn, meeting.id, track, moved(newest, start_s), span_ms, keeps_up=self._pace.keeps_up
+                    conn, meeting.id, track, moved(newest, start_ms), span_ms, keeps_up=self._pace.keeps_up
                 )
-        if draft and passed_on:
-            self._drafted[track] = start_s + piece.seconds
 
     def _position(self, meeting: Meeting) -> dict[Track, float]:
         """How far each track is transcribed."""
@@ -231,10 +241,6 @@ class LiveTranscript:
             "mic": done.mic_ms / 1000 if done else 0.0,
             "system": done.system_ms / 1000 if done else 0.0,
         }
-
-    def _others_heard(self, track: Track) -> bool:
-        """Whether the microphone may have heard other people from the PC's own sound."""
-        return track == "mic" and self._levels.get("system", 0.0) >= SIGNAL_PEAK
 
     def _find_language(
         self,
@@ -281,11 +287,6 @@ class LiveTranscript:
         log.info("meeting %d live transcript ended (%s), the rest comes later", meeting_id, why)
 
 
-def moved(segments: list[Segment], by_s: float) -> list[Segment]:
-    by_ms = round(by_s * 1000)
-    return [replace(s, start_ms=s.start_ms + by_ms, end_ms=s.end_ms + by_ms) for s in segments]
-
-
 def recorded_s(path: Path) -> float:
     """Seconds of sound in a track that is still being written. Its header says 0 until it is closed."""
     try:
@@ -308,6 +309,11 @@ def read_track(path: Path, start_s: float, most_s: float) -> np.ndarray:
         return np.zeros(0, dtype=np.float32)
     whole = len(data) - len(data) % SAMPLE_BYTES
     return np.frombuffer(data[:whole], dtype="<i2").astype(np.float32) / 32768.0
+
+
+def _has_sound(path: Path, start_s: float) -> bool:
+    """Whether the PC played anything since start_s, which the microphone may have picked up."""
+    return loud_level(read_track(path, start_s, READ_S)) >= SIGNAL_PEAK
 
 
 def _header_bytes(path: Path) -> int:

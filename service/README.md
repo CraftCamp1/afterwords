@@ -92,7 +92,7 @@ same model: the newest words. They go into `live_newest`, never into `segments`,
 summaries and exports do not have them, and a trigger deletes them when the recording ends. The state
 snapshot carries them as `recording.live_newest`, as they change too often for its `revision`. Before the
 language is known, and for a quiet microphone in its first 2 minutes, the lines are newest words too; a
-quiet microphone is raised for that only while the PC's own sound is silent, or it could hear the others.
+quiet microphone is raised for that only where the PC itself played nothing, or it could hear the others.
 The model works on them for a third of the time at most. After two passes in a row that took more than 2
 seconds they wait for a minute, then 2, 4 and so on (`recording.live_keeps_up` is false), and the text comes
 as it did without them.
