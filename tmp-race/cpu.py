@@ -16,7 +16,10 @@ def child(name):
     from meetingnotes.transcribe_openvino import OpenVinoTranscriber
     speech = next(Path(sys.argv[0]).parent.glob("*.ogg"))
     wav = Path(tempfile.mkdtemp()) / "mic.wav"
-    sf.write(wav, *sf.read(speech))
+    import numpy as np
+    sound, rate = sf.read(speech)
+    at = np.arange(int(len(sound) / rate * 16000)) * rate / 16000
+    sf.write(wav, np.tile(np.interp(at, np.arange(len(sound)), sound), 4), 16000, subtype='PCM_16')
     t = OpenVinoTranscriber(Settings(openvino_device="CPU"))
     extra = VARIANTS[name][1]
     t._properties = lambda: dict(extra)
