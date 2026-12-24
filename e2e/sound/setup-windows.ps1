@@ -1,5 +1,5 @@
 # Gives a throwaway Windows machine, such as a GitHub runner, a sound card and a microphone that tests can
-# play into: "Scream" is the speakers, and what is played to "CABLE Input" is heard by the microphone
+# play into: "Scream" is the speakers, and what is played to "Speakers (VB-Audio Virtual Cable)" is heard by the microphone
 # "CABLE Output". Never run it on a PC that is in use: it installs drivers and changes the default devices.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -48,6 +48,33 @@ Install-Driver "$cable\vbMmeCable64_win10.inf" 'VBAudioVACWDM'
 Restart-Service AudioEndpointBuilder -Force
 Start-Service Audiosrv
 Get-PnpDevice -Class MEDIA, AudioEndpoint -ErrorAction SilentlyContinue | Format-Table Status, FriendlyName, InstanceId -AutoSize | Out-String -Width 200 | Write-Host
+
+# The sound of the computer goes to Scream, not into the microphone's cable. Windows has no command for this;
+# the interface below is the one its own sound settings use.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+[ComImport, Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9")] class PolicyConfigClient {}
+[ComImport, Guid("f8679f50-850a-41cf-9c72-430f290290c8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IPolicyConfig {
+  void a(); void b(); void c(); void d(); void e(); void f(); void g(); void h(); void i(); void j();
+  [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, int role);
+}
+public static class DefaultSound {
+  public static int Set(string id) {
+    var policy = (IPolicyConfig)new PolicyConfigClient();
+    int failed = 0;
+    for (int role = 0; role < 3; role++) failed |= policy.SetDefaultEndpoint(id, role);
+    return failed;
+  }
+}
+'@
+foreach ($name in 'Speakers (Scream (WDM))', 'CABLE Output (VB-Audio Virtual Cable)') {
+    $endpoint = Get-PnpDevice -Class AudioEndpoint -FriendlyName $name -Status OK
+    $id = ($endpoint.InstanceId -replace '^SWD\\MMDEVAPI\\', '').ToLowerInvariant()
+    if ([DefaultSound]::Set($id) -ne 0) { throw "$name could not be made the default" }
+    Write-Host "Default: $name"
+}
 
 # Windows Server refuses the microphone to apps until it is told not to.
 foreach ($root in 'HKCU:', 'HKLM:') {

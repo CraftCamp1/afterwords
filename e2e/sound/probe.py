@@ -35,10 +35,10 @@ def hear(d, seconds=3):
     level = lambda x: 2 * f[(hz > x - 5) & (hz < x + 5)].max() / len(a)
     return f"{len(a) / d['defaultSampleRate']:.1f} s, peak {np.abs(a).max():.3f}, 440 Hz {level(440):.3f}, 880 Hz {level(880):.3f}"
 
-for speakers in ("Scream", "CABLE Input"):
+for speakers in ("Scream", "Speakers (VB-Audio"):
     try:
         ts = [threading.Thread(target=play, args=(speakers, 440))]
-        if speakers == "Scream": ts.append(threading.Thread(target=play, args=("CABLE Input", 880)))
+        if speakers == "Scream": ts.append(threading.Thread(target=play, args=("Speakers (VB-Audio", 880)))
         [t.start() for t in ts]; time.sleep(1.5)
         for d in devices:
             if d["maxInputChannels"] > 0:
