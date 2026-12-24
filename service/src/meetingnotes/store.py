@@ -452,9 +452,12 @@ def get_segments(
 
 def live_transcript(conn: sqlite3.Connection, meeting_id: int) -> LiveTranscript | None:
     row = conn.execute(
-        "SELECT state, mic_ms, system_ms, busy FROM live_transcripts WHERE meeting_id = ?", (meeting_id,)
+        "SELECT state, mic_ms, system_ms, busy, keeps_up FROM live_transcripts WHERE meeting_id = ?",
+        (meeting_id,),
     ).fetchone()
-    return LiveTranscript(**(dict(row) | {"busy": bool(row["busy"])})) if row else None
+    if row is None:
+        return None
+    return LiveTranscript(**(dict(row) | {k: bool(row[k]) for k in ("busy", "keeps_up")}))
 
 
 def _live_row(conn: sqlite3.Connection, meeting_id: int) -> None:
@@ -483,8 +486,52 @@ def add_live_segments(
             [(meeting_id, s.start_ms, s.end_ms, s.text, track) for s in segments],
         )
         conn.execute(f"UPDATE live_transcripts SET {column} = ? WHERE meeting_id = ?", (done_ms, meeting_id))
+        _drop_newest(conn, meeting_id, track, 0, done_ms)
         if segments:
             conn.execute("UPDATE revision SET value = value + 1 WHERE id = 1")
+
+
+def set_live_newest(
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    track: Track,
+    lines: list[Segment],
+    span_ms: tuple[int, int],
+    *,
+    keeps_up: bool,
+) -> None:
+    """The newest words of a running recording, in place of those in the same span of the track. They
+    change too often for the revision: the state snapshot carries them."""
+    with transaction(conn):
+        _live_row(conn, meeting_id)
+        conn.execute("UPDATE live_transcripts SET keeps_up = ? WHERE meeting_id = ?", (keeps_up, meeting_id))
+        _drop_newest(conn, meeting_id, track, *span_ms)
+        # Nothing when the recording was stopped, or the meeting deleted, while they were written.
+        conn.executemany(
+            "INSERT INTO live_newest (meeting_id, track, start_ms, end_ms, text)"
+            " SELECT id, ?, ?, ?, ? FROM meetings WHERE id = ? AND status = 'recording'",
+            [(track, s.start_ms, s.end_ms, s.text, meeting_id) for s in lines],
+        )
+
+
+def _drop_newest(conn: sqlite3.Connection, meeting_id: int, track: Track, from_ms: int, to_ms: int) -> None:
+    # A line belongs to the span its middle is in: the model moves the ends a little each time.
+    conn.execute(
+        "DELETE FROM live_newest WHERE meeting_id = ? AND track = ?"
+        " AND (start_ms + end_ms) / 2 BETWEEN ? AND ?",
+        (meeting_id, track, from_ms, to_ms),
+    )
+
+
+def live_newest(conn: sqlite3.Connection, meeting_id: int) -> list[Segment]:
+    return [
+        Segment(**dict(row))
+        for row in conn.execute(
+            "SELECT start_ms, end_ms, text, track FROM live_newest WHERE meeting_id = ?"
+            " ORDER BY start_ms, rowid",
+            (meeting_id,),
+        )
+    ]
 
 
 def end_live_transcript(conn: sqlite3.Connection, meeting_id: int) -> None:
@@ -494,6 +541,7 @@ def end_live_transcript(conn: sqlite3.Connection, meeting_id: int) -> None:
         conn.execute(
             "UPDATE live_transcripts SET state = 'off', busy = 0 WHERE meeting_id = ?", (meeting_id,)
         )
+        conn.execute("DELETE FROM live_newest WHERE meeting_id = ?", (meeting_id,))
 
 
 def forget_live_transcript(conn: sqlite3.Connection, meeting_id: int) -> None:

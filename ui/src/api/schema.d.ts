@@ -3966,6 +3966,22 @@ export interface components {
             /** End */
             end: number;
         };
+        /** LiveLine */
+        LiveLine: {
+            /** Start Ms */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /** Text */
+            text: string;
+            /**
+             * Track
+             * @enum {string}
+             */
+            track: "mic" | "system";
+            /** Speaker */
+            speaker: string;
+        };
         /** LogseqDbExport */
         LogseqDbExport: {
             /** Graph */
@@ -4801,6 +4817,17 @@ export interface components {
              * @enum {string}
              */
             live_transcript: "off" | "starting" | "on" | "ended";
+            /**
+             * Live Newest
+             * @description While recording: what was said after the transcript's last line, oldest first. Written again every couple of seconds, so it can still change, and gone once the recording ends. Always sent
+             */
+            live_newest?: components["schemas"]["LiveLine"][];
+            /**
+             * Live Keeps Up
+             * @description False while this PC is too slow for live_newest: the text then comes about half a minute behind. Always sent
+             * @default true
+             */
+            live_keeps_up: boolean;
         };
         /** RecordingStopped */
         RecordingStopped: {
@@ -5922,6 +5949,11 @@ export interface components {
             text: string;
             /** Speakers */
             speakers: components["schemas"]["Speaker"][];
+            /**
+             * Revision
+             * @description The state snapshot's revision this transcript is from, or older
+             */
+            revision: number;
         };
         /** TranscriptEvidence */
         TranscriptEvidence: {

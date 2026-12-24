@@ -199,6 +199,8 @@ export interface MockDb {
     saveProblem?: 'disk_full' | 'other'
     /** For trying a PC that does not keep up. */
     liveEnded?: boolean
+    /** For trying a PC that is too slow for the newest words. */
+    liveSlow?: boolean
     /** About how many minutes fitted at the start, on an almost full disk. */
     lowSpaceMin?: number
   } | null
