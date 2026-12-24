@@ -502,6 +502,39 @@ def test_the_model_rests_two_thirds_of_the_time():
     assert pace.due_at == 104.5
 
 
+def test_taking_the_call_out_of_the_microphone_leaves_the_pc_time_for_other_work():
+    pace = NewestPace()
+    for now, took, due in ((100, 0.0, LOOK_S), (200, 0.2, 1.6), (300, 0.5, NEWEST_EVERY_S), (400, 1.0, 3.0)):
+        pace.look(now)
+        pace.cleaned(took)
+        assert pace.due_at == pytest.approx(now + due)
+    # It counts with the time of the model.
+    pace.look(500)
+    pace.passed(0.1)
+    pace.look(600)
+    pace.cleaned(0.5)
+    pace.passed(0.5)
+    assert pace.due_at == 603
+
+
+def test_how_late_the_call_is_heard_is_remembered_within_one_recording(conn, tmp_path, monkeypatch):
+    known = []
+
+    def read(paths, track, start_s, delay):
+        known.append(delay)
+        return np.full(30 * TARGET_RATE, 0.2, dtype=np.float32), 640
+
+    monkeypatch.setattr("meetingnotes.live.read_own", read)
+    live = LiveTranscript(make_ctx(conn, FakeLive()))
+    for name in ("one", "two"):
+        known.clear()
+        made = Recording(conn, tmp_path / name)
+        made.add(40)
+        live.step()
+        made.stop()
+        assert known[0] is None and set(known[1:]) == {640}
+
+
 @pytest.mark.parametrize("end", ["stop", "give up", "delete"])
 def test_the_newest_words_go_when_the_recording_ends(conn, recording, end):
     live = watch(conn, FakeLive(), FakeClock())
