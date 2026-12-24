@@ -83,6 +83,23 @@ The voices are [Piper](https://github.com/OHF-Voice/piper1-gpl)'s. The English o
 Norwegian one learned from [NVCC](https://www.nb.no/sprakbanken/en/resource-catalogue/oai-nb-no-sbr-75/) (the National
 Library of Norway, CC0).
 
+## The installed Windows app
+
+The same tests, and some more, also run in the app as people get it. **Actions > Installed Windows app** builds the
+installer, installs it on a clean GitHub machine and opens it. Playwright then drives the window of the app itself. It
+runs every Monday, for the pull request that makes a release, and for your branch with **Run workflow**. That takes
+about half an hour.
+
+| Part | What it does |
+| --- | --- |
+| `clicks` | All of `tests/click-through/`, with the real folder and file dialogs |
+| `calls`, `loudspeakers`, `interrupted` | `tests/recordings/`, on a virtual sound card and microphone. Only the unplugged headset is left out: the machine has one microphone |
+| `desktop` (`tests/installed/`) | Quit in the tray menu, also while recording, and an almost full disk |
+| `update` (`tests/update/`) | The last release updates itself to your branch from inside the app and keeps its meetings. After it, your branch refuses an update that is not signed with the right key |
+
+These tests add drivers, fill the disk and change settings of the whole machine, so they refuse to run anywhere but on
+GitHub. Don't get around that on a PC that is in use.
+
 ## Write one
 
 ```ts
@@ -105,4 +122,4 @@ test('a meeting gets a new title', async ({ app }) => {
 ## What still needs a person
 
 Whether a summary is good, how the app feels, and what a real computer adds: its microphone and its room, its graphics,
-its tray and its notifications.
+a real call in Teams or Zoom, a headset that is plugged in or out, sleep, and its notifications.
