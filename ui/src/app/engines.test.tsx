@@ -368,26 +368,101 @@ describe('the steps and the models of a service', () => {
     expect(screen.queryByText(/^(Looking for|Choosing) /)).not.toBeInTheDocument()
   })
 
-  it('keeps the model list open when the address finishes saving after the click', async () => {
-    let release: (() => void) | undefined
-    const held = new Promise<void>((resolve) => {
-      release = resolve
+  describe('when the address of another service is still being saved', () => {
+    /** Types the address in the first run and goes on to the model; `arrive` lets the answer come. */
+    async function goOnToTheModel() {
+      let arrive: () => void = () => undefined
+      const held = new Promise<void>((resolve) => {
+        arrive = resolve
+      })
+      const app = renderApp(
+        'firstrun',
+        '#/',
+        http.patch(url('/engines/openai'), async () => {
+          await held
+        }),
+      )
+      await app.user.click(await screen.findByRole('radio', { name: OPENAI }))
+      await app.user.click(screen.getByRole('button', { name: 'Another service' }))
+      await app.user.type(screen.getByLabelText('Address'), 'http://localhost:8080/v1{Enter}')
+      await app.user.click(modelField())
+      return { ...app, arrive }
+    }
+    const arrived = () => waitFor(() => expect(modelField()).toHaveAttribute('placeholder', 'Choose a model'))
+
+    it('keeps the list of models open', async () => {
+      const { arrive } = await goOnToTheModel()
+      arrive()
+      await arrived()
+      expect(await screen.findByRole('listbox', { name: 'Models' })).toBeVisible()
+      expect(modelField()).toHaveFocus()
     })
-    const { user } = renderApp(
+
+    it('keeps the name of a model that is being typed', async () => {
+      const { db, user, arrive } = await goOnToTheModel()
+      await user.keyboard('my-mo')
+      arrive()
+      await arrived()
+      await user.keyboard('del{Enter}')
+      await waitFor(() => expect(db.engines.openai.model).toBe('my-model'))
+    })
+  })
+
+  it('stays with another service when the answer for the one clicked before comes late', async () => {
+    let arrive: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    const { db, user } = renderApp(
       'firstrun',
       '#/',
       http.patch(url('/engines/openai'), async () => {
         await held
       }),
     )
-    await user.click(await screen.findByRole('radio', { name: OPENAI }, WAIT))
+    await user.click(await screen.findByRole('radio', { name: OPENAI }))
+    await user.click(screen.getByRole('button', { name: /^LM Studio/ }))
     await user.click(screen.getByRole('button', { name: 'Another service' }))
-    await user.type(screen.getByLabelText('Address'), 'http://localhost:8080/v1{Enter}')
+    await user.type(screen.getByLabelText('Address'), 'http://loc')
+    arrive()
+    await waitFor(() => expect(db.engines.openai.name).toBe('LM Studio'))
+    await screen.findByText('Saved.')
+    await user.keyboard('alhost:8080/v1{Enter}')
+    await waitFor(() => expect(db.engines.openai.baseUrl).toBe('http://localhost:8080/v1'))
+  })
+
+  it('knows a service by its address, also when a slash too much was typed', async () => {
+    const { user } = renderApp('firstrun', '#/')
+    await user.click(await screen.findByRole('radio', { name: OPENAI }))
+    const typeAddress = async () => {
+      await user.click(screen.getByRole('button', { name: 'Another service' }))
+      await user.type(screen.getByLabelText('Address'), '{Control>}a{/Control}https://api.openai.com/v1/{Enter}')
+      await waitFor(() => expect(screen.getByRole('button', { name: 'OpenAI' })).toHaveAttribute('aria-pressed', 'true'))
+    }
+    await typeAddress()
+    // Once more, when it is that service already.
+    await typeAddress()
+  })
+
+  it('asks a new service for its models only when the list is opened', async () => {
+    const asked: string[] = []
+    const { db, user } = renderApp(
+      'default',
+      '#/settings',
+      http.get(url('/engines/openai/models'), () => {
+        asked.push(db.engines.openai.baseUrl)
+      }),
+    )
+    await card('llm.example.test')
     await user.click(modelField())
-    release?.()
-    await waitFor(() => expect(modelField()).toHaveAttribute('placeholder', 'Choose a model'), WAIT)
-    expect(await screen.findByRole('listbox', { name: 'Models' }, WAIT)).toBeVisible()
-    expect(modelField()).toHaveFocus()
+    await screen.findByRole('listbox', { name: 'Models' })
+    await user.keyboard('{Escape}')
+    const address = screen.getByLabelText('Address')
+    await user.clear(address)
+    await user.type(address, 'http://localhost:8080/v1{Enter}')
+    await waitFor(() => expect(db.engines.openai.baseUrl).toBe('http://localhost:8080/v1'))
+    await screen.findByRole('region', { name: /localhost/ })
+    expect(asked).toEqual(['https://llm.example.test/v1'])
   })
 
   it('lists the models when the field is opened, and saves the one picked', async () => {

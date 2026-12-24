@@ -55,7 +55,7 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   const updateSettings = useUpdateSettings()
   const settings = useSettings()
   const [testing, setTesting] = useState(false)
-  // Another service than the known ones: chosen here before its address is typed.
+  // Another service than the known ones: chosen here, until its address turns out to be that of a known one.
   const [another, setAnother] = useState(false)
   // The service clicked last, shown at once. The answer can take seconds: it comes after a look for the
   // models, and Windows is slow to say that nothing answers on this PC.
@@ -133,8 +133,10 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   const saveAddress = async (address: string) => {
     // Away from a known service: its name and model do not go along.
     const ok = await saveEngine('base_url', { base_url: address, ...(service && { display_name: '', model: '' }) })
-    // The save can resolve before the new status arrives. Keep the custom fields mounted in between.
-    if (ok && (!address || SERVICES.some((s) => s.url === address))) setAnother(false)
+    // `status` is still the one before, and without this the fields of an own service would go away until the new one
+    // comes. The address is stored without a slash at the end, so what was typed does not tell.
+    const stored = queryClient.getQueryData<EngineStatus[]>(keys.engines)?.find((e) => e.name === status.name)
+    if (ok && (!stored?.base_url || findService(stored))) setAnother(false)
     return ok
   }
 
