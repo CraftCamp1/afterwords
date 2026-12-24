@@ -3,8 +3,11 @@
 What changed in each release of AfterWords, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). The section for a version is used as its release notes.
+What is new since the last release is in [`changelog.d/`](changelog.d/), one file per change.
 
 ## [Unreleased]
+
+## [0.3.0] - 2026-12-23
 
 ### Added
 
@@ -35,8 +38,6 @@ What changed in each release of AfterWords, newest first. The format follows
   get the right number; empty finds out by itself, and 0 leaves your microphone as only you.
 - **This is me** beside a participant, for when someone else in the room was taken for you.
 - Action items have a Reset filters button while the list is filtered.
-- Settings > **Series** renames and deletes meeting series. Deleting one keeps its meetings; its decision
-  log goes with it, and the question says how many decisions that is.
 - A test version for Linux: one file (AppImage) to download and open, for systems as new as Ubuntu 24.04.
   It records through PipeWire or PulseAudio and updates itself like the Windows app.
 
@@ -219,7 +220,8 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/miapb/afterwords/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/miapb/afterwords/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/miapb/afterwords/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/miapb/afterwords/compare/v0.1.0...v0.1.1
