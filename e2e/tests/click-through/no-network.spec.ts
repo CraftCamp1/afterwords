@@ -7,7 +7,7 @@ test('without a network, meetings open and changes are saved', async ({ app }) =
   await page.evaluate(() => window.dispatchEvent(new Event('offline')))
 
   await app.go('/meetings/3')
-  await expect(page.getByRole('main').getByText('Pay the deposit').filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByRole('main').getByText('Open on 12 January.')).toBeVisible()
 
   await app.go('/action-items')
   const task = page.getByRole('checkbox', { name: /Pay the deposit/ })

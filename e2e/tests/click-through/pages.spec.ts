@@ -7,7 +7,7 @@ import { SETTINGS_GROUPS } from '../../../ui/src/features/settings/settingsSecti
 const PLACES: [place: string, words: string][] = [
   ['/', 'Latest meeting'],
   ['/meetings/1', 'Buy the second oven from the Voss supplier.'],
-  ['/meetings/3', 'Pay the deposit'],
+  ['/meetings/3', 'Open on 12 January.'],
   ['/action-items', 'Follow up number 8'],
   ['/decisions', 'Buy the oven in Voss'],
   ['/standups', 'Shop standup'],
@@ -65,6 +65,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
             await check(page, place)
           })
         }
+        await test.step('the latest meeting under the pointer', async () => {
+          await app.go('/')
+          await page.getByText('Latest meeting').hover()
+          await check(page, 'the latest meeting under the pointer')
+        })
         await test.step('search results', async () => {
           await app.go('/')
           if (width < 900) await page.getByRole('button', { name: 'Show the side menu' }).first().click()
