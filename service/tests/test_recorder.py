@@ -1,13 +1,18 @@
+import sys
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import soundfile as sf
 
 from fakes import FakeClock, FakeSource
+from meetingnotes.config import Settings
 from meetingnotes.recorder import Recorder, RecorderStateError, TrackWriter, core
 from meetingnotes.recorder.core import SLACK_S, TARGET_RATE, LinearResampler
-from meetingnotes.recorder.wasapi import find_device
+from meetingnotes.recorder.wasapi import find_device, list_devices, open_sources
 
 STEP_S = 0.05
 SLACK = int(SLACK_S * TARGET_RATE)
@@ -480,3 +485,58 @@ def test_a_slow_reopen_of_one_source_cuts_nothing_from_the_other(tmp_path):
     heard = read(result.system_path)
     assert len(heard) >= 3 * TARGET_RATE
     assert np.allclose(heard[:-SLACK], -0.25, atol=1e-3)
+
+
+class FakePyAudio:
+    """PortAudio with one microphone and one output, which fails when two threads use it at once."""
+
+    in_use = threading.Lock()
+    mic = {"name": "Mic", "index": 0, "maxInputChannels": 1, "maxOutputChannels": 0}
+    output = {"name": "Speakers", "index": 1, "maxInputChannels": 0, "maxOutputChannels": 2}
+
+    def __init__(self):
+        self.call()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.terminate()
+
+    def call(self):
+        assert self.in_use.acquire(blocking=False), "PortAudio was used by two threads at once"
+        time.sleep(0.005)
+        self.in_use.release()
+
+    def terminate(self):
+        self.call()
+
+    def open(self, **options):
+        self.call()
+        return SimpleNamespace(close=self.call)
+
+    def get_default_wasapi_device(self, d_in):
+        return self.mic | {"defaultSampleRate": 48000}
+
+    def get_default_wasapi_loopback(self):
+        return self.output | {"maxInputChannels": 2, "defaultSampleRate": 48000}
+
+    def get_device_info_generator_by_host_api(self, host_api_type):
+        self.call()
+        return [device | {"isLoopbackDevice": False} for device in (self.mic, self.output)]
+
+
+def test_a_recording_can_start_while_the_devices_are_listed(monkeypatch):
+    module = SimpleNamespace(PyAudio=FakePyAudio, paFloat32=1, paWASAPI=13)
+    monkeypatch.setitem(sys.modules, "pyaudiowpatch", module)
+
+    def record():
+        sources = open_sources(Settings())
+        for source in sources:
+            source.open()
+        for source in sources:
+            source.close()
+
+    with ThreadPoolExecutor(2) as threads:
+        for job in [threads.submit(job) for _ in range(20) for job in (list_devices, record)]:
+            job.result()
