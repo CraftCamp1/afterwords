@@ -174,7 +174,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install --quiet uv==0.12.7
-      - run: uv sync --frozen --extra transcribe --extra openvino --extra claude-api --extra secrets
+      - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets
         working-directory: service
       - run: npm ci && npm run build
         working-directory: ui
