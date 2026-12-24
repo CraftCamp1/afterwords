@@ -19,7 +19,7 @@ runs:
         }
         if ! fetch 90; then
           echo "::notice::The nearest server for Ubuntu's packages is slow, so the next one is asked"
-          sudo sed -i '/priority:1$/d' /etc/apt/apt-mirrors.txt
+          sudo sed -i '/priority:1$/d' /etc/apt/apt-mirrors.txt || true
           fetch 600
         fi
         sudo apt-get install -y -qq "${packages[@]}" > /dev/null
