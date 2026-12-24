@@ -26,7 +26,7 @@ from meetingnotes.speakers import (
     not_installed,
     read_token,
 )
-from meetingnotes.transcribe import SAMPLE_RATE, is_silent, load_audio
+from meetingnotes.transcribe import SAMPLE_RATE, is_silent, load_track
 
 log = logging.getLogger(__name__)
 
@@ -73,7 +73,7 @@ class PyannoteDiarizer:
         if not self._installed():
             raise SpeakersUnavailableError(not_installed())
         report = on_progress or (lambda p: None)
-        audio = load_audio(audio_path)
+        audio = load_track(audio_path)
         if is_silent(audio):
             report(1.0)
             return []

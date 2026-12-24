@@ -138,7 +138,7 @@ def test_detection_uses_the_default_model_not_the_language_model(wav):
 
 
 def test_meeting_language_comes_from_the_most_confident_track(wav):
-    mic, system = wav(name="mic.wav"), wav(name="system.wav")
+    one, two = wav(name="one.wav"), wav(name="two.wav")
     answers = iter([("en", 0.55), ("no", 0.9)])
 
     class Model(FakeModel):
@@ -147,7 +147,7 @@ def test_meeting_language_comes_from_the_most_confident_track(wav):
             return language, p, []
 
     transcriber = WhisperTranscriber(Settings(), model_factory=lambda name: Model(name))
-    assert transcriber.detect_meeting_language([mic, system]) == "no"
+    assert transcriber.detect_meeting_language([one, two]) == "no"
 
 
 def test_meeting_language_skips_silent_tracks_and_falls_back_when_all_are_silent(wav):

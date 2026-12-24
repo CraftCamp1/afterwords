@@ -24,6 +24,7 @@ from meetingnotes.models import Meeting, Track
 from meetingnotes.pipeline import TRACK_FILES, PipelineContext, track_paths
 from meetingnotes.ports import LivePiece, LiveTranscriber
 from meetingnotes.recorder.core import SIGNAL_PEAK, TARGET_RATE
+from meetingnotes.transcribe import take_call_out
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +49,11 @@ NEWEST_REST = 3.0
 SLOW_PASS_S = 2.0
 SLOW_PASSES = 2
 PAUSE_S = 60.0
+# The microphone's last seconds before the ones that are written. They tell how the call reaches it.
+LEAD_S = 10.0
+# Taking the call out of the microphone rests this many times as long as it took, while that is no more
+# than NEWEST_EVERY_S, and NEWEST_REST after that.
+CLEAN_REST = 8.0
 # The microphone hears the PC's sound a little after it was played.
 ECHO_S = 1.0
 
@@ -73,6 +79,12 @@ class NewestPace:
         self._looked_at, self._spent_s, self._paused = now, 0.0, False
         self.due_at = now + LOOK_S
         return True
+
+    def cleaned(self, took_s: float) -> None:
+        """The microphone was read, and the call taken out of it, in took_s."""
+        self._spent_s += took_s
+        rest = max(NEWEST_REST * took_s, min(CLEAN_REST * took_s, NEWEST_EVERY_S))
+        self.due_at = max(self.due_at, self._looked_at + rest)
 
     def look_again(self) -> None:
         """A stretch was finished, and the newest words are after it. A pause goes on."""
@@ -111,6 +123,8 @@ class LiveTranscript:
         self._heard_s = 0.0
         # The loudest each track has been: how quiet a track is does not show in a piece of it.
         self._levels: dict[Track, float] = {}
+        # How late the microphone last heard the call.
+        self._delay: int | None = None
         self._pace = NewestPace()
         # Where the speech behind the newest words ended.
         self._heard: dict[Track, float] = {}
@@ -156,6 +170,7 @@ class LiveTranscript:
         self._least_lag = None
         self._heard_s = 0.0
         self._levels = {}
+        self._delay = None
         self._pace = NewestPace()
         self._heard = {}
         self._drafted = {}
@@ -179,7 +194,10 @@ class LiveTranscript:
             position = self._position(meeting)
         words = store.get_words(conn)
         newest = self._pace.look(self._clock())
-        audio = {track: read_track(paths[track], position[track], READ_S) for track in recorded}
+        began = self._clock()
+        audio = {track: self._read(paths, track, position[track]) for track in recorded}
+        if newest:
+            self._pace.cleaned(self._clock() - began)
         gains = {track: self._gain(track, audio[track]) for track in recorded}
         # The track that is furthest behind first.
         for track in sorted(recorded, key=lambda t: position[t] - recorded[t]):
@@ -247,6 +265,10 @@ class LiveTranscript:
             "system": done.system_ms / 1000 if done else 0.0,
         }
 
+    def _read(self, paths: dict[Track, Path], track: Track, start_s: float) -> np.ndarray:
+        audio, self._delay = read_own(paths, track, start_s, self._delay)
+        return audio
+
     def _find_language(
         self,
         transcriber: LiveTranscriber,
@@ -259,7 +281,7 @@ class LiveTranscript:
         if heard_s - self._heard_s < SKIP_S:
             return
         self._heard_s = heard_s
-        tracks = {track: read_track(paths[track], position[track], READ_S) for track in paths}
+        tracks = {track: self._read(paths, track, position[track]) for track in paths}
         full = any(len(audio) >= READ_S * TARGET_RATE for audio in tracks.values())
         heard = [(audio, self._gain(track, audio) if full else 1.0) for track, audio in tracks.items()]
         store.set_live_busy(conn, meeting.id, True)
@@ -314,6 +336,22 @@ def read_track(path: Path, start_s: float, most_s: float) -> np.ndarray:
         return np.zeros(0, dtype=np.float32)
     whole = len(data) - len(data) % SAMPLE_BYTES
     return np.frombuffer(data[:whole], dtype="<i2").astype(np.float32) / 32768.0
+
+
+def read_own(
+    paths: dict[Track, Path], track: Track, start_s: float, delay: int | None = None
+) -> tuple[np.ndarray, int | None]:
+    """Up to READ_S of a track from start_s: the microphone without the call that it heard, as
+    load_track gives it afterwards. Also how late the call was heard in it: delay is what that last was."""
+    if track != "mic" or "system" not in paths:
+        return read_track(paths[track], start_s, READ_S), delay
+    lead_s = min(start_s, LEAD_S)
+    mic, call = (read_track(paths[t], start_s - lead_s, lead_s + READ_S) for t in ("mic", "system"))
+    if 0 < len(mic) - len(call) < TARGET_RATE:
+        # The tracks are written one after the other, so the last moment of the call may be missing.
+        mic = mic[: len(call)].copy()
+    found = take_call_out(mic, call, delay)
+    return mic[round(lead_s * TARGET_RATE) :], delay if found is None else found
 
 
 def _has_sound(path: Path, start_s: float) -> bool:

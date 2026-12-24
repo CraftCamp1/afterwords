@@ -264,7 +264,7 @@ def test_meeting_language_is_the_one_with_most_speech_across_tracks(wav):
     regions = [(0.0, 10.0), (40.0, 50.0)]
     transcriber = make(Factory(pipeline), regions)
 
-    assert transcriber.detect_meeting_language([wav(60, name="mic.wav"), wav(60, name="system.wav")]) == "no"
+    assert transcriber.detect_meeting_language([wav(60, name="one.wav"), wav(60, name="two.wav")]) == "no"
     assert len(pipeline.detect_calls) == 4
 
 
@@ -282,7 +282,7 @@ def test_detection_ends_once_two_long_windows_agree(wav):
     agreeing, split = FakePipeline(languages=["no"]), FakePipeline(languages=["no", "en", "no"])
 
     # Two tracks, so each is heard once.
-    paths = [wav(60, name="mic.wav"), wav(60, name="system.wav")]
+    paths = [wav(60, name="one.wav"), wav(60, name="two.wav")]
     assert make(Factory(agreeing), regions).detect_meeting_language(paths) == "no"
     assert len(agreeing.detect_calls) == 2
     assert make(Factory(split), regions).detect_meeting_language(paths) == "no"

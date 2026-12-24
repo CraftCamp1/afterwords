@@ -66,6 +66,15 @@ product names or acronyms, 25 Norwegian compound words or ids. With OpenVINO, a 
 listed word in a loop; such a part is transcribed again without the list, and a list the model
 refuses is left out for the rest of that track. Both are logged.
 
+On loudspeakers, or with a headset that leaks, the microphone hears the others in the call too. Before
+voice detection and the speech model, `core/echo.py` takes out of `mic.wav` what `system.wav` left in it:
+it finds the delay between the two, works out how loudspeaker, room and microphone changed the sound, and
+subtracts that. People in the room stay, and nearly all they say while the others talk. A microphone that
+does not hear the call is used as recorded. The files themselves never change. Live text and the voice
+labels hear the microphone the same way (`load_track` and `load_rest` in `transcribe.py`, `read_own` in
+`live.py`). It takes about 40 seconds of one processor core for an hour of a call on loudspeakers, and
+while recording about a sixth of one core. `quality/echo.py` measures how well it works.
+
 The language is heard from up to three stretches of speech per track, the tracks in turn, and finding it
 ends as soon as two stretches (15 seconds of speech or more in all) agree and none differs: each costs a
 full pass of the model, 3 to 17 seconds on GitHub's 4-core machines. Until the first progress the live job
@@ -135,7 +144,8 @@ fails). Most of the size is one file, the 645 MB encoder.
 Optional. With labelling on, both tracks are split by voice on the CPU, one after the other, and their
 transcript lines get "Speaker 1", "Speaker 2" and so on. On the microphone track the loudest voice is
 "me" (`POST /meetings/{id}/speakers/{label}/own` corrects it, and labelling again keeps the correction),
-and a voice heard mostly while the call has speech is taken for the call on loudspeakers and stays "me".
+and a voice heard mostly while the call has speech is taken for the call on loudspeakers and stays "me"
+(the call is taken out of that track first, see Transcription, so this is for what is left of it).
 `room_voices` is how many people shared the microphone besides the person: 0 skips that track, null finds
 out. With labelling off, the microphone is "me" and the computer audio "others". Rename a speaker once (`PUT /meetings/{id}/speakers/{label}`,
 or the transcript tab) and the name shows on every line, in search hits and in the next summary, where
@@ -980,8 +990,14 @@ no service and download no model.
 
 ## Known limits
 
-- A headset is the supported setup. With speakers, the microphone also picks up the other people,
-  so their words can appear twice.
+- A headset gives the best result. On loudspeakers the others' words are taken out of the microphone's
+  track, but now and then a few can still be written as "me", or some of yours be lost when you all talk
+  at once, most of all when you are much quieter than the loudspeakers.
+- When the PC plays your own voice back ("Listen to this device", or a headset's own monitoring) within
+  about 30 ms, it looks like an echo and is written as "others".
+- When the microphone and the loudspeakers have clocks of their own, the two tracks can shift against each
+  other in a long call. The echo is followed as they do, but not when they have shifted by more than about
+  30 ms while nobody in the call spoke.
 - Recording works on Windows (WASAPI) and Linux (PulseAudio, or PipeWire with its PulseAudio part).
 - The Ollama engine needs Ollama installed and the model pulled. The Claude engine needs your own
   API key.
