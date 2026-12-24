@@ -478,6 +478,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     [5, 'mic', 'Hi, let us start. We take the capacity first.'],
     [9, 'system', 'Two of our servers are almost full, so we should move something this week.'],
     [13, 'mic', 'Then we set aside Monday for it.'],
+    // Half said when the recording scenario opens, 14:32 into its meeting.
+    [875, 'system', 'Monday works for us, if the new disks are here by then.'],
   ]
 
   /** As the service: a line is there once it is finished, and its words before that, as they are said. */
