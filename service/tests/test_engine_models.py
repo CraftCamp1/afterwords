@@ -145,15 +145,15 @@ def test_claude_models_are_those_that_take_our_request():
         seen.append(request)
         data = [
             claude_model("claude-opus-5-6"),
-            claude_model("claude-sonnet-5-5"),
+            claude_model("claude-sonnet-5-6"),
             claude_model("claude-haiku-4-5", adaptive=False),
             claude_model("claude-old", lifecycle="retired"),
         ]
         return httpx2.Response(200, json={"data": data, "has_more": False, "first_id": "a", "last_id": "b"})
 
     models = claude_api(handler).models()
-    assert ids(models) == ["claude-opus-5-6", "claude-sonnet-5-5"]
-    assert models[1] == ModelChoice("claude-sonnet-5-5", "Claude Sonnet 5 5", 1000000, True)
+    assert ids(models) == ["claude-opus-5-6", "claude-sonnet-5-6"]
+    assert models[1] == ModelChoice("claude-sonnet-5-6", "Claude Sonnet 5 6", 1000000, True)
     assert seen[0].method == "GET" and seen[0].url.path == "/v1/models"
 
 
