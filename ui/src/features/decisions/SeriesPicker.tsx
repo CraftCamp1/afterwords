@@ -1,7 +1,8 @@
-import { useId, useRef, useState, type SubmitEvent } from 'react'
+import { use, useId, useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useSeries, useSetMeetingSeries, useSetSeriesKind } from '../../api/queries'
 import type { Meeting } from '../../api/types'
+import { OpenSettingsContext } from '../../app/openSettings'
 import { Button } from '../../components/Button'
 import { Checkbox } from '../../components/Checkbox'
 import floating from '../../components/Floating.module.css'
@@ -24,6 +25,7 @@ interface Props {
 /** The series this meeting belongs to: pick one, make one, or none. */
 export function SeriesPicker({ meeting }: Props) {
   const series = useSeries()
+  const openSettings = use(OpenSettingsContext)
   const set = useSetMeetingSeries(meeting.id)
   const [naming, setNaming] = useState(false)
   const nameId = useId()
@@ -63,6 +65,7 @@ export function SeriesPicker({ meeting }: Props) {
           },
         ]
       : []),
+    ...(series.data?.length ? [{ key: 'manage', label: 'Rename or delete series…', onSelect: () => openSettings('series') }] : []),
   ]
   const isStandup = standup ?? STANDUP_NAME.test(name)
   const problem = set.error ?? setKind.error

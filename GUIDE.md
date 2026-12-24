@@ -180,6 +180,9 @@ plus who decided if you choose that. Your choices are remembered. It never holds
 
 ![The decision log of a meeting series](docs/images/decision-log.png)
 
+To rename or delete a series, open Settings > **Series**. Its meetings are kept, but its decision log is
+deleted with it, so export the log first if you want to keep it.
+
 ## Standup log
 
 Make a series a standup in the **Series** menu (a new series with "standup" or "daily" in its name

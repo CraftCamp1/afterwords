@@ -939,7 +939,8 @@ export interface paths {
         post?: never;
         /**
          * Delete Series
-         * @description Its meetings stay, without a series. 409 when the series has decisions in its log.
+         * @description Its meetings stay, without a series. 409 when the series has decisions in its log, unless
+         *     with_decisions is set.
          */
         delete: operations["deleteSeries"];
         options?: never;
@@ -9124,7 +9125,10 @@ export interface operations {
     };
     deleteSeries: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Delete its decision log too */
+                with_decisions?: boolean;
+            };
             header?: never;
             path: {
                 series_id: number;

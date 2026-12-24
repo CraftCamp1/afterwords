@@ -1374,6 +1374,32 @@ export function useSeries() {
   return useQuery({ queryKey: keys.series, queryFn: () => api((c) => c.GET('/series')) })
 }
 
+export function useRenameSeries() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, name }: { id: number; name: string }) =>
+      api((c) => c.PATCH('/series/{series_id}', { params: { path: { series_id: id } }, body: { name } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.series }),
+  })
+}
+
+/** Its meetings stay, without a series; its decision log goes. */
+export function useDeleteSeries() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    /** Without with_decisions, the service refuses when the log got decisions the person was not told about. */
+    mutationFn: ({ id, with_decisions }: { id: number; with_decisions: boolean }) =>
+      api((c) => c.DELETE('/series/{series_id}', { params: { path: { series_id: id }, query: { with_decisions } } })),
+    onError: () => queryClient.invalidateQueries({ queryKey: keys.series }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.series })
+      void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      // Its meetings, and what their Decisions tabs say about the log.
+      void queryClient.invalidateQueries({ queryKey: ['meeting'] })
+    },
+  })
+}
+
 export function useSeriesDecisions(seriesId: number | null) {
   return useQuery({
     queryKey: keys.seriesDecisions(seriesId ?? -1),

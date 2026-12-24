@@ -562,7 +562,8 @@ deleting the meeting deletes its questions. At most 200 per meeting.
 ## Decision log
 
 A meeting can belong to a meeting series (`PUT /meetings/{id}/series`; `GET`, `POST /series`,
-`PATCH`, `DELETE /series/{id}`, where a series with decisions is not removed). Each series has a log of
+`PATCH`, `DELETE /series/{id}`, where a series with decisions is only removed, log and
+all, with `with_decisions=true`). Each series has a log of
 decisions, numbered per series (D-1, D-2), and each decision has versions: agreed, changed or dropped,
 with the text, the day of the meeting it came from and optionally the person
 (`GET /series/{id}/decisions`). A decision's status is the kind of its newest version.
@@ -596,7 +597,8 @@ series of its decision, so a meeting moved to another series still shows where i
 heading per meeting day, newest first, and a line that a later meeting changed or dropped says
 "replaced later". It holds only what was decided, changed or dropped, the day and the series, and
 with `show_people` who decided; nothing from a transcript and no link to one. A `.decision-log.json`
-in the folder lists what the export wrote, by series and hash: only such a file, unchanged, is
+in the folder lists what the export wrote, by series, when that series was made
+(the id of a deleted one is used again) and hash: only such a file, unchanged, is
 replaced at the next export, and a changed or foreign file with the name, or one another series
 wrote, stops the export with 409.
 

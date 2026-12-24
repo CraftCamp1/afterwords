@@ -4753,7 +4753,7 @@
           "decisions"
         ],
         "summary": "Delete Series",
-        "description": "Its meetings stay, without a series. 409 when the series has decisions in its log.",
+        "description": "Its meetings stay, without a series. 409 when the series has decisions in its log, unless\nwith_decisions is set.",
         "operationId": "deleteSeries",
         "parameters": [
           {
@@ -4766,6 +4766,18 @@
               "minimum": -9223372036854775808,
               "title": "Series Id"
             }
+          },
+          {
+            "name": "with_decisions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Delete its decision log too",
+              "default": false,
+              "title": "With Decisions"
+            },
+            "description": "Delete its decision log too"
           }
         ],
         "responses": {

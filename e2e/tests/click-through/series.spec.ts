@@ -1,0 +1,22 @@
+import { expect, test } from '../../rig/app.ts'
+
+test('a series gets a new name, and is deleted with its decisions while its meetings stay', async ({ app }) => {
+  const { page } = app
+  const series = await app.api<{ id: number }>('POST', '/series', { name: 'Shop plans' })
+  await app.api('PUT', '/meetings/1/series', { series_id: series.id })
+  await app.api('POST', '/meetings/1/decisions', { kind: 'agreed', text: 'Buy the oven in Voss' })
+  await app.go('/meetings/1')
+  await page.getByRole('button', { name: 'Series: Shop plans' }).click()
+  await page.getByRole('menuitem', { name: 'Rename or delete series…' }).click()
+  const name = page.getByRole('textbox', { name: 'Name of series Shop plans' })
+  await name.fill('Bakery plans')
+  await name.press('Enter')
+  await page.getByRole('button', { name: 'Delete the series Bakery plans' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Delete the series “Bakery plans”?' })
+  await expect(dialog).toContainText('Its decision log with 1 decision is deleted')
+  await dialog.getByRole('button', { name: 'Delete series' }).click()
+  await expect(page.getByText('No series yet.')).toBeVisible()
+  await app.go('/meetings/1')
+  await expect(page.getByRole('main').getByText('Buy the second oven from the Voss supplier.').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Series: Bakery plans' })).toHaveCount(0)
+})
