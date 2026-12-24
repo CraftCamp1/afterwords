@@ -18,7 +18,7 @@ from meetingnotes.locks import FileLock
 from meetingnotes.models import Job, Meeting
 from meetingnotes.paths import keep_private
 from meetingnotes.pipeline import PipelineContext, cleanup, delete_audio
-from meetingnotes.ports import Diarizer, ModelPresence, Progress, SpeakerTurn, SummaryEngine, Transcriber
+from meetingnotes.ports import Diarizer, SummaryEngine, Transcriber
 from meetingnotes.recorder import (
     AudioSource,
     DeviceLost,
@@ -29,7 +29,6 @@ from meetingnotes.recorder import (
 )
 from meetingnotes.recorder.room import low_space_min
 from meetingnotes.recovery import recover_recordings
-from meetingnotes.transcribe import TranscriberUnavailableError
 
 log = logging.getLogger(__name__)
 
@@ -46,8 +45,8 @@ TranscriberFactory = Callable[[Settings, Path], Transcriber]
 
 # A change to any of these needs a new transcriber; other settings are read when used.
 TRANSCRIBER_SETTINGS = frozenset(
-    name for name in Settings.__dataclass_fields__ if name.startswith(("openvino_", "whisper_"))
-) | {"transcriber", "default_language"}
+    name for name in Settings.__dataclass_fields__ if name.startswith("openvino_")
+) | {"default_language"}
 
 
 class AudioUnavailableError(RuntimeError):
@@ -172,74 +171,17 @@ def build_deps(
 
 
 def make_diarizer(settings: Settings, folder: Path) -> Diarizer:
-    return BackendDiarizer(settings, folder)
+    """The speaker labels' model; its files load at the first use."""
+    from meetingnotes.diarize_sherpa import SherpaDiarizer
 
-
-class BackendDiarizer:
-    """The diarizer the speaker_backend setting names at each run; the settings are reloaded in place.
-    Each backend is made at its first use, and its models load there too."""
-
-    def __init__(self, settings: Settings, folder: Path) -> None:
-        self._settings = settings
-        self._folder = folder
-        self._backends: dict[str, Diarizer] = {}
-
-    def diarize(
-        self, audio_path: Path, *, on_progress: Progress | None = None, speakers: int | None = None
-    ) -> list[SpeakerTurn]:
-        return self._backend().diarize(audio_path, on_progress=on_progress, speakers=speakers)
-
-    def _backend(self) -> Diarizer:
-        name = "pyannote" if self._settings.speaker_backend == "pyannote" else "sherpa-onnx"
-        if name not in self._backends:
-            if name == "pyannote":
-                from meetingnotes.diarize_pyannote import PyannoteDiarizer
-                from meetingnotes.speakers import models_dir
-
-                self._backends[name] = PyannoteDiarizer(self._settings, models_dir(self._folder))
-            else:
-                from meetingnotes.diarize_sherpa import SherpaDiarizer
-
-                self._backends[name] = SherpaDiarizer(self._folder)
-        return self._backends[name]
+    return SherpaDiarizer(folder)
 
 
 def make_transcriber(settings: Settings, folder: Path) -> Transcriber:
-    # Only the chosen backend's module is imported; a missing extra shows when it first runs.
-    name = settings.transcriber.strip().lower()
-    if name == "openvino":
-        from meetingnotes.transcribe_openvino import OpenVinoTranscriber
+    # A missing openvino extra shows when it first runs.
+    from meetingnotes.transcribe_openvino import OpenVinoTranscriber
 
-        return OpenVinoTranscriber(settings, cache_dir=folder / OPENVINO_CACHE_NAME)
-    if name == "faster-whisper":
-        from meetingnotes.transcribe import WhisperTranscriber
-
-        return WhisperTranscriber(settings)
-    return UnknownTranscriber(settings.transcriber)
-
-
-class UnknownTranscriber:
-    """Fails at the transcribe step, so commands that do not transcribe still work with a typo."""
-
-    def __init__(self, name: str) -> None:
-        self.message = (
-            f'Unknown transcriber "{name[:40]}" in settings.json: use "openvino" or "faster-whisper".'
-        )
-
-    def model_presence(self) -> ModelPresence:
-        return ModelPresence(present=True)
-
-    def download_model(self, on_progress: Progress | None = None) -> None:
-        pass
-
-    def prepare(self, on_progress: Progress | None = None) -> None:
-        pass
-
-    def detect_meeting_language(self, paths: list[Path]) -> str:
-        raise TranscriberUnavailableError(self.message)
-
-    def transcribe(self, *args: Any, **kwargs: Any) -> Any:
-        raise TranscriberUnavailableError(self.message)
+    return OpenVinoTranscriber(settings, cache_dir=folder / OPENVINO_CACHE_NAME)
 
 
 def _audio_module() -> Any:
@@ -282,17 +224,12 @@ def system_sources(settings: Settings) -> tuple[AudioSource, AudioSource]:
     return module.open_sources(settings)
 
 
-# Two device listings at the same time crash the Windows audio library.
-_devices_lock = threading.Lock()
-
-
 def system_devices() -> Any:
     module = _audio_module()
-    with _devices_lock:
-        try:
-            return module.list_devices()
-        except DeviceLost as exc:
-            raise AudioUnavailableError(NO_SOUND_SERVER) from exc
+    try:
+        return module.list_devices()
+    except DeviceLost as exc:
+        raise AudioUnavailableError(NO_SOUND_SERVER) from exc
 
 
 class RecordingSession:

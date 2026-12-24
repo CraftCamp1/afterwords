@@ -5,7 +5,7 @@ updates:
   - package-ecosystem: npm
     cooldown: { default-days: 7 }
     # packaging/signer holds only the Tauri CLI and must move together with ui/ (CI checks it).
-    directories: [/ui, /packaging/signer]
+    directories: [/ui, /packaging/signer, /e2e]
     schedule: { interval: weekly, day: monday, time: "05:00", timezone: Europe/Oslo }
     open-pull-requests-limit: 3
     target-branch: dev
@@ -52,7 +52,7 @@ updates:
   # Actions are pinned by commit, so Dependabot is what moves them to new releases.
   - package-ecosystem: github-actions
     cooldown: { default-days: 7 }
-    directory: /
+    directories: [/, /.github/actions/*]
     schedule: { interval: monthly }
     target-branch: dev
     commit-message: { prefix: "chore(deps)" }

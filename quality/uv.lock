@@ -352,7 +352,7 @@ wheels = [
 
 [[package]]
 name = "meetingnotes"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "../service" }
 dependencies = [
     { name = "fastapi" },
@@ -376,26 +376,20 @@ openvino = [
 requires-dist = [
     { name = "anthropic", marker = "extra == 'claude-api'", specifier = "==2.21.0" },
     { name = "fastapi", specifier = "==0.168.1" },
-    { name = "faster-whisper", marker = "extra == 'transcribe'", specifier = "==1.2.1" },
     { name = "httpx", specifier = "==0.29.0" },
     { name = "huggingface-hub", marker = "extra == 'openvino'", specifier = "==2.7.0" },
-    { name = "huggingface-hub", marker = "extra == 'speakers'", specifier = "==2.7.0" },
     { name = "keyring", marker = "extra == 'secrets'", specifier = "==25.7.0" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "openvino", marker = "extra == 'openvino'", specifier = "==2026.5.1" },
     { name = "openvino-genai", marker = "extra == 'openvino'", specifier = "==2026.5.1.0" },
     { name = "platformdirs", specifier = "==4.15.1" },
-    { name = "pyannote-audio", marker = "extra == 'speakers'", specifier = "==4.2.0" },
     { name = "pyaudiowpatch", marker = "sys_platform == 'win32' and extra == 'audio'", specifier = "==0.2.12.9" },
     { name = "pydantic", specifier = "==2.14.4" },
     { name = "sherpa-onnx", specifier = "==2.0.4" },
     { name = "soundfile", specifier = "==0.14.0" },
-    { name = "torch", marker = "extra == 'speakers'", specifier = "==2.15.0", index = "https://download.pytorch.org/whl/cpu" },
-    { name = "torchaudio", marker = "extra == 'speakers'", specifier = "==2.11.1", index = "https://download.pytorch.org/whl/cpu" },
-    { name = "torchcodec", marker = "extra == 'speakers'", specifier = "==1.0.0" },
     { name = "uvicorn", specifier = "==0.57.0" },
 ]
-provides-extras = ["audio", "transcribe", "openvino", "claude-api", "secrets", "speakers"]
+provides-extras = ["audio", "openvino", "claude-api", "secrets"]
 
 [package.metadata.requires-dev]
 dev = [
