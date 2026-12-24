@@ -398,7 +398,8 @@ class Recorder:
                         end_at = self._newest_end(track, target) if track.starved else None
                         track.writer.write(block, track.rate, end_at=end_at, limit=target + self._slack)
                         track.starved = False
-                    else:
+                    elif track.writer.frames < target - self._slack:
+                        # Quiet, and not one block that is late: that belongs right after the last one.
                         track.starved = True
                 track.writer.pad_to(target - self._slack if track.active else target)
             except Exception as exc:

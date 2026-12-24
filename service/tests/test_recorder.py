@@ -87,6 +87,21 @@ def test_after_silence_the_computers_sound_does_not_come_after_its_echo_in_the_m
     assert abs(played - 40 * STEP_S * slow * TARGET_RATE) <= 0.005 * TARGET_RATE
 
 
+def test_sound_that_arrives_a_moment_late_leaves_no_hole_and_moves_nothing(tmp_path):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    for step in range(60):
+        clock.t += STEP_S
+        for source, late in ((mic, 35), (system, 20)):
+            # Nothing, then the late part, and one poll later the rest too.
+            source.feed({late: 0, late + 2: 2 * STEP_S}.get(step, STEP_S))
+        rec.step()
+    result = rec.stop()
+
+    for path in (result.mic_path, result.system_path):
+        assert np.all(read(path)[: 3 * TARGET_RATE - SLACK] != 0)
+
+
 def test_system_that_never_delivers_still_gets_a_full_length_silent_track(tmp_path):
     rec, clock, mic, system = make(tmp_path)
     rec.start()

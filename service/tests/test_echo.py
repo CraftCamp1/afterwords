@@ -185,6 +185,22 @@ def test_an_echo_that_slowly_drifts_before_the_call_is_still_taken_out(tmp_path)
     assert read_own(paths, "mic", 112)[1] is None
 
 
+def test_a_known_echo_moves_no_further_than_the_recorder_lets_the_tracks_slip():
+    own = voice(1, 30)
+    call = in_room(own, late_s=0.25)
+    assert find_delay(own, call, last=round(-0.18 * SAMPLE_RATE)).peak == 0
+    assert find_delay(own, in_room(own, late_s=0.15), last=round(-0.1 * SAMPLE_RATE)).peak > 10
+
+
+def test_the_call_is_still_taken_out_after_the_microphone_lost_a_moment():
+    call = voice(2, 60)
+    mic = in_room(call, late_s=0) + hiss(len(call))
+    lost = 32 * SAMPLE_RATE
+    moment = round(0.06 * SAMPLE_RATE)
+    mic = np.concatenate([mic[:lost], mic[lost + moment :], np.zeros(moment, dtype=np.float32)])
+    assert level(at(without_echo(mic, call), 35, 59)) < level(at(mic, 35, 59)) - 20
+
+
 def test_the_persons_own_voice_coming_back_is_kept_after_an_echo_too():
     own, call = voice(1, 60), voice(2, 60)
     own[: 30 * SAMPLE_RATE] = 0

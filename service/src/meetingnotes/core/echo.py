@@ -30,11 +30,12 @@ AGAIN_S = 5.0
 LEAD_S = 1.0
 # The microphone against the computer's sound, in seconds. Bluetooth loudspeakers are late, and the clocks
 # of two devices can drift apart. Before EARLIEST_S it is the person's own voice, played back by the PC,
-# unless the echo has drifted there: less than DRIFT_S since it was last heard.
+# unless the echo has moved there: less than SLIP_S since it was last heard. A track that loses a little
+# sound comes that much earlier, and the recorder lets it be as much as its SLACK_S.
 OWN_VOICE_S = -0.3
 EARLIEST_S = -0.03
 LATEST_S = 0.8
-DRIFT_S = 0.03
+SLIP_S = 0.1
 # The delay is looked for in pieces of this many samples, 2 s, and each counts the same: the call shows in
 # those where the person says nothing.
 PIECE = 32768
@@ -186,7 +187,8 @@ def find_delay(mic: np.ndarray, call: np.ndarray, last: int | None = None) -> De
     peak = float(found[best] / (np.sqrt(np.mean(found**2)) + 1e-12))
     earliest = EARLIEST_S * SAMPLE_RATE
     if last is not None:
-        earliest = min(earliest, last - DRIFT_S * SAMPLE_RATE)
+        # Never further than both tracks can slip, or it would move on to the person's own voice step by step.
+        earliest = min(earliest, max(last - SLIP_S * SAMPLE_RATE, -2 * SLIP_S * SAMPLE_RATE))
     echo = np.isfinite(peak) and delays[best] >= earliest
     return Delay(int(delays[best]), peak if echo else 0.0)
 
