@@ -28,10 +28,10 @@ $devcon = Join-Path $scream 'Install\helpers\devcon-x64.exe'
 $x64 = Join-Path $scream 'Install\driver\x64'
 $mine = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=AfterWords test sound' -CertStoreLocation Cert:\LocalMachine\My
 $cer = Join-Path $work 'test-sound.cer'
-Export-Certificate $mine -FilePath $cer | Out-Null
-foreach ($store in 'Root', 'TrustedPublisher') { Import-Certificate $cer -CertStoreLocation "Cert:\LocalMachine\$store" | Out-Null }
+Export-Certificate -Cert $mine -FilePath $cer | Out-Null
+foreach ($store in 'Root', 'TrustedPublisher') { Import-Certificate -FilePath $cer -CertStoreLocation "Cert:\LocalMachine\$store" | Out-Null }
 (Set-AuthenticodeSignature "$x64\scream.cat" -Certificate $mine -HashAlgorithm SHA256).Status | Out-Host
-Import-Certificate (& {
+Import-Certificate -FilePath (& {
     $f = Join-Path $work 'cable.cer'
     [IO.File]::WriteAllBytes($f, (Get-AuthenticodeSignature "$cable\vbaudio_cable64_win10.cat").SignerCertificate.Export('Cert')); $f
 }) -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
