@@ -82,11 +82,16 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
 3. Run the checks under "Before each shared build" below.
 4. Open the pull request from `dev` to `main`. It also runs **Installed Windows app**: the tests of the whole
    app in the installed app, with recordings and an update from the last release (`e2e/README.md`). Merge it
-   when all is green, tag that commit (`git tag v0.2.0`) and push the tag.
-5. The workflow checks that the tag is on `main` and matches the versions and the changelog, runs
+   when all is green. The new version in `ui/package.json` then starts the workflow; a merge without a new
+   version builds nothing. Do not make the tag yourself: GitHub makes it when the draft is published.
+5. The workflow checks that the versions and the changelog match and that the version has no tag yet, runs
    `build.ps1` on a Windows runner and `linux/build.sh` on a Linux one, writes `SHA256SUMS.txt`, tests both files (below), signs them with
    the updater key, writes `latest.json`, attests the installer's build provenance and opens a draft
-   release with the changelog section as its notes.
+   release with the changelog section as its notes. If a run fails for a passing reason, delete the
+   draft if there is one (a failed Linux build still leaves one for Windows) and choose Re-run failed
+   jobs. If the version needs a fix before it is published, merge the fix into `main`, cancel the run
+   if it is still going, delete the draft if there is one, and start Actions > Release > Run workflow on
+   `main`. Otherwise there can be two drafts with the same version.
 6. Install the draft's installer on a clean PC, then publish the release. Publish it as a normal
    release, not a pre-release: installed apps read `latest.json` from the latest release, and GitHub
    leaves pre-releases out of that.
