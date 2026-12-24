@@ -12,7 +12,7 @@ invented sample meetings.
 - **Front page**: shown when no meeting is open. It has your latest meeting, earlier meetings,
   decisions to go through and your open action items.
 - **Meeting page**: one meeting, with tabs for its summary, action items, combined summary and
-  decisions. Under the title are its tags, its series and who took part.
+  decisions. Under the title are its tags, its series, its type and who took part.
 
 ![The front page with the latest meetings and open action items](docs/images/front-page.png)
 
@@ -73,7 +73,8 @@ to wait for it.
 ## Record a meeting
 
 1. Choose **New recording** in the side menu. When the side menu is hidden, the button is at the top of
-   the window. **New meeting**, then **Record now** does the same.
+   the window. **New meeting**, then **Record now** does the same. The arrow beside New recording starts
+   the next meeting of a series, or a meeting of one type, see "Meeting types" below.
    Tell the others that you record: Settings > Recording has a sentence to copy into the invitation
    or the chat, and so does **Copy recording notice** in a recorded meeting's ··· menu.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
@@ -117,13 +118,16 @@ where you want it.
 | Ask | Ask a question about this meeting. The answer points to the lines it builds on. |
 | Transcript | Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line. |
 
-**Redo summary** in the ··· menu writes a new summary, with the same or another engine. The summary
-template is edited in Settings > Templates; a change applies to the next summary.
+**Redo summary** in the ··· menu writes a new summary, with the same or another type and engine.
 
 Beside the date is what the summary cost, for example "About $0.08". Click it to see the tokens and the
 model. Settings > **Usage and cost** has the totals for this month, last month, this year and in all.
 "About" means an estimate from the service's public prices, before tax; the service's own bill is what
 you pay. For a service whose price AfterWords does not know, you see the tokens only.
+
+**Since last time** shows above the tabs when the meeting is in a series and its earlier meetings left
+something: action items that are still open, to tick there, and decisions to go through. It is open while
+you record, and folded when you open a meeting that has a summary. Nothing is sent to an engine for it.
 
 **Participants** under the title shows who took part. Open it to give each speaker a name; a speaker
 still called "Speaker 1" shows as needing a name. The plus adds someone. The name then shows in the
@@ -133,6 +137,24 @@ summary still says "Speaker 9" for someone who is not in the list, the list asks
 ![A meeting with its summary and the transcript beside it](docs/images/meeting.png)
 
 ![Your notes beside the summary, with two pasted pictures](docs/images/notes-pictures.png)
+
+## Meeting types
+
+The type of a meeting decides the sections of its summary. There are six to start with: General, Standup,
+1-1, Retro, Project status and Customer meeting. All of them keep the decisions and the action items, so
+those tabs work for every type.
+
+- **Before the meeting**: the arrow beside **New recording** has your series and the types. A meeting
+  recorded in a series gets the type of the series.
+- **Afterwards**: change **Type** under the meeting's title. When the summary was written as another type,
+  a line above it offers to write it again. That sends the transcript to your summary engine once more.
+- **For a series**: choose its type when you make it, or later in Settings > **Series**. It counts for
+  meetings to come; meetings that already have a summary keep theirs.
+- **Your own types**: Settings > **Meeting types** > **New type** starts with a copy of the instructions
+  you are looking at. Keep the headings "Decisions" and "Action items" in them, since the tabs read those.
+  You can change the built-in types too, and set them back to the default.
+
+A meeting without a type is General.
 
 ## Compare notes with others
 
@@ -182,10 +204,13 @@ plus who decided if you choose that. Your choices are remembered. It never holds
 
 ![The decision log of a meeting series](docs/images/decision-log.png)
 
+To rename or delete a series, open Settings > **Series**. Its meetings are kept, but its decision log is
+deleted with it, so export the log first if you want to keep it.
+
 ## Standup log
 
-Make a series a standup in the **Series** menu (a new series with "standup" or "daily" in its name
-is ticked for you). Its meetings get a **Standup** tab with each person's done, next and blockers.
+A series of the type **Standup** has a standup log. Choose the type when you make the series (one with
+"standup" or "daily" in its name gets it by itself), or in Settings > **Series**. Its meetings get a **Standup** tab with each person's done, next and blockers.
 They go into the **Standup log** in the side menu by themselves when the meeting is processed;
 untick what was misheard on the Standup tab and choose **Update the log**. The log shows the series
 day by day, with the plans and blockers that keep coming back.
