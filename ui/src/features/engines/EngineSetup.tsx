@@ -62,14 +62,23 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   const [choosing, setChoosing] = useState<Service | null>(null)
   const next = useRef<Service | null>(null)
   const saving = useRef(false)
-  // The save that has not been answered yet.
-  const lastSave = useRef<Promise<boolean> | null>(null)
+  // Fields that show something else than what is saved: whether the save on its way works, or that it did not.
+  const unsaved = useRef(new Map<FieldName, Promise<boolean>>())
   const queryClient = useQueryClient()
 
   const settle = (field: FieldName, error: string | null) => {
     setErrors((old) => ({ ...old, [field]: error ?? undefined }))
-    if (error) announce(`Not saved: ${error}`, true, true)
-    else announce('Saved.')
+    if (error) {
+      unsaved.current.set(field, Promise.resolve(false))
+      announce(`Not saved: ${error}`, true, true)
+    } else {
+      unsaved.current.delete(field)
+      announce('Saved.')
+    }
+  }
+  const clear = (...fields: FieldName[]) => {
+    setErrors((old) => ({ ...old, ...Object.fromEntries(fields.map((f) => [f, undefined])) }))
+    for (const field of fields) unsaved.current.delete(field)
   }
   const problem = (field: FieldName, e: unknown) =>
     e instanceof ApiError ? (e.fields[field] ?? e.message) : errorText(e)
@@ -85,10 +94,7 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
         return false
       },
     )
-    lastSave.current = answer
-    void answer.then(() => {
-      if (lastSave.current === answer) lastSave.current = null
-    })
+    unsaved.current.set(field, answer)
     return answer
   }
 
@@ -109,6 +115,8 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   }
 
   const chooseService = async (service: Service) => {
+    // These two fields move, and then show what is saved.
+    if (another) clear('base_url', 'display_name')
     setAnother(false)
     if (status.base_url === service.url && !saving.current) return
     setChoosing(service)
@@ -123,6 +131,9 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
       await saveEngine('base_url', { base_url: url, display_name: name, model: '' })
     }
     saving.current = false
+    // Every field is made anew and shows what is saved, also when the service could not be chosen.
+    clear('model', 'display_name', 'context_tokens')
+    unsaved.current.clear()
     setChoosing(null)
   }
 
@@ -135,7 +146,11 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   const saveAddress = async (address: string) => {
     // Away from a known service: its name and model do not go along.
     const ok = await saveEngine('base_url', { base_url: address, ...(service && { display_name: '', model: '' }) })
-    if (ok) setAnother(false)
+    if (ok) {
+      setAnother(false)
+      // Made anew for the new address.
+      clear('model')
+    }
     return ok
   }
 
@@ -177,11 +192,16 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   }
 
   const runTest = async () => {
+    const waiting = 'Testing. This can take up to 30 seconds.'
     setTesting(true)
+    announce(waiting)
     try {
-      // It tests what was just chosen, and a late "Saved." does not take the place of its result.
-      while (lastSave.current) if (!(await lastSave.current)) return
-      announce('Testing. This can take up to 30 seconds.')
+      // It tests what the fields show, and a late "Saved." does not take the place of its result.
+      if ((await Promise.all(unsaved.current.values())).includes(false)) {
+        announce('Not tested: something above is not saved.', true)
+        return
+      }
+      announce(waiting)
       const result = await testEngine(status.name)
       const seconds = (result.elapsed_ms / 1000).toFixed(1)
       if (result.ok) announce(`Works (${seconds} s).`)
@@ -195,17 +215,13 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
     }
   }
 
-  const errorOf = (name: FieldName) => ({
-    error: errors[name] ?? null,
-    onClear: () => setErrors((old) => ({ ...old, [name]: undefined })),
-  })
   const model = (
     <ModelField
       // A list, or something half typed, belongs to one service.
       key={status.base_url}
       status={status}
       error={errors.model ?? null}
-      onClear={() => setErrors((old) => ({ ...old, model: undefined }))}
+      onClear={() => clear('model')}
       onSave={saveModel}
     />
   )
@@ -239,20 +255,22 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
 
   const address = (
     <EngineField
-      {...errorOf('base_url')}
       label="Address"
       hint="Any address that answers like OpenAI; the service calls it the base URL. Plain http only on this PC."
       saved={status.base_url ?? ''}
       placeholder="https://"
+      error={errors.base_url ?? null}
+      onClear={() => clear('base_url')}
       onSave={saveAddress}
     />
   )
   const displayName = (
     <EngineField
-      {...errorOf('display_name')}
       label="Display name"
       hint="Shown instead of the host name. Optional."
       saved={ownDisplayName(status)}
+      error={errors.display_name ?? null}
+      onClear={() => clear('display_name')}
       onSave={(v) => saveEngine('display_name', { display_name: v })}
     />
   )
@@ -307,11 +325,12 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
               {!other && address}
               {!other && displayName}
               <EngineField
-                {...errorOf('context_tokens')}
                 label="Context size (tokens)"
                 hint="How much the model reads at once, at least 4096. Filled in when you pick a model, if the service says it."
                 saved={String(status.context_tokens ?? '')}
                 inputMode="numeric"
+                error={errors.context_tokens ?? null}
+                onClear={() => clear('context_tokens')}
                 onSave={saveContext}
               />
             </Advanced>
@@ -319,10 +338,11 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
           {status.name === 'ollama' && settings.data && (
             <Advanced>
               <EngineField
-                {...errorOf('ollama_url')}
                 label="Ollama address"
                 hint="Must be on this PC."
                 saved={settings.data.ollama_url}
+                error={errors.ollama_url ?? null}
+                onClear={() => clear('ollama_url')}
                 onSave={saveOllamaUrl}
               />
             </Advanced>

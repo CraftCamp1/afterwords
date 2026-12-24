@@ -210,7 +210,7 @@ describe('Test', () => {
 
   it.each([
     ['tests what was just saved, and the result stays', undefined, 'Works (1.2 s).'],
-    ['does not test the old value when the save fails', { detail: 'disk full' }, 'Not saved: Disk full.'],
+    ['does not test the old value when the save fails', { detail: 'disk full' }, 'Not tested: something above is not saved.'],
   ])('%s', async (_, failure, shown) => {
     const order: string[] = []
     const { user } = renderApp(
@@ -233,6 +233,32 @@ describe('Test', () => {
     expect(await within(section).findByText(shown, undefined, WAIT)).toBeInTheDocument()
     expect(within(section).getByRole('button', { name: 'Test' })).toBeInTheDocument()
     expect(order).toEqual(failure ? ['saved'] : ['saved', 'tested'])
+  })
+
+  it('does not test the old value while a field shows an error', async () => {
+    let tests = 0
+    const { user } = renderApp(
+      'default',
+      '#/settings',
+      http.post(url('/engines/openai/test'), () => {
+        tests += 1
+      }),
+    )
+    const section = await card('llm.example.test')
+    const context = within(section).getByLabelText('Context size (tokens)')
+    await user.clear(context)
+    await user.type(context, '100')
+    await user.tab()
+    expect(await within(section).findByText('At least 4096 tokens.')).toBeInTheDocument()
+    await user.click(within(section).getByRole('button', { name: 'Test' }))
+    expect(await within(section).findByText('Not tested: something above is not saved.')).toBeInTheDocument()
+    expect(tests).toBe(0)
+
+    await user.clear(context)
+    await user.type(context, '8192')
+    await user.click(within(section).getByRole('button', { name: 'Test' }))
+    expect(await within(section).findByText('Works (1.2 s).', undefined, WAIT)).toBeInTheDocument()
+    expect(tests).toBe(1)
   })
 })
 
