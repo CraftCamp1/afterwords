@@ -78,15 +78,17 @@ export async function written(app: App, id: number): Promise<Written[]> {
   return segments.map((line) => ({ track: line.track, speaker: line.speaker ?? '', text: line.text, start: line.start_ms / 1000 }))
 }
 
-/** Reads the transcript off the screen once a second for as long as the scene plays, and when the app said that the computer is too slow. */
+/**
+ * Reads the transcript off the screen once a second for as long as the scene plays. `tooSlow` counts how often
+ * the app said by then that the computer is too slow for the newest words.
+ */
 async function watch(app: App, started: number, seconds: number) {
   const shots: Shot[] = []
-  const tooSlow: number[] = []
+  let tooSlow = 0
   while (Date.now() - started < seconds * 1000) {
     const text = await app.page.locator('[data-segment]').allTextContents()
-    const at = (Date.now() - started) / 1000
-    shots.push({ at, text: text.join(' ') })
-    if (!(await recording(app)).live_keeps_up) tooSlow.push(Math.round(at))
+    shots.push({ at: (Date.now() - started) / 1000, text: text.join(' ') })
+    if (!(await recording(app)).live_keeps_up) tooSlow += 1
     await app.page.waitForTimeout(1000)
   }
   return { shots, tooSlow }
@@ -107,11 +109,11 @@ function tabulate(result: { scene: string; mic: Track; system: Track; people: { 
   appendFileSync(file, `| ${[scene, words(mic), words(system), percent(people.right), `${percent(live.mic)}, ${percent(live.system)}`, behind, `${Math.round(readyAfter)} s`].join(' | ')} |\n`)
 }
 
-/** Records one scene from the first to the last word and judges what was written. */
-export async function recordScene(app: App, sound: Sound, name: string) {
+/** Records one scene from the first to the last word, with these settings, and judges what was written. */
+export async function recordScene(app: App, sound: Sound, name: string, settings = {}) {
   const scene = mix(app, name)
   // Off as the app comes, because the models are a download.
-  await app.api('PATCH', '/settings', { label_speakers_default: true })
+  await app.api('PATCH', '/settings', { label_speakers_default: true, ...settings })
   const id = await startRecording(app)
   const panel = app.page.getByRole('button', { name: 'Transcript', exact: true })
   if ((await panel.getAttribute('aria-pressed')) === 'false') await panel.click()
@@ -128,17 +130,17 @@ export async function recordScene(app: App, sound: Sound, name: string) {
   const lines = await written(app, id)
   const readyAfter = (Date.now() - stopped) / 1000
   const result = {
-    scene: name,
+    scene: test.info().title,
     mic: judgeTrack('mic', scene.said, lines),
     system: judgeTrack('system', scene.said, lines),
     people: judgePeople(scene.said, lines),
     wrongBy: judgeTimes(scene.said, lines, ahead),
     live: judgeLive(scene.said, shots),
     liveState,
-    tooSlow: { seconds: tooSlow.length, of: shots.length, from: tooSlow[0] },
+    tooSlow,
     readyAfter,
-    // Some of GitHub's machines need longer than the meeting took. There the live text comes too late to be judged.
-    slow: readyAfter > scene.length,
+    // Some of GitHub's machines need nearly as long as the meeting took. There the live text comes too late to be judged.
+    slow: readyAfter > scene.length / 2,
   }
   tabulate(result)
   console.log(JSON.stringify(result))

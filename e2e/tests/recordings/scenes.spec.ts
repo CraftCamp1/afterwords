@@ -1,4 +1,5 @@
 import type { Track } from '../../rig/judge.ts'
+import { SMALL_MODEL } from '../../rig/small-model.ts'
 import { expect, recordScene, test } from './record.ts'
 
 /** How much of what was said may be missing, or be written where nobody said it. The app does up to 4 % each. */
@@ -7,9 +8,13 @@ const WORDS = 0.12
 const PEOPLE = 0.85
 /** The most seconds that a line may stand before or after its time. */
 const TIME_S = 4
-/** Text while recording: the least share of what was said on a track, and the most that 9 of 10 words may be behind. */
-const LIVE_SHOWN = 0.3
-const LIVE_BEHIND_S = 60
+/**
+ * Text while recording: the least share of what was said on a track, and the most that 9 of 10 words may be behind. With
+ * the app's own speech model GitHub's computers are too slow for the newest words, so half a minute behind is normal.
+ */
+const LIVE = { shown: 0.3, behind: 60 }
+/** The same with the small model, which shows the newest words within 4 seconds. Without them it is over 20. */
+const NEWEST = { shown: 0.7, behind: 10 }
 
 const BOTH: Track[] = ['mic', 'system']
 /** Each scene, with the tracks that have text while the meeting still goes on, unless the computer is too slow for it. */
@@ -42,6 +47,13 @@ for (const [name, tracks] of Object.entries(SCENES))
     // The app only gives up on live text in meetings this short when something breaks.
     expect.soft(['starting', 'on'], 'live text').toContain(liveState)
     if (slow) return
-    for (const track of tracks) expect.soft(live[track], `live text on ${track}`).toBeGreaterThan(LIVE_SHOWN)
-    if (tracks.length) expect.soft(live.most, 'seconds until nine of ten of the live words stood there').toBeLessThan(LIVE_BEHIND_S)
+    for (const track of tracks) expect.soft(live[track], `live text on ${track}`).toBeGreaterThan(LIVE.shown)
+    if (tracks.length) expect.soft(live.most, 'seconds until nine of ten of the live words stood there').toBeLessThan(LIVE.behind)
   })
+
+test('the newest words are shown within seconds', async ({ app, sound }) => {
+  const { live, tooSlow } = await recordScene(app, sound, 'call', SMALL_MODEL)
+  for (const track of BOTH) expect.soft(live[track], `live text on ${track}`).toBeGreaterThan(NEWEST.shown)
+  expect.soft(live.most, 'seconds until nine of ten of the live words stood there').toBeLessThan(NEWEST.behind)
+  expect.soft(tooSlow, 'times that the app said that this computer is too slow').toBe(0)
+})

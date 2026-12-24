@@ -88,7 +88,7 @@ jobs:
           path: |
             ~/.cache/huggingface/hub
             e2e/out/models
-          key: models-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py') }}
+          key: models-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
       - run: npm run test:recordings -- "${TESTS}"
         working-directory: e2e
         env:
