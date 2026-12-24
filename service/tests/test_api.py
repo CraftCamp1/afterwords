@@ -384,7 +384,7 @@ def test_serve_shuts_down_when_stdin_closes_with_the_flag(deps, monkeypatch):
 
 
 def test_every_answer_closes_its_connection_once_the_service_is_stopping(deps):
-    app = api.create_app(deps, TOKEN, allowed_origins=["http://tauri.localhost"])
+    app = api.create_app(deps, TOKEN, allowed_origins=["http://tauri.localhost"], run_jobs=False)
     app.state.server = SimpleNamespace(should_exit=False)
     preflight = {"Origin": "http://tauri.localhost", "Access-Control-Request-Method": "GET"}
 
