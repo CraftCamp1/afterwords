@@ -9,6 +9,11 @@ import type { Sound } from './sound.ts'
 export class WindowsSound implements Sound {
   readonly env = {}
 
+  constructor() {
+    // Anywhere else these are somebody's own microphone and sound.
+    if (!process.env.GITHUB_ACTIONS) throw new Error('On Windows the recordings are only tested on a GitHub machine: Actions > Installed Windows app')
+  }
+
   async play(mic: string, system: string) {
     const devices = ['Speakers (VB-Audio Virtual Cable)', mic, 'Speakers (Scream (WDM))', system]
     const player = spawn(PYTHON, [join(E2E, 'windows', 'play.py'), ...devices], { stdio: ['ignore', 'pipe', 'inherit'] })

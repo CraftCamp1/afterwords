@@ -1,12 +1,15 @@
 import { mkdirSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { expect, test as base } from '../../rig/app.ts'
-import type { InstalledApp } from '../../rig/installed-app.ts'
+import { installedVersion, type InstalledApp } from '../../rig/installed-app.ts'
 import { offerUpdate, trustsReleases, VERSION } from '../../rig/update-offer.ts'
-import { updateFromInside } from './from-inside.ts'
+import { takeUpdate, updateFromInside } from './from-inside.ts'
 
 /** The installer of this version. The last release is what is installed. */
 const SETUP = resolve(process.env.E2E_UPDATE ?? '')
+const THIS_VERSION = /_([\d.]+)_/.exec(basename(SETUP))?.[1] ?? ''
+/** What Windows calls the only button of a message. */
+const OK = '2'
 
 const test = base.extend<{ offer: Awaited<ReturnType<typeof offerUpdate>> }>({
   offer: async ({}, use, testInfo) => {
@@ -22,10 +25,19 @@ const test = base.extend<{ offer: Awaited<ReturnType<typeof offerUpdate>> }>({
   start: 'new',
 })
 
-test('the last release updates itself to this version, and the meeting is kept', async ({ app, offer }) => {
-  test.setTimeout(10 * 60_000)
+test('the last release updates itself to this version, which refuses an update with a strange signature', async ({ app, offer }) => {
+  const installed = app as InstalledApp
   expect(trustsReleases()).toBe(false)
-  await updateFromInside(app as InstalledApp, VERSION, /_([\d.]+)_/.exec(basename(SETUP))![1]!)
-  expect(offer.asked).toHaveLength(2)
+  await updateFromInside(installed, VERSION, THIS_VERSION)
+  expect(offer.downloads).toBe(1)
+
+  // The new program has the key of the real releases again, and the offer is not signed with that one.
   expect(trustsReleases(), 'the new program').toBe(true)
+  await installed.restart()
+  await takeUpdate(app, VERSION)
+  await expect.poll(() => installed.desktop('question'), { timeout: 60_000 }).toContain('refused because its signature does not match')
+  installed.desktop('answer', OK)
+  await expect.poll(() => installed.desktop('question'), { timeout: 20_000 }).toBe('')
+  expect(offer.downloads).toBe(2)
+  expect(installedVersion()).toBe(THIS_VERSION)
 })

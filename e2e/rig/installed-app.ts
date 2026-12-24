@@ -69,7 +69,14 @@ export class InstalledApp extends App {
     prepareData(folder, summaries, start)
     // The web view of the test before ends a moment after its app.
     rmSync(PROFILE, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
-    await app.open()
+    rmSync(LOG, { force: true })
+    try {
+      await app.open()
+    } catch (error) {
+      if (appProcesses().includes(app.process)) app.#kill()
+      writeFileSync(join(folder, 'service.log'), app.log)
+      throw error
+    }
     return app
   }
 
@@ -159,13 +166,17 @@ export class InstalledApp extends App {
 
   async crash() {
     await this.#leave()
-    execFileSync('taskkill', ['/F', '/T', '/PID', String(this.#process)], { stdio: 'ignore' })
+    this.#kill()
     await this.ended()
     await this.open()
   }
 
+  #kill() {
+    execFileSync('taskkill', ['/F', '/T', '/PID', String(this.#process)], { stdio: 'ignore' })
+  }
+
   async stop() {
-    if (!appProcesses().includes(this.#process)) return
+    if (!appProcesses().includes(this.#process)) throw new Error('The app was not running at the end of the test')
     // The keys are in the password store of Windows, which the next test uses too.
     for (const name of ['openai', 'claude_api']) await this.api('DELETE', `/engines/${name}/key`)
     await this.quit()

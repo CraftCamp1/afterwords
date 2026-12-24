@@ -35,6 +35,16 @@ export function mix(app: App, name: string): Scene {
   return { mic: join(folder, 'mic.wav'), system: join(folder, 'system.wav'), said, length: said.at(-1)!.end + 0.7 }
 }
 
+interface Status {
+  active: boolean
+  meeting_id: number | null
+  elapsed_ms: number
+  mic_active: boolean
+  system_active: boolean
+  live_transcript: 'off' | 'starting' | 'on' | 'ended'
+}
+const recording = (app: App) => app.api<Status>('GET', '/recording/status')
+
 const recorder = (app: App) => app.page.getByRole('region', { name: /Recorder/ })
 
 /** Presses the button as a person does, and gives the new meeting's id once it records. */
@@ -43,7 +53,7 @@ export async function startRecording(app: App) {
   let id: number | null = null
   await expect
     .poll(async () => {
-      const status = await app.api<{ active: boolean; meeting_id: number | null; mic_active: boolean; system_active: boolean }>('GET', '/recording/status')
+      const status = await recording(app)
       id = status.meeting_id
       return status.active && status.mic_active && status.system_active
     }, { timeout: 20_000 })
@@ -102,9 +112,11 @@ export async function recordScene(app: App, sound: Sound, name: string) {
   if ((await panel.getAttribute('aria-pressed')) === 'false') await panel.click()
   await expect(app.page.getByRole('heading', { name: 'Transcript' })).toBeVisible()
   const playing = await sound.play(scene.mic, scene.system)
+  const ahead = (await recording(app)).elapsed_ms / 1000 - (Date.now() - playing.started) / 1000
   const shots = await watch(app, playing.started, scene.length)
   await playing.over
   await app.page.screenshot({ path: test.info().outputPath('end.png') })
+  const { live_transcript: liveState } = await recording(app)
   await stopRecording(app)
   const stopped = Date.now()
   await finished(app, id)
@@ -115,10 +127,11 @@ export async function recordScene(app: App, sound: Sound, name: string) {
     mic: judgeTrack('mic', scene.said, lines),
     system: judgeTrack('system', scene.said, lines),
     people: judgePeople(scene.said, lines),
-    wrongBy: judgeTimes(scene.said, lines),
+    wrongBy: judgeTimes(scene.said, lines, ahead),
     live: judgeLive(scene.said, shots),
+    liveState,
     readyAfter,
-    // Some of GitHub's machines need longer than the meeting took. There the app leaves the live text out.
+    // Some of GitHub's machines need longer than the meeting took. There the live text comes too late to be judged.
     slow: readyAfter > scene.length,
   }
   tabulate(result)

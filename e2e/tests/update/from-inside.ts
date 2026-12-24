@@ -13,6 +13,14 @@ async function kept(app: App, id: number) {
   return { title: meeting.title, note, series: meeting.series_id, decision: decisions.includes(DECISION) }
 }
 
+/** Looks for updates in the settings and takes the one that is `offered`. */
+export async function takeUpdate(app: App, offered: string) {
+  await app.go('/settings/updates')
+  await app.page.getByRole('button', { name: 'Check for updates' }).click()
+  await expect(app.page.getByText(`AfterWords ${offered} is ready to install.`)).toBeVisible({ timeout: 40_000 })
+  await app.page.locator('#updates').getByRole('button', { name: 'Restart and update' }).click()
+}
+
 /**
  * Makes a meeting in an app that was just installed, updates the app as a person does, and looks for the meeting in
  * the new one. `offered` is the version the app is offered, `installed` the one Windows shows after it.
@@ -29,11 +37,8 @@ export async function updateFromInside(app: InstalledApp, offered: string, insta
   expect(await kept(app, id)).toEqual(before)
 
   await app.page.reload()
-  await app.go('/settings/updates')
-  await app.page.getByRole('button', { name: 'Check for updates' }).click()
-  await expect(app.page.getByText(`AfterWords ${offered} is ready to install.`)).toBeVisible({ timeout: 40_000 })
   const old = app.process
-  await app.page.locator('#updates').getByRole('button', { name: 'Restart and update' }).click()
+  await takeUpdate(app, offered)
   await expect
     .poll(() => appProcesses().filter((process) => process !== old).length, { timeout: 7 * 60_000, intervals: [1000] })
     .toBe(1)

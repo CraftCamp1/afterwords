@@ -54,7 +54,7 @@ async function run(app: App, faults: string[], use: (app: App) => Promise<void>)
     await common.info().attach('service.log', { body: app.log, contentType: 'text/plain' })
   }
   expect(faults, 'errors in the page').toEqual([])
-  expect(app.log, 'the service had an error that it did not expect').not.toContain('Traceback')
+  expect(app.log, 'the service had an error that it did not expect').not.toMatch(/traceback/i)
 }
 
 const inBrowser = common.extend<{ app: App }, { ui: { origin: string } }>({

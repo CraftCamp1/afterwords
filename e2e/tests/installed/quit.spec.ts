@@ -13,7 +13,14 @@ test.describe('with meetings', () => {
     const installed = app as InstalledApp
     await app.go('/meetings/2')
     await app.page.getByRole('button', { name: 'Your notes beside' }).click()
+    // The note is also saved when nobody types for a moment. Held back here, so that Quit has to do it.
+    await app.page.evaluate(() => {
+      const later = window.setTimeout
+      window.setTimeout = ((run: () => void, ms = 0) => later(run, ms < 500 ? ms : 1e9)) as typeof setTimeout
+    })
     await app.page.getByRole('textbox', { name: 'Your notes' }).fill(NOTE)
+    await wait(2)
+    expect((await app.api<{ note: string }>('GET', '/meetings/2')).note).not.toBe(NOTE)
     installed.desktop('tray-quit')
     await installed.ended()
     expect(app.log).toContain('service stopped cleanly')
@@ -31,6 +38,7 @@ test('Quit during a recording asks first; No goes on, and Yes keeps what was rec
   installed.desktop('tray-quit')
   await question()
   installed.desktop('answer', NO)
+  await expect.poll(() => installed.desktop('question'), { timeout: 20_000 }).toBe('')
   await wait(said[3]!.end - (Date.now() - playing.started) / 1000)
   expect((await app.api<{ active: boolean }>('GET', '/recording/status')).active).toBe(true)
   installed.desktop('tray-quit')

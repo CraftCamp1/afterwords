@@ -51,14 +51,15 @@ export async function offerUpdate(setup: string, folder: string) {
     Export-PfxCertificate -Cert $own -FilePath '${pfx}' -Password (ConvertTo-SecureString '${PASSWORD}' -AsPlainText -Force) | Out-Null
     Export-Certificate -Cert $own -FilePath '${pfx}.cer' | Out-Null
     Import-Certificate -FilePath '${pfx}.cer' -CertStoreLocation Cert:\\LocalMachine\\Root | Out-Null`)
-  const asked: string[] = []
+  let downloads = 0
   const github = createServer({ pfx: readFileSync(pfx), passphrase: PASSWORD }, (request, response) => {
-    asked.push(request.url ?? '')
     if (request.url?.endsWith('/latest.json')) {
       const url = `https://github.com${DOWNLOAD}`
       response.end(JSON.stringify({ version: VERSION, notes: 'A test', pub_date: new Date().toISOString(), platforms: { 'windows-x86_64': { signature, url } } }))
-    } else if (request.url === DOWNLOAD) response.end(readFileSync(setup))
-    else response.writeHead(404).end()
+    } else if (request.url === DOWNLOAD) {
+      downloads++
+      response.end(readFileSync(setup))
+    } else response.writeHead(404).end()
   })
   const port = await listen(github)
   const proxy = createProxy().on('connect', (request, client, head) => {
@@ -72,7 +73,9 @@ export async function offerUpdate(setup: string, folder: string) {
   })
   const address = `http://127.0.0.1:${await listen(proxy as unknown as Server)}`
   return {
-    asked,
+    get downloads() {
+      return downloads
+    },
     env: { HTTPS_PROXY: address, NO_PROXY: '127.0.0.1,localhost' },
     stop: () => {
       for (const server of [github, proxy]) {

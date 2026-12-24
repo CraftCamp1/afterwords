@@ -81,7 +81,7 @@ export class BrowserApp extends App {
       case 'open_main':
         return null
       default:
-        throw new Error(`The page asked the shell for "${command}", which the rig does not know. Add it to rig/app.ts.`)
+        throw new Error(`The page asked the shell for "${command}", which the rig does not know. Add it to rig/browser-app.ts.`)
     }
   }
 

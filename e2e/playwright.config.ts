@@ -31,14 +31,11 @@ export default defineConfig({
       workers: 1,
       timeout: 8 * 60_000,
     },
-    // The rest needs the installed app (e2e/windows/install.ps1).
-    {
-      name: 'installed',
-      testDir: 'tests/installed',
-      dependencies: ['invented meetings', 'models'],
-      timeout: 8 * 60_000,
-    },
-    { name: 'update', testDir: 'tests/update' },
-    { name: 'release', testDir: 'tests/release' },
+    ...(INSTALLED
+      ? [
+          { name: 'installed', testDir: 'tests/installed', dependencies: ['invented meetings', 'models'], timeout: 8 * 60_000 },
+          { name: 'update', testDir: 'tests/update', timeout: 12 * 60_000 },
+        ]
+      : []),
   ],
 })
