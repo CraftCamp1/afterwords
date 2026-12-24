@@ -151,9 +151,10 @@ def main(runtime: Path, out: Path, vc_version: str = "", ui: Path | None = None)
                 flags.append(f"LGPL text in {path.relative_to(site).as_posix()} ({name} {version})")
 
     silero = site / "meetingnotes" / "assets" / "silero_vad_v6.LICENSE.txt"
+    speakers = site / "meetingnotes" / "assets" / "nemotron_3_diarization.LICENSE.txt"
     python_licence = runtime / PYTHON_LICENCE
     onnxruntime = Path(__file__).with_name("licenses") / "onnxruntime-LICENSE.txt"
-    for required in (silero, python_licence, onnxruntime):
+    for required in (silero, speakers, python_licence, onnxruntime):
         if not required.is_file():
             print(f"missing: {required}", file=sys.stderr)
             return 1
@@ -178,8 +179,8 @@ def main(runtime: Path, out: Path, vc_version: str = "", ui: Path | None = None)
         "=" * 37,
         "",
         "AfterWords includes software made by others. Each part keeps its own licence, listed below",
-        "with the licence texts. The speech model and the speaker label models are downloaded at first",
-        "use from their own sources and are not part of this installation.",
+        "with the licence texts. The speech model and the weights of the speaker label models are",
+        "downloaded at first use from their own sources and are not part of this installation.",
         "",
         "1. Python runtime",
         "-----------------",
@@ -200,9 +201,19 @@ def main(runtime: Path, out: Path, vc_version: str = "", ui: Path | None = None)
         ]
     lines += [
         "",
-        "2. Silero VAD voice detection model (inside the meetingnotes package)",
-        "---------------------------------------------------------------------",
+        "2. Models inside the meetingnotes package",
+        "-----------------------------------------",
+        "Silero VAD voice detection:",
+        "",
         silero.read_text(encoding="utf-8").strip(),
+        "",
+        "Speaker labels:",
+        "",
+        speakers.read_text(encoding="utf-8").strip(),
+        "",
+        "meetingnotes/core/voices.py has code changed from Hugging Face transformers",
+        "(https://github.com/huggingface/transformers), Copyright 2026 The HuggingFace Inc. team, under",
+        "the Apache License 2.0, whose text is in this file.",
         "",
         "3. Python packages",
         "------------------",
