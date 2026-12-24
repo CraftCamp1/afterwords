@@ -99,7 +99,7 @@ Invoke-Checked uv @('pip', 'check', '--python', $Python, '--no-config')
 Step 'Removing what the app does not use'
 # Build-time and GUI parts of CPython, and pip (packages are installed by uv at build time).
 $drop = @('Scripts', 'include', 'libs', 'tcl', 'Lib\idlelib', 'Lib\tkinter', 'Lib\turtledemo', 'Lib\test',
-  'Lib\ensurepip', 'DLLs\_tkinter.pyd', 'DLLs\tcl86t.dll', 'DLLs\tk86t.dll', 'pythonw.exe')
+  'Lib\ensurepip', 'DLLs\_tkinter.pyd', 'pythonw.exe')
 foreach ($item in $drop) {
   $path = Join-Path $Runtime $item
   if (Test-Path $path) { Remove-Item -Recurse -Force $path }
@@ -112,6 +112,9 @@ Get-ChildItem $SitePackages -Directory | Where-Object { $_.Name -notmatch $keep 
   Get-ChildItem $_.FullName -Recurse -Directory -Filter 'tests' | Remove-Item -Recurse -Force
 }
 Get-ChildItem (Join-Path $Runtime 'DLLs') -Filter '_*test*.pyd' | Remove-Item -Force
+# Tcl/Tk; the names change with its version.
+Get-ChildItem (Join-Path $Runtime 'DLLs') -File | Where-Object { $_.Name -match '^(tcl|tk|libtommath).*\.dll$' } |
+  Remove-Item -Force
 Get-ChildItem $Runtime -Recurse -Directory -Filter '__pycache__' | Remove-Item -Recurse -Force
 Get-ChildItem $Runtime -Recurse -File -Filter '*.pdb' | Remove-Item -Force
 # Import libraries are only for linking against the DLLs.
