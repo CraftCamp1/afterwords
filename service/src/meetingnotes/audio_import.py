@@ -3,6 +3,7 @@
 import contextlib
 import logging
 import sqlite3
+import time
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -23,6 +24,8 @@ log = logging.getLogger(__name__)
 SUFFIXES = (".wav", ".mp3", ".flac", ".ogg", *media_decode.SUFFIXES)
 MAX_HOURS = 8
 TEMP_DIR = "import"
+# A copy still being made is written to all the time, so one this old was left by a service that was stopped.
+_LEFTOVER_S = 3600
 _BLOCK_S = 10
 
 
@@ -38,14 +41,19 @@ def _check(path: Path) -> None:
         kinds = ", ".join(s[1:].upper() for s in SUFFIXES)
         raise AudioImportError(f"Only {kinds} files can be imported. Convert the file to MP3 or WAV first.")
     if path.suffix.lower() in media_decode.SUFFIXES:
-        return
-    try:
-        info = sf.info(str(path))
-    except (RuntimeError, OSError):
-        raise AudioImportError("The file could not be read as audio.") from None
-    if info.frames <= 0 or info.samplerate <= 0:
-        raise AudioImportError("The file holds no audio.")
-    if info.frames / info.samplerate > MAX_HOURS * 3600:
+        try:
+            seconds = media_decode.length_s(path)
+        except media_decode.MediaDecodeError as exc:
+            raise AudioImportError(str(exc)) from None
+    else:
+        try:
+            info = sf.info(str(path))
+        except (RuntimeError, OSError):
+            raise AudioImportError("The file could not be read as audio.") from None
+        if info.frames <= 0 or info.samplerate <= 0:
+            raise AudioImportError("The file holds no audio.")
+        seconds = info.frames / info.samplerate
+    if seconds > MAX_HOURS * 3600:
         raise AudioImportError(f"The file is longer than {MAX_HOURS} hours.")
 
 
@@ -63,7 +71,7 @@ def _blocks(source: Path) -> Iterator[tuple[np.ndarray, int]]:
 def _convert(source: Path, target: Path) -> int:
     """Writes the source as one 16 kHz mono track; returns its length in milliseconds."""
     writer = TrackWriter(target)
-    # The header's length can be an estimate (MP3) or unread (M4A), so the cap holds while reading too.
+    # The header's length can be an estimate (MP3) or missing (M4A), so the cap holds while reading too.
     limit = MAX_HOURS * 3600 * writer.rate
     try:
         # Closed here and now: a decoder must end on the thread that started it.
@@ -81,6 +89,16 @@ def _convert(source: Path, target: Path) -> int:
     if not writer.frames:
         raise AudioImportError("The file holds no audio.")
     return round(writer.frames * 1000 / writer.rate)
+
+
+def delete_leftovers(data_dir: Path) -> None:
+    """Removes the copies of imports that were cut short, which nothing else would delete."""
+    for path in (data_dir / TEMP_DIR).glob("*.wav"):
+        try:
+            if time.time() - path.stat().st_mtime > _LEFTOVER_S:
+                path.unlink()
+        except OSError as exc:
+            log.warning("a leftover import was not removed yet: %s", type(exc).__name__)
 
 
 def import_file(

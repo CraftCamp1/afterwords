@@ -1,5 +1,6 @@
 import os
 import shutil
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -103,15 +104,11 @@ def test_an_imported_file_is_processed_like_a_recording(deps, tmp_path):
         ),
         (lambda folder: _text(folder / "call.wav"), "The file could not be read as audio."),
         (lambda folder: tone(folder / "empty.wav", seconds=0), "The file holds no audio."),
-        pytest.param(
-            lambda folder: _text(folder / "call.mp4"),
-            "The file could not be read as audio.",
-            marks=needs_decoder,
-        ),
-        pytest.param(
-            lambda folder: Path(shutil.copyfile(MEDIA / "silent.mp4", folder / "film.mp4")),
+        (lambda folder: _text(folder / "call.mp4"), "The file could not be read as audio."),
+        (lambda folder: _cut_off(folder / "call.mp4"), "The file is not complete."),
+        (
+            lambda folder: Path(shutil.copyfile(MEDIA / "silent.mp4", folder / "f.mp4")),
             "The file holds no audio.",
-            marks=needs_decoder,
         ),
     ],
 )
@@ -165,6 +162,30 @@ def test_a_failure_after_the_move_leaves_no_meeting_and_no_track(deps, tmp_path,
         assert client.get("/meetings").json() == []
     assert list((deps.data_dir / "audio").rglob("*.wav")) == []
     assert list((deps.data_dir / audio_import.TEMP_DIR).iterdir()) == []
+
+
+def test_a_phone_recording_that_is_too_long_is_refused_before_it_is_decoded(deps, tmp_path, monkeypatch):
+    monkeypatch.setattr(audio_import, "MAX_HOURS", 0)
+    monkeypatch.setattr(audio_import, "_convert", lambda *args: pytest.fail("it was decoded"))
+    with client_for(deps) as client:
+        response = client.post("/meetings/import", json={"path": str(MEDIA / "tone.m4a")})
+    assert response.status_code == 409 and "longer than 0 hours" in response.json()["detail"]
+
+
+def test_removes_the_copy_a_stopped_import_left_but_not_one_being_made(tmp_path):
+    folder = tmp_path / audio_import.TEMP_DIR
+    audio_import.delete_leftovers(tmp_path)
+    folder.mkdir()
+    left, running = tone(folder / "left.wav"), tone(folder / "running.wav")
+    two_hours_ago = time.time() - 7200
+    os.utime(left, (two_hours_ago, two_hours_ago))
+    audio_import.delete_leftovers(tmp_path)
+    assert list(folder.iterdir()) == [running]
+
+
+def _cut_off(path):
+    path.write_bytes((MEDIA / "tone.mp4").read_bytes()[:6000])
+    return path
 
 
 def _text(path):

@@ -7,10 +7,10 @@ command when it is installed. Neither writes anything or reaches the network.
 import contextlib
 import ctypes
 import logging
+import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -18,10 +18,15 @@ from typing import Any
 
 import numpy as np
 
+from meetingnotes import wincom
+from meetingnotes.core import mp4
+
 log = logging.getLogger(__name__)
 
 SUFFIXES = (".m4a", ".mp4")
 _BLOCK_S = 10
+# How much may be missing before a file counts as damaged: a recording can have small gaps of its own.
+_LEEWAY, _LEEWAY_S = 0.1, 0.5
 # What ffmpeg is asked for: the rate of the app's own tracks, so nothing resamples it again.
 _FFMPEG_RATE = 16_000
 
@@ -33,7 +38,30 @@ class MediaDecodeError(Exception):
 def blocks(path: Path) -> Iterator[tuple[np.ndarray, int]]:
     """The file's first sound track as float32 blocks of (frames, channels) with their sample rate.
     MediaDecodeError when it has none, is damaged, or the system has no decoder."""
-    return _windows_blocks(path) if sys.platform == "win32" else _ffmpeg_blocks(path)
+    # Before a decoder sees the file: decoders guess what it is, and a playlist names other files.
+    expected = length_s(path)
+    decoded = 0.0
+    decode = _windows_blocks if sys.platform == "win32" else _ffmpeg_blocks
+    with contextlib.closing(decode(path)) as found:
+        for block, rate in found:
+            decoded += len(block) / rate
+            yield block, rate
+    # Decoders leave out what they cannot read and don't say so.
+    if expected - decoded > max(_LEEWAY_S, expected * _LEEWAY):
+        log.warning("only %.0f of %.0f s of a file could be decoded", decoded, expected)
+        raise MediaDecodeError("The file could not be read to the end.")
+
+
+def length_s(path: Path) -> float:
+    """Seconds of the first sound track by the file's own index, 0 when that does not say.
+    MediaDecodeError when the file is something else, has no sound or is cut off."""
+    try:
+        with path.open("rb") as file:
+            return mp4.sound_length_s(file, os.fstat(file.fileno()).st_size)
+    except mp4.Mp4Error as exc:
+        raise MediaDecodeError(str(exc)) from None
+    except OSError:
+        raise MediaDecodeError("The file could not be read as audio.") from None
 
 
 # --- Linux: ffmpeg ---
@@ -46,37 +74,31 @@ def _ffmpeg_blocks(path: Path) -> Iterator[tuple[np.ndarray, int]]:
             "M4A and MP4 files need the program ffmpeg. Install the ffmpeg package, "
             "or convert the file to MP3 or WAV first."
         )
-    command = [ffmpeg, "-nostdin", "-v", "error"]
+    command = [ffmpeg, "-nostdin", "-v", "quiet"]
     # The format is fixed: guessing it would let a renamed playlist open other files.
     command += ["-protocol_whitelist", "file", "-f", "mp4", "-i", f"file:{path}"]
     # Whole numbers, not floats: only then does ffmpeg mix stereo to mono without making it louder.
     command += ["-map", "0:a:0", "-ac", "1", "-ar", str(_FFMPEG_RATE), "-f", "s16le", "pipe:1"]
     size = _BLOCK_S * _FFMPEG_RATE * 2
-    # A file, not a pipe: many complaints about a damaged file would fill a pipe nobody reads.
-    with tempfile.TemporaryFile() as errors:
-        proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors)
-        any_sound = False
-        try:
-            while data := proc.stdout.read(size):
-                any_sound = True
-                yield _samples(data, 1, 16), _FFMPEG_RATE
-            code = proc.wait()
-        finally:
-            proc.stdout.close()
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait()
-        if code == 0:
-            return
-        errors.seek(0)
-        no_track = b"matches no streams" in errors.read(65_536)
-    log.warning("ffmpeg could not decode a file: exit code %d", code)
-    raise _failure(no_track=no_track, any_sound=any_sound)
+    any_sound = False
+    quiet = subprocess.DEVNULL  # its messages can name the file
+    proc = subprocess.Popen(command, stdin=quiet, stdout=subprocess.PIPE, stderr=quiet)
+    try:
+        while data := proc.stdout.read(size):
+            any_sound = True
+            yield _samples(data, 1, 16), _FFMPEG_RATE
+        code = proc.wait()
+    finally:
+        proc.stdout.close()
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    if code:
+        log.warning("ffmpeg could not decode a file: exit code %d", code)
+        raise _failure(any_sound)
 
 
-def _failure(*, no_track: bool, any_sound: bool) -> MediaDecodeError:
-    if no_track:
-        return MediaDecodeError("The file holds no audio.")
+def _failure(any_sound: bool) -> MediaDecodeError:
     if any_sound:
         return MediaDecodeError("The file could not be read to the end.")
     return MediaDecodeError("The file could not be read as audio.")
@@ -88,10 +110,8 @@ _MF_VERSION = 0x00020070
 _MFSTARTUP_LITE = 1  # no network sources
 _ALL_STREAMS, _FIRST_AUDIO = 0xFFFFFFFE, 0xFFFFFFFD
 _FLAG_ERROR, _FLAG_END, _FLAG_TYPE_CHANGED = 0x01, 0x02, 0x20
-_E_INVALIDSTREAMNUMBER = 0xC00D36B3
 
 # Places in the COM tables, from mfobjects.h and mfreadwrite.h.
-_RELEASE = 2
 _ATTRIBUTES_GET_UINT32, _ATTRIBUTES_SET_GUID = 7, 24
 _READER_SELECT, _READER_GET_TYPE, _READER_SET_TYPE, _READER_READ = 4, 6, 7, 9
 _SAMPLE_CONTIGUOUS = 41
@@ -120,20 +140,20 @@ def _windows_blocks(path: Path) -> Iterator[tuple[np.ndarray, int]]:
     try:
         with _media_foundation() as (mfplat, mfreadwrite), contextlib.ExitStack() as held:
             reader = _new(held, mfreadwrite.MFCreateSourceReaderFromURL, ctypes.c_wchar_p(str(path)), None)
-            _call(reader, _READER_SELECT, (ctypes.c_uint32, ctypes.c_int), _ALL_STREAMS, 0)
-            _call(reader, _READER_SELECT, (ctypes.c_uint32, ctypes.c_int), _FIRST_AUDIO, 1)
+            wincom.call(reader, _READER_SELECT, (ctypes.c_uint32, ctypes.c_int), _ALL_STREAMS, 0)
+            wincom.call(reader, _READER_SELECT, (ctypes.c_uint32, ctypes.c_int), _FIRST_AUDIO, 1)
             wanted = _new(held, mfplat.MFCreateMediaType)
-            _call(wanted, _ATTRIBUTES_SET_GUID, (_PGUID, _PGUID), _MT_MAJOR_TYPE, _AUDIO)
-            _call(wanted, _ATTRIBUTES_SET_GUID, (_PGUID, _PGUID), _MT_SUBTYPE, _PCM)
+            wincom.call(wanted, _ATTRIBUTES_SET_GUID, (_PGUID, _PGUID), _MT_MAJOR_TYPE, _AUDIO)
+            wincom.call(wanted, _ATTRIBUTES_SET_GUID, (_PGUID, _PGUID), _MT_SUBTYPE, _PCM)
             set_type = (ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p)
-            _call(reader, _READER_SET_TYPE, set_type, _FIRST_AUDIO, None, wanted)
+            wincom.call(reader, _READER_SET_TYPE, set_type, _FIRST_AUDIO, None, wanted)
             for block, rate in _read(reader):
                 any_sound = True
                 yield block, rate
     except OSError as exc:
         code = (getattr(exc, "winerror", None) or 0) & 0xFFFFFFFF
         log.warning("Media Foundation could not decode a file: %#010x", code)
-        raise _failure(no_track=code == _E_INVALIDSTREAMNUMBER, any_sound=any_sound) from None
+        raise _failure(any_sound) from None
 
 
 @contextlib.contextmanager
@@ -172,10 +192,10 @@ def _read(reader: ctypes.c_void_p) -> Iterator[tuple[np.ndarray, int]]:
         flags, time = ctypes.c_uint32(), ctypes.c_int64()
         sample = ctypes.c_void_p()
         found = (ctypes.byref(flags), ctypes.byref(time), ctypes.byref(sample))
-        _call(reader, _READER_READ, read_types, _FIRST_AUDIO, 0, None, *found)
+        wincom.call(reader, _READER_READ, read_types, _FIRST_AUDIO, 0, None, *found)
         with contextlib.ExitStack() as held:
             if sample:
-                held.callback(_release, sample)
+                held.callback(wincom.release, sample)
             if flags.value & _FLAG_ERROR:
                 raise OSError("the reader stopped")
             if flags.value & _FLAG_TYPE_CHANGED:
@@ -198,12 +218,12 @@ def _pcm_type(reader: ctypes.c_void_p) -> tuple[int, int, int]:
     """(rate, channels, bits) of what the reader gives now."""
     with contextlib.ExitStack() as held:
         current = ctypes.c_void_p()
-        _call(reader, _READER_GET_TYPE, (ctypes.c_uint32, _PVOID), _FIRST_AUDIO, ctypes.byref(current))
-        held.callback(_release, current)
+        wincom.call(reader, _READER_GET_TYPE, (ctypes.c_uint32, _PVOID), _FIRST_AUDIO, ctypes.byref(current))
+        held.callback(wincom.release, current)
         values = []
         for key in (_MT_RATE, _MT_CHANNELS, _MT_BITS):
             value = ctypes.c_uint32()
-            _call(current, _ATTRIBUTES_GET_UINT32, (_PGUID, _PDWORD), key, ctypes.byref(value))
+            wincom.call(current, _ATTRIBUTES_GET_UINT32, (_PGUID, _PDWORD), key, ctypes.byref(value))
             values.append(value.value)
     rate, channels, bits = values
     if not rate or not channels or bits not in (16, 24, 32):
@@ -214,13 +234,13 @@ def _pcm_type(reader: ctypes.c_void_p) -> tuple[int, int, int]:
 def _sample_bytes(sample: ctypes.c_void_p) -> bytes:
     with contextlib.ExitStack() as held:
         buffer = ctypes.c_void_p()
-        _call(sample, _SAMPLE_CONTIGUOUS, (_PVOID,), ctypes.byref(buffer))
-        held.callback(_release, buffer)
+        wincom.call(sample, _SAMPLE_CONTIGUOUS, (_PVOID,), ctypes.byref(buffer))
+        held.callback(wincom.release, buffer)
         data, length = ctypes.c_void_p(), ctypes.c_uint32()
-        _call(
+        wincom.call(
             buffer, _BUFFER_LOCK, (_PVOID, _PDWORD, _PDWORD), ctypes.byref(data), None, ctypes.byref(length)
         )
-        held.callback(_call, buffer, _BUFFER_UNLOCK, ())
+        held.callback(wincom.call, buffer, _BUFFER_UNLOCK, ())
         return ctypes.string_at(data, length.value)
 
 
@@ -240,18 +260,5 @@ def _samples(data: bytes | bytearray, channels: int, bits: int) -> np.ndarray:
 def _new(held: contextlib.ExitStack, create: Any, *args: Any) -> ctypes.c_void_p:
     made = ctypes.c_void_p()
     create(*args, ctypes.byref(made))
-    held.callback(_release, made)
+    held.callback(wincom.release, made)
     return made
-
-
-def _call(obj: ctypes.c_void_p, index: int, argtypes: tuple, *args: Any) -> None:
-    _method(ctypes.HRESULT, obj, index, argtypes)(obj, *args)
-
-
-def _release(obj: ctypes.c_void_p) -> None:
-    _method(ctypes.c_ulong, obj, _RELEASE, ())(obj)
-
-
-def _method(result: Any, obj: ctypes.c_void_p, index: int, argtypes: tuple) -> Any:
-    table = ctypes.cast(obj, ctypes.POINTER(_PVOID))[0]
-    return ctypes.WINFUNCTYPE(result, ctypes.c_void_p, *argtypes)(table[index])

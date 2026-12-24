@@ -50,28 +50,58 @@ def test_reads_a_name_with_signs_that_mean_something_in_an_address(tmp_path):
     assert len(decode(path)[0])
 
 
-@needs_decoder
 def test_says_when_a_film_has_no_sound():
     with pytest.raises(MediaDecodeError, match="holds no audio"):
         list(media_decode.blocks(MEDIA / "silent.mp4"))
 
 
-@needs_decoder
-@pytest.mark.parametrize("content", [b"", b"not audio", (MEDIA / "tone.m4a").read_bytes()[:6000]])
-def test_refuses_an_empty_a_wrong_and_a_cut_off_file(tmp_path, content):
+# tone.m4a has its index at the end, tone.mp4 at the front, where a decoder could start all the same.
+@pytest.mark.parametrize(
+    "content, sentence",
+    [
+        (b"", "could not be read as audio"),
+        (b"not audio", "could not be read as audio"),
+        ((MEDIA / "tone.m4a").read_bytes()[:6000], "is not complete"),
+        ((MEDIA / "tone.mp4").read_bytes()[:6000], "is not complete"),
+    ],
+)
+def test_refuses_an_empty_a_wrong_and_a_cut_off_file(tmp_path, content, sentence):
     path = tmp_path / "call.m4a"
     path.write_bytes(content)
-    with pytest.raises(MediaDecodeError) as caught:
+    with pytest.raises(MediaDecodeError, match=sentence) as caught:
         list(media_decode.blocks(path))
     assert str(tmp_path) not in str(caught.value)
 
 
 @needs_decoder
-def test_does_not_open_the_files_a_renamed_playlist_names(tmp_path):
-    shutil.copyfile(MEDIA / "tone.m4a", tmp_path / "secret.m4a")
+def test_a_bad_stretch_in_the_middle_never_makes_a_meeting_that_is_too_short(tmp_path):
+    whole = (MEDIA / "tone.m4a").read_bytes()
+    path = tmp_path / "call.m4a"
+    path.write_bytes(whole[:6000] + bytes(6000) + whole[12_000:])
+    try:
+        samples, rate = decode(path)
+    except MediaDecodeError as exc:
+        assert "to the end" in str(exc) or "as audio" in str(exc)
+    else:
+        # A decoder may put silence in its place; then nothing moves.
+        assert len(samples) / rate > 1.8
+
+
+def test_refuses_sound_that_ends_long_before_the_index_says(monkeypatch):
+    silence = np.zeros((16_000, 1), dtype=np.float32)
+    decoder = "_windows_blocks" if sys.platform == "win32" else "_ffmpeg_blocks"
+    monkeypatch.setattr(media_decode, decoder, lambda path: (block for block in [(silence, 16_000)]))
+    with pytest.raises(MediaDecodeError, match="to the end"):
+        list(media_decode.blocks(MEDIA / "tone.m4a"))
+
+
+def test_a_renamed_playlist_reaches_no_decoder(tmp_path, monkeypatch):
+    """A decoder would open what the list names: other files, or an address on the network."""
+    for decoder in ("_windows_blocks", "_ffmpeg_blocks"):
+        monkeypatch.setattr(media_decode, decoder, lambda path: pytest.fail("a decoder saw the file"))
     playlist = tmp_path / "call.m4a"
     playlist.write_text("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nsecret.m4a\n#EXT-X-ENDLIST\n")
-    with pytest.raises(MediaDecodeError):
+    with pytest.raises(MediaDecodeError, match="could not be read as audio"):
         list(media_decode.blocks(playlist))
 
 

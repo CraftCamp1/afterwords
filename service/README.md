@@ -291,6 +291,9 @@ A job that was running when its process died is resumed at its step. After 3 att
 job it is marked `failed` instead, so one meeting cannot block the queue; `retry` starts the count
 again. Stopping the worker with Ctrl+C does not count as an attempt.
 
+The app also imports M4A and MP4 (`POST /meetings/import`). Windows reads them with its own decoder, which
+Windows N has only after installing the Media Feature Pack. Linux needs `ffmpeg` on the PATH.
+
 To convert another audio file for `import`: `ffmpeg -i input.m4a -ar 16000 -ac 1 output.wav`.
 
 ## Local API
