@@ -43,7 +43,7 @@ export function RecordButton({ live, place, onStart, starting, startError, onDis
             <span className={styles.dot} aria-hidden="true" />
             {starting ? 'Starting…' : 'New recording'}
           </button>
-          <RecordAsMenu buttonClassName={cx(look, styles.as)} alignEnd={place === 'side'} disabled={starting} onStart={onStart} />
+          <RecordAsMenu className={place === 'side' ? styles.under : undefined} buttonClassName={cx(look, styles.as)} alignEnd={place === 'side'} disabled={starting} onStart={onStart} />
         </div>
       )}
       {startError != null && (

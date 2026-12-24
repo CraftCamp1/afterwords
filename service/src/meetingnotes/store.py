@@ -1052,6 +1052,10 @@ def default_prompt(name: str) -> str | None:
     return next((prompt for n, _, prompt in DEFAULT_TEMPLATES if n == name), None)
 
 
+# The writer of a summary version the person edited; no engine has this name.
+EDITED_ENGINE = "edited"
+
+
 def add_summary(
     conn: sqlite3.Connection,
     meeting_id: int,
@@ -1064,9 +1068,11 @@ def add_summary(
     engine_display_name: str | None = None,
     destination: str | None = None,
 ) -> Summary:
+    # The template can be deleted while the engine writes; the summary is kept without it.
     cur = conn.execute(
         "INSERT INTO summaries (meeting_id, engine, model, template_id, job_id, body_markdown, created_at,"
-        " engine_display_name, destination) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " engine_display_name, destination)"
+        " VALUES (?, ?, ?, (SELECT id FROM templates WHERE id = ?), ?, ?, ?, ?, ?)",
         (
             meeting_id, engine, model, template_id, job_id, body_markdown, now_iso(), engine_display_name,
             destination,

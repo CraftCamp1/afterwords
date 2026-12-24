@@ -45,6 +45,12 @@ export function SeriesSettings() {
           ))}
         </ul>
       )}
+      {series.data?.some((s) => s.kind === 'standup') && (
+        <p className={styles.hint}>
+          A series leaves the standup log when it gets another type than Standup. What is logged is kept, and comes
+          back with the Standup type.
+        </p>
+      )}
       {series.data?.length === 0 && <p className={styles.hint}>No series yet.</p>}
     </section>
   )
@@ -99,7 +105,7 @@ function SeriesRow({ series, rename, setType }: RowProps) {
             <Button
               variant="danger"
               disabled={remove.isPending}
-              onClick={() => remove.mutate(series.id, { onSuccess: () => setConfirm(false) })}
+              onClick={() => remove.mutate({ id: series.id, with_decisions: series.decisions > 0 }, { onSuccess: () => setConfirm(false) })}
             >
               Delete series
             </Button>

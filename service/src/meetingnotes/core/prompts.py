@@ -32,6 +32,11 @@ _ACTION_ITEMS = """\
   as a name alone. Give a deadline only when one was said: as a date like 2026-03-27 when the
   meeting's date makes the day certain, otherwise in the words that were used.
 """
+# Small models copied the word "task" from the line above into the summary. The general type keeps its
+# words, so that a stored default still counts as unedited.
+_TYPE_ACTION_ITEMS = _ACTION_ITEMS.replace(
+    '"task - owner - deadline"', '"<what is to be done> - <owner> - <deadline>"'
+)
 _OPEN_QUESTIONS = """\
 - Open questions: things raised but not resolved.
 """
@@ -76,7 +81,7 @@ what stops them.
   they have done, do next or are stopped by, starting with "Done:", "Next:" or "Blocked:".
 """
     + _DECISIONS
-    + _ACTION_ITEMS
+    + _TYPE_ACTION_ITEMS
     + _OPEN_QUESTIONS
     + _NO_TOPICS
     + _NOTES
@@ -95,7 +100,7 @@ family, to the fact that they came up, without details.
 - Summary: what they agreed first, then what the talk was mostly about. Up to 3 sentences.
 """
     + _DECISIONS
-    + _ACTION_ITEMS
+    + _TYPE_ACTION_ITEMS
     + """\
 - For next time: what they said they would come back to.
 """
@@ -120,7 +125,7 @@ This was a retrospective: a team looking back at how a period of work went.
 - Ideas: suggestions that were not settled.
 """
     + _DECISIONS
-    + _ACTION_ITEMS
+    + _TYPE_ACTION_ITEMS
     + _OPEN_QUESTIONS
     + _NO_TOPICS
     + _NOTES
@@ -142,7 +147,7 @@ This was a status meeting about a project.
   said.
 """
     + _DECISIONS
-    + _ACTION_ITEMS
+    + _TYPE_ACTION_ITEMS
     + """\
 - Dates ahead: deadlines, deliveries and milestones that were named, in date order.
 """
@@ -165,7 +170,7 @@ This was a meeting with a customer or another party outside the team.
 - What the customer thinks: praise, doubts and objections, and what they were about.
 """
     + _DECISIONS
-    + _ACTION_ITEMS
+    + _TYPE_ACTION_ITEMS
     + _OPEN_QUESTIONS
     + _TOPICS
     + _TOPICS_LAST

@@ -31,9 +31,21 @@ button.button:hover:enabled {
 
 /* One button in two parts: the wide one starts at once, the arrow asks what kind of meeting it is. */
 .split {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 1px;
+}
+
+/* In the side menu, the menu gets the width of the whole button, so a long series name wraps instead of
+   leaving the window. */
+.split > .under {
+  position: static;
+}
+
+.under > [role='menu'] {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .main {
