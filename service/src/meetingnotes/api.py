@@ -2636,7 +2636,8 @@ def create_app(
         """Change one engine's settings. A field the engine does not have is refused (422). A key
         belongs to one address (scheme, host and port): moving the OpenAI-compatible service's address
         deletes the old address's key, and the new one needs its key set again (503 when the
-        credential store fails; nothing is saved then)."""
+        credential store fails; nothing is saved then). The context size then goes back to the standard,
+        unless one is given."""
         allowed = engine_status.SETTING_FIELDS[name]
         changes = body.model_dump()
         wrong = [field for field in changes if field not in allowed]
@@ -2646,6 +2647,8 @@ def create_app(
                  for f in wrong]
             )
         updates = {allowed[field]: value for field, value in changes.items()}
+        if name == "openai":
+            updates = engine_status.with_context_size(deps.settings, updates)
         if "openai_base_url" in updates:
             try:
                 engine_keys.forget_moved_key(deps.settings, dataclasses.replace(deps.settings, **updates))

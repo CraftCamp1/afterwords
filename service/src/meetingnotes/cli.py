@@ -1239,7 +1239,10 @@ def cmd_engines_set(args: argparse.Namespace, io: Io) -> int:
     from meetingnotes.engines import keys as engine_keys
 
     before = Settings.load(io.deps.data_dir)
-    settings = dataclasses.replace(before, **{allowed[f]: value for f, value in checked.items()})
+    updates = {allowed[f]: value for f, value in checked.items()}
+    if args.name == "openai":
+        updates = engine_status.with_context_size(before, updates)
+    settings = dataclasses.replace(before, **updates)
     if args.name == "openai":
         try:
             engine_keys.forget_moved_key(before, settings)
