@@ -1,0 +1,108 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test as base, type App } from '../../rig/app.ts'
+import { judgeLive, judgePeople, judgeTrack, type Said, type Shot, type Written } from '../../rig/judge.ts'
+import { E2E, PYTHON } from '../../rig/paths.ts'
+import { PulseSound, type Sound } from '../../rig/sound.ts'
+import { WindowsSound } from '../../rig/windows-sound.ts'
+
+export const test = base.extend<{ sound: Sound }>({
+  start: 'empty',
+  sound: async ({}, use) => {
+    const sound = process.platform === 'win32' ? new WindowsSound() : await PulseSound.start()
+    await use(sound)
+    sound.stop()
+  },
+  env: async ({ sound }, use) => use(sound.env),
+})
+
+export interface Scene {
+  mic: string
+  system: string
+  said: Said[]
+  /** Its length in seconds. */
+  length: number
+}
+
+export function mix(app: App, name: string): Scene {
+  const folder = join(app.folder, name)
+  mkdirSync(folder)
+  execFileSync(PYTHON, [join(E2E, 'scenes', 'scene.py'), name, folder], { stdio: 'inherit' })
+  const said = JSON.parse(readFileSync(join(folder, 'said.json'), 'utf8')) as Said[]
+  return { mic: join(folder, 'mic.wav'), system: join(folder, 'system.wav'), said, length: said.at(-1)!.end + 0.7 }
+}
+
+const recorder = (app: App) => app.page.getByRole('region', { name: /Recorder/ })
+
+/** Presses the button as a person does, and gives the new meeting's id once it records. */
+export async function startRecording(app: App) {
+  await app.page.locator('#sidebar').getByRole('button', { name: 'New recording', exact: true }).click()
+  let id: number | null = null
+  await expect
+    .poll(async () => {
+      const status = await app.api<{ active: boolean; meeting_id: number | null; mic_active: boolean; system_active: boolean }>('GET', '/recording/status')
+      id = status.meeting_id
+      return status.active && status.mic_active && status.system_active
+    }, { timeout: 20_000 })
+    .toBe(true)
+  return id!
+}
+
+export async function stopRecording(app: App) {
+  await recorder(app).getByRole('button', { name: 'Stop' }).click()
+}
+
+export async function finished(app: App, id: number) {
+  const status = async () => (await app.api<{ meeting: { status: string } }>('GET', `/meetings/${id}`)).meeting.status
+  await expect.poll(status, { timeout: 5 * 60_000, intervals: [1000] }).toMatch(/done|failed/)
+  expect(await status()).toBe('done')
+}
+
+export async function written(app: App, id: number): Promise<Written[]> {
+  const { segments } = await app.api<{ segments: { start_ms: number; text: string; track: 'mic' | 'system'; speaker: string | null }[] }>('GET', `/meetings/${id}/transcript`)
+  return segments.map((line) => ({ track: line.track, speaker: line.speaker ?? '', text: line.text, start: line.start_ms / 1000 }))
+}
+
+/** Reads the transcript off the screen once a second for as long as the scene plays. */
+async function watch(app: App, started: number, seconds: number) {
+  const shots: Shot[] = []
+  while (Date.now() - started < seconds * 1000) {
+    const text = await app.page.locator('[data-segment]').allTextContents()
+    shots.push({ at: (Date.now() - started) / 1000, text: text.join(' ') })
+    await app.page.waitForTimeout(1000)
+  }
+  return shots
+}
+
+/** Records one scene from the first to the last word and judges what was written. */
+export async function recordScene(app: App, sound: Sound, name: string) {
+  const scene = mix(app, name)
+  // Off as the app comes, because the models are a download.
+  await app.api('PATCH', '/settings', { label_speakers_default: true })
+  const id = await startRecording(app)
+  const panel = app.page.getByRole('button', { name: 'Transcript', exact: true })
+  if ((await panel.getAttribute('aria-pressed')) === 'false') await panel.click()
+  await expect(app.page.getByRole('heading', { name: 'Transcript' })).toBeVisible()
+  const playing = await sound.play(scene.mic, scene.system)
+  const shots = await watch(app, playing.started, scene.length)
+  await playing.over
+  await app.page.screenshot({ path: test.info().outputPath('end.png') })
+  await stopRecording(app)
+  const stopped = Date.now()
+  await finished(app, id)
+  const lines = await written(app, id)
+  const result = {
+    scene: name,
+    mic: judgeTrack('mic', scene.said, lines),
+    system: judgeTrack('system', scene.said, lines),
+    people: judgePeople(scene.said, lines),
+    live: judgeLive(scene.said, shots),
+    readyAfter: (Date.now() - stopped) / 1000,
+  }
+  console.log(JSON.stringify(result))
+  for (const line of lines) console.log(`  ${line.start.toFixed(0).padStart(4)} s ${line.track.padEnd(6)} ${line.speaker}: ${line.text}`)
+  return result
+}
+
+export { expect }
