@@ -42,17 +42,17 @@ test('a name typed just before clicking somewhere else is kept', async ({ app })
 })
 
 test('typed notes are there after a new start', async ({ app }) => {
-  const { page } = app
+  const notes = () => app.page.getByRole('textbox', { name: 'Your notes' })
+  const open = () => app.page.getByRole('button', { name: 'Your notes beside' })
   await app.go('/meetings/2')
-  const notes = page.getByRole('textbox', { name: 'Your notes' })
-  const open = page.getByRole('button', { name: 'Your notes beside' })
-  await open.click()
-  await notes.fill('Ærlig talt: ask about the blåbær')
+  await open().click()
+  await notes().fill('Ærlig talt: ask about the blåbær')
   await expect.poll(async () => (await meeting(app, 2)).note).toBe('Ærlig talt: ask about the blåbær')
   await app.restart()
-  await expect(open).toBeVisible()
-  if ((await open.getAttribute('aria-pressed')) === 'false') await open.click()
-  await expect(notes).toHaveValue('Ærlig talt: ask about the blåbær')
+  await app.go('/meetings/2')
+  await expect(open()).toBeVisible()
+  if ((await open().getAttribute('aria-pressed')) === 'false') await open().click()
+  await expect(notes()).toHaveValue('Ærlig talt: ask about the blåbær')
 })
 
 test('a new summary replaces the old one, and a name chosen by hand stays', async ({ app }) => {
