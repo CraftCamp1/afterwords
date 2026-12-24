@@ -90,10 +90,12 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
 6. Install the draft's installer on a clean PC, then publish the release. Publish it as a normal
    release, not a pre-release: installed apps read `latest.json` from the latest release, and GitHub
    leaves pre-releases out of that.
-7. Check the attestation: `gh attestation verify AfterWords_0.2.0_x64-setup.exe --repo miapb/afterwords`.
-8. Publishing also puts the download page online from `main` (`.github/workflows/pages.yml`). Check that
+7. Publishing also puts the download page online from `main` (`.github/workflows/pages.yml`). Check that
    the run went through and open <https://miapb.github.io/afterwords/>. To update the page between
    releases, start the Download page workflow by hand, on `main`.
+8. Publishing starts **After a release** too. It checks the published files, their attestation and the
+   download page, and lets the version before update itself to this one. When it fails, installed apps may
+   not be able to update.
 
 ### The installer test
 
