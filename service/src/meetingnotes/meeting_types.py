@@ -53,17 +53,18 @@ def check(conn: sqlite3.Connection, type_id: int) -> Template:
 
 def in_use(conn: sqlite3.Connection, meeting_ids: Iterable[int]) -> dict[int, TypeInUse]:
     """A type set on the meeting comes first, then that of its latest summary, so a series that changes
-    type leaves the meetings it already has alone; then the series' type, then the general one."""
+    type leaves the meetings it already has alone; then the series' type, then the general one. A version
+    the person edited counts as the one it was made from; one whose type is deleted has none."""
     general = built_in_id(conn, GENERAL_TYPE)
     rows = conn.execute(
         """
         SELECT m.id, m.type_id AS own, s.type_id AS of_series,
-          (SELECT y.template_id FROM summaries y JOIN templates t ON t.id = y.template_id
-           WHERE y.meeting_id = m.id AND t.kind = 'summary' ORDER BY y.id DESC LIMIT 1) AS of_summary
+          (SELECT t.id FROM summaries y LEFT JOIN templates t ON t.id = y.template_id AND t.kind = 'summary'
+           WHERE y.meeting_id = m.id AND y.engine != ? ORDER BY y.id DESC LIMIT 1) AS of_summary
         FROM meetings m LEFT JOIN series s ON s.id = m.series_id
         WHERE m.id IN (SELECT value FROM json_each(?))
         """,
-        (json.dumps(list(meeting_ids)),),
+        (store.EDITED_ENGINE, json.dumps(list(meeting_ids))),
     )
     return {
         r["id"]: TypeInUse(r["own"] or r["of_summary"] or r["of_series"] or general, r["of_summary"])
