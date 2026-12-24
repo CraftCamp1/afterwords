@@ -1,7 +1,7 @@
 """Mixes one invented meeting out of the lines in speech/: python scene.py <scene> <folder>
 
-Writes mic.wav (what the microphone hears), system.wav (what the computer plays) and said.json: each line with its
-person, its track and when it is said."""
+Writes mic.wav (what the microphone hears), system.wav (what the computer plays) and said.json: each line with
+its person, its track and when it is said."""
 
 import json
 import sys
@@ -12,8 +12,8 @@ import soundfile as sf
 
 HERE = Path(__file__).parent
 RATE = 48_000
-CALL = ["me-1", "kari-1", "me-2", "ola-1", "me-3", "kari-2", "ola-2", "me-4", "kari-3", "ola-3", "me-5", "kari-4",
-        "ola-4", "me-6"]  # fmt: skip
+CALL = ["me-1", "kari-1", "me-2", "ola-1", "me-3", "kari-2", "ola-2", "me-4", "kari-3", "ola-3", "me-5",
+        "kari-4", "ola-4", "me-6"]  # fmt: skip
 LISTENING = ["kari-1", "ola-1", "me-2", "kari-2", "ola-2", "kari-3", "ola-3", "kari-4", "ola-4", "me-6"]
 PAUSE_S = 0.7
 
@@ -24,12 +24,14 @@ def db(value: float) -> float:
 
 def filtered(sound: np.ndarray, response: np.ndarray) -> np.ndarray:
     size = len(sound) + len(response) - 1
-    return np.fft.irfft(np.fft.rfft(sound, size) * np.fft.rfft(response, size), size)[: len(sound)].astype(np.float32)
+    return np.fft.irfft(np.fft.rfft(sound, size) * np.fft.rfft(response, size), size)[: len(sound)].astype(
+        np.float32
+    )
 
 
 def room(rng: np.random.Generator, metres: float, direct: float) -> np.ndarray:
-    """How a room answers a click `metres` away: the sound itself, and an echo that dies out in 0.4 s. `direct` is
-    how much stronger the sound itself is than all of the echo."""
+    """How a room answers a click `metres` away: the sound itself, and an echo that dies out in 0.4 s.
+    `direct` is how much stronger the sound itself is than all of the echo."""
     time = np.arange(int(0.4 * RATE)) / RATE
     echo = rng.normal(size=len(time)) * 10 ** (-3 * time / 0.4)
     # Walls and furniture take the high notes first.
@@ -47,9 +49,11 @@ def speech(line: str) -> np.ndarray:
 
 
 class Scene:
-    def __init__(self, lines: list[str], mic: tuple[str, ...] = ("me",), over: dict[str, float] | None = None):
-        """The lines one after the other, those of the people in `mic` into the microphone. The lines in `over`
-        begin that many seconds before the one before them ends."""
+    def __init__(
+        self, lines: list[str], mic: tuple[str, ...] = ("me",), over: dict[str, float] | None = None
+    ):
+        """The lines one after the other, those of the people in `mic` into the microphone. The lines in
+        `over` begin that many seconds before the one before them ends."""
         texts = json.loads((HERE / "talk.json").read_text(encoding="utf-8"))
         sounds = {line: speech(line) for line in lines}
         length = sum(len(s) for s in sounds.values()) / RATE + (len(lines) + 1) * PAUSE_S

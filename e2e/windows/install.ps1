@@ -19,4 +19,10 @@ $key = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArgumen
 New-Item -Force $key | Out-Null
 Set-ItemProperty $key 'afterwords.exe' '--remote-debugging-port=9333'
 
+# The real pointer stands in the middle of the screen, and with it on the window a button there looks pressed and a
+# drag is broken off. On the task bar it is in nobody's way.
+Add-Type -AssemblyName System.Windows.Forms
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+[System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point ($screen.Width / 2), ($screen.Height - 2)
+
 "E2E_INSTALLED=$folder" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
