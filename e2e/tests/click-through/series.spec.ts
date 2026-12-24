@@ -20,3 +20,14 @@ test('a series gets a new name, and is deleted with its decisions while its meet
   await expect(page.getByRole('main').getByText('Buy the second oven from the Voss supplier.').first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Series: Bakery plans' })).toHaveCount(0)
 })
+
+test('a new summary follows the type chosen on the meeting', async ({ app }) => {
+  const { page } = app
+  await app.go('/meetings/1')
+  await page.getByRole('button', { name: 'Type: General' }).click()
+  await page.getByRole('menuitemradio', { name: 'Retro' }).click()
+  await page.getByRole('button', { name: 'Redo as Retro' }).click()
+  await expect(page.getByRole('main').getByText('The team went through the bakery opening.')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('button', { name: 'Type: Retro' })).toBeVisible()
+  expect(app.summaries.asked.map((q) => q.messages.map((message) => message.content).join('\n')).join('\n')).toContain('What went well')
+})
