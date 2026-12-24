@@ -28,7 +28,7 @@ from meetingnotes.transcribe import (
     empty_transcript,
     is_silent,
     load_audio,
-    openvino_missing,
+    missing_extra,
     unique_words,
 )
 
@@ -614,7 +614,7 @@ def _hub_model(repo_id: str, revision: str | None, on_progress: Progress | None 
     try:
         from huggingface_hub import snapshot_download
     except ImportError as exc:
-        raise TranscriberUnavailableError(openvino_missing()) from exc
+        raise TranscriberUnavailableError(missing_extra("openvino", "openvino")) from exc
     label = f"{repo_id} at {revision}" if revision else repo_id
     path = _cached_model(repo_id, revision)
     if path is not None:
@@ -798,5 +798,5 @@ def _default_pipeline_factory(path: str, device: str, properties: dict[str, str]
     try:
         import openvino_genai
     except ImportError as exc:
-        raise TranscriberUnavailableError(openvino_missing()) from exc
+        raise TranscriberUnavailableError(missing_extra("openvino", "openvino")) from exc
     return openvino_genai.WhisperPipeline(path, device, **properties)

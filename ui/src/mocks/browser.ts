@@ -12,7 +12,6 @@ const SCENARIOS: readonly Scenario[] = [
   'nomic',
   'firstrun',
   'localgeneral',
-  'oldmodel',
   'nobackup',
   'backuprunning',
   'backupfailed',

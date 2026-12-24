@@ -1,6 +1,0 @@
-/* In the lowest windows the title and the buttons are enough, so the meetings keep some room. */
-@media (max-height: 640px) {
-  .text {
-    display: none;
-  }
-}

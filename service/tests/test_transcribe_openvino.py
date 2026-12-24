@@ -16,7 +16,7 @@ from meetingnotes import app, silero, store, transcribe_openvino
 from meetingnotes.config import Settings
 from meetingnotes.models import Segment
 from meetingnotes.ports import ModelPresence
-from meetingnotes.transcribe import AudioFormatError, TranscriberUnavailableError
+from meetingnotes.transcribe import AudioFormatError, TranscriberUnavailableError, WhisperTranscriber
 from meetingnotes.transcribe_openvino import (
     DEFAULT_MODEL_BYTES,
     MODEL_FILES,
@@ -411,6 +411,7 @@ def test_missing_openvino_extra_is_a_clear_error_and_no_fallback(wav, monkeypatc
 
     message = str(error.value)
     assert "uv sync --extra openvino" in message
+    assert '"transcriber": "faster-whisper"' in message
 
 
 def test_silero_frames_become_seconds_with_the_transcriber_options(monkeypatch):
@@ -570,15 +571,40 @@ def test_the_default_model_is_pinned_to_a_commit():
     assert re.fullmatch(r"[0-9a-f]{40}", Settings().openvino_model_revision)
 
 
-def test_openvino_is_not_imported():
+def test_openvino_and_faster_whisper_are_not_imported():
     assert "openvino_genai" not in sys.modules
+    assert "faster_whisper" not in sys.modules
 
 
-def test_the_app_transcribes_with_openvino(tmp_path):
+def test_openvino_is_the_default_transcriber(tmp_path):
     transcriber = app.make_transcriber(Settings(), tmp_path)
 
     assert isinstance(transcriber, OpenVinoTranscriber)
     assert transcriber._cache_dir == tmp_path / app.OPENVINO_CACHE_NAME
+
+
+def test_faster_whisper_is_chosen_by_setting(tmp_path):
+    assert isinstance(
+        app.make_transcriber(Settings(transcriber="faster-whisper"), tmp_path), WhisperTranscriber
+    )
+
+
+@pytest.mark.parametrize("name", [" OpenVINO ", "openvino", "OPENVINO"])
+def test_transcriber_setting_ignores_case_and_spaces(tmp_path, name):
+    assert isinstance(app.make_transcriber(Settings(transcriber=name), tmp_path), OpenVinoTranscriber)
+
+
+def test_unknown_transcriber_fails_only_when_transcribing(tmp_path, wav):
+    transcriber = app.build_deps(tmp_path, Settings(transcriber="whisper.cpp")).transcriber
+    with pytest.raises(TranscriberUnavailableError, match='"openvino" or "faster-whisper"'):
+        transcriber.transcribe(wav(), "mic", language="en")
+    with pytest.raises(TranscriberUnavailableError, match="whisper.cpp"):
+        transcriber.detect_meeting_language([wav()])
+
+
+def test_build_deps_uses_the_transcriber_setting(tmp_path):
+    Settings(transcriber="faster-whisper").save(tmp_path)
+    assert isinstance(app.build_deps(tmp_path).transcriber, WhisperTranscriber)
 
 
 class BrokenPipeline(FakePipeline):

@@ -1,8 +1,9 @@
-"""The built-in speaker backend: model downloads, the sherpa-onnx diarizer and the status.
-No network and no model: a fake transport serves the files and a fake stands in for the library."""
+"""The built-in speaker backend: model downloads, the sherpa-onnx diarizer, the backend setting and the
+status. No network and no model: a fake transport serves the files and a fake stands in for the library."""
 
 import hashlib
 import io
+import json
 import tarfile
 import types
 from pathlib import Path
@@ -405,27 +406,63 @@ def test_threads_are_half_the_cores_within_bounds(monkeypatch, cores, threads):
 # Choosing the backend
 
 
-def test_the_app_labels_with_sherpa_onnx(tmp_path):
-    assert isinstance(app.make_diarizer(Settings(), tmp_path), diarize_sherpa.SherpaDiarizer)
+def test_the_backend_follows_the_setting_at_each_run(tmp_path, monkeypatch):
+    made = []
+
+    def fake(name):
+        def make(*args):
+            made.append(name)
+            return FakeDiarizer([SpeakerTurn(0, 1000, name)])
+
+        return make
+
+    monkeypatch.setattr(diarize_sherpa, "SherpaDiarizer", fake("sherpa"))
+    import meetingnotes.diarize_pyannote as pyannote_module
+
+    monkeypatch.setattr(pyannote_module, "PyannoteDiarizer", fake("pyannote"))
+    settings = Settings()
+    diarizer = app.make_diarizer(settings, tmp_path)
+    wav = write_wav(tmp_path / "system.wav")
+    assert diarizer.diarize(wav)[0].label == "sherpa"
+    settings.speaker_backend = "pyannote"
+    assert diarizer.diarize(wav)[0].label == "pyannote"
+    settings.speaker_backend = "sherpa-onnx"
+    diarizer.diarize(wav)
+    assert made == ["sherpa", "pyannote"]
+
+
+@pytest.mark.parametrize(
+    "saved, backend",
+    [
+        ({}, "sherpa-onnx"),
+        ({"speaker_model": "pyannote/speaker-diarization-community-1"}, "sherpa-onnx"),
+        ({"speaker_backend": "pyannote"}, "pyannote"),
+        ({"speaker_backend": " PyAnnote "}, "pyannote"),
+        ({"speaker_backend": "whisperx"}, "sherpa-onnx"),
+    ],
+)
+def test_settings_default_to_the_built_in_backend(tmp_path, saved, backend):
+    (tmp_path / "settings.json").write_text(json.dumps(saved), encoding="utf-8")
+    assert Settings.load(tmp_path).speaker_backend == backend
 
 
 # Status
 
 
 def test_status_before_the_download_says_what_comes_and_needs_no_token(tmp_path):
-    status = speakers.speakers_status(tmp_path)
-    assert status.usable and not status.models_present
+    status = speakers.speakers_status(Settings(), tmp_path)
+    assert status.usable and status.backend == "sherpa-onnx" and not status.models_present
     assert status.download_bytes == sum(f.size for f in diarize_sherpa.MODEL_FILES)
     assert "about 33 MB, from GitHub" in status.note and "stays on this PC" in status.note
-    assert speakers.download_pending(tmp_path)
+    assert speakers.download_pending(Settings(), tmp_path)
 
 
 def test_status_with_the_models_here_needs_no_internet(tmp_path):
     fake_fetch([])(diarize_sherpa.MODEL_FILES, diarize_sherpa.models_folder(tmp_path))
-    status = speakers.speakers_status(tmp_path)
+    status = speakers.speakers_status(Settings(), tmp_path)
     assert status.usable and status.models_present and status.download_bytes == 0
     assert "without the internet" in status.note
-    assert not speakers.download_pending(tmp_path)
+    assert not speakers.download_pending(Settings(), tmp_path)
 
 
 def test_status_without_the_library_says_what_to_install(tmp_path, monkeypatch):
@@ -433,18 +470,30 @@ def test_status_without_the_library_says_what_to_install(tmp_path, monkeypatch):
     monkeypatch.setattr(
         speakers.importlib.util, "find_spec", lambda name: None if name == "sherpa_onnx" else real(name)
     )
-    status = speakers.speakers_status(tmp_path)
+    status = speakers.speakers_status(Settings(), tmp_path)
     assert not status.usable and "uv sync" in status.reason
+
+
+def test_pyannote_never_counts_as_a_pending_download(tmp_path):
+    settings = Settings(speaker_backend="pyannote")
+    assert not speakers.download_pending(settings, tmp_path)
+    assert speakers.speakers_status(settings, tmp_path).download_bytes == 0
 
 
 # API
 
 
-def test_api_status(deps):
+def test_api_status_and_setting_switch_the_backend(deps):
     with client_for(deps) as client:
         status = client.get("/speakers").json()
-    assert status["usable"] is True and status["models_present"] is False
-    assert status["download_bytes"] > 30_000_000
+        assert status["backend"] == "sherpa-onnx" and status["usable"] is True
+        assert status["download_bytes"] > 30_000_000
+        assert client.get("/settings").json()["speaker_backend"] == "sherpa-onnx"
+        changed = client.patch("/settings", json={"speaker_backend": "pyannote"})
+        assert changed.status_code == 200 and changed.json()["speaker_backend"] == "pyannote"
+        status = client.get("/speakers").json()
+        assert status["backend"] == "pyannote" and status["download_bytes"] == 0
+        assert client.patch("/settings", json={"speaker_backend": "other"}).status_code == 422
 
 
 def test_live_jobs_say_when_the_label_step_downloads_the_models(deps):
@@ -461,6 +510,7 @@ def test_live_jobs_say_when_the_label_step_downloads_the_models(deps):
         fake_fetch([])(diarize_sherpa.MODEL_FILES, diarize_sherpa.models_folder(deps.data_dir))
         (live,) = client.get("/events/state").json()["jobs"]
         assert live["activity"] is None
+        deps.settings.speaker_backend = "pyannote"
         conn = deps.connect()
         store.update_job(conn, job.id, step="transcribe")
         conn.close()
@@ -524,11 +574,11 @@ def test_the_signed_download_address_is_not_logged(tmp_path, caplog):
 # CLI
 
 
-def test_cli_status_and_download(deps, monkeypatch, capsys):
+def test_cli_status_and_download_for_the_built_in_backend(deps, monkeypatch, capsys):
     from test_speakers import run
 
     code, out = run(deps, "speakers", "status")
-    assert code == 0 and "Models on PC:   no" in out
+    assert code == 0 and "Backend:        sherpa-onnx" in out and "Token set" not in out
     assert "about 33 MB, from GitHub" in out
     calls = []
     monkeypatch.setattr(modelfiles, "fetch", fake_fetch(calls))

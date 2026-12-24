@@ -27,7 +27,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 
 The steps:
 
-1. Downloads the pinned python-build-standalone archive (CPython 3.14, `install_only`, x86_64
+1. Downloads the pinned python-build-standalone archive (CPython 3.13, `install_only`, x86_64
    Windows) from the project's GitHub releases into `out\downloads`, once, and checks its SHA-256
    against the value in the script.
 2. Builds the service wheel offline, with the build backend pinned by hash in
@@ -45,10 +45,10 @@ The steps:
    and the notices.
 5. Writes `runtime\meetingnotes-installed`, which tells the service it runs as an installed build.
 6. `notices.py` writes `THIRD_PARTY_NOTICES.txt` from the bundled tree's own package metadata and
-   licence files, plus the licences in `licenses\` that would be missing: ONNX Runtime (sherpa-onnx
-   ships its DLL without it) and Zstandard (left out of the Linux build of Python), and stops the build if a package is GPL. `check_runtime.py` stops it if a left-out package
-   (faster-whisper, PyAV, ctranslate2, torch, pyannote, the Claude Agent SDK), Tcl/Tk or
-   `claude.exe` is in the tree, or if a binary imports a Visual C++ runtime DLL that is not bundled next to it. It also
+   licence files, plus the ONNX Runtime licence from `licenses\` (sherpa-onnx ships its DLL without
+   it), and stops the build if a package is GPL. `check_runtime.py` stops it if a left-out package
+   (faster-whisper, PyAV, ctranslate2, torch, pyannote, the Claude Agent SDK) or `claude.exe` is in
+   the tree, or if a binary imports a Visual C++ runtime DLL that is not bundled next to it. It also
    prints the ten largest folders.
 7. Compiles every `.py` file to `.pyc` (`compileall --invalidation-mode unchecked-hash`). The app
    starts Python with `-B`, so it uses these files and never writes into the install folder, and
@@ -80,9 +80,7 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
    `PRIVACY.md`), and the pictures when the app looks different. The commands are `docs:images`,
    `site:images` and `site:guide`, see `ui/README.md`.
 3. Run the checks under "Before each shared build" below.
-4. Open the pull request from `dev` to `main`. It also runs **Installed Windows app**: the tests of the whole
-   app in the installed app, with recordings and an update from the last release (`e2e/README.md`). Merge it
-   when all is green, tag that commit (`git tag v0.2.0`) and push the tag.
+4. Merge `dev` into `main`, tag that commit (`git tag v0.2.0`) and push the tag.
 5. The workflow checks that the tag is on `main` and matches the versions and the changelog, runs
    `build.ps1` on a Windows runner and `linux/build.sh` on a Linux one, writes `SHA256SUMS.txt`, tests both files (below), signs them with
    the updater key, writes `latest.json`, attests the installer's build provenance and opens a draft
@@ -106,8 +104,8 @@ it backs up that meeting and one with a made-up sound file, changes one and dele
 the backup through the app's own restart, and checks that meetings, notes and audio are as they were.
 
 The run keeps the app's logs and pictures of its window under Artifacts, `installer-test`. The test
-does not click through the installer's windows. Recording, the restore dialog and the update from inside
-the app are tested by **Installed Windows app**. Do not run it on your own
+does not record or transcribe, which need sound and the speech model, does not click through the
+installer's windows or the restore dialog, and does not download the update from inside the app. Do not run it on your own
 PC: it deletes AfterWords and its data, and stops if it finds them.
 
 ### The updater key
@@ -166,7 +164,8 @@ installer goes to anyone:
 | `runtime\` | CPython with the service and the extras above |
 | `THIRD_PARTY_NOTICES.txt` | Licences of everything bundled |
 
-The own-key Claude engine, an
+Left out on purpose: `transcribe` (faster-whisper brings PyAV, with GPL codecs, and ctranslate2),
+and `speakers` (torch, and pyannote needs a Hugging Face account). The own-key Claude engine, an
 OpenAI-compatible service and Ollama work. The speech model (about 830 MB) and the speaker label models are downloaded on first use.
 
 ## Installing over an older version

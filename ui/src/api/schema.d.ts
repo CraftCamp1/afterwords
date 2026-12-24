@@ -1617,6 +1617,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/speakers/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Speakers Token
+         * @description Store the Hugging Face read token in the credential store. It is never returned.
+         */
+        put: operations["setSpeakersToken"];
+        post?: never;
+        /**
+         * Remove Speakers Token
+         * @description Remove the stored token. Models already downloaded stay and keep working.
+         */
+        delete: operations["removeSpeakersToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/words": {
         parameters: {
             query?: never;
@@ -3497,11 +3521,6 @@ export interface components {
              * @description openai and ollama
              */
             context_tokens?: number;
-            /**
-             * Declined Model
-             * @description claude_api only: the offered model that is not to be offered again
-             */
-            declined_model?: string;
         };
         /** EngineStatus */
         EngineStatus: {
@@ -3584,8 +3603,6 @@ export interface components {
              * @description False: this app does not include the engine, so it cannot be set up here
              */
             included?: boolean | null;
-            /** @description A newer model at the same price per token, for the person to take (model) or refuse (declined_model); null when there is none, it was refused, or the engine cannot be used */
-            offer?: components["schemas"]["ModelOffer"] | null;
         };
         /** EngineTest */
         EngineTest: {
@@ -4224,21 +4241,6 @@ export interface components {
              * @description Who it is now, once made one with someone; null when not known
              */
             name: string | null;
-        };
-        /** ModelOffer */
-        ModelOffer: {
-            /**
-             * Model
-             * @description The newer model, as the value for the engine's model setting
-             */
-            model: string;
-            /** Name */
-            name: string;
-            /**
-             * Current Name
-             * @description The name of the model in use
-             */
-            current_name: string;
         };
         /** ModelUsage */
         ModelUsage: {
@@ -5142,6 +5144,12 @@ export interface components {
              * @description Show the Code tab on meetings while a code folder is linked
              */
             code_tab: boolean;
+            /**
+             * Speaker Backend
+             * @description sherpa-onnx: built in, no account (the default); pyannote: needs the speakers extra and a Hugging Face token
+             * @enum {string}
+             */
+            speaker_backend: "sherpa-onnx" | "pyannote";
             /** Audio Retention Hours */
             audio_retention_hours: number;
             /**
@@ -5162,8 +5170,13 @@ export interface components {
             /** Default Language */
             default_language: string;
             /**
+             * Transcriber
+             * @enum {string}
+             */
+            transcriber: "openvino" | "faster-whisper";
+            /**
              * Live Transcript
-             * @description Transcribe a recording while it runs, as far as this PC keeps up
+             * @description Transcribe a recording while it runs, as far as this PC keeps up (openvino only)
              */
             live_transcript: boolean;
             /** Openvino Model */
@@ -5172,6 +5185,18 @@ export interface components {
             openvino_model_revision: string;
             /** Openvino Device */
             openvino_device: string;
+            /** Whisper Model */
+            whisper_model: string;
+            /** Whisper Detect Model */
+            whisper_detect_model: string;
+            /** Whisper Models By Language */
+            whisper_models_by_language: {
+                [key: string]: string;
+            };
+            /** Whisper Compute Type */
+            whisper_compute_type: string;
+            /** Whisper Batch Size */
+            whisper_batch_size: number;
             /** Ollama Url */
             ollama_url: string;
             /** Ollama Model */
@@ -5217,6 +5242,11 @@ export interface components {
             speaker_labels_max_minutes?: number;
             /** Code Tab */
             code_tab?: boolean;
+            /**
+             * Speaker Backend
+             * @enum {string}
+             */
+            speaker_backend?: "sherpa-onnx" | "pyannote";
             /** Audio Retention Hours */
             audio_retention_hours?: number;
             /** Stop After Silence Min */
@@ -5233,6 +5263,11 @@ export interface components {
             delete_after_days?: number | null;
             /** Default Language */
             default_language?: string;
+            /**
+             * Transcriber
+             * @enum {string}
+             */
+            transcriber?: "openvino" | "faster-whisper";
             /** Live Transcript */
             live_transcript?: boolean;
             /** Openvino Model */
@@ -5241,6 +5276,21 @@ export interface components {
             openvino_model_revision?: string;
             /** Openvino Device */
             openvino_device?: string;
+            /** Whisper Model */
+            whisper_model?: string;
+            /** Whisper Detect Model */
+            whisper_detect_model?: string;
+            /** Whisper Models By Language */
+            whisper_models_by_language?: {
+                [key: string]: string;
+            };
+            /**
+             * Whisper Compute Type
+             * @enum {string}
+             */
+            whisper_compute_type?: "default" | "auto" | "int8" | "int8_float32" | "int8_float16" | "int8_bfloat16" | "int16" | "float16" | "bfloat16" | "float32";
+            /** Whisper Batch Size */
+            whisper_batch_size?: number;
             /** Ollama Url */
             ollama_url?: string;
             /** Ollama Model */
@@ -5441,23 +5491,52 @@ export interface components {
             reason: string | null;
             /**
              * Installed
-             * @description The labelling library is installed
+             * @description What the backend needs is installed (pyannote: the speakers extra)
              */
             installed: boolean;
             /**
+             * Token Set
+             * @description A Hugging Face token is stored; the token itself is never shown
+             */
+            token_set: boolean;
+            /**
              * Models Present
-             * @description The models are on this PC, so no network is needed
+             * @description The backend's models are on this PC, so no network is needed
              */
             models_present: boolean;
             /** Model */
             model: string;
+            /**
+             * Model Pages
+             * @description Pages whose terms the Hugging Face account must accept
+             */
+            model_pages: string[];
+            /**
+             * Token Page
+             * @description Where to create a read token
+             */
+            token_page: string;
             /** Note */
             note: string | null;
             /**
+             * Backend
+             * @description The backend these fields describe (speaker_backend)
+             * @enum {string}
+             */
+            backend: "sherpa-onnx" | "pyannote";
+            /**
              * Download Bytes
-             * @description Bytes the next labelling downloads once from GitHub before it starts; 0 when the models are on this PC
+             * @description sherpa-onnx: bytes the next labelling downloads once from GitHub before it starts; 0 when the models are on this PC. Always 0 for pyannote
              */
             download_bytes: number;
+        };
+        /** SpeakersToken */
+        SpeakersToken: {
+            /**
+             * Token
+             * @description Write-only: stored in the credential store and never returned
+             */
+            token: string;
         };
         /** SpeechDevice */
         SpeechDevice: {
@@ -5491,7 +5570,7 @@ export interface components {
         SpeechModelStatus: {
             /**
              * Present
-             * @description The speech model is on this PC, so transcription needs no network. Also true when it is not checked: a model folder, the openvino extra not installed
+             * @description The speech model is on this PC, so transcription needs no network. Also true when it is not checked: the faster-whisper transcriber, a model folder, the openvino extra not installed
              */
             present: boolean;
             /**
@@ -11305,6 +11384,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    setSpeakersToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeakersToken"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeakersStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeSpeakersToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeakersStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

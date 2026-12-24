@@ -325,6 +325,11 @@ def _template(t: models.Template) -> m.Template:
     )
 
 
+def _speakers_status(deps: Deps) -> m.SpeakersStatus:
+    status = speakers.speakers_status(deps.settings, deps.data_dir)
+    return m.SpeakersStatus.model_validate(asdict(status))
+
+
 def _code_repo(repo: models.Repo) -> m.CodeRepo:
     return m.CodeRepo.model_validate(asdict(repo))
 
@@ -894,7 +899,7 @@ def create_app(
         # The worker cannot say it is downloading; the models still missing while it labels or
         # transcribes tell it.
         speaker_download = any(_labelling(j) for j in active) and speakers.download_pending(
-            deps.data_dir
+            deps.settings, deps.data_dir
         )
         speech_missing = (
             any(_transcribing(j) for j in active) and not deps.transcriber.model_presence().present
@@ -2660,7 +2665,7 @@ def create_app(
                 [{"loc": ("body", f), "msg": "This engine has no such setting.", "type": "value_error"}
                  for f in wrong]
             )
-        updates = engine_status.setting_updates(name, changes)
+        updates = {allowed[field]: value for field, value in changes.items()}
         if "openai_base_url" in updates:
             try:
                 engine_keys.forget_moved_key(deps.settings, dataclasses.replace(deps.settings, **updates))
@@ -2787,7 +2792,27 @@ def create_app(
     @app.get("/speakers", operation_id="getSpeakersStatus", tags=["settings"])
     def speakers_status() -> m.SpeakersStatus:
         """Whether speaker labelling can run, and why not. Checks this PC only, without the network."""
-        return m.SpeakersStatus.model_validate(asdict(speakers.speakers_status(deps.data_dir)))
+        return _speakers_status(deps)
+
+    @app.put("/speakers/token", operation_id="setSpeakersToken", tags=["settings"], responses={503: _PROBLEM})
+    def set_speakers_token(body: m.SpeakersToken) -> m.SpeakersStatus:
+        """Store the Hugging Face read token in the credential store. It is never returned."""
+        try:
+            speakers.save_token(body.token)
+        except speakers.TokenStoreError as exc:
+            raise HTTPException(503, str(exc)) from None
+        return _speakers_status(deps)
+
+    @app.delete(
+        "/speakers/token", operation_id="removeSpeakersToken", tags=["settings"], responses={503: _PROBLEM}
+    )
+    def remove_speakers_token() -> m.SpeakersStatus:
+        """Remove the stored token. Models already downloaded stay and keep working."""
+        try:
+            speakers.remove_token()
+        except speakers.TokenStoreError as exc:
+            raise HTTPException(503, str(exc)) from None
+        return _speakers_status(deps)
 
     @app.get("/words", operation_id="getWords", tags=["settings"])
     async def get_words() -> m.WordList:
@@ -3664,8 +3689,6 @@ def serve(
             app = create_recovery_app(deps, token, recovery, allowed_origins=allowed_origins)
         else:
             app = create_app(deps, token, allowed_origins=allowed_origins)
-            # Off the start: a locked password store can wait for the person.
-            threading.Thread(target=speakers.remove_old_token, name="old-token", daemon=True).start()
         out = out or sys.stdout
         out.write(json.dumps({"port": sock.getsockname()[1], "token": token}) + "\n")
         out.flush()

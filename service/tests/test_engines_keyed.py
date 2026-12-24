@@ -13,7 +13,6 @@ from fakes import SECRET_SPEECH, SECRET_SUMMARY, FakeEngine
 from meetingnotes import cli, jobqueue, secrets, store
 from meetingnotes.config import Settings
 from meetingnotes.core import compare
-from meetingnotes.core.prices import CLAUDE_PRICES
 from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, get_engine
 from meetingnotes.engines import claude_api as claude_api_module
 from meetingnotes.engines import keys as engine_keys
@@ -360,7 +359,7 @@ def test_claude_api_streams_from_the_messages_api_with_the_key_only_in_its_heade
     assert KEY not in str(request.url) and KEY not in request.content.decode()
     assert claude_api_module.FALLBACK_BETA in request.headers["anthropic-beta"]
     body = json.loads(request.content)
-    assert body["model"] == "claude-sonnet-5-6" and body["system"] == "SYSTEM" and body["stream"] is True
+    assert body["model"] == "claude-sonnet-5-5" and body["system"] == "SYSTEM" and body["stream"] is True
     assert body["messages"] == [{"role": "user", "content": "USER"}]
     assert body["thinking"] == {"type": "adaptive"} and body["output_config"] == {"effort": "high"}
     assert body["fallbacks"] == "default" and body["max_tokens"] >= 4096 and "temperature" not in body
@@ -757,58 +756,12 @@ def test_api_engine_settings_are_checked_per_engine(deps):
         assert response.status_code == 422 and "pa55word" not in response.text
         response = client.patch("/engines/claude_api", json={"base_url": HOSTED})
         assert response.status_code == 422 and response.json()["detail"][0]["loc"] == ["body", "base_url"]
-        assert client.get("/engines").json()[1]["model"] == "claude-sonnet-5-6"
+        assert client.get("/engines").json()[1]["model"] == "claude-sonnet-5-5"
         response = client.patch("/engines/claude_api", json={"model": "claude-opus-5-5"})
         assert response.status_code == 200 and response.json()["model"] == "claude-opus-5-5"
         response = client.patch("/engines/openai", json={"context_tokens": 100})
         assert response.status_code == 422
     assert Settings.load(deps.data_dir).claude_api_model == "claude-opus-5-5"
-
-
-def test_a_newer_claude_model_is_offered_and_never_switched_to(deps, fake_keyring):
-    Settings(claude_api_model="claude-sonnet-5-5").save(deps.data_dir)
-    deps.settings = Settings.load(deps.data_dir)
-
-    def claude(client):
-        return client.get("/engines").json()[1]
-
-    with client_for(deps) as client:
-        # Nothing to offer while the engine cannot be used.
-        assert claude(client)["offer"] is None
-        assert client.put("/engines/claude_api/key", json={"key": KEY}).status_code == 200
-        status = claude(client)
-        assert status["model"] == "claude-sonnet-5-5"
-        offer = {"model": "claude-sonnet-5-6", "name": "Sonnet 5.6", "current_name": "Sonnet 5.5"}
-        assert status["offer"] == offer
-        declined = client.patch("/engines/claude_api", json={"declined_model": "claude-sonnet-5-6"}).json()
-        assert declined["offer"] is None and declined["model"] == "claude-sonnet-5-5"
-        saved = Settings.load(deps.data_dir)
-        assert (saved.claude_api_model, saved.claude_api_declined_model) == (
-            "claude-sonnet-5-5",
-            "claude-sonnet-5-6",
-        )
-        # A no to another model does not hide this one.
-        client.patch("/engines/claude_api", json={"declined_model": "claude-sonnet-5-0"})
-        assert claude(client)["offer"] == offer
-        taken = client.patch("/engines/claude_api", json={"model": offer["model"]}).json()
-        assert taken["offer"] is None and taken["model"] == "claude-sonnet-5-6"
-        assert client.patch("/engines/openai", json={"declined_model": "x"}).status_code == 422
-
-
-def test_someone_who_picks_the_older_claude_model_is_not_offered_the_newer_one(deps, fake_keyring):
-    with client_for(deps) as client:
-        client.put("/engines/claude_api/key", json={"key": KEY})
-        assert client.get("/engines").json()[1]["model"] == "claude-sonnet-5-6"
-        back = client.patch("/engines/claude_api", json={"model": "claude-sonnet-5-5"}).json()
-        assert back["model"] == "claude-sonnet-5-5" and back["offer"] is None
-    assert Settings.load(deps.data_dir).claude_api_declined_model == "claude-sonnet-5-6"
-
-
-def test_the_default_claude_model_and_its_successors_have_a_price():
-    assert Settings().claude_api_model == claude_api_module.DEFAULT_MODEL
-    for old, offer in claude_api_module.SUCCESSORS.items():
-        assert offer.model in CLAUDE_PRICES and offer.model not in claude_api_module.SUCCESSORS
-        assert CLAUDE_PRICES[offer.model] == CLAUDE_PRICES[old]
 
 
 def test_api_test_route_reports_the_result(deps, monkeypatch):

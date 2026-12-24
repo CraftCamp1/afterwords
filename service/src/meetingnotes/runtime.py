@@ -16,4 +16,5 @@ def hint(development: str, installed: str) -> str:
     return installed if installed_build() else development
 
 
+NOT_INCLUDED = "This build does not include {}."
 REINSTALL = "install the app again"

@@ -65,21 +65,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
             await check(page, place)
           })
         }
-        await test.step('the latest meeting under the pointer', async () => {
-          await app.go('/')
-          await page.getByText('Latest meeting').hover()
-          await check(page, 'the latest meeting under the pointer')
-        })
         await test.step('search results', async () => {
           await app.go('/')
           if (width < 900) await page.getByRole('button', { name: 'Show the side menu' }).first().click()
           await page.getByPlaceholder('Search all meetings').fill('the')
           await expect(page.getByRole('list', { name: 'Search results' })).toBeVisible()
           await check(page, 'search results')
-          // One tag has a name that is longer than the menu is wide.
-          const tags = page.getByRole('list', { name: 'Search results' }).getByText(/, Weekly$| \+\d$/).filter({ hasNotText: 'quite a long name' })
-          expect(await tags.evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent)), 'tags that are cut').toEqual([])
-          expect(await tags.count()).toBeGreaterThan(5)
         })
       })
     })
