@@ -5,7 +5,7 @@ import os
 import re
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Any
 
@@ -17,9 +17,7 @@ log = logging.getLogger(__name__)
 
 APP_NAME = "MeetingNotes"
 ENV_DATA_DIR = "MEETINGNOTES_DATA_DIR"
-TRANSCRIBERS = ("openvino", "faster-whisper")
 LOGSEQ_CONTENTS = ("executive", "summary", "all")
-SPEAKER_BACKENDS = ("sherpa-onnx", "pyannote")
 # The choices for backup_every_days: off, daily, weekly.
 BACKUP_EVERY_DAYS = (0, 1, 7)
 # Bounds of the retention settings, in days.
@@ -48,12 +46,6 @@ class Settings:
     code_tab: bool = False
     # Longer audio is not labelled (the meeting is still processed), to bound the CPU time.
     speaker_labels_max_minutes: int = 180
-    # "sherpa-onnx" needs no account; "pyannote" needs the speakers extra and a Hugging Face token.
-    speaker_backend: str = "sherpa-onnx"
-    # pyannote only: Hugging Face repo id of the pyannote pipeline, or a local folder with its config.yaml.
-    speaker_model: str = "pyannote/speaker-diarization-community-1"
-    # Commit of the Hugging Face pipeline; empty takes the latest. Change it together with speaker_model.
-    speaker_model_revision: str = "3533c8cf8e369892e6b79ff1bf80f7b0286a54ee"
     audio_retention_hours: int = 24
     # Stops a recording when the computer audio of a call has been silent this long; 0 is off.
     # The others in a call are often quiet for a minute or two, so shorter limits are refused.
@@ -65,9 +57,7 @@ class Settings:
     # Meeting language when no speech is found to detect it from.
     default_language: str = "en"
 
-    # "openvino" or "faster-whisper".
-    transcriber: str = "openvino"
-    # Transcribe a recording while it runs, as far as this PC keeps up (openvino only).
+    # Transcribe a recording while it runs, as far as this PC keeps up.
     live_transcript: bool = True
     # Hugging Face repo id or a local folder with an OpenVINO Whisper model.
     openvino_model: str = "OpenVINO/whisper-large-v3-turbo-int8-ov"
@@ -75,13 +65,6 @@ class Settings:
     openvino_model_revision: str = "b568445dd5dc8c695bde596f8acbb4694fd6ba64"
     # OpenVINO device name; CPU is used when the model cannot be loaded on it.
     openvino_device: str = "GPU"
-
-    whisper_model: str = "large-v3-turbo"
-    # Model for language detection; empty uses whisper_model. Must be multilingual.
-    whisper_detect_model: str = ""
-    whisper_models_by_language: dict[str, str] = field(default_factory=dict)
-    whisper_compute_type: str = "int8"
-    whisper_batch_size: int = 8
 
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = ""
@@ -278,33 +261,21 @@ def _base_url(value: Any) -> Any:
         return _INVALID
 
 
-def _models_by_language(value: Any) -> Any:
-    if not isinstance(value, dict) or not all(
-        isinstance(k, str) and isinstance(v, str) for k, v in value.items()
-    ):
-        return _INVALID
-    return {k.strip().lower(): v.strip() for k, v in value.items()}
-
-
 _CHECKS: dict[str, Callable[[Any], Any]] = {
     "default_space": _space_key,
     "default_engine": _choice(ENGINE_NAMES),
-    "transcriber": _choice(TRANSCRIBERS),
-    "speaker_backend": _choice(SPEAKER_BACKENDS),
     "default_language": _language,
     "audio_retention_hours": _int_at_least(0),
     "stop_after_silence_min": _silence_minutes,
     "archive_after_days": _days_or_off,
     "delete_after_days": _days_or_off,
     "speaker_labels_max_minutes": _int_at_least(1),
-    "whisper_batch_size": _int_at_least(1),
     "ollama_num_ctx": _int_at_least(1),
     "ollama_timeout_s": _positive_number,
     "claude_api_timeout_s": _positive_number,
     "openai_timeout_s": _positive_number,
     "openai_context_tokens": _int_at_least(4096),
     "openai_base_url": _base_url,
-    "whisper_models_by_language": _models_by_language,
     "export_dir": _folder,
     "logseq_graph_dir": _folder,
     "obsidian_vault_dir": _folder,

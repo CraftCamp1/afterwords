@@ -161,8 +161,6 @@ export interface MockDb {
   jobStarted: Map<number, number>
   settings: Settings
   engines: MockEngines
-  /** Whether a Hugging Face token is set; the mock never keeps the value. */
-  speakersToken: boolean
   /** Whether the built-in speaker models were downloaded already. */
   speakerModelsPresent: boolean
   /** Whether the speech model was downloaded already; a new install and a new PC have it not. */
@@ -1045,22 +1043,15 @@ export const DEFAULT_SETTINGS: Settings = {
   label_speakers_default: false,
   code_tab: false,
   speaker_labels_max_minutes: 180,
-  speaker_backend: 'sherpa-onnx',
   audio_retention_hours: 24,
   stop_after_silence_min: 0,
   archive_after_days: null,
   delete_after_days: null,
   default_language: 'en',
-  transcriber: 'openvino',
   live_transcript: true,
   openvino_model: 'OpenVINO/whisper-large-v3-turbo-int8-ov',
   openvino_model_revision: 'b568445dd5dc8c695bde596f8acbb4694fd6ba64',
   openvino_device: 'GPU',
-  whisper_model: 'large-v3-turbo',
-  whisper_detect_model: '',
-  whisper_models_by_language: {},
-  whisper_compute_type: 'int8',
-  whisper_batch_size: 8,
   ollama_url: 'http://127.0.0.1:11434',
   ollama_model: 'qwen3:14b',
   mic_device: '',
@@ -1425,7 +1416,6 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     jobStarted: new Map(),
     settings: { ...DEFAULT_SETTINGS },
     engines: createEngines(scenario),
-    speakersToken: false,
     speakerModelsPresent: false,
     speechModelPresent: scenario !== 'firstrun' && scenario !== 'newpc',
     speechDownloadStarted: null,
