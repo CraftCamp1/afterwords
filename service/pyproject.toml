@@ -13,16 +13,15 @@ dependencies = [
   "httpx==0.29.0",
   "numpy>=2.0",
   "soundfile==0.14.0",
-  # Speaker labels without an account (the default); small, with wheels for every platform.
+  # Speaker labels; small, with wheels for every platform.
   "sherpa-onnx==2.0.4",
 ]
 
 [project.optional-dependencies]
 # Heavy or Windows-only parts, kept optional so the pure core and its tests install anywhere.
 audio = ["pyaudiowpatch==0.2.12.9; sys_platform == 'win32'"]
-transcribe = ["faster-whisper==1.2.1"]
 # OpenVINO speech model. openvino itself also runs the Silero voice detection model shipped in the
-# package, so faster-whisper (PyAV with GPL codecs, ctranslate2) is not needed here.
+# package.
 openvino = [
   "openvino-genai==2026.5.1.0",
   "openvino==2026.5.1",
@@ -31,24 +30,6 @@ openvino = [
 # Own-key Claude engine (official SDK).
 claude-api = ["anthropic==2.21.0"]
 secrets = ["keyring==25.7.0"]
-# Speaker labels with pyannote on the CPU. torch and torchaudio come from PyTorch's CPU-only index
-# (tool.uv.sources below), so no CUDA build is pulled on any platform.
-speakers = [
-  "pyannote-audio==4.2.0",
-  "torch==2.15.0",
-  "torchaudio==2.11.1",
-  "torchcodec==1.0.0",
-  "huggingface-hub==2.7.0",
-]
-
-[tool.uv.sources]
-torch = [{ index = "pytorch-cpu" }]
-torchaudio = [{ index = "pytorch-cpu" }]
-
-[[tool.uv.index]]
-name = "pytorch-cpu"
-url = "https://download.pytorch.org/whl/cpu"
-explicit = true
 
 [project.scripts]
 meetingnotes = "meetingnotes.cli:main"

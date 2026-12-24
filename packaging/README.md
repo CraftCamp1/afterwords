@@ -27,7 +27,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 
 The steps:
 
-1. Downloads the pinned python-build-standalone archive (CPython 3.13, `install_only`, x86_64
+1. Downloads the pinned python-build-standalone archive (CPython 3.14, `install_only`, x86_64
    Windows) from the project's GitHub releases into `out\downloads`, once, and checks its SHA-256
    against the value in the script.
 2. Builds the service wheel offline, with the build backend pinned by hash in
@@ -45,10 +45,10 @@ The steps:
    and the notices.
 5. Writes `runtime\meetingnotes-installed`, which tells the service it runs as an installed build.
 6. `notices.py` writes `THIRD_PARTY_NOTICES.txt` from the bundled tree's own package metadata and
-   licence files, plus the ONNX Runtime licence from `licenses\` (sherpa-onnx ships its DLL without
-   it), and stops the build if a package is GPL. `check_runtime.py` stops it if a left-out package
-   (faster-whisper, PyAV, ctranslate2, torch, pyannote, the Claude Agent SDK) or `claude.exe` is in
-   the tree, or if a binary imports a Visual C++ runtime DLL that is not bundled next to it. It also
+   licence files, plus the licences in `licenses\` that would be missing: ONNX Runtime (sherpa-onnx
+   ships its DLL without it) and Zstandard (left out of the Linux build of Python), and stops the build if a package is GPL. `check_runtime.py` stops it if a left-out package
+   (faster-whisper, PyAV, ctranslate2, torch, pyannote, the Claude Agent SDK), Tcl/Tk or
+   `claude.exe` is in the tree, or if a binary imports a Visual C++ runtime DLL that is not bundled next to it. It also
    prints the ten largest folders.
 7. Compiles every `.py` file to `.pyc` (`compileall --invalidation-mode unchecked-hash`). The app
    starts Python with `-B`, so it uses these files and never writes into the install folder, and
@@ -80,11 +80,16 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
    `PRIVACY.md`), and the pictures when the app looks different. The commands are `docs:images`,
    `site:images` and `site:guide`, see `ui/README.md`.
 3. Run the checks under "Before each shared build" below.
-4. Merge `dev` into `main`, tag that commit (`git tag v0.2.0`) and push the tag.
-5. The workflow checks that the tag is on `main` and matches the versions and the changelog, runs
+4. Merge `dev` into `main`. The new version in `ui/package.json` starts the workflow; a merge without a
+   new version builds nothing. Do not make the tag yourself: GitHub makes it when the draft is published.
+5. The workflow checks that the versions and the changelog match and that the version has no tag yet, runs
    `build.ps1` on a Windows runner and `linux/build.sh` on a Linux one, writes `SHA256SUMS.txt`, tests both files (below), signs them with
    the updater key, writes `latest.json`, attests the installer's build provenance and opens a draft
-   release with the changelog section as its notes.
+   release with the changelog section as its notes. If a run fails for a passing reason, delete the
+   draft if there is one (a failed Linux build still leaves one for Windows) and choose Re-run failed
+   jobs. If the version needs a fix before it is published, merge the fix into `main`, cancel the run
+   if it is still going, delete the draft if there is one, and start Actions > Release > Run workflow on
+   `main`. Otherwise there can be two drafts with the same version.
 6. Install the draft's installer on a clean PC, then publish the release. Publish it as a normal
    release, not a pre-release: installed apps read `latest.json` from the latest release, and GitHub
    leaves pre-releases out of that.
@@ -164,8 +169,7 @@ installer goes to anyone:
 | `runtime\` | CPython with the service and the extras above |
 | `THIRD_PARTY_NOTICES.txt` | Licences of everything bundled |
 
-Left out on purpose: `transcribe` (faster-whisper brings PyAV, with GPL codecs, and ctranslate2),
-and `speakers` (torch, and pyannote needs a Hugging Face account). The own-key Claude engine, an
+The own-key Claude engine, an
 OpenAI-compatible service and Ollama work. The speech model (about 830 MB) and the speaker label models are downloaded on first use.
 
 ## Installing over an older version

@@ -12,7 +12,7 @@ service, so nothing costs money or leaves the PC.
 Once, and again when `service/uv.lock` or a `package-lock.json` changes:
 
 ```
-cd service && uv sync --frozen --extra audio --extra transcribe --extra openvino --extra claude-api --extra secrets
+cd service && uv sync --frozen --extra audio --extra openvino --extra claude-api --extra secrets
 cd ../ui && npm ci
 cd ../e2e && npm ci && npx playwright install chromium
 ```
@@ -20,9 +20,9 @@ cd ../e2e && npm ci && npx playwright install chromium
 After each change of the interface run `npm run build` in `ui/`. Then, in `e2e/`:
 
 ```
-npm test                       # all of them, about two minutes
-npx playwright test meeting    # the files with "meeting" in their name
-npx playwright test --headed   # watch it happen
+npm test               # all of them, about two minutes
+npm test -- meeting    # the files with "meeting" in their name
+npm test -- --headed   # watch it happen
 npx playwright show-report out/report
 ```
 
@@ -45,6 +45,45 @@ and the pictures are in the run's `e2e-report`.
 
 Each test also fails when the page or the service writes an error that nobody expected.
 
+## Recordings
+
+The tests in `tests/recordings/` record invented meetings with the real recorder and the real models, and compare what
+was written with what was said. They take as long as the meetings do and need the processor for themselves, so they are
+not part of a pull request. GitHub runs them at night when dev has changed. For a change of the recorder, the
+transcription, the live transcript or the names of the voices, run them for your branch from **Actions > Test
+recordings > Run workflow**. The table on the run's page shows for every meeting how many words were lost or added, how
+many lines have the right name, how long the live text took and how long the rest took after Stop.
+
+On Linux you can also run them yourself. They start a PulseAudio server of their own, so nothing is heard and nothing of
+your PC is recorded. Most desktops have PipeWire, and installing `pulseaudio` there can replace it: use a container or
+a virtual machine with `pulseaudio` and `pulseaudio-utils`. The first time downloads the speech model
+(about 800 MB) to where AfterWords would look for it too, `~/.cache/huggingface/hub`.
+
+```
+npm run test:recordings              # all of them, about 20 minutes
+npm run test:recordings -- -g call   # one
+```
+
+| Meeting | What is hard about it |
+| --- | --- |
+| `call` | Nothing: a headset, three people |
+| `quiet-microphone` | The microphone is turned down low |
+| `mostly-listening` | The headset lets a little of the others through, and the person says little |
+| `loudspeakers` | No headset: the microphone hears the others through the room |
+| `both-at-once` | On loudspeakers, and people begin before the other has finished |
+| `one-room` | Two people at one microphone, a third on the call |
+| `norwegian` | In Norwegian |
+| `interrupted.spec.ts` | Pause, a second recording straight after the first, two seconds, the headset unplugged, the service killed |
+
+`scenes/scene.py` mixes the meetings from the lines in `scenes/speech/`. Change a level, an echo or an order there. The
+lines are spoken by synthetic voices and `scenes/make_speech.py` makes them. Never add a recording of a real person.
+
+The voices are [Piper](https://github.com/OHF-Voice/piper1-gpl)'s. The English one learned from
+[VCTK](https://datashare.ed.ac.uk/handle/10283/3443) (CSTR, University of Edinburgh) and before that from
+[Hi-Fi TTS](https://www.openslr.org/109/) (NVIDIA), both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The
+Norwegian one learned from [NVCC](https://www.nb.no/sprakbanken/en/resource-catalogue/oai-nb-no-sbr-75/) (the National
+Library of Norway, CC0).
+
 ## Write one
 
 ```ts
@@ -66,5 +105,5 @@ test('a meeting gets a new title', async ({ app }) => {
 
 ## What still needs a person
 
-Whether a summary is good, how the app feels, and what a real computer adds: its microphone, its graphics, its
-tray and its notifications.
+Whether a summary is good, how the app feels, and what a real computer adds: its microphone and its room, its graphics,
+its tray and its notifications.
