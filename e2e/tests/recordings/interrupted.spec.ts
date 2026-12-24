@@ -63,7 +63,6 @@ test('a recording of two seconds ends well', async ({ app }) => {
 })
 
 test('when the headset is unplugged, the recording goes on with the other microphone', async ({ app, sound }) => {
-  test.skip(process.platform === 'win32', 'the machines on GitHub have only one microphone')
   const { said, ...scene } = mix(app, 'call')
   const id = await startRecording(app)
   const playing = await sound.play(scene.mic, scene.system)

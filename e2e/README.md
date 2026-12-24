@@ -20,9 +20,9 @@ cd ../e2e && npm ci && npx playwright install chromium
 After each change of the interface run `npm run build` in `ui/`. Then, in `e2e/`:
 
 ```
-npm test                       # all of them, about two minutes
-npx playwright test meeting    # the files with "meeting" in their name
-npx playwright test --headed   # watch it happen
+npm test               # all of them, about two minutes
+npm test -- meeting    # the files with "meeting" in their name
+npm test -- --headed   # watch it happen
 npx playwright show-report out/report
 ```
 
@@ -38,10 +38,45 @@ and the pictures are in the run's `e2e-report`.
 | `action-items.spec.ts` | Tick, filter, owners |
 | `side-menu.spec.ts` | Search, tags, width, long lists |
 | `summary-faults.spec.ts` | The summary service refuses, stops half-way or is not there |
+| `no-network.spec.ts` | The PC loses its network: a meeting opens, a change is saved |
 | `backup.spec.ts`, `export.spec.ts` | Back up and restore, export |
 | `pages.spec.ts` | Every page, light and dark, wide and narrow: contrast and names for screen readers (WCAG A and AA), nothing wider than the window, no text without room |
 
 Each test also fails when the page or the service writes an error that nobody expected.
+
+## Recordings
+
+The tests in `tests/recordings/` record invented meetings with the real recorder and the real models, and compare what
+was written with what was said. They take as long as the meetings do and need the processor for themselves, so they are
+not part of a pull request. GitHub runs them at night when dev has changed. For a change of the recorder, the
+transcription, the live transcript or the names of the voices, run them for your branch from **Actions > Test
+recordings > Run workflow**. The table on the run's page shows for every meeting how many words were lost or added, how
+many lines have the right name, how long the live text took and how long the rest took after Stop.
+
+On Linux you can also run them yourself. They start a PulseAudio server of their own, so nothing is heard and nothing of
+your PC is recorded. Most desktops have PipeWire, and installing `pulseaudio` there can replace it: use a container or
+a virtual machine with `pulseaudio` and `pulseaudio-utils`. The first time downloads the speech model (about 800 MB).
+
+```
+npm run test:recordings              # all of them, about 20 minutes
+npm run test:recordings -- -g call   # one
+```
+
+| Meeting | What is hard about it |
+| --- | --- |
+| `call` | Nothing: a headset, three people |
+| `quiet-microphone` | The microphone is turned down low |
+| `mostly-listening` | The headset lets a little of the others through, and the person says little |
+| `loudspeakers` | No headset: the microphone hears the others through the room |
+| `both-at-once` | On loudspeakers, and people begin before the other has finished |
+| `one-room` | Two people at one microphone, a third on the call |
+| `norwegian` | In Norwegian |
+| `interrupted.spec.ts` | Pause, a second recording straight after the first, two seconds, the headset unplugged, the service killed |
+
+`scenes/scene.py` mixes the meetings from the lines in `scenes/speech/`. Change a level, an echo or an order there. The
+lines are spoken by synthetic voices of [Piper](https://github.com/OHF-Voice/piper1-gpl), trained on
+[VCTK](https://datashare.ed.ac.uk/handle/10283/3443) (CSTR, University of Edinburgh, CC BY 4.0) and NVCC (CC0), and
+`scenes/make_speech.py` makes them. Never add a recording of a real person.
 
 ## Write one
 
@@ -64,5 +99,5 @@ test('a meeting gets a new title', async ({ app }) => {
 
 ## What still needs a person
 
-Whether a summary is good, how the app feels, and what a real computer adds: its microphone, its graphics, its
-tray and its notifications.
+Whether a summary is good, how the app feels, and what a real computer adds: its microphone and its room, its graphics,
+its tray and its notifications.
