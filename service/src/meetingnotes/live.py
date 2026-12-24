@@ -181,19 +181,17 @@ class LiveTranscript:
         newest = self._pace.look(self._clock())
         audio = {track: read_track(paths[track], position[track], READ_S) for track in recorded}
         gains = {track: self._gain(track, audio[track]) for track in recorded}
-        # The track that is furthest behind first.
-        for track in sorted(recorded, key=lambda t: position[t] - recorded[t]):
-            gain = gains[track]
-            # A quiet microphone, or nobody has spoken into it yet: raising what it hears of the others
-            # would write their words as the person's own.
-            unsure = gain > 1.0 and recorded[track] < READ_S
-            # Without the language, or on such a track, the lines are only for the screen.
-            draft = unsure or not language
-            if draft and not newest:
-                continue
+        # A quiet microphone, or nobody has spoken into it yet: raising what it hears of the others would
+        # write their words as the person's own.
+        unsure = {track: gains[track] > 1.0 and recorded[track] < READ_S for track in recorded}
+        # Without the language, or on such a track, the lines are only for the screen.
+        drafts = {track: unsure[track] or not language for track in recorded}
+        # Lines for the transcript go first, then the track that is furthest behind.
+        for track in sorted(recorded, key=lambda t: (drafts[t], position[t] - recorded[t])):
+            gain, draft = gains[track], drafts[track]
             start = max(position[track], self._drafted.get(track, 0.0)) if draft else position[track]
             sound = audio[track][round((start - position[track]) * TARGET_RATE) :]
-            if unsure and track == "mic" and "system" in paths and _has_sound(paths["system"], start):
+            if unsure[track] and track == "mic" and "system" in paths and _has_sound(paths["system"], start):
                 gain = 1.0
             began = self._clock()
             piece = transcriber.transcribe_next(
@@ -234,7 +232,9 @@ class LiveTranscript:
                 done_ms = start_ms + round(piece.seconds * 1000)
                 store.add_live_segments(conn, meeting.id, track, moved(piece.segments, start_ms), done_ms)
             if newest is not None:
-                span_ms = start_ms + round(from_s * 1000), start_ms + round(piece.heard * 1000)
+                # Without a pass over them, the words after a finished stretch stay as they were.
+                until_s = piece.seconds if piece.newest is None else piece.heard
+                span_ms = start_ms + round(from_s * 1000), start_ms + round(until_s * 1000)
                 store.set_live_newest(
                     conn, meeting.id, track, moved(newest, start_ms), span_ms, keeps_up=self._pace.keeps_up
                 )

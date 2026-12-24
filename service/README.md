@@ -84,8 +84,9 @@ snapshot carries them as `recording.live_newest`, as they change too often for i
 language is known, and for a quiet microphone in its first 2 minutes, the lines are newest words too; a
 quiet microphone is raised for that only where the PC itself played nothing, or it could hear the others.
 The model works on them for a third of the time at most. After two passes in a row that took more than 2
-seconds they wait for a minute, then 2, 4 and so on (`recording.live_keeps_up` is false), and the text comes
-as it did without them.
+seconds they wait for a minute, then 2, 4 and so on (`recording.live_keeps_up` is false), and only whole
+stretches are written, as without them. Those of a quiet microphone, or from before the language is known,
+still go on the screen meanwhile, after the lines for the transcript.
 
 Measured without the newest words on the processor of GitHub's 4-core Windows machines, with 4 minutes
 of FLEURS (Norwegian, read) written in real time: lines came 23 to 27 seconds after they were said (34 at

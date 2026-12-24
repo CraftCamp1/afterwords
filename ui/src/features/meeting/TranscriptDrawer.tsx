@@ -10,7 +10,7 @@ import { cx } from '../../lib/cx'
 import { formatTimestamp } from '../../lib/format'
 import { markWords, type Phrase } from '../../lib/search'
 import { meetingState } from '../../lib/status'
-import { paragraphs, withNewest, type Line } from '../../lib/transcript'
+import { liveNote, paragraphs, withNewest, type Line } from '../../lib/transcript'
 import { PeopleList } from './People'
 import { SpeakerLabels } from './SpeakerLabels'
 import styles from './TranscriptDrawer.module.css'
@@ -162,23 +162,6 @@ function Content({
       </div>
     </>
   )
-}
-
-const LAST_PART = 'The last part is added after you stop.'
-
-function liveNote(recording: StateSnapshot['recording'] | undefined): string {
-  switch (recording?.live_transcript) {
-    case 'starting':
-      return 'The transcript appears here while you record.'
-    case 'on':
-      return recording.live_keeps_up
-        ? `Live. The grey words are the newest, and can still change. ${LAST_PART}`
-        : `Live, about half a minute behind. ${LAST_PART}`
-    case 'ended':
-      return 'This PC could not keep up with the recording. The rest is written after you stop.'
-    default:
-      return 'The transcript is written after you stop recording.'
-  }
 }
 
 /** The transcript of a running recording. It follows the newest words unless the person scrolled up. */

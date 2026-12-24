@@ -35,6 +35,8 @@ class FakeLive(FakeTranscriber):
         self.starts = {}
         self.fail = False
         self.passes = 0
+        # The seconds at the end of a finished stretch that are left for the next one.
+        self.held_back = 0
         # Called when the model runs, as time goes by.
         self.on_pass = lambda: None
 
@@ -62,7 +64,7 @@ class FakeLive(FakeTranscriber):
         self.on_pass()
         if finished:
             line = Segment(1000, 9000, f"{track} line", track)
-            return LivePiece([line], 10.0, transcribed=True, heard=10.0)
+            return LivePiece([line], 10.0 - self.held_back, transcribed=True, heard=10.0)
         newest = [Segment(500, round(seconds * 1000), f"{track} to {seconds:g}", track)]
         return LivePiece([], 0.0, transcribed=False, newest=newest, heard=seconds)
 
@@ -411,6 +413,61 @@ def test_a_pc_too_slow_for_the_newest_words_leaves_them_for_a_while(conn, record
     clock.t += PAUSE_S
     live.step()
     assert transcriber.passes == 5 and recording.done.keeps_up is True
+
+
+def slow_pc(conn, recording, *, mic):
+    """A PC that has just begun a pause, with 6 seconds recorded."""
+    clock = FakeClock()
+    transcriber = FakeLive()
+    transcriber.on_pass = lambda: setattr(clock, "t", clock.t + 5)
+    live = watch(conn, transcriber, clock)
+    for _ in range(3):
+        recording.add(2, mic=mic)
+        live.step()
+        clock.t += min(live.rest_s(), 10)
+    assert recording.done.keeps_up is False and live.rest_s() == PAUSE_S - 10
+    return live, transcriber
+
+
+def test_a_slow_pc_shows_what_a_quiet_microphone_heard_one_stretch_at_a_time(conn, recording):
+    store.update_meeting(conn, recording.meeting.id, language="no")
+    live, transcriber = slow_pc(conn, recording, mic=0.002)
+    # A stretch does not wait for the end of the pause, and does not end it.
+    recording.add(4, mic=0.002)
+    assert live.step() is True
+    assert recording.newest == ["mic line"] and recording.lines == []
+    assert live.step() is False and transcriber.passes == 4
+    assert recording.done.keeps_up is False and live.rest_s() == PAUSE_S - 15
+
+
+def test_a_slow_pc_shows_a_stretch_before_the_language_is_known(conn, recording):
+    live, _ = slow_pc(conn, recording, mic=0.2)
+    recording.add(4)
+    assert live.step() is True
+    assert recording.newest == ["mic line"] and recording.lines == []
+
+
+def test_a_stretch_in_a_pause_leaves_the_words_after_it_on_the_screen(conn, recording):
+    store.update_meeting(conn, recording.meeting.id, language="no")
+    live, transcriber = slow_pc(conn, recording, mic=0.002)
+    # The last words the model wrote before the pause, in a line that it leaves for the next stretch.
+    last = [Segment(7000, 9500, "said last", "mic")]
+    store.set_live_newest(conn, recording.meeting.id, "mic", last, (0, 9500), keeps_up=False)
+    transcriber.held_back = 4
+    recording.add(4, mic=0.002)
+    assert live.step() is True
+    assert recording.newest == ["mic line", "said last"]
+
+
+def test_lines_for_the_transcript_come_before_those_of_a_quiet_microphone(conn, recording):
+    live = watch(conn, FakeLive(), FakeClock())
+    store.update_meeting(conn, recording.meeting.id, language="no")
+    recording.add(11, mic=0.002, system=0.2)
+    assert live.step() is True
+    assert recording.lines == [(1000, "system line")] and recording.newest == []
+    while live.step():
+        pass
+    assert recording.lines == [(1000, "system line")] and "mic line" in recording.newest
 
 
 def test_the_pause_gets_longer_while_the_pc_stays_slow():
