@@ -100,6 +100,8 @@ class LiveTranscript:
     mic_ms: int
     system_ms: int
     busy: bool
+    # False while this PC is too slow for the newest words.
+    keeps_up: bool
 
 
 @dataclass(frozen=True)

@@ -163,7 +163,7 @@ class JobRunner:
                 worked = False
             if not worked:
                 self.check_priority()
-                stop.wait(idle_seconds)
+                stop.wait(min(idle_seconds, self._live.rest_s()) if self._is_recording() else idle_seconds)
 
     def _transcribe_live(self) -> bool:
         if not self._is_recording():

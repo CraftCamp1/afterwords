@@ -13889,6 +13889,43 @@
         ],
         "title": "LineRange"
       },
+      "LiveLine": {
+        "properties": {
+          "start_ms": {
+            "type": "integer",
+            "title": "Start Ms"
+          },
+          "end_ms": {
+            "type": "integer",
+            "title": "End Ms"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "track": {
+            "type": "string",
+            "enum": [
+              "mic",
+              "system"
+            ],
+            "title": "Track"
+          },
+          "speaker": {
+            "type": "string",
+            "title": "Speaker"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_ms",
+          "end_ms",
+          "text",
+          "track",
+          "speaker"
+        ],
+        "title": "LiveLine"
+      },
       "LogseqDbExport": {
         "properties": {
           "graph": {
@@ -15737,6 +15774,20 @@
             "title": "Live Transcript",
             "description": "The transcript while recording: off (turned off, or the speech model is not on this PC yet), starting (no line yet), on, or ended (this PC did not keep up; the rest is transcribed after the recording). Always sent",
             "default": "off"
+          },
+          "live_newest": {
+            "items": {
+              "$ref": "#/components/schemas/LiveLine"
+            },
+            "type": "array",
+            "title": "Live Newest",
+            "description": "While recording: what was said after the transcript's last line, oldest first. Written again every couple of seconds, so it can still change, and gone once the recording ends. Always sent"
+          },
+          "live_keeps_up": {
+            "type": "boolean",
+            "title": "Live Keeps Up",
+            "description": "False while this PC is too slow for live_newest: the text then comes about half a minute behind. Always sent",
+            "default": true
           }
         },
         "type": "object",
@@ -18444,13 +18495,19 @@
             },
             "type": "array",
             "title": "Speakers"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "description": "The state snapshot's revision this transcript is from, or older"
           }
         },
         "type": "object",
         "required": [
           "segments",
           "text",
-          "speakers"
+          "speakers",
+          "revision"
         ],
         "title": "Transcript"
       },

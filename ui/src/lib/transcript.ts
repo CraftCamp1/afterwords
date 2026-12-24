@@ -4,6 +4,16 @@ export interface Line {
   end_ms: number
   text: string
   speaker: string | null
+  /** Said just now and not in the transcript yet: the words can still change. */
+  newest?: boolean
+}
+
+/** The transcript of a running recording, with the newest words at the times they were said. */
+export function withNewest(lines: readonly Line[], newest: readonly Omit<Line, 'id' | 'newest'>[]): readonly Line[] {
+  if (newest.length === 0) return lines
+  // Below 0, as ids of the transcript are above it.
+  const added = newest.map((line, i) => ({ ...line, id: -1 - i, newest: true }))
+  return [...lines, ...added].sort((a, b) => a.start_ms - b.start_ms)
 }
 
 export interface Paragraph {

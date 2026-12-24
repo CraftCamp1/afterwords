@@ -6,6 +6,12 @@ What changed in each release of AfterWords, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- While you record, the words show up a few seconds after they are said, not half a minute. The newest ones
+  are grey, as they can still change. The first words no longer wait for the language, or for a quiet
+  microphone. A PC that is too slow for it works as before.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

@@ -473,30 +473,41 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     db.revision += 1
   }
 
+  const LIVE_LINE_S = 4
   const LIVE_LINES: [atS: number, track: 'mic' | 'system', text: string][] = [
     [5, 'mic', 'Hi, let us start. We take the capacity first.'],
     [9, 'system', 'Two of our servers are almost full, so we should move something this week.'],
     [13, 'mic', 'Then we set aside Monday for it.'],
   ]
 
-  /** As the service: lines come while the recording runs, a little behind. */
-  const liveTranscript = (rec: NonNullable<typeof db.recording>): RecordingStatus['live_transcript'] => {
-    if (rec.liveEnded) return 'ended'
-    if (!db.settings.live_transcript || db.settings.transcriber !== 'openvino' || !db.speechModelPresent) return 'off'
+  /** As the service: a line is there once it is finished, and its words before that, as they are said. */
+  const live = (rec: NonNullable<typeof db.recording>): Pick<RecordingStatus, 'live_transcript' | 'live_newest' | 'live_keeps_up'> => {
+    const without = { live_newest: [], live_keeps_up: !rec.liveSlow }
+    if (rec.liveEnded) return { ...without, live_transcript: 'ended' }
+    if (!db.settings.live_transcript || db.settings.transcriber !== 'openvino' || !db.speechModelPresent) {
+      return { ...without, live_transcript: 'off' }
+    }
     const m = find(rec.meetingId)
     const elapsed = ((rec.pausedAt ?? Date.now()) - rec.startedAt - rec.pausedMs) / 1000
+    const speaker = (track: 'mic' | 'system') => (track === 'mic' ? 'me' : 'others')
     for (const [at, track, text] of m ? LIVE_LINES.slice(m.segments.length) : []) {
       if (elapsed < at) break
-      m?.segments.push({ id: db.nextId++, start_ms: (at - 4) * 1000, end_ms: at * 1000, text, track, speaker: track === 'mic' ? 'me' : 'others' })
+      m?.segments.push({ id: db.nextId++, start_ms: (at - LIVE_LINE_S) * 1000, end_ms: at * 1000, text, track, speaker: speaker(track) })
       bump()
     }
-    return m?.segments.length ? 'on' : 'starting'
+    const newest = LIVE_LINES.filter(([at]) => elapsed < at && !rec.liveSlow).flatMap(([at, track, text]) => {
+      const words = text.split(' ')
+      const said = Math.floor((1 - (at - elapsed) / LIVE_LINE_S) * words.length)
+      if (said < 1) return []
+      return [{ start_ms: (at - LIVE_LINE_S) * 1000, end_ms: Math.round(elapsed * 1000), text: words.slice(0, said).join(' '), track, speaker: speaker(track) }]
+    })
+    return { ...without, live_newest: newest, live_transcript: m?.segments.length || newest.length ? 'on' : 'starting' }
   }
 
   const recordingStatus = (): RecordingStatus => {
     const rec = db.recording
     if (!rec) {
-      return { active: false, meeting_id: null, state: 'idle', elapsed_ms: 0, mic_active: false, system_active: false, save_problem: null, low_space_min: null, live_transcript: 'off' }
+      return { active: false, meeting_id: null, state: 'idle', elapsed_ms: 0, mic_active: false, system_active: false, save_problem: null, low_space_min: null, live_transcript: 'off', live_newest: [], live_keeps_up: true }
     }
     const now = rec.pausedAt ?? Date.now()
     return {
@@ -508,7 +519,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       system_active: rec.state === 'recording' && !rec.systemSilent,
       save_problem: rec.saveProblem ?? null,
       low_space_min: rec.lowSpaceMin ?? null,
-      live_transcript: liveTranscript(rec),
+      ...live(rec),
     }
   }
 
@@ -1516,7 +1527,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const jobs = db.jobs
         .filter((j) => j.state === 'running' || j.state === 'queued')
         .sort((a, b) => (a.state === b.state ? 0 : a.state === 'running' ? -1 : 1))
-      return json({ revision: db.revision, recording: recordingStatus(), silence_stop: null, jobs, worker: true })
+      // Before the revision, as in the service: it may add a line.
+      const recording = recordingStatus()
+      return json({ revision: db.revision, recording, silence_stop: null, jobs, worker: true })
     }),
 
     http.get(url('/meetings'), ({ request }) => {
@@ -2217,7 +2230,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const name = (label: string | null) =>
         m.speakers.find((s) => s.label === label)?.display_name ?? label
       const segments = m.segments.map((s) => ({ ...s, speaker: name(s.speaker) }))
-      return json({ segments, text: segments.map((s) => `${s.speaker ?? ''}: ${s.text}`).join('\n'), speakers: m.speakers })
+      return json({ segments, text: segments.map((s) => `${s.speaker ?? ''}: ${s.text}`).join('\n'), speakers: m.speakers, revision: db.revision })
     }),
 
     http.post(url('/meetings/:id/speakers/:label/own'), ({ params }) => {

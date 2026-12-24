@@ -1322,6 +1322,44 @@ def test_live_talk_in_a_single_line_still_moves_on():
     assert ([s.text for s in piece.segments], piece.seconds) == (["all"], 26.0)
 
 
+def test_live_the_newest_words_of_a_stretch_that_goes_on():
+    pipeline = FakePipeline(chunks=[[chunk(0.0, 3.0, "so far")], [chunk(0.0, 3.4, "so far so")]])
+    transcriber = make(Factory(pipeline), [(10.0, 14.0)])
+    piece = transcriber.transcribe_next(sound(16), "mic", language="en", heard=0.0)
+    assert (piece.segments, piece.seconds, piece.transcribed) == ([], 8.0, False)
+    assert piece.newest == [Segment(10_000, 13_000, "so far", "mic")]
+    assert (piece.newest_from, piece.heard) == (10.0, 14.0)
+    # Nothing was said since.
+    again = transcriber.transcribe_next(sound(16), "mic", language="en", heard=13.8)
+    assert again.newest is None and len(pipeline.calls) == 1
+    assert transcriber.transcribe_next(sound(16), "mic", language="en", heard=13.0).newest is not None
+
+
+def test_live_the_line_left_over_is_the_newest():
+    lines = [chunk(0.0, 12.0, "one"), chunk(12.0, 24.0, "two"), chunk(24.0, 26.0, "th")]
+    piece = make(Factory(FakePipeline(chunks=[lines])), [(1.0, 27.0)]).transcribe_next(
+        sound(27), "mic", language="en", heard=20.0
+    )
+    assert ([s.text for s in piece.segments], piece.seconds) == (["one", "two"], 25.0)
+    assert piece.newest == [Segment(25_000, 27_000, "th", "mic")]
+    assert (piece.newest_from, piece.heard) == (25.0, 27.0)
+
+
+def test_live_after_a_pause_the_newest_words_are_the_next_stretch():
+    pipeline = FakePipeline(chunks=[[chunk(0.0, 3.0, "one")]])
+    piece = make(Factory(pipeline), [(4.0, 7.0), (20.0, 22.0)]).transcribe_next(
+        sound(23), "mic", language="en", heard=0.0
+    )
+    assert [s.text for s in piece.segments] == ["one"] and piece.newest is None
+
+
+def test_live_the_model_guesses_a_language_it_is_not_told():
+    pipeline = FakePipeline()
+    make(Factory(pipeline), [(0.0, 3.0)]).transcribe_next(sound(3), "mic", language=None, heard=0.0)
+    ((_, kwargs),) = pipeline.calls
+    assert "language" not in kwargs
+
+
 def test_live_silence_is_passed_over_but_for_its_end():
     transcriber = make(Factory(), [])
     silent = np.zeros(20 * RATE, dtype=np.float32)

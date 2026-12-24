@@ -85,7 +85,19 @@ quiet, and not just a microphone nobody has spoken into. The lines go into `segm
 transcribe step goes on from there, a `retry` starts from the beginning. The worker runs at low priority
 while recording. When a track is 3 minutes behind and gets no closer for 2 minutes, or the model fails 3
 times or ended the worker, live work ends for that recording. `live_transcript` in `GET /recording/status`
-says which of these it is. Measured on the processor of GitHub's 4-core Windows machines, with 4 minutes
+says which of these it is.
+
+What was said after the last finished line is written again every 2 seconds while somebody speaks, with the
+same model: the newest words. They go into `live_newest`, never into `segments`, so the transcript, search,
+summaries and exports do not have them, and a trigger deletes them when the recording ends. The state
+snapshot carries them as `recording.live_newest`, as they change too often for its `revision`. Before the
+language is known, and for a quiet microphone in its first 2 minutes, the lines are newest words too; a
+quiet microphone is raised for that only while the PC's own sound is silent, or it could hear the others.
+The model works on them for a third of the time at most. After two passes in a row that took more than 2
+seconds they wait for a minute, then 2, 4 and so on (`recording.live_keeps_up` is false), and the text comes
+as it did without them.
+
+Measured without the newest words on the processor of GitHub's 4-core Windows machines, with 4 minutes
 of FLEURS (Norwegian, read) written in real time: lines came 23 to 27 seconds after they were said (34 at
 most), with the model busy 41 % of the time for one track with speech and 52 % for two. After the stop 8 to
 11 seconds were left, against 73 to 95 for the whole recording, with 9.4 to 9.7 % wrong words against 9.9 %.
