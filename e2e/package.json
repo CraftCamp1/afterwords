@@ -1,0 +1,20 @@
+{
+  "name": "afterwords-e2e",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "playwright test --project=click-through",
+    "test:recordings": "playwright test --project=recordings",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.63.0",
+    "@types/node": "24.19.5",
+    "typescript": "6.0.3"
+  }
+}
