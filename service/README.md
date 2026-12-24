@@ -194,10 +194,6 @@ MEETINGNOTES_DATA_DIR=<scratch folder> uv run python scripts/speakers_open_check
 The public samples of the sherpa-onnx speaker-diarization docs (one four-speaker, three two-speaker
 WAVs) give the expected counts.
 
-`en_10min.wav` is a four-person meeting, so it should find 4 speakers (exit code 2 otherwise). If
-the real-time factor times the usual meeting length pushes processing past about half an hour, add
-labels afterwards (or turn the default off) so the summary is not delayed.
-
 ## Commands
 
 Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all options.
