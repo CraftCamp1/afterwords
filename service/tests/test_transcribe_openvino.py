@@ -1353,6 +1353,22 @@ def test_live_after_a_pause_the_newest_words_are_the_next_stretch():
     assert [s.text for s in piece.segments] == ["one"] and piece.newest is None
 
 
+def test_live_it_tells_before_the_model_runs_and_only_then():
+    pipeline = FakePipeline()
+    transcriber = make(Factory(pipeline), [(0.0, 3.0)])
+    told = []
+
+    def look(heard):
+        transcriber.transcribe_next(
+            sound(3), "mic", language="en", heard=heard, on_model=lambda: told.append(len(pipeline.calls))
+        )
+
+    look(3.0)
+    assert told == []
+    look(0.0)
+    assert told == [0] and len(pipeline.calls) == 1
+
+
 def test_live_the_model_guesses_a_language_it_is_not_told():
     pipeline = FakePipeline()
     make(Factory(pipeline), [(0.0, 3.0)]).transcribe_next(sound(3), "mic", language=None, heard=0.0)

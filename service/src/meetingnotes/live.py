@@ -48,6 +48,8 @@ NEWEST_REST = 3.0
 SLOW_PASS_S = 2.0
 SLOW_PASSES = 2
 PAUSE_S = 60.0
+# The microphone hears the PC's sound a little after it was played.
+ECHO_S = 1.0
 
 
 class NewestPace:
@@ -61,13 +63,14 @@ class NewestPace:
         self._spent_s = 0.0
         self._first = True
         self._slow = 0
-        self._pause_s = PAUSE_S
+        self._paused = False
+        self._pauses = 0
 
     def look(self, now: float) -> bool:
         """Whether they are due. Then the next look is LOOK_S away, or further once passed() is told."""
         if now < self.due_at:
             return False
-        self._looked_at, self._spent_s = now, 0.0
+        self._looked_at, self._spent_s, self._paused = now, 0.0, False
         self.due_at = now + LOOK_S
         return True
 
@@ -85,13 +88,15 @@ class NewestPace:
         self._spent_s += took_s
         self.due_at = self._looked_at + max(NEWEST_EVERY_S, NEWEST_REST * self._spent_s)
         if took_s <= SLOW_PASS_S:
-            self.keeps_up, self._slow, self._pause_s = True, 0, PAUSE_S
+            self.keeps_up, self._slow, self._pauses = True, 0, 0
             return
         self._slow += 1
         if self._slow >= SLOW_PASSES:
             self.keeps_up = False
-            self.due_at = self._looked_at + self._spent_s + self._pause_s
-            self._pause_s *= 2
+            # Both tracks in one look are one pause.
+            self._pauses += not self._paused
+            self._paused = True
+            self.due_at = self._looked_at + self._spent_s + PAUSE_S * 2 ** (self._pauses - 1)
 
 
 class LiveTranscript:
@@ -312,8 +317,8 @@ def read_track(path: Path, start_s: float, most_s: float) -> np.ndarray:
 
 
 def _has_sound(path: Path, start_s: float) -> bool:
-    """Whether the PC played anything since start_s, which the microphone may have picked up."""
-    return loud_level(read_track(path, start_s, READ_S)) >= SIGNAL_PEAK
+    """Whether the PC played anything that the microphone may have picked up since start_s."""
+    return loud_level(read_track(path, max(0.0, start_s - ECHO_S), READ_S)) >= SIGNAL_PEAK
 
 
 def _header_bytes(path: Path) -> int:

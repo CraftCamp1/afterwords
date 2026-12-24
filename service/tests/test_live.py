@@ -381,7 +381,7 @@ def test_a_sound_from_the_pc_does_not_hold_a_quiet_microphone_back_for_long(conn
     clock.t += NEWEST_EVERY_S
     while live.step():
         pass
-    transcriber.gains.clear()
+    assert dict(reversed(transcriber.gains))["mic"] == 1.0
     recording.add(3, mic=0.002)
     clock.t += NEWEST_EVERY_S
     live.step()
@@ -424,6 +424,11 @@ def test_the_pause_gets_longer_while_the_pc_stays_slow():
         waits.append(pace.due_at - now - 5)
         now = pace.due_at
     assert waits == pytest.approx([10, PAUSE_S, 2 * PAUSE_S, 4 * PAUSE_S])
+    # Two tracks in one look are one pause.
+    pace.look(now)
+    pace.passed(5.0)
+    pace.passed(5.0)
+    assert pace.due_at - now - 10 == pytest.approx(8 * PAUSE_S)
 
 
 def test_the_model_rests_two_thirds_of_the_time():
