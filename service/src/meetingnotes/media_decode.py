@@ -25,10 +25,11 @@ log = logging.getLogger(__name__)
 
 SUFFIXES = (".m4a", ".mp4")
 _BLOCK_S = 10
-# How much may be missing before a file counts as damaged: a recording can have small gaps of its own.
-_LEEWAY, _LEEWAY_S = 0.1, 0.5
+# How much sound may be missing before a file counts as damaged. Less for a very short file.
+_LEEWAY_S, _LEEWAY = 2.0, 0.1
 # What ffmpeg is asked for: the rate of the app's own tracks, so nothing resamples it again.
 _FFMPEG_RATE = 16_000
+_DAMAGED = "Part of the file is damaged. Copy it to this PC again, or convert it to MP3 first."
 
 
 class MediaDecodeError(Exception):
@@ -47,13 +48,13 @@ def blocks(path: Path) -> Iterator[tuple[np.ndarray, int]]:
             decoded += len(block) / rate
             yield block, rate
     # Decoders leave out what they cannot read and don't say so.
-    if expected - decoded > max(_LEEWAY_S, expected * _LEEWAY):
+    if expected - decoded > 0.2 + min(_LEEWAY_S, expected * _LEEWAY):
         log.warning("only %.0f of %.0f s of a file could be decoded", decoded, expected)
-        raise MediaDecodeError("The file could not be read to the end.")
+        raise MediaDecodeError(_DAMAGED)
 
 
 def length_s(path: Path) -> float:
-    """Seconds of the first sound track by the file's own index, 0 when that does not say.
+    """Seconds of sound in the first sound track by the file's own index, 0 when that does not say.
     MediaDecodeError when the file is something else, has no sound or is cut off."""
     try:
         with path.open("rb") as file:
@@ -100,7 +101,7 @@ def _ffmpeg_blocks(path: Path) -> Iterator[tuple[np.ndarray, int]]:
 
 def _failure(any_sound: bool) -> MediaDecodeError:
     if any_sound:
-        return MediaDecodeError("The file could not be read to the end.")
+        return MediaDecodeError(_DAMAGED)
     return MediaDecodeError("The file could not be read as audio.")
 
 

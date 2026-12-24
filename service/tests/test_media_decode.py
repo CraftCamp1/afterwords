@@ -81,17 +81,17 @@ def test_a_bad_stretch_in_the_middle_never_makes_a_meeting_that_is_too_short(tmp
     try:
         samples, rate = decode(path)
     except MediaDecodeError as exc:
-        assert "to the end" in str(exc) or "as audio" in str(exc)
+        assert "is damaged" in str(exc) or "as audio" in str(exc)
     else:
         # A decoder may put silence in its place; then nothing moves.
         assert len(samples) / rate > 1.8
 
 
 def test_refuses_sound_that_ends_long_before_the_index_says(monkeypatch):
-    silence = np.zeros((16_000, 1), dtype=np.float32)
+    silence = np.zeros((24_000, 1), dtype=np.float32)
     decoder = "_windows_blocks" if sys.platform == "win32" else "_ffmpeg_blocks"
     monkeypatch.setattr(media_decode, decoder, lambda path: (block for block in [(silence, 16_000)]))
-    with pytest.raises(MediaDecodeError, match="to the end"):
+    with pytest.raises(MediaDecodeError, match="is damaged"):
         list(media_decode.blocks(MEDIA / "tone.m4a"))
 
 
