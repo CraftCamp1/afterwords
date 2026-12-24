@@ -309,7 +309,9 @@ One recording runs at a time on this PC (409 otherwise, also when `meetingnotes 
 The API runs the queue in a child process (`meetingnotes worker --supervised`, same data folder, no
 access token), so the lower priority it takes while a recording runs never slows the recorder. It is
 started and stopped with the API, restarted with a growing pause if it dies (at most 5 times in a
-row), and stops by itself when the API's process is gone. `GET /health` shows whether it runs.
+row), and stops by itself when the API's process is gone. If it died because the processor refused an
+instruction, as some cloud PCs do, the speech model then uses plain 32-bit numbers on the CPU until the
+API ends. `GET /health` shows whether it runs.
 
 ## Search
 
