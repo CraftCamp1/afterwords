@@ -43,7 +43,8 @@ with the package and run by OpenVINO on the CPU) finds the speech first and only
 so silent stretches give no invented text. The first load compiles the model for the device; the compiled
 model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
-of audio each), so a long talk without pauses still counts up.
+of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
+which speaker labels use; a model or device that cannot goes on without, and the log says so.
 
 If the `openvino` extra is not installed, the meeting fails at the transcribe step with a message that says
 what to install; `retry` runs it again. Other commands keep working. Another transcriber can be added
@@ -142,6 +143,11 @@ out. With labelling off, the microphone is "me" and the computer audio "others".
 or the transcript tab) and the name shows on every line, in search hits and in the next summary, where
 it is also used for action-item owners.
 
+The speech model sometimes puts two people in one line, mostly when it writes no full stops. Such a line is
+cut where the voice changes, if the other voice says at least 3 words that take half a second while the first
+one is silent (`cut_at_voices` in `core/speakers.py`). A short "yes" stays in the line of the one who talks. Lines from
+before the app kept the time of each word are not cut: they go to the one who says most of them.
+
 Labelling needs no account and no extra install. It runs
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with the pyannote segmentation 3.0 model and
 the 3D-Speaker ERes2Net (VoxCeleb) voice model, both converted to ONNX by the sherpa-onnx project.
@@ -193,8 +199,8 @@ When it runs:
   shown on it (`labels_state`, `labels_reason`).
 - Labels can be added afterwards while the audio is kept (`audio_retention_hours`, at most 24):
   `meetingnotes speakers label ID [--summary]` or `POST /meetings/{id}/speaker-labels`. This is its
-  own job (`kind: "label"`): it labels the lines in place (their ids and the search index stay as
-  they are) and writes a new summary version only when asked. Once the audio is deleted, labels
+  own job (`kind: "label"`): it labels the lines in place (a line keeps its id, and one that is cut
+  keeps it for its first piece) and writes a new summary version only when asked. Once the audio is deleted, labels
   can no longer be added. A failed label job leaves the meeting `done`; `retry` runs it again.
 - Labelling again keeps renames: a voice that said most of what an earlier "Speaker N" said keeps
   that label and so its name, even when the model numbers the voices differently. A voice that is
@@ -203,7 +209,7 @@ When it runs:
   speakers are lost; the summary stays).
 
 Expect labelling to add CPU time and to make mistakes when people talk over each other; a line where
-two people speak goes to the one who spoke most of it.
+two people speak at the same time goes to the one who spoke most of it.
 
 `scripts/speakers_open_check.py` checks the labelling on any 16 kHz mono WAV files: it
 downloads the models the way the app does and prints, per file, the speakers and segments found and

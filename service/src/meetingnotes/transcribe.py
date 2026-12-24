@@ -12,6 +12,7 @@ from meetingnotes.core.echo import BLOCK_S, last_delay, own_moments, take_out
 from meetingnotes.core.invented import is_invented_credit
 from meetingnotes.core.speech_level import STEP as LEVEL_STEP
 from meetingnotes.core.speech_level import gain_for, level_of, quiet_gain
+from meetingnotes.core.word_times import packed
 from meetingnotes.models import Segment, Track
 from meetingnotes.pipeline import TRACK_FILES, PipelineError
 from meetingnotes.ports import Progress, TrackTranscript
@@ -119,7 +120,9 @@ def collect_segments(
         if is_invented_credit(text):
             log.info("left out a subtitle credit the speech model invented")
         elif text:
-            segments.append(Segment(start_ms, max(start_ms, round(item.end * 1000)), text, track))
+            end_ms = max(start_ms, round(item.end * 1000))
+            words = packed(getattr(item, "words", ()), text, start_ms)
+            segments.append(Segment(start_ms, end_ms, text, track, words=words))
         if on_progress and duration_s > 0:
             fraction = min(1.0, item.end / duration_s)
             if fraction > done:

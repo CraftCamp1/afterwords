@@ -59,7 +59,7 @@ a virtual machine with `pulseaudio` and `pulseaudio-utils`. The first time downl
 (about 800 MB) to where AfterWords would look for it too, `~/.cache/huggingface/hub`.
 
 ```
-npm run test:recordings              # all of them, about 20 minutes
+npm run test:recordings              # all of them, about 23 minutes
 npm run test:recordings -- -g call   # one
 ```
 
@@ -71,6 +71,7 @@ npm run test:recordings -- -g call   # one
 | `loudspeakers` | No headset: the microphone hears the others through the room |
 | `both-at-once` | On loudspeakers, and people begin before the other has finished |
 | `one-room` | Two people at one microphone, a third on the call |
+| `one-after-the-other` | The speech model puts two people in one line |
 | `norwegian` | In Norwegian |
 | `interrupted.spec.ts` | Pause, a second recording straight after the first, two seconds, the headset unplugged, the service killed |
 
@@ -79,7 +80,8 @@ lines are spoken by synthetic voices and `scenes/make_speech.py` makes them. Nev
 
 The voices are [Piper](https://github.com/OHF-Voice/piper1-gpl)'s. The English one learned from
 [VCTK](https://datashare.ed.ac.uk/handle/10283/3443) (CSTR, University of Edinburgh) and before that from
-[Hi-Fi TTS](https://www.openslr.org/109/) (NVIDIA), both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The
+[Hi-Fi TTS](https://www.openslr.org/109/) (NVIDIA), the one for `one-after-the-other` from
+[LibriTTS](https://www.openslr.org/60/) (Google), all [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The
 Norwegian one learned from [NVCC](https://www.nb.no/sprakbanken/en/resource-catalogue/oai-nb-no-sbr-75/) (the National
 Library of Norway, CC0).
 
