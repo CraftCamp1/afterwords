@@ -1,5 +1,6 @@
 """Technical topics from a meeting summary, and how well a piece of code matches one. Deterministic and
-local: no engine is asked. Works on English and Norwegian summaries."""
+local: no engine is asked. Section names are known in the languages of summary_words.py; words that say
+nothing about the code are left out in English and Norwegian."""
 import math
 import re
 from collections.abc import Iterable, Sequence
@@ -8,6 +9,7 @@ from typing import Literal
 
 from meetingnotes.core.code_index import LANGUAGES, Symbol, identifier_words
 from meetingnotes.core.markdown_links import replace_links
+from meetingnotes.core.summary_words import every
 
 TopicKind = Literal["action", "decision", "question", "topic", "identifier", "file", "term"]
 
@@ -50,27 +52,9 @@ class Topic:
 # Topic extraction
 
 
-_SECTIONS: dict[str, TopicKind | None] = {}
-for _kind, _names in (
-    ("action", (
-        "action items", "action points", "actions", "tasks", "todo", "to do", "to-dos", "todos",
-        "next steps", "follow up", "follow-up", "follow ups", "tiltak", "oppgaver", "aksjonspunkter",
-        "handlingspunkter", "aksjoner", "oppfølging", "oppfølgingspunkter", "neste steg", "gjøremål",
-        "oppgaveliste",
-    )),
-    ("decision", ("decisions", "decisions made", "beslutninger", "vedtak", "avgjørelser", "konklusjoner")),
-    ("question", (
-        "open questions", "questions", "open issues", "åpne spørsmål", "spørsmål", "uavklarte spørsmål",
-        "uavklart", "ubesvarte spørsmål",
-    )),
-    ("topic", (
-        "topics", "discussion", "discussion points", "key points", "main points", "temaer", "tema",
-        "emner", "diskusjon", "diskusjonspunkter", "hovedpunkter", "diskuterte temaer",
-    )),
-    (None, ("summary", "sammendrag", "oppsummering", "overview", "overblikk", "participants", "deltakere")),
-):
-    for _name in _names:
-        _SECTIONS[_name] = _kind
+_SECTIONS: dict[str, TopicKind | None] = {name: None for name in every("other")}
+for _kind in ("action", "decision", "question", "topic"):
+    _SECTIONS.update(dict.fromkeys(every(_kind), _kind))
 
 _HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$")
 _BOLD_LINE = re.compile(r"^\s*(?:\d+[.)]\s*)?\*\*([^*]{1,60})\*\*\s*:?\s*$")

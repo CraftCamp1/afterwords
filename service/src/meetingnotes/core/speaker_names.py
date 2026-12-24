@@ -7,13 +7,14 @@ from dataclasses import dataclass, field
 
 from meetingnotes.core.action_items import match_key
 from meetingnotes.core.speakers import SPEAKER_PREFIX
+from meetingnotes.core.summary_words import every
 
 # "Speaker 1/2" and "Speaker 1-3" are several people; a name for the first would be wrong.
 _LABEL = r"(?<!\w)speaker[ \u00a0](\d{1,4})(?!\w|[/–-]\d)"
 _SEPARATOR = r"\s*(?:,(?:\s*(?:and|og|&)(?=\s))?|/|&|(?<=\s)(?:and|og)(?=\s))\s*"
 _ONE = re.compile(_LABEL, re.IGNORECASE)
 _SEVERAL = re.compile(f"{_LABEL}(?:{_SEPARATOR}{_LABEL})+", re.IGNORECASE)
-_ME = frozenset({"me", "meg", "jeg", "i"})
+_ME = frozenset(every("me"))
 
 
 @dataclass(frozen=True)

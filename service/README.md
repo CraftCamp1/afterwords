@@ -640,8 +640,10 @@ wrote, stops the export with 409.
 ## Action items
 
 Action items come from the latest summary's own section, with no engine call. Any heading level and
-numbering counts, in English or Norwegian (`Action items`, `Next steps`, `Oppgaver`,
-`Aksjonspunkter` and the like, also with a note in brackets after the name). Each bullet, numbered
+numbering counts, in English, Norwegian, Swedish, Danish or German (`Action items`, `Next steps`,
+`Oppgaver`, `Åtgärder`, `Aufgaben` and the like, also with a note in brackets after the name). All
+words that action items and decisions are recognised by are in `core/summary_words.py`, language by
+language, and count in every summary, whatever the meeting's language is. Each bullet, numbered
 line or table row with a task column is one item; a line such as `None` or `Ingen` means there are
 none. A line is split as `task - owner - deadline` (also with `–`, `—` or `|`, or as
 `task (Owner: x, Deadline: y)`); `not stated`, `ikke oppgitt` and empty count as missing. A line that
@@ -652,7 +654,7 @@ owner of the items under it when none of them names one and the label is short a
 word (`Other`, `Annet`) or a time (`Next week`); otherwise it is left out, and never made a task.
 
 The deadline is kept as written. It becomes a date only when that is clear: an ISO date, a day and
-month in either language (a day already a month past at the meeting is next year's), `31.12`,
+month in any of the languages (a day already a month past at the meeting is next year's), `31.12`,
 `today` or `i morgen`. A note in brackets is left aside (`Friday (tentative)` is Friday). A weekday
 is the first one after the meeting's day; `next Friday` or `neste fredag` could mean either Friday,
 so it gets no date. `next week` is the Friday
@@ -671,7 +673,9 @@ Items are filled in when a summary is stored. Meetings summarized before this ex
 filling-in failed, are filled in by a background thread the service starts, one short transaction
 per meeting, so the start does not wait for it and the lists fill in through the revision
 (`action_item_runs` records which summary each meeting was read from, so this happens once, and a
-newer summary is never overwritten by an older one). A summary's `action_item_lines` names the lines
+newer summary is never overwritten by an older one). Migration 034 forgot this for the summaries
+without a heading that was known before the words for Swedish, Danish and German came, so they are
+read once more. A summary's `action_item_lines` names the lines
 (0-based, end exclusive, lines split on LF or CRLF) of each action item section that became items in
 full, so the interface can show the items in place of that section. It is empty when any line of the
 section did not become an item, and when the meeting's items were not taken from this summary (not
@@ -706,9 +710,9 @@ a missing folder is `missing` (the last index is kept), other trouble `failed` w
 from another process is left alone; one that stopped without finishing is taken over after 5 minutes.
 
 **Matching** needs no engine. Topics come from the latest summary: the bullets under action items,
-decisions, open questions and topics (English and Norwegian headings; owner and deadline cut off),
+decisions, open questions and topics (the headings of `core/summary_words.py`; owner and deadline cut off),
 plus identifiers, file names and quoted terms anywhere. Each topic's words (without filler words in
-both languages) are looked up in the index, and a hit is scored by how much of the topic's weight it
+English and Norwegian) are looked up in the index, and a hit is scored by how much of the topic's weight it
 covers, rarer words weighing more: a word in a symbol name counts 1.0, in the path 0.8, in the text
 0.35. A match needs 0.6, so text hits alone never make one, and one of its name hits must be a word
 found in at most 15% of the chunks. An identifier or file name written in the summary matches its
