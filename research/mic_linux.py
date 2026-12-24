@@ -3,7 +3,8 @@
     python3 mic_linux.py            shows it now, then every change until Ctrl+C
     python3 mic_linux.py --once     shows it now and stops
 
-It asks the sound server for its list of recording programs. It opens no microphone and hears nothing.
+It asks the sound server for its lists of recording and playing programs. It opens no microphone and hears
+nothing. "plays" is how somebody who only listens shows up.
 """
 import ctypes
 import sys
@@ -12,7 +13,7 @@ from ctypes import CFUNCTYPE, POINTER, c_char_p, c_int, c_uint8, c_uint32, c_uin
 
 READY, FAILED, TERMINATED = 4, 5, 6
 NO_AUTOSPAWN = 0x0001
-WATCH_SOURCE_OUTPUTS = 0x0020
+WATCH_PLAYING, WATCH_RECORDING = 0x0004, 0x0008
 NO_NUMBER = 0xFFFFFFFF
 
 
@@ -45,8 +46,18 @@ class SourceOutputInfo(ctypes.Structure):
     ]
 
 
+class SinkInputInfo(ctypes.Structure):
+    _fields_ = [
+        ("index", c_uint32), ("name", c_char_p), ("owner_module", c_uint32), ("client", c_uint32),
+        ("sink", c_uint32), ("spec", SampleSpec), ("map", ChannelMap), ("volume", Volume),
+        ("buffer_usec", c_uint64), ("sink_usec", c_uint64), ("resample_method", c_char_p),
+        ("driver", c_char_p), ("mute", c_int), ("proplist", c_void_p), ("corked", c_int),
+    ]
+
+
 OnSource = CFUNCTYPE(None, c_void_p, POINTER(SourceInfo), c_int, c_void_p)
 OnOutput = CFUNCTYPE(None, c_void_p, POINTER(SourceOutputInfo), c_int, c_void_p)
+OnInput = CFUNCTYPE(None, c_void_p, POINTER(SinkInputInfo), c_int, c_void_p)
 OnEvent = CFUNCTYPE(None, c_void_p, c_int, c_uint32, c_void_p)
 
 lib = ctypes.CDLL("libpulse.so.0")
@@ -59,6 +70,7 @@ for name, result, arguments in [
     ("pa_context_get_state", c_int, [c_void_p]),
     ("pa_context_get_source_info_list", c_void_p, [c_void_p, OnSource, c_void_p]),
     ("pa_context_get_source_output_info_list", c_void_p, [c_void_p, OnOutput, c_void_p]),
+    ("pa_context_get_sink_input_info_list", c_void_p, [c_void_p, OnInput, c_void_p]),
     ("pa_context_set_subscribe_callback", None, [c_void_p, OnEvent, c_void_p]),
     ("pa_context_subscribe", c_void_p, [c_void_p, c_int, c_void_p, c_void_p]),
     ("pa_operation_unref", None, [c_void_p]),
@@ -70,8 +82,8 @@ for name, result, arguments in [
 
 class Watcher:
     def __init__(self):
-        self.sources, self.outputs, self.pending, self.changed = {}, [], 0, False
-        self.keep = OnSource(self.on_source), OnOutput(self.on_output), OnEvent(self.on_event)
+        self.pending, self.changed = 0, False
+        self.on = OnSource(self.on_source), OnOutput(self.on_output), OnInput(self.on_input), OnEvent(self.on_event)
         self.loop = lib.pa_mainloop_new()
         self.context = lib.pa_context_new(lib.pa_mainloop_get_api(self.loop), b"Who uses the microphone")
         if lib.pa_context_connect(self.context, None, NO_AUTOSPAWN, None) < 0:
@@ -83,69 +95,75 @@ class Watcher:
     def on_source(self, _context, info, end, _data):
         if end or not info:
             self.pending -= 1
-            return
-        self.sources[info.contents.index] = info.contents.monitor_of_sink != NO_NUMBER
+        elif info.contents.monitor_of_sink != NO_NUMBER:
+            self.computer_sound.add(info.contents.index)
 
     def on_output(self, _context, info, end, _data):
         if end or not info:
             self.pending -= 1
-            return
-        found = info.contents
+        elif info.contents.client != NO_NUMBER:  # Without a client: a part of the sound server, such as echo removal.
+            self.recording.append((info.contents.source, self.describe(info.contents)))
 
-        def prop(key):
-            return (lib.pa_proplist_gets(found.proplist, key) or b"").decode("utf-8", "replace")
-
-        self.outputs.append({
-            "program": prop(b"application.process.binary") or prop(b"application.name") or "unknown",
-            "name": prop(b"application.name"),
-            "pid": prop(b"application.process.id"),
-            "sandbox": prop(b"pipewire.access.portal.app_id"),
-            "stream": (found.name or b"").decode("utf-8", "replace"),
-            "source": found.source,
-            "part": found.client == NO_NUMBER,
-            "paused": bool(found.corked),
-            "muted": bool(found.mute),
-        })
+    def on_input(self, _context, info, end, _data):
+        if end or not info:
+            self.pending -= 1
+        elif info.contents.client != NO_NUMBER:
+            self.playing.append(self.describe(info.contents))
 
     def on_event(self, _context, _event, _index, _data):
         self.changed = True
 
+    @staticmethod
+    def describe(stream):
+        def prop(key):
+            return (lib.pa_proplist_gets(stream.proplist, key) or b"").decode("utf-8", "replace")
+
+        program = prop(b"application.process.binary") or prop(b"application.name") or "unknown"
+        details = [prop(b"application.name"), "process " + (prop(b"application.process.id") or "?"),
+                   prop(b"pipewire.access.portal.app_id"), (stream.name or b"").decode("utf-8", "replace")]
+        return f"{program} ({', '.join(d for d in details if d)}){' paused' if stream.corked else ''}"
+
     def ask(self):
+        """The programs on a microphone, and the programs that play sound."""
         # Before asking: a change that comes while the answer is on its way must be asked about again.
         self.changed = False
-        self.sources, self.outputs, self.pending = {}, [], 2
-        lib.pa_operation_unref(lib.pa_context_get_source_info_list(self.context, self.keep[0], None))
-        lib.pa_operation_unref(lib.pa_context_get_source_output_info_list(self.context, self.keep[1], None))
+        self.computer_sound, self.recording, self.playing, self.pending = set(), [], [], 3
+        for question, answer in (("source", self.on[0]), ("source_output", self.on[1]), ("sink_input", self.on[2])):
+            lib.pa_operation_unref(getattr(lib, f"pa_context_get_{question}_info_list")(self.context, answer, None))
         while self.pending > 0:
-            if lib.pa_mainloop_iterate(self.loop, 1, None) < 0:
-                sys.exit("The sound server stopped.")
-        # Left out: recording the computer's own sound, and the sound server's own parts, such as echo removal.
-        return [o for o in self.outputs if not self.sources.get(o["source"], False) and not o["part"]]
+            self.sleep_until_news()
+        return [text for source, text in self.recording if source not in self.computer_sound], self.playing
+
+    def sleep_until_news(self):
+        if lib.pa_mainloop_iterate(self.loop, 1, None) < 0:
+            sys.exit("The sound server stopped.")
 
     def watch(self):
-        lib.pa_context_set_subscribe_callback(self.context, self.keep[2], None)
-        lib.pa_operation_unref(lib.pa_context_subscribe(self.context, WATCH_SOURCE_OUTPUTS, None, None))
+        lib.pa_context_set_subscribe_callback(self.context, self.on[3], None)
+        lib.pa_operation_unref(
+            lib.pa_context_subscribe(self.context, WATCH_PLAYING | WATCH_RECORDING, None, None))
         while True:
-            while not self.changed:
-                if lib.pa_mainloop_iterate(self.loop, 1, None) < 0:
-                    sys.exit("The sound server stopped.")
             yield self.ask()
+            while not self.changed:
+                self.sleep_until_news()
 
 
-def show(programs):
-    print(time.strftime("%H:%M:%S"), "nobody uses the microphone" if not programs else "in use:", flush=True)
-    for p in programs:
-        state = ", ".join(word for word in ("paused", "muted") if p[word]) or "recording"
-        print(f"   {p['program']} (\"{p['name']}\", process {p['pid'] or '?'}"
-              f"{', ' + p['sandbox'] if p['sandbox'] else ''}): {state}, stream \"{p['stream']}\"", flush=True)
+def show(how, programs):
+    print(time.strftime("%H:%M:%S"), f"{how:10}", "; ".join(programs) or "nobody", flush=True)
 
 
 if __name__ == "__main__":
     watcher = Watcher()
-    show(watcher.ask())
-    if "--once" not in sys.argv:
-        try:
-            for programs in watcher.watch():
-                show(programs)
-        except KeyboardInterrupt:
-            pass
+    if "--once" in sys.argv:
+        for how, programs in zip(("microphone", "plays"), watcher.ask()):
+            show(how, programs)
+        sys.exit()
+    before = {}
+    try:
+        for answer in watcher.watch():
+            for how, programs in zip(("microphone", "plays"), answer):
+                if before.get(how) != programs:
+                    before[how] = programs
+                    show(how, programs)
+    except KeyboardInterrupt:
+        pass

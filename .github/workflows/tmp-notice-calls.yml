@@ -21,15 +21,15 @@ jobs:
           git clone -q https://github.com/LABSN/sound-ci-helpers
           git -C sound-ci-helpers checkout -q 8d23f568d34e481a2ce2bc94445795476d29b53a
           sound-ci-helpers/windows/setup_sound.ps1
-      - run: npm i --no-save --no-audit --no-fund playwright@1.63.0; npx playwright install firefox; pip install -q pyaudiowpatch
-      - run: (Get-ComputerInfo).OsName; python research/mic_windows.py --once
+      - run: npm i --no-save --no-audit --no-fund playwright@1.63.0; pip install -q pyaudiowpatch
+      - run: ./research/allow_microphone.ps1; (Get-ComputerInfo).OsName; python research/mic_windows.py --once
       - run: node research/browser_call.cjs msedge python research/mic_windows.py
         timeout-minutes: 3
         if: ${{ !cancelled() }}
       - run: node research/browser_call.cjs chrome python research/mic_windows.py
         timeout-minutes: 3
         if: ${{ !cancelled() }}
-      - run: node research/browser_call.cjs firefox python research/mic_windows.py
+      - run: node research/browser_call.cjs "C:\Program Files\Mozilla Firefox\firefox.exe" python research/mic_windows.py
         timeout-minutes: 3
         if: ${{ !cancelled() }}
       - run: ./research/own.ps1
@@ -52,7 +52,7 @@ jobs:
           pactl load-module module-null-sink sink_name=speaker; pactl load-module module-null-sink sink_name=feed
           pactl load-module module-remap-source master=feed.monitor source_name=mic
           pactl set-default-sink speaker; pactl set-default-source mic
-      - run: npm i --no-save --no-audit --no-fund playwright@1.63.0; npx playwright install --with-deps firefox
+      - run: npm i --no-save --no-audit --no-fund playwright@1.63.0; which firefox google-chrome
       - run: xvfb-run -a node research/browser_call.cjs firefox python3 research/mic_linux.py
         timeout-minutes: 3
       - run: xvfb-run -a node research/browser_call.cjs chrome python3 research/mic_linux.py
