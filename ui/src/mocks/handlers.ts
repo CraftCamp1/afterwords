@@ -2699,8 +2699,10 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (body.model !== undefined) {
         const model = body.model.trim()
         if (name === 'ollama') db.settings = { ...db.settings, ollama_model: model }
-        else if (name === 'claude_api') db.engines.claudeApi.model = model
-        else o.model = model
+        else if (name === 'claude_api') {
+          db.engines.claudeApi.model = model
+          if (model === 'claude-sonnet-5-5') db.engines.claudeApi.declinedModel = 'claude-sonnet-5-6'
+        } else o.model = model
       }
       if (body.context_tokens !== undefined) {
         if (name === 'ollama') db.engines.ollamaContextTokens = body.context_tokens

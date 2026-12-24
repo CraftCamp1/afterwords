@@ -247,6 +247,17 @@ def model_offer(settings: Settings) -> ModelOffer | None:
     return None if offer is None or offer.model == settings.claude_api_declined_model else offer
 
 
+def setting_updates(name: str, changes: dict[str, Any]) -> dict[str, Any]:
+    """The settings that these fields of one engine change."""
+    allowed = SETTING_FIELDS[name]
+    updates = {allowed[field]: value for field, value in changes.items()}
+    chosen = SUCCESSORS.get(str(updates.get("claude_api_model", "")).strip())
+    if chosen is not None:
+        # Picked by the person, not left over from an old default, so the newer one is not offered.
+        updates.setdefault("claude_api_declined_model", chosen.model)
+    return updates
+
+
 def claude_api_status(settings: Settings) -> EngineStatus:
     key_set, problem = engine_keys.key_state("claude_api", settings)
     from_env = not key_set and engine_keys.env_key("claude_api") is not None

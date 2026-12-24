@@ -795,6 +795,15 @@ def test_a_newer_claude_model_is_offered_and_never_switched_to(deps, fake_keyrin
         assert client.patch("/engines/openai", json={"declined_model": "x"}).status_code == 422
 
 
+def test_someone_who_picks_the_older_claude_model_is_not_offered_the_newer_one(deps, fake_keyring):
+    with client_for(deps) as client:
+        client.put("/engines/claude_api/key", json={"key": KEY})
+        assert client.get("/engines").json()[1]["model"] == "claude-sonnet-5-6"
+        back = client.patch("/engines/claude_api", json={"model": "claude-sonnet-5-5"}).json()
+        assert back["model"] == "claude-sonnet-5-5" and back["offer"] is None
+    assert Settings.load(deps.data_dir).claude_api_declined_model == "claude-sonnet-5-6"
+
+
 def test_the_default_claude_model_and_its_successors_have_a_price():
     assert Settings().claude_api_model == claude_api_module.DEFAULT_MODEL
     for old, offer in claude_api_module.SUCCESSORS.items():
