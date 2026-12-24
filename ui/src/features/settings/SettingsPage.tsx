@@ -17,8 +17,10 @@ import { CodeSettings } from './CodeSettings'
 import { EnginesSettings } from './EnginesSettings'
 import { ExportSettings } from './ExportSettings'
 import { NumberField, SelectField, TextField, type Option } from './fields'
+import { MeetingTypesSettings } from './MeetingTypesSettings'
 import { RetentionSettings } from './RetentionSettings'
 import styles from './SettingsPage.module.css'
+import { SeriesSettings } from './SeriesSettings'
 import { SettingsSection, type Draft } from './SettingsSection'
 import { SpeakersSettings } from './SpeakersSettings'
 import { TagsSettings } from './TagsSettings'
@@ -111,10 +113,12 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
   ]
 
   if (id === 'templates') return <TemplatesSettings />
+  if (id === 'types') return <MeetingTypesSettings />
   if (id === 'usage') return <UsageSettings />
   if (id === 'speakers') return <SpeakersSettings settings={settings} />
   if (id === 'words') return <WordsSettings />
   if (id === 'tags') return <TagsSettings />
+  if (id === 'series') return <SeriesSettings />
   if (id === 'code') return <CodeSettings settings={settings} />
   // Without rules for old meetings that section does not exist; its address shows the one beside it.
   if (id === 'old-meetings' && hasRetention(settings)) return <RetentionSettings settings={settings} />

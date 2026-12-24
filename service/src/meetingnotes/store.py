@@ -13,7 +13,12 @@ from datetime import UTC, date, datetime
 
 from meetingnotes.core import action_items, compare
 from meetingnotes.core.code_index import Symbol
-from meetingnotes.core.prompts import DEFAULT_SUMMARY_TEMPLATE, DEFAULT_TEMPLATES, EARLIER_SUMMARY_DEFAULTS
+from meetingnotes.core.prompts import (
+    DEFAULT_SUMMARY_TEMPLATE,
+    DEFAULT_TEMPLATES,
+    EARLIER_SUMMARY_DEFAULTS,
+    STANDUP_TYPE,
+)
 from meetingnotes.core.speaker_names import SpeakerNames, labels_in
 from meetingnotes.core.speakers import SPEAKER_PREFIX
 from meetingnotes.models import (
@@ -106,14 +111,19 @@ def create_meeting(
     label_speakers: bool = False,
     started_at: str | None = None,
     audio_dir: str | None = None,
+    type_id: int | None = None,
+    series_id: int | None = None,
 ) -> Meeting:
     _check_engine(engine)
     _check_space(conn, space)
     cur = conn.execute(
         "INSERT INTO meetings"
-        " (title, started_at, space, status, engine, label_speakers, audio_dir, created_at)"
-        " VALUES (?, ?, ?, 'recording', ?, ?, ?, ?)",
-        (title, started_at or now_iso(), space, engine, int(label_speakers), audio_dir, now_iso()),
+        " (title, started_at, space, status, engine, label_speakers, audio_dir, created_at, type_id,"
+        " series_id) VALUES (?, ?, ?, 'recording', ?, ?, ?, ?, ?, ?)",
+        (
+            title, started_at or now_iso(), space, engine, int(label_speakers), audio_dir, now_iso(),
+            type_id, series_id,
+        ),
     )
     return get_meeting(conn, cur.lastrowid)
 
@@ -209,6 +219,7 @@ _MEETING_FIELDS = {
     "unarchived_at",
     "keep",
     "series_id",
+    "type_id",
 }
 
 
@@ -1002,6 +1013,12 @@ def seed_templates(conn: sqlite3.Connection) -> None:
             "UPDATE templates SET prompt = ? WHERE id = ? AND prompt = ?",
             (DEFAULT_SUMMARY_TEMPLATE, stored["id"], stored["prompt"]),
         )
+    # A standup series from before series had types.
+    conn.execute(
+        "UPDATE series SET type_id = (SELECT id FROM templates WHERE name = ?)"
+        " WHERE kind = 'standup' AND type_id IS NULL",
+        (STANDUP_TYPE,),
+    )
 
 
 def get_template(conn: sqlite3.Connection, kind: str) -> tuple[int, str]:
@@ -1035,6 +1052,10 @@ def default_prompt(name: str) -> str | None:
     return next((prompt for n, _, prompt in DEFAULT_TEMPLATES if n == name), None)
 
 
+# The writer of a summary version the person edited; no engine has this name.
+EDITED_ENGINE = "edited"
+
+
 def add_summary(
     conn: sqlite3.Connection,
     meeting_id: int,
@@ -1047,9 +1068,11 @@ def add_summary(
     engine_display_name: str | None = None,
     destination: str | None = None,
 ) -> Summary:
+    # The template can be deleted while the engine writes; the summary is kept without it.
     cur = conn.execute(
         "INSERT INTO summaries (meeting_id, engine, model, template_id, job_id, body_markdown, created_at,"
-        " engine_display_name, destination) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " engine_display_name, destination)"
+        " VALUES (?, ?, ?, (SELECT id FROM templates WHERE id = ?), ?, ?, ?, ?, ?)",
         (
             meeting_id, engine, model, template_id, job_id, body_markdown, now_iso(), engine_display_name,
             destination,
