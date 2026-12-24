@@ -3,7 +3,7 @@
 The tests know these meetings by name and count, so look for what uses them before changing one."""
 
 import sys
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from meetingnotes import store
@@ -16,6 +16,11 @@ LONG_TITLE = (
 )
 TAGS = ("Release", "Bakery", "Hiring", "Weekly", "Customers", "Design", "Budget",
         "A tag with quite a long name that has to be cut somewhere", "Ærlig", "Ops")  # fmt: skip
+
+
+def day(ahead: int) -> str:
+    """Counted from today, so there is always one overdue, one soon and one later."""
+    return (date.today() + timedelta(days=ahead)).isoformat()
 
 
 def body(*items: str) -> str:
@@ -71,17 +76,17 @@ def seed(folder: Path) -> None:
 
     meeting("Bakery opening plan", 0, 9, ["me", "Speaker 1", "Speaker 2"],
             {"me": "Signe Testesen", "Speaker 1": "Kari Nordmann"},
-            body("Call the oven supplier - Kari Nordmann - Friday", "Order flour - me - 2027-01-04",
+            body("Call the oven supplier - Kari Nordmann - Friday", f"Order flour - me - {day(3)}",
                  "Print the menus - Speaker 2 - not stated", "Book the electrician - not stated - not stated"),
             ("Release", "Bakery", "A tag with quite a long name that has to be cut somewhere"))  # fmt: skip
     meeting("Design review", 0, 11, ["me", "Speaker 1"], {"Speaker 1": "Ola Hansen"},
-            body("Send the new logo - Ola Hansen - 2026-12-01", "Check the contrast - me - 2026-12-23"),
+            body(f"Send the new logo - Ola Hansen - {day(-20)}", f"Check the contrast - me - {day(0)}"),
             ("Design",))  # fmt: skip
     meeting(LONG_TITLE, 1, 13, ["me", "Speaker 1", "Speaker 2", "Speaker 3"], {},
             body("Pay the deposit - Speaker 1 - Monday", "Find a name - Speaker 3 - not stated"),
             TAGS[:7])  # fmt: skip
     meeting("Weekly sync", 2, 10, ["me", "Speaker 1"], {"Speaker 1": "Åse Øvrebø"},
-            body("Update the board - Åse Øvrebø - 2027-02-01", "Write the notes - me - not stated"),
+            body(f"Update the board - Åse Øvrebø - {day(40)}", "Write the notes - me - not stated"),
             ("Weekly",))  # fmt: skip
     for week in range(1, 9):
         meeting("Weekly sync", 2 + 7 * week, 10, ["me", "Speaker 1"], {"Speaker 1": f"Person {week}"},

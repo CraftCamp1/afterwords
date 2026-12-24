@@ -3,9 +3,13 @@ import { expect, test } from '../../rig/app.ts'
 test('search finds a line of a transcript and opens it there', async ({ app }) => {
   const { page } = app
   const search = page.getByPlaceholder('Search all meetings')
-  await search.fill('Voss')
   const results = page.getByRole('region', { name: 'Search' })
-  await expect(results.getByText('Bakery opening plan').first()).toBeVisible()
+  // These words are only in the transcripts.
+  await search.fill('line 7: the oven')
+  await results.getByRole('listitem').filter({ hasText: 'Bakery opening plan' }).getByRole('button', { name: /line 7/ }).click()
+  const line = page.getByRole('main').getByText(/^Speaker 1 says line 7: /)
+  await expect(line).toBeInViewport()
+  await expect(page.getByRole('main').getByText('Bakery opening plan').first()).toBeVisible()
   await search.fill('no such word anywhere')
   await expect(results.getByText(/^No|Nothing/).first()).toBeVisible()
 })
@@ -43,11 +47,18 @@ test('the reminder to back up can be put away', async ({ app }) => {
 
 test('long lists scroll by themselves, and the window never does', async ({ app }) => {
   const { page } = app
+  const last = page.locator('#sidebar').getByText('Weekly sync').last()
+  await expect(last).toBeVisible()
   for (let i = 0; i < 25; i++) await app.api('POST', '/meetings', { title: `Meeting number ${i}` })
-  for (const place of ['/', '/action-items', '/settings', '/meetings/1']) {
+  await expect(page.locator('#sidebar').getByText('Meeting number 24')).toBeVisible()
+  await expect(last).not.toBeInViewport()
+  const places = { '/': 'Latest meeting', '/action-items': 'Follow up number 8', '/settings/recording': 'Recording', '/meetings/1': 'Buy the second oven' }
+  for (const [place, text] of Object.entries(places)) {
     await app.go(place)
+    await expect(page.getByRole('main').getByText(text).first()).toBeVisible()
     await page.mouse.move(150, 420)
     for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 400)
+    if (place === '/') await expect(last).toBeInViewport()
     await page.mouse.move(800, 420)
     for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 400)
     const scrolled = await page.evaluate(() => {

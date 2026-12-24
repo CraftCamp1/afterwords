@@ -14,10 +14,13 @@ export interface Connection {
 export class Service {
   readonly connection: Connection
   readonly process: ChildProcess
+  /** When the last of its log is written. */
+  readonly #logged: Promise<unknown>
 
-  private constructor(process: ChildProcess, connection: Connection) {
+  private constructor(process: ChildProcess, connection: Connection, logged: Promise<unknown>) {
     this.process = process
     this.connection = connection
+    this.#logged = logged
   }
 
   static async start(folder: string, origin: string, env: NodeJS.ProcessEnv = {}) {
@@ -30,6 +33,7 @@ export class Service {
           ...process.env,
           MEETINGNOTES_DATA_DIR: join(folder, 'data'),
           MEETINGNOTES_TOKEN: undefined,
+          ANTHROPIC_API_KEY: undefined,
           // Never a download in the middle of a test, and never the keys of an AfterWords in use.
           HF_HUB_OFFLINE: '1',
           PYTHONPATH: [join(E2E, 'rig', 'keys'), process.env.PYTHONPATH].filter(Boolean).join(delimiter),
@@ -41,6 +45,7 @@ export class Service {
     )
     const log = createWriteStream(join(folder, 'service.log'), { flags: 'a' })
     child.stderr.pipe(log)
+    const logged = once(log, 'close')
     const lines = createInterface({ input: child.stdout })
     const first = await Promise.race([
       once(lines, 'line').then(([line]) => String(line)),
@@ -49,15 +54,21 @@ export class Service {
       }),
     ])
     const { port, token } = JSON.parse(first) as { port: number; token: string }
-    return new Service(child, { baseUrl: `http://127.0.0.1:${port}`, token })
+    return new Service(child, { baseUrl: `http://127.0.0.1:${port}`, token }, logged)
   }
 
-  /** As at Quit: the service saves what it is doing and ends by itself. */
+  /** As at Quit: the service saves what it is doing and ends by itself, or the shell ends it after a while. */
   async stop() {
-    if (this.process.exitCode !== null || this.process.signalCode !== null) return
-    const ended = once(this.process, 'exit')
-    this.process.stdin?.end()
-    await ended
+    const { process } = this
+    if (process.exitCode === null && process.signalCode === null) {
+      const ended = once(process, 'exit')
+      const late = setTimeout(() => process.kill('SIGKILL'), 20_000)
+      process.stdin?.end()
+      await ended
+      clearTimeout(late)
+    }
+    await this.#logged
+    if (process.exitCode !== 0) throw new Error(`The service did not end by itself (${String(process.signalCode ?? process.exitCode)}), see its log`)
   }
 
   async call<T>(method: string, path: string, body?: unknown): Promise<T> {

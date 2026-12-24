@@ -23,10 +23,12 @@ test('a backup is made, restored and undone from Settings', async ({ app }) => {
   await app.api('PATCH', '/meetings/1', { title: 'Changed after the backup' })
 
   await page.locator('#backup').getByRole('button', { name: /^Restore/ }).first().click()
+  // The page loads anew once the service is back.
+  const loaded = page.waitForEvent('load')
   await page.getByRole('dialog').getByRole('button', { name: 'Restore', exact: true }).click()
-  await expect.poll(() => title(app).catch(() => ''), { timeout: 30_000 }).toBe('Bakery opening plan')
+  await loaded
+  expect(await title(app)).toBe('Bakery opening plan')
 
-  await page.waitForLoadState()
   await app.go('/settings/backup')
   await page.getByRole('button', { name: 'Undo the restore' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Restore', exact: true }).click()

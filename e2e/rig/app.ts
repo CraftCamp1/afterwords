@@ -40,18 +40,10 @@ export class App {
     const data = join(folder, 'data')
     if (start === 'meetings') cpSync(SEEDED, data, { recursive: true })
     else mkdirSync(data, { recursive: true })
-    if (start !== 'new') {
-      const settings = {
-        setup_done: true,
-        default_engine: 'openai',
-        openai_base_url: summaries.url,
-        openai_model: 'invented',
-        // Nothing of the PC the tests run on: a port that no program uses, and a folder of the test.
-        ollama_url: 'http://127.0.0.1:9',
-        export_dir: join(folder, 'exports'),
-      }
-      writeFileSync(join(data, 'settings.json'), JSON.stringify(settings))
-    }
+    // Nothing of the PC the tests run on: a port that no program uses, and a folder of the test.
+    const apart = { ollama_url: 'http://127.0.0.1:9', logseq_api_url: 'http://127.0.0.1:9', export_dir: join(folder, 'exports') }
+    const ready = { setup_done: true, default_engine: 'openai', openai_base_url: summaries.url, openai_model: 'invented' }
+    writeFileSync(join(data, 'settings.json'), JSON.stringify(start === 'new' ? { ...apart, setup_done: false } : { ...apart, ...ready }))
     const app = new App(page, folder, summaries, await Service.start(folder, origin), origin)
     await page.exposeFunction('rigShell', (command: string, args: Record<string, unknown>) => app.#shell(command, args))
     await page.addInitScript(desktopShell)
@@ -154,7 +146,6 @@ async function keepLog(app: App, testInfo: TestInfo) {
 
 export const test = base.extend<{ start: Start; app: App }, { ui: { origin: string } }>({
   ui: [
-    // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
       const files = await serveFiles(DIST)
       await use(files)

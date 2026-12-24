@@ -33,6 +33,7 @@ test('a voice without a name is never offered as an owner', async ({ app }) => {
   const { page } = app
   const deposit = owner(page, 'Pay the deposit')
   await deposit.click()
+  await expect(people(page).first()).toBeVisible()
   await expect(people(page).filter({ hasText: /Speaker \d/ })).toHaveCount(0)
   await deposit.fill('speaker')
   await expect(page.getByRole('listbox', { name: 'People' })).toBeHidden()

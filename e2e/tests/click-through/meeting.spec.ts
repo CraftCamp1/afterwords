@@ -112,6 +112,21 @@ test('a deleted meeting can be brought back, and is gone for good after that', a
     .not.toContain('Design review')
 })
 
+test('a decision is added to the log of its series, and found there', async ({ app }) => {
+  const { page } = app
+  const series = await app.api<{ id: number }>('POST', '/series', { name: 'Shop plans', kind: 'other' })
+  await app.api('PUT', '/meetings/1/series', { series_id: series.id })
+  await app.go('/meetings/1')
+  await page.getByRole('tab', { name: /^Decisions/ }).click()
+  await page.getByRole('button', { name: 'Add decision' }).click()
+  const form = page.getByRole('form', { name: 'Add a decision' })
+  await form.getByRole('textbox', { name: 'What was decided' }).fill('Paint the shop blue')
+  await form.getByRole('button', { name: 'Add to the log' }).click()
+  await expect(form).toBeHidden()
+  await app.go('/decisions')
+  await expect(page.getByRole('main').getByText('Paint the shop blue').first()).toBeVisible()
+})
+
 test('a changed date moves the decisions and standup updates of the meeting', async ({ app }) => {
   const { page } = app
   const [first, second] = [5, 6]

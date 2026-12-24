@@ -14,8 +14,14 @@ test('a new install opens the setup, and it can be finished and does not come ba
   const address = page.getByRole('textbox', { name: 'Address' })
   await address.fill(app.summaries.url)
   await address.press('Enter')
-  await page.getByLabel('Model', { exact: true }).click()
-  await page.getByRole('option', { name: /^invented-large/ }).click()
+  await expect(page.getByText('Click to see the models')).toBeVisible()
+  // The field is made anew for the new address (#147), so a list opened too early is closed again.
+  const model = page.getByRole('option', { name: /^invented-large/ })
+  await expect(async () => {
+    await page.getByLabel('Model', { exact: true }).click()
+    await expect(model).toBeVisible({ timeout: 2_000 })
+  }).toPass()
+  await model.click()
   await page.getByRole('button', { name: 'Test', exact: true }).click()
   await expect(page.getByText(/^Works \(/)).toBeVisible()
 
@@ -37,7 +43,7 @@ test('each choice shows how to get started, and its links open in the browser', 
   }
   await page.getByRole('radio', { name: 'Claude (API key)' }).click()
   await page.getByRole('link', { name: 'Open the Claude Console' }).or(page.getByRole('button', { name: 'Open the Claude Console' })).click()
-  await expect.poll(() => app.opened.length).toBe(1)
+  await expect.poll(() => app.opened).toEqual(['https://platform.claude.com/'])
 })
 
 test('a key that is refused is saved, and the app says that it does not work', async ({ app }) => {

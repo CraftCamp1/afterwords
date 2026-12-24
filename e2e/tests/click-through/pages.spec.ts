@@ -1,17 +1,27 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { expect, test } from '../../rig/app.ts'
-import { SETTINGS_SECTION_IDS } from '../../../ui/src/features/settings/settingsSections.ts'
+import { SETTINGS_GROUPS } from '../../../ui/src/features/settings/settingsSections.ts'
 
-const PLACES = {
-  'front page': '/',
-  'a meeting': '/meetings/1',
-  'a meeting with a long title': '/meetings/3',
-  'action items': '/action-items',
-  decisions: '/decisions',
-  standups: '/standups',
+/** Each place, with words that are there only when it has opened. */
+const PLACES: [place: string, words: string][] = [
+  ['/', 'Latest meeting'],
+  ['/meetings/1', 'Buy the second oven from the Voss supplier.'],
+  ['/meetings/3', 'Pay the deposit'],
+  ['/action-items', 'Follow up number 8'],
+  ['/decisions', 'Buy the oven in Voss'],
+  ['/standups', 'Shop standup'],
   // A new page of the settings is checked too, without a line here.
-  ...Object.fromEntries(SETTINGS_SECTION_IDS.map((id) => [`settings, ${id}`, `/settings/${id}`])),
+  ...SETTINGS_GROUPS.flatMap(({ items }) => items.map(({ id, label }): [string, string] => [`/settings/${id}`, label])),
+]
+
+/** Waits until a page stands still: it has its content, and nothing moves or fades any more. */
+async function settled(page: Page) {
+  await expect(page.getByRole('status').filter({ hasText: /^Loading/ })).toHaveCount(0)
+  await page.evaluate(async () => {
+    const moving = document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+    await Promise.all(moving.map((a) => a.finished.catch(() => undefined)))
+  })
 }
 
 /** Texts whose column has no room left, so nobody can read them. Text only for screen readers is clipped on purpose. */
@@ -28,6 +38,8 @@ function squeezed(page: Page) {
 }
 
 async function check(page: Page, name: string) {
+  await settled(page)
+  await expect.soft(page.getByText(/could not (be )?load/i), name).toHaveCount(0)
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   const found = violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
   expect.soft(found, name).toEqual([])
@@ -43,12 +55,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
       test('every page can be read and used by everyone, and fits', async ({ app }) => {
         test.slow()
         const { page } = app
-        for (const [name, place] of Object.entries(PLACES)) {
-          await test.step(name, async () => {
+        const series = await app.api<{ id: number }>('POST', '/series', { name: 'Shop standup', kind: 'standup' })
+        await app.api('PUT', '/meetings/5/series', { series_id: series.id })
+        await app.api('POST', '/meetings/5/decisions', { kind: 'agreed', text: 'Buy the oven in Voss' })
+        for (const [place, words] of PLACES) {
+          await test.step(place, async () => {
             await app.go(place)
-            await expect(page.getByRole('main').first()).toBeVisible()
-            await page.waitForTimeout(400)
-            await check(page, name)
+            await expect(page.getByRole('main').getByText(words).filter({ visible: true }).first(), place).toBeVisible()
+            await check(page, place)
           })
         }
         await test.step('search results', async () => {
@@ -56,7 +70,6 @@ for (const colorScheme of ['light', 'dark'] as const) {
           if (width < 900) await page.getByRole('button', { name: 'Show the side menu' }).first().click()
           await page.getByPlaceholder('Search all meetings').fill('the')
           await expect(page.getByRole('list', { name: 'Search results' })).toBeVisible()
-          await page.waitForTimeout(400)
           await check(page, 'search results')
         })
       })
