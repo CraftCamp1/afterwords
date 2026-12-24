@@ -487,6 +487,72 @@ def test_a_slow_reopen_of_one_source_cuts_nothing_from_the_other(tmp_path):
     assert np.allclose(heard[:-SLACK], -0.25, atol=1e-3)
 
 
+def test_a_slow_close_of_one_source_cuts_nothing_from_the_other(tmp_path):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic, system)
+    mic.lost = True
+    mic.failing_opens = 99
+
+    def slow_close():
+        clock.t += 2.0
+        system.feed(2.0)
+
+    mic.close = slow_close
+    run(rec, clock, 1.0, system)
+    result = rec.stop()
+
+    heard = read(result.system_path)
+    assert len(heard) >= 4 * TARGET_RATE
+    assert np.allclose(heard[:-SLACK], -0.25, atol=1e-3)
+
+
+@pytest.mark.parametrize("slow", ["close", "open"])
+def test_a_slow_device_at_a_pause_cuts_nothing_after_it(tmp_path, slow):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic, system)
+    mic.lost = True
+
+    def answer_slowly():
+        clock.t += 2.0
+        raise core.DeviceLost("no answer")
+
+    if slow == "open":
+        # Lost and closed, and due to be opened again at the pause.
+        run(rec, clock, core.RETRY_FIRST_S, system)
+        clock.t += 2 * STEP_S
+        system.feed(2 * STEP_S)
+    setattr(mic, slow, answer_slowly)
+    rec.pause()
+    before = rec.status().elapsed_ms
+    setattr(mic, slow, lambda: TARGET_RATE)
+    rec.resume()
+    run(rec, clock, 2.0, system)
+    result = rec.stop()
+
+    heard = read(result.system_path)
+    assert result.duration_ms == pytest.approx(before + 2000, abs=100)
+    assert np.allclose(heard[:-SLACK], -0.25, atol=1e-3)
+
+
+def test_the_pc_sleeps_while_a_lost_source_is_closed(tmp_path):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic, system)
+    mic.lost = True
+    mic.failing_opens = 99
+
+    def sleep():
+        clock.t += 3600
+
+    mic.close = sleep
+    run(rec, clock, 2.0, system)
+    result = rec.stop()
+    assert result.duration_ms == pytest.approx(3000, abs=100)
+    assert np.allclose(read(result.system_path)[:-SLACK], -0.25, atol=1e-3)
+
+
 class FakePyAudio:
     """PortAudio with one microphone and one output, which fails when two threads use it at once."""
 

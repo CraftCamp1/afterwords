@@ -51,6 +51,15 @@ class ModelChoice:
 
 
 @dataclass(frozen=True)
+class ModelOffer:
+    """A newer model to offer to someone who uses an older one."""
+
+    model: str
+    name: str
+    current_name: str
+
+
+@dataclass(frozen=True)
 class ModelList:
     models: tuple[ModelChoice, ...] = ()
     # Why there is no list, in one sentence.

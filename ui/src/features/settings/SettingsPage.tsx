@@ -44,8 +44,6 @@ const LANGUAGES: Option[] = [
   { value: 'de', label: 'German' },
 ]
 
-const COMPUTE_TYPES = ['int8', 'int8_float32', 'int8_float16', 'int16', 'float16', 'float32', 'auto', 'default']
-
 interface Props {
   theme: { preference: ThemePreference; choose: (value: ThemePreference) => void }
   /** The one section shown; the side menu picks it. */
@@ -174,15 +172,10 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
         settings={settings}
         keys={[
           'default_language',
-          'transcriber',
           'live_transcript',
           'openvino_device',
           'openvino_model',
           'openvino_model_revision',
-          'whisper_model',
-          'whisper_detect_model',
-          'whisper_compute_type',
-          'whisper_batch_size',
         ]}
         description="Turns the recording into text on this PC. The default language is used when the language cannot be heard."
       >
@@ -194,84 +187,37 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
               onChange={(v) => d.choose('default_language', v)}
               options={LANGUAGES}
             />
-            <SelectField
-              label="Transcriber"
-              value={d.get('transcriber')}
-              onChange={(v) => d.choose('transcriber', v === 'faster-whisper' ? 'faster-whisper' : 'openvino')}
-              options={[
-                { value: 'openvino', label: 'OpenVINO (integrated graphics)' },
-                { value: 'faster-whisper', label: 'faster-whisper (processor)' },
-              ]}
-            />
-            {d.get('transcriber') === 'openvino' ? (
-              <>
-                <SpeechModelField draft={d} />
-                <div className={styles.wide}>
-                  <Checkbox
-                    label="Transcribe while recording"
-                    hint="The text follows about half a minute behind. If this PC cannot keep up, the rest is written afterwards. Turn it off if your calls stutter."
-                    checked={d.get('live_transcript')}
-                    onChange={(v) => d.choose('live_transcript', v)}
-                  />
-                </div>
-                <Advanced>
-                  <TextField
-                    label="Model name"
-                    hint="A Whisper model for OpenVINO on Hugging Face, or a folder on this PC."
-                    value={d.get('openvino_model')}
-                    onChange={(v) => d.set('openvino_model', v)}
-                    onBlur={d.commit}
-                  />
-                  <SelectField
-                    label="Device"
-                    value={d.get('openvino_device')}
-                    onChange={(v) => d.choose('openvino_device', v)}
-                    options={speechDeviceOptions(speech, d.get('openvino_device'))}
-                  />
-                  <TextField
-                    label="Model revision"
-                    hint="Empty takes the latest."
-                    value={d.get('openvino_model_revision')}
-                    onChange={(v) => d.set('openvino_model_revision', v)}
-                    onBlur={d.commit}
-                  />
-                </Advanced>
-              </>
-            ) : (
-              <>
-                <TextField
-                  label="Model"
-                  value={d.get('whisper_model')}
-                  onChange={(v) => d.set('whisper_model', v)}
-                  onBlur={d.commit}
-                />
-                <Advanced>
-                  <TextField
-                    label="Language detection model"
-                    hint="Empty uses the model above."
-                    value={d.get('whisper_detect_model')}
-                    onChange={(v) => d.set('whisper_detect_model', v)}
-                    onBlur={d.commit}
-                  />
-                  <SelectField
-                    label="Compute type"
-                    value={d.get('whisper_compute_type')}
-                    onChange={(v) => d.choose('whisper_compute_type', v)}
-                    options={COMPUTE_TYPES.map((t) => ({ value: t, label: t }))}
-                  />
-                  <NumberField
-                    label="Batch size"
-                    hint="Higher is faster and uses more memory."
-                    value={d.get('whisper_batch_size')}
-                    onChange={(v) => d.set('whisper_batch_size', v)}
-                    onBlur={d.commit}
-                    onInvalid={() => d.discard('whisper_batch_size')}
-                    min={1}
-                    max={64}
-                  />
-                </Advanced>
-              </>
-            )}
+            <SpeechModelField draft={d} />
+            <div className={styles.wide}>
+              <Checkbox
+                label="Transcribe while recording"
+                hint="The text follows about half a minute behind. If this PC cannot keep up, the rest is written afterwards. Turn it off if your calls stutter."
+                checked={d.get('live_transcript')}
+                onChange={(v) => d.choose('live_transcript', v)}
+              />
+            </div>
+            <Advanced>
+              <TextField
+                label="Model name"
+                hint="A Whisper model for OpenVINO on Hugging Face, or a folder on this PC."
+                value={d.get('openvino_model')}
+                onChange={(v) => d.set('openvino_model', v)}
+                onBlur={d.commit}
+              />
+              <SelectField
+                label="Device"
+                value={d.get('openvino_device')}
+                onChange={(v) => d.choose('openvino_device', v)}
+                options={speechDeviceOptions(speech, d.get('openvino_device'))}
+              />
+              <TextField
+                label="Model revision"
+                hint="Empty takes the latest."
+                value={d.get('openvino_model_revision')}
+                onChange={(v) => d.set('openvino_model_revision', v)}
+                onBlur={d.commit}
+              />
+            </Advanced>
           </div>
         )}
       </SettingsSection>

@@ -578,7 +578,7 @@ def test_compare_info_says_which_engine_and_whether_the_notes_leave_the_pc(cdeps
             "engine": "claude_api",
             "label": "fast",
             "is_local": False,
-            "model": "claude-sonnet-5-5",
+            "model": "claude-sonnet-5-6",
             "destination": "Anthropic (api.anthropic.com)",
             "host": "api.anthropic.com",
             "own_note": False,
