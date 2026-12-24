@@ -57,9 +57,11 @@ a model that suits. **Another service** takes the address of any service that an
 
 **Ollama on this PC** (free, and the text never leaves the PC, but slower and it needs a strong PC):
 
-1. Install Ollama from [ollama.com](https://ollama.com/download/windows) and open it.
-2. In Ollama, choose the model `qwen3:14b` in the list next to the message field and send it any
-   message. That downloads the model, about 9 GB. In a terminal, `ollama pull qwen3:14b` does the same.
+1. Install Ollama from its download page for [Windows](https://ollama.com/download/windows) or
+   [Linux](https://ollama.com/download/linux). On Windows, open it.
+2. Download the model `qwen3:14b`, about 9 GB. On Windows, choose it in Ollama in the list next to the
+   message field and send it any message. On Linux, run `ollama pull qwen3:14b` in a terminal, which works
+   on Windows too.
 3. In AfterWords, choose **Ollama on this PC**, then **Check again**, and pick the model.
 
 **The model** is chosen from a list of what the service offers: click the field, or type to search.
