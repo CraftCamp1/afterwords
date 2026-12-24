@@ -13,7 +13,7 @@ import soundfile as sf
 
 from fakes import make_ctx
 from meetingnotes import app, silero, store, transcribe_openvino
-from meetingnotes.config import Settings
+from meetingnotes.config import ENV_PLAIN_CPU, Settings
 from meetingnotes.models import Segment
 from meetingnotes.ports import ModelPresence
 from meetingnotes.transcribe import AudioFormatError, TranscriberUnavailableError
@@ -369,6 +369,21 @@ def test_model_and_device_come_from_settings_and_the_cache_dir_is_used(wav, tmp_
     assert factory.calls == [("resolved/local/model", "NPU", {"CACHE_DIR": str(cache)})]
     assert cache.is_dir()
     assert transcriber.device == "NPU"
+
+
+@pytest.mark.parametrize("device", ["GPU", "CPU"])
+def test_after_a_refused_instruction_the_processor_works_in_plain_numbers(wav, monkeypatch, device):
+    def properties():
+        factory = Factory(fail_on={"GPU"})
+        make(factory, openvino_device=device).transcribe(wav(), "mic", language="en")
+        return {name: given for _, name, given in factory.calls}
+
+    monkeypatch.delenv(ENV_PLAIN_CPU, raising=False)
+    assert properties()["CPU"] == {}
+    monkeypatch.setenv(ENV_PLAIN_CPU, "1")
+    now = properties()
+    assert now.pop("CPU") == {"INFERENCE_PRECISION_HINT": "f32"}
+    assert now == ({"GPU": {}} if device == "GPU" else {})
 
 
 def test_device_that_fails_falls_back_to_cpu_and_logs_once(wav, caplog):
