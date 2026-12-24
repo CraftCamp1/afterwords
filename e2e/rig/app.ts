@@ -1,8 +1,8 @@
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test as base, expect, type Page, type TestInfo } from '@playwright/test'
 import { serveFiles } from './files.ts'
-import { DIST, SEEDED } from './paths.ts'
+import { DIST, MODELS, SEEDED } from './paths.ts'
 import { Service } from './service.ts'
 import { desktopShell } from './shell.ts'
 import { SummaryService } from './summary-service.ts'
@@ -23,20 +23,22 @@ export class App {
   readonly opened: string[] = []
   #service: Service
   #origin: string
+  #env: NodeJS.ProcessEnv
 
-  private constructor(page: Page, folder: string, summaries: SummaryService, service: Service, origin: string) {
+  private constructor(page: Page, folder: string, summaries: SummaryService, service: Service, origin: string, env: NodeJS.ProcessEnv) {
     this.page = page
     this.folder = folder
     this.summaries = summaries
     this.#service = service
     this.#origin = origin
+    this.#env = env
   }
 
   get data() {
     return join(this.folder, 'data')
   }
 
-  static async start(page: Page, folder: string, origin: string, summaries: SummaryService, start: Start) {
+  static async start(page: Page, folder: string, origin: string, summaries: SummaryService, start: Start, env: NodeJS.ProcessEnv) {
     const data = join(folder, 'data')
     if (start === 'meetings') cpSync(SEEDED, data, { recursive: true })
     else mkdirSync(data, { recursive: true })
@@ -44,7 +46,9 @@ export class App {
     const apart = { ollama_url: 'http://127.0.0.1:9', logseq_api_url: 'http://127.0.0.1:9', export_dir: join(folder, 'exports') }
     const ready = { setup_done: true, default_engine: 'openai', openai_base_url: summaries.url, openai_model: 'invented' }
     writeFileSync(join(data, 'settings.json'), JSON.stringify(start === 'new' ? { ...apart, setup_done: false } : { ...apart, ...ready }))
-    const app = new App(page, folder, summaries, await Service.start(folder, origin), origin)
+    mkdirSync(MODELS, { recursive: true })
+    symlinkSync(MODELS, join(data, 'models'), 'junction')
+    const app = new App(page, folder, summaries, await Service.start(folder, origin, env), origin, env)
     await page.exposeFunction('rigShell', (command: string, args: Record<string, unknown>) => app.#shell(command, args))
     await page.addInitScript(desktopShell)
     await page.goto(origin)
@@ -73,7 +77,14 @@ export class App {
   async restart(whileClosed: () => void = () => undefined) {
     await this.#service.stop()
     whileClosed()
-    this.#service = await Service.start(this.folder, this.#origin)
+    this.#service = await Service.start(this.folder, this.#origin, this.#env)
+    await this.page.reload()
+  }
+
+  /** The service is killed in the middle of what it does, and the app is opened again. */
+  async crash() {
+    await this.#service.kill()
+    this.#service = await Service.start(this.folder, this.#origin, this.#env)
     await this.page.reload()
   }
 
@@ -123,7 +134,7 @@ export class App {
   async #restartForPage() {
     await this.#tell('service-status', { state: 'starting' })
     await this.#service.stop()
-    this.#service = await Service.start(this.folder, this.#origin)
+    this.#service = await Service.start(this.folder, this.#origin, this.#env)
     await this.#tell('service-status', { state: 'running' })
   }
 
@@ -152,7 +163,7 @@ async function keepLog(app: App, testInfo: TestInfo) {
   await testInfo.attach('service.log', { body: app.log, contentType: 'text/plain' })
 }
 
-export const test = base.extend<{ start: Start; app: App }, { ui: { origin: string } }>({
+export const test = base.extend<{ start: Start; env: NodeJS.ProcessEnv; app: App }, { ui: { origin: string } }>({
   ui: [
     async ({}, use) => {
       const files = await serveFiles(DIST)
@@ -162,14 +173,15 @@ export const test = base.extend<{ start: Start; app: App }, { ui: { origin: stri
     { scope: 'worker' },
   ],
   start: ['meetings', { option: true }],
+  env: async ({}, use) => use({}),
   viewport: { width: 1280, height: 820 },
   actionTimeout: 10_000,
   screenshot: 'only-on-failure',
-  app: async ({ page, ui, start }, use, testInfo) => {
+  app: async ({ page, ui, start, env }, use, testInfo) => {
     const folder = testInfo.outputPath('app')
     const seen = faults(page)
     const summaries = await SummaryService.start()
-    const app = await App.start(page, folder, ui.origin, summaries, start)
+    const app = await App.start(page, folder, ui.origin, summaries, start, env)
     await use(app)
     try {
       await app.stop()

@@ -44,7 +44,6 @@ from meetingnotes.models import (
     TemplateKind,
     Track,
 )
-from meetingnotes.speakers import check_token_format
 from meetingnotes.usage import Purpose
 
 # A space's key, as getSpaces lists them. It stays the same when the space is renamed.
@@ -58,13 +57,7 @@ StepName = Literal[
     "transcribe", "label", "merge", "summarize", "cleanup", "compare", "ask", "code_insights"
 ]
 RecorderState = Literal["idle", "recording", "paused", "stopped"]
-TranscriberName = Literal["openvino", "faster-whisper"]
 LogseqContent = Literal["executive", "summary", "all"]
-SpeakerBackend = Literal["sherpa-onnx", "pyannote"]
-ComputeType = Literal[
-    "default", "auto", "int8", "int8_float32", "int8_float16", "int8_bfloat16", "int16", "float16",
-    "bfloat16", "float32",
-]
 
 MAX_NOTE_CHARS = 1_000_000
 MAX_OTHER_VOICES = 30
@@ -95,10 +88,6 @@ ModelRef = Annotated[
     StringConstraints(strip_whitespace=True, min_length=1, max_length=300),
     AfterValidator(_not_a_network_path),
 ]
-OptionalModelRef = Annotated[
-    str, StringConstraints(strip_whitespace=True, max_length=300), AfterValidator(_not_a_network_path)
-]
-ModelsByLanguage = Annotated[dict[LanguageCode, ModelRef], Field(max_length=20)]
 DeviceName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9.:,_()-]{0,60}$")]
 
 
@@ -1070,10 +1059,6 @@ class SettingsOut(BaseModel):
     label_speakers_default: bool
     speaker_labels_max_minutes: int
     code_tab: bool = Field(description="Show the Code tab on meetings while a code folder is linked")
-    speaker_backend: SpeakerBackend = Field(
-        description="sherpa-onnx: built in, no account (the default); pyannote: needs the speakers extra"
-        " and a Hugging Face token"
-    )
     audio_retention_hours: int
     stop_after_silence_min: int = Field(
         description="Stop a recording when the computer audio of a call has been silent this many"
@@ -1088,18 +1073,12 @@ class SettingsOut(BaseModel):
         " when both are set. Always sent",
     )
     default_language: str
-    transcriber: TranscriberName
     live_transcript: bool = Field(
-        description="Transcribe a recording while it runs, as far as this PC keeps up (openvino only)"
+        description="Transcribe a recording while it runs, as far as this PC keeps up"
     )
     openvino_model: str
     openvino_model_revision: str
     openvino_device: str
-    whisper_model: str
-    whisper_detect_model: str
-    whisper_models_by_language: dict[str, str]
-    whisper_compute_type: str
-    whisper_batch_size: int
     ollama_url: str
     ollama_model: str
     mic_device: str
@@ -1119,7 +1098,6 @@ class SettingsPatch(Request):
     label_speakers_default: bool | MISSING = MISSING
     speaker_labels_max_minutes: Annotated[int, Field(ge=1, le=600)] | MISSING = MISSING
     code_tab: bool | MISSING = MISSING
-    speaker_backend: SpeakerBackend | MISSING = MISSING
     audio_retention_hours: Annotated[int, Field(ge=0, le=24)] | MISSING = MISSING
     stop_after_silence_min: SilenceMinutes | MISSING = MISSING
     archive_after_days: RetentionDays | None | MISSING = Field(
@@ -1130,16 +1108,10 @@ class SettingsPatch(Request):
         description="null turns the delete rule off. Refused (409) unless more than archive_after_days",
     )
     default_language: LanguageCode | MISSING = MISSING
-    transcriber: TranscriberName | MISSING = MISSING
     live_transcript: bool | MISSING = MISSING
     openvino_model: ModelRef | MISSING = MISSING
     openvino_model_revision: SettingText | MISSING = MISSING
     openvino_device: DeviceName | MISSING = MISSING
-    whisper_model: ModelRef | MISSING = MISSING
-    whisper_detect_model: OptionalModelRef | MISSING = MISSING
-    whisper_models_by_language: ModelsByLanguage | MISSING = MISSING
-    whisper_compute_type: ComputeType | MISSING = MISSING
-    whisper_batch_size: Annotated[int, Field(ge=1, le=64)] | MISSING = MISSING
     ollama_url: SettingText | MISSING = MISSING
     ollama_model: SettingText | MISSING = MISSING
     mic_device: SettingText | MISSING = MISSING
@@ -1248,6 +1220,12 @@ class TemplatePatch(Request):
     name: TypeName | MISSING = Field(default=MISSING, description="Only for a meeting type the person made")
 
 
+class ModelOffer(BaseModel):
+    model: str = Field(description="The newer model, as the value for the engine's model setting")
+    name: str
+    current_name: str = Field(description="The name of the model in use")
+
+
 class EngineStatus(BaseModel):
     name: EngineName
     label: EngineLabel
@@ -1282,6 +1260,11 @@ class EngineStatus(BaseModel):
         default=None,
         description="False: this app does not include the engine, so it cannot be set up here",
     )
+    offer: ModelOffer | None = Field(
+        default=None,
+        description="A newer model at the same price per token, for the person to take (model) or refuse"
+        " (declined_model); null when there is none, it was refused, or the engine cannot be used",
+    )
 
 
 KeyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_KEY_CHARS)]
@@ -1308,6 +1291,9 @@ class EnginePatch(Request):
         default=MISSING, description="openai only"
     )
     context_tokens: ContextTokens | MISSING = Field(default=MISSING, description="openai and ollama")
+    declined_model: SettingText | MISSING = Field(
+        default=MISSING, description="claude_api only: the offered model that is not to be offered again"
+    )
 
 
 class EngineModel(BaseModel):
@@ -1331,7 +1317,7 @@ class EngineTest(BaseModel):
 class SpeechModelStatus(BaseModel):
     present: bool = Field(
         description="The speech model is on this PC, so transcription needs no network. Also true when it"
-        " is not checked: the faster-whisper transcriber, a model folder, the openvino extra not installed"
+        " is not checked: a model folder, the openvino extra not installed"
     )
     download_bytes: int | None = Field(
         ge=0,
@@ -1377,30 +1363,15 @@ class SetupDone(Request):
 class SpeakersStatus(BaseModel):
     usable: bool = Field(description="Labelling can run now (the models may still be downloaded first)")
     reason: str | None = Field(description="Why labelling cannot run")
-    installed: bool = Field(description="What the backend needs is installed (pyannote: the speakers extra)")
-    token_set: bool = Field(description="A Hugging Face token is stored; the token itself is never shown")
-    models_present: bool = Field(description="The backend's models are on this PC, so no network is needed")
+    installed: bool = Field(description="The labelling library is installed")
+    models_present: bool = Field(description="The models are on this PC, so no network is needed")
     model: str
-    model_pages: list[str] = Field(description="Pages whose terms the Hugging Face account must accept")
-    token_page: str = Field(description="Where to create a read token")
     note: str | None
-    backend: SpeakerBackend = Field(description="The backend these fields describe (speaker_backend)")
     download_bytes: int = Field(
         ge=0,
-        description="sherpa-onnx: bytes the next labelling downloads once from GitHub before it starts;"
-        " 0 when the models are on this PC. Always 0 for pyannote",
+        description="Bytes the next labelling downloads once from GitHub before it starts; 0 when the models"
+        " are on this PC",
     )
-
-
-class SpeakersToken(Request):
-    token: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)] = Field(
-        description="Write-only: stored in the credential store and never returned"
-    )
-
-    @field_validator("token")
-    @classmethod
-    def _format(cls, value: str) -> str:
-        return check_token_format(value)
 
 
 # Export
