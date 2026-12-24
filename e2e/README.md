@@ -36,7 +36,7 @@ and the pictures are in the run's `e2e-report`.
 | `setup.spec.ts` | A new install: the first screen, a key for a summary service, a wrong key |
 | `meeting.spec.ts` | One meeting: title, notes, names, decisions, summary, transcript, ask, delete and undo |
 | `action-items.spec.ts` | Tick, filter, owners |
-| `series.spec.ts` | Meeting series and types: rename and delete a series, a summary for the chosen type |
+| `series.spec.ts` | Meeting series and types: rename and delete a series, a summary for the chosen type, what the last meeting left open |
 | `side-menu.spec.ts` | Search, tags, width, long lists |
 | `summary-faults.spec.ts` | The summary service refuses, stops half-way or is not there |
 | `backup.spec.ts`, `export.spec.ts` | Back up and restore, export |
