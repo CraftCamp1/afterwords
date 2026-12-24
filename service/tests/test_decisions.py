@@ -1,4 +1,6 @@
+import json
 import logging
+from pathlib import Path
 
 from fakes import FakeEngine
 from meetingnotes import decisions, store
@@ -312,6 +314,45 @@ def test_the_log_is_exported_as_one_markdown_or_word_document(deps, tmp_path, ca
         assert client.post(f"/series/{twin}/export", json={}).status_code == 200
     logged = caplog.text
     assert "Delivery" not in logged and "Kari" not in logged and "Customer" not in logged
+
+
+def test_a_new_series_does_not_replace_the_exported_log_of_a_deleted_one(deps, tmp_path):
+    meeting_id = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00")
+    manifest = tmp_path / "out" / "Decision log" / ".decision-log.json"
+
+    def made(series_id, when):
+        conn = deps.connect()
+        try:
+            conn.execute("UPDATE series SET created_at = ? WHERE id = ?", (when, series_id))
+        finally:
+            conn.close()
+
+    with client_for(deps) as client:
+        client.patch("/settings", json={"export_dir": str(tmp_path / "out")})
+        old = client.post("/series", json={"name": "Customer X"}).json()["id"]
+        made(old, "2026-11-01T09:00:00+00:00")
+        client.post(f"/series/{old}/decisions", json={"kind": "agreed", "text": "Delivery by 20 December"})
+        client.put(f"/meetings/{meeting_id}/series", json={"series_id": old})
+        path = Path(client.post(f"/series/{old}/export", json={}).json()["path"])
+        exported = path.read_bytes()
+        client.delete(f"/series/{old}", params={"with_decisions": True})
+
+        new = client.post("/series", json={"name": "Customer X"}).json()["id"]
+        assert new == old  # The id comes back, so it cannot tell the two apart.
+        made(new, "2100-01-01T09:00:00+00:00")
+        assert client.post(f"/series/{new}/export", json={}).status_code == 409
+
+        # The same with what an older version wrote down, which did not say when the series was made.
+        written = json.loads(manifest.read_text(encoding="utf-8"))
+        for entry in written["files"].values():
+            del entry["made"]
+        manifest.write_text(json.dumps(written), encoding="utf-8")
+        assert client.post(f"/series/{new}/export", json={}).status_code == 409
+        assert path.read_bytes() == exported
+
+        # A file of this series from the older version is still replaced.
+        made(new, "2026-11-01T09:00:00+00:00")
+        assert client.post(f"/series/{new}/export", json={}).status_code == 200
 
 
 def test_a_series_without_decisions_exports_a_document_that_says_so(deps, tmp_path):

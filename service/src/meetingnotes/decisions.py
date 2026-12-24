@@ -115,6 +115,10 @@ def get_series(conn: sqlite3.Connection, series_id: int) -> Series:
     return Series(**dict(row))
 
 
+def series_made(conn: sqlite3.Connection, series_id: int) -> str:
+    return conn.execute("SELECT created_at FROM series WHERE id = ?", (series_id,)).fetchone()[0]
+
+
 def create_series(conn: sqlite3.Connection, name: str, kind: SeriesKind = "other") -> Series:
     try:
         cur = conn.execute(

@@ -1400,8 +1400,10 @@ export function useRenameSeries() {
 export function useDeleteSeries() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) =>
-      api((c) => c.DELETE('/series/{series_id}', { params: { path: { series_id: id }, query: { with_decisions: true } } })),
+    /** Without with_decisions, the service refuses when the log got decisions the person was not told about. */
+    mutationFn: ({ id, with_decisions }: { id: number; with_decisions: boolean }) =>
+      api((c) => c.DELETE('/series/{series_id}', { params: { path: { series_id: id }, query: { with_decisions } } })),
+    onError: () => queryClient.invalidateQueries({ queryKey: keys.series }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.series })
       void queryClient.invalidateQueries({ queryKey: keys.meetings() })
