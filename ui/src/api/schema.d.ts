@@ -1436,7 +1436,8 @@ export interface paths {
          * @description Change one engine's settings. A field the engine does not have is refused (422). A key
          *     belongs to one address (scheme, host and port): moving the OpenAI-compatible service's address
          *     deletes the old address's key, and the new one needs its key set again (503 when the
-         *     credential store fails; nothing is saved then).
+         *     credential store fails; nothing is saved then). The context size then goes back to the standard,
+         *     unless one is given.
          */
         patch: operations["updateEngine"];
         trace?: never;

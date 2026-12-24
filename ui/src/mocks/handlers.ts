@@ -2727,8 +2727,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (body.display_name !== undefined) o.name = body.display_name.trim()
       if (base !== undefined) {
         const next = base.replace(/\/+$/, '')
-        // A key belongs to one address: moving it deletes the old address's key.
-        if (originOf(next) !== originOf(o.baseUrl)) o.keySet = false
+        // A key belongs to one address: moving it deletes the old address's key, and its context size goes too.
+        if (originOf(next) !== originOf(o.baseUrl)) {
+          o.keySet = false
+          if (o.baseUrl && body.context_tokens === undefined) o.contextTokens = 32_768
+        }
         o.baseUrl = next
       }
       return json(engineOf(name))
