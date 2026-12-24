@@ -9,10 +9,10 @@
 set -euo pipefail
 
 # The same python-build-standalone release as build.ps1. The SHA-256 is the one in its SHA256SUMS.
-python_version=3.13.18
+python_version=3.14.10
 python_release=20261201
 python_archive="cpython-$python_version+$python_release-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
-python_sha256=6b9a3ca15bd1a14613d89ad374d7bd2e020e7a5ac7df2ad0159fd10d8605a182
+python_sha256=5fb0ad8fb10728de5e0edc7d70b816263cbeed6760cea9d0bcd9846fd2039589
 
 # What pack.sh makes the file with, and the start program Tauri puts in the image (it downloads that
 # without checking it).
@@ -36,7 +36,7 @@ downloads="$out/downloads"
 stage="$out/stage"
 runtime="$stage/runtime"
 python="$runtime/bin/python3"
-site="$runtime/lib/python3.13/site-packages"
+site="$runtime/lib/python3.14/site-packages"
 
 step() { echo "==> $*"; }
 fail() { echo "$*" >&2; exit 1; }
@@ -97,10 +97,10 @@ uv pip check --python "$python" --no-config
 step 'Removing what the app does not use'
 # Every command but Python itself, pip, the headers, Tcl/Tk, and the shared libpython (bin/python3 has
 # Python built in; check_runtime.py stops the build if a package needs the library).
-find "$runtime/bin" -mindepth 1 ! -name 'python3' ! -name 'python3.13' -delete
+find "$runtime/bin" -mindepth 1 ! -name 'python3' ! -name 'python3.14' -delete
 rm -rf "$runtime/include" "$runtime/share" "$runtime"/lib/{pkgconfig,itcl*,tcl*,tk*,thread*,libtcl*,libpython*}
-stdlib="$runtime/lib/python3.13"
-rm -rf "$stdlib"/{idlelib,tkinter,turtledemo,test,ensurepip} "$stdlib"/config-3.13-*
+stdlib="$runtime/lib/python3.14"
+rm -rf "$stdlib"/{idlelib,tkinter,turtledemo,test,ensurepip} "$stdlib"/config-3.14-*
 rm -f "$stdlib"/lib-dynload/_tkinter.*.so
 # Berkeley DB, under the Sleepycat licence, which would ask for this app's source on its terms.
 rm -f "$stdlib"/lib-dynload/_dbm.*.so

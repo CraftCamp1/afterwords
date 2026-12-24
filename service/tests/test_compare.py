@@ -160,7 +160,7 @@ def test_migration_6_keeps_every_row_of_a_version_5_database(tmp_path, monkeypat
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 31
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 32
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     first, second = store.get_meeting(conn, 1), store.get_meeting(conn, 2)
@@ -579,7 +579,7 @@ def test_compare_info_says_which_engine_and_whether_the_notes_leave_the_pc(cdeps
             "engine": "claude_api",
             "label": "fast",
             "is_local": False,
-            "model": "claude-sonnet-5-5",
+            "model": "claude-sonnet-5-6",
             "destination": "Anthropic (api.anthropic.com)",
             "host": "api.anthropic.com",
             "own_note": False,

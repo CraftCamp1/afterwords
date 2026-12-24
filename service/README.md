@@ -886,7 +886,8 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `ollama_model` | empty | Ollama model name; needed for the `ollama` engine |
 | `ollama_num_ctx` | `8192` | Ollama context size |
 | `ollama_timeout_s` | `900` | Seconds before an Ollama call gives up |
-| `claude_api_model` | `claude-sonnet-5-5` | Model for the `claude_api` engine (own API key, kept in the credential store) |
+| `claude_api_model` | `claude-sonnet-5-6` | Model for the `claude_api` engine (own API key, kept in the credential store). A settings file keeps the model it has: someone on `claude-sonnet-5-5` is offered the newer one in the app |
+| `claude_api_declined_model` | empty | The offered model the person said no to; it is not offered again |
 | `claude_api_timeout_s` | `600` | Seconds before a `claude_api` call gives up |
 | `openai_base_url` | empty | Base URL of an OpenAI-compatible service, such as `https://api.example.com/v1`; `https://` unless it is on this PC. Its key belongs to this address (scheme, host and port): a new address needs its key again, and the old address's key is deleted |
 | `openai_model` | empty | Model name; needed for the `openai` engine |
