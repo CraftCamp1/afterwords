@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import { RecordingWidget } from '../features/recording/RecordingWidget'
@@ -67,6 +67,21 @@ describe('the recording widget', () => {
     await user.click(screen.getByRole('button', { name: 'Stop' }))
     await vi.waitFor(() => expect(db.recording).toBeNull(), WAIT)
     expect(await screen.findByRole('button', { name: 'Stop' }, WAIT)).toBeDisabled()
+  })
+
+  it('works the same when the PC loses its network', async () => {
+    const { db, user } = renderWidget('recording')
+    await screen.findByLabelText(/^Elapsed/, undefined, WAIT)
+    fireEvent(window, new Event('offline'))
+    try {
+      await user.click(screen.getByRole('button', { name: 'Pause recording' }))
+      expect(await screen.findByLabelText(/^Paused at \d+:\d\d/, undefined, WAIT)).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Stop' }))
+      await vi.waitFor(() => expect(db.recording).toBeNull(), WAIT)
+    } finally {
+      // The query library keeps this for the whole page.
+      fireEvent(window, new Event('online'))
+    }
   })
 
   it('brings the main window forward', async () => {

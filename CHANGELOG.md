@@ -3,22 +3,9 @@
 What changed in each release of AfterWords, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). The section for a version is used as its release notes.
+What is new since the last release is in [`changelog.d/`](changelog.d/), one file per change.
 
 ## [Unreleased]
-
-### Changed
-
-- **Label speakers** uses a new voice model, NVIDIA Nemotron 3 Diarization. It is better at finding out how
-  many people talked, so two people in one room are told apart without filling in the number, and it takes
-  about a tenth of the time. It is downloaded once (120 MB) the next time you label a meeting, and
-  runs on this PC like the one before. The earlier model is still used when you say there were more than
-  eight people, or more than were found.
-
-### Removed
-
-- Settings no longer offers faster-whisper for transcription and pyannote for speaker labels. The installed
-  app never included either. If one of them was chosen, the built-in one is used from now on, and a
-  Hugging Face token saved for pyannote is deleted from the PC.
 
 ## [0.3.0] - 2026-12-23
 

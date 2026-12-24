@@ -44,6 +44,7 @@ export type Scenario =
   | 'nomic'
   | 'firstrun'
   | 'localgeneral'
+  | 'oldmodel'
   | 'nobackup'
   | 'backuprunning'
   | 'backupfailed'
@@ -1095,7 +1096,7 @@ export interface MockEngines {
   setupDone: boolean
   ollamaRunning: boolean
   ollamaContextTokens: number
-  claudeApi: { model: string; keySet: boolean; keyFromEnv?: boolean }
+  claudeApi: { model: string; keySet: boolean; keyFromEnv?: boolean; declinedModel?: string }
   openai: { baseUrl: string; name: string; model: string; contextTokens: number; keySet: boolean; serverUp: boolean }
   /** For trying Test: a fixed outcome per engine, instead of one that follows whether it is ready. */
   tests: Partial<Record<EngineName, { ok: boolean; reason: string | null; elapsedMs: number }>>
@@ -1112,7 +1113,7 @@ export function createEngines(scenario: Scenario): MockEngines {
     setupDone: scenario !== 'firstrun',
     ollamaRunning: false,
     ollamaContextTokens: 8192,
-    claudeApi: { model: 'claude-sonnet-5-5', keySet: true },
+    claudeApi: { model: 'claude-sonnet-5-6', keySet: true },
     openai: {
       baseUrl: 'https://llm.example.test/v1',
       name: '',
@@ -1128,6 +1129,7 @@ export function createEngines(scenario: Scenario): MockEngines {
   if (scenario === 'localgeneral') {
     engines.openai = { ...engines.openai, baseUrl: 'http://127.0.0.1:1234/v1', model: 'local-model', keySet: false }
   }
+  if (scenario === 'oldmodel') engines.claudeApi.model = 'claude-sonnet-5-5'
   if (scenario === 'firstrun') {
     engines.claudeApi.keySet = false
     engines.openai = { ...engines.openai, baseUrl: '', model: '', keySet: false }
@@ -1146,8 +1148,8 @@ export function engineModelList(engines: MockEngines, name: EngineName): EngineM
   if (name === 'ollama') return [model('qwen3:14b', 'qwen3:14b', null, true), model('gemma4:12b')]
   if (name === 'claude_api') {
     return [
-      model('claude-sonnet-5-5', 'Claude Sonnet 5.5', 1_000_000, true),
-      model('claude-sonnet-5-6', 'Claude Sonnet 5.6', 1_000_000),
+      model('claude-sonnet-5-6', 'Claude Sonnet 5.6', 1_000_000, true),
+      model('claude-sonnet-5-5', 'Claude Sonnet 5.5', 1_000_000),
       model('claude-opus-5-6', 'Claude Opus 5.6', 1_000_000),
       model('claude-haiku-5-5', 'Claude Haiku 5.5', 1_000_000),
     ]
@@ -1227,6 +1229,10 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
       uses_key: true,
       key_set: api.keySet || api.keyFromEnv === true,
       key_from_env: !api.keySet && api.keyFromEnv === true,
+      offer:
+        (api.keySet || api.keyFromEnv) && api.model === 'claude-sonnet-5-5' && api.declinedModel !== 'claude-sonnet-5-6'
+          ? { model: 'claude-sonnet-5-6', name: 'Sonnet 5.6', current_name: 'Sonnet 5.5' }
+          : null,
     },
     api.keySet || api.keyFromEnv ? null : 'No Claude API key is set.',
     KEY_CHECKED_LATER,

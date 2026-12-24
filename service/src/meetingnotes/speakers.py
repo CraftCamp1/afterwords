@@ -77,6 +77,6 @@ def remove_old_token() -> None:
         secrets.delete_secret(OLD_TOKEN_NAME)
     except Exception as exc:
         # The class only: the store's text could hold the token.
-        log.info("old speaker-model token not looked up: %s", type(exc).__name__)
+        log.info("old speaker-model token not removed: %s", type(exc).__name__)
         return
     log.info("old speaker-model token removed")

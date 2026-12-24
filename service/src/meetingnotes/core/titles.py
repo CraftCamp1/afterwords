@@ -3,6 +3,7 @@
 import re
 from datetime import datetime
 
+_LANGUAGES = {"en": "English", "no": "Norwegian"}
 _DEFAULT = re.compile(r"Meeting \d{4}-\d{2}-\d{2} \d{2}:\d{2}")
 MAX_TITLE_CHARS = 80
 # The start of a summary says what the meeting was about; the rest would only cost tokens.
@@ -10,7 +11,7 @@ MAX_SUMMARY_CHARS = 6000
 
 TITLE_SYSTEM = """\
 You are naming a meeting from its summary, so the person finds it again in a list.
-Write in the language of the summary.
+Write in the language the summary is written in, never in another one.
 Say what the meeting was about in 3 to 7 words, as specific as the summary allows: the project, the
 customer or the matter itself. Leave out the date, the names of those who took part and words such
 as "meeting" or "summary", unless the kind of meeting is what tells it apart, as in "Standup".
@@ -33,9 +34,15 @@ def is_default(title: str) -> bool:
     return _DEFAULT.fullmatch(title) is not None
 
 
-def title_message(summary: str, input_limit: int) -> str:
-    """The summary's start, cut to fit an engine that takes input_limit characters in all."""
-    around = "<summary>\n{}\n</summary>"
+def title_message(summary: str, input_limit: int, language: str | None) -> str:
+    """The summary's start, cut to fit an engine that takes input_limit characters in all, and then the
+    request: a model asked only far above the summary has answered in a language nobody spoke. The
+    summary's language decides, as an edited template can ask for another than the meeting's."""
+    around = "<summary>\n{}\n</summary>\n\n"
+    if language:
+        spoken = _LANGUAGES.get(language, f'the language with the code "{language}"')
+        around += f"The meeting itself was held in {spoken}. "
+    around += "Name it now, as you were instructed, in the language the summary is written in."
     room = input_limit - len(TITLE_SYSTEM) - len(around)
     start = summary[: min(MAX_SUMMARY_CHARS, max(room, 0))]
     return around.format(_TAG.sub("‹", start))

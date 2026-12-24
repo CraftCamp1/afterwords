@@ -7,7 +7,7 @@ from typing import Any
 
 from meetingnotes.core.prices import CLAUDE_PRICES, CallUsage, Tokens, cost
 from meetingnotes.engines import AnswerCutOff, EngineError, report_usage
-from meetingnotes.engines.catalog import ModelChoice
+from meetingnotes.engines.catalog import ModelChoice, ModelOffer
 
 log = logging.getLogger(__name__)
 
@@ -15,7 +15,12 @@ log = logging.getLogger(__name__)
 MAX_INPUT_CHARS = 450_000
 API_BASE_URL = "https://api.anthropic.com"
 API_HOST = "api.anthropic.com"
-DEFAULT_MODEL = "claude-sonnet-5-5"
+DEFAULT_MODEL = "claude-sonnet-5-6"
+# Models with a newer one of the same kind, at the same price per token, that takes the same request.
+# Settings keep the model they were saved with, so the newer one is offered, never switched to.
+SUCCESSORS = {
+    "claude-sonnet-5-5": ModelOffer("claude-sonnet-5-6", "Sonnet 5.6", "Sonnet 5.5"),
+}
 PROVIDER = "Claude (API key)"
 INSTALL_COMMAND = "uv sync --extra claude-api"
 NOT_INSTALLED = "The Claude API-key engine is not installed in this app (the anthropic package is missing)."

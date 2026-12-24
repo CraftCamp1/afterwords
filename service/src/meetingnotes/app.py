@@ -225,17 +225,12 @@ def system_sources(settings: Settings) -> tuple[AudioSource, AudioSource]:
     return module.open_sources(settings)
 
 
-# Two device listings at the same time crash the Windows audio library.
-_devices_lock = threading.Lock()
-
-
 def system_devices() -> Any:
     module = _audio_module()
-    with _devices_lock:
-        try:
-            return module.list_devices()
-        except DeviceLost as exc:
-            raise AudioUnavailableError(NO_SOUND_SERVER) from exc
+    try:
+        return module.list_devices()
+    except DeviceLost as exc:
+        raise AudioUnavailableError(NO_SOUND_SERVER) from exc
 
 
 class RecordingSession:
