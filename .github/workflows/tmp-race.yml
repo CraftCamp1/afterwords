@@ -1,0 +1,37 @@
+name: Temporary trial of a processor that refuses instructions
+on:
+  push:
+    branches: [test/windows-sound]
+permissions:
+  contents: read
+jobs:
+  cpu:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Only the newest Xeon is of interest, so the others stop here.
+      - id: cpu
+        shell: pwsh
+        run: |
+          $name = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+          $name
+          if ($name -match '8573C') { "wanted=1" >> $env:GITHUB_OUTPUT }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.cpu.outputs.wanted
+        with:
+          python-version: "3.14"
+      - if: steps.cpu.outputs.wanted
+        run: pip install --quiet uv==0.12.7
+      - if: steps.cpu.outputs.wanted
+        shell: bash
+        working-directory: tmp-race/service
+        env:
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
+        run: uv run --frozen --no-dev --extra audio --extra openvino python -u ../whole.py
