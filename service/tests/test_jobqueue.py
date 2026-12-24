@@ -261,8 +261,8 @@ def progress_writes(conn, tmp_path, monkeypatch, *, reports: int, every_s: float
 
 def test_progress_writes_are_throttled(conn, tmp_path, monkeypatch):
     writes = progress_writes(conn, tmp_path, monkeypatch, reports=5000, every_s=0.0)
-    # About 1 / delta writes for the long transcription, plus one at the end of each other step.
-    assert 0 < writes <= 1 / jobqueue.PROGRESS_WRITE_DELTA + len(STEPS)
+    # 1 / delta writes for the long transcription, plus one at the end of each other step.
+    assert 0 <= writes - 1 / jobqueue.PROGRESS_WRITE_DELTA <= len(STEPS)
 
 
 def test_slow_progress_is_written_every_second(conn, tmp_path, monkeypatch):
