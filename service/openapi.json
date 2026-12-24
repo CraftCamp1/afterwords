@@ -6860,7 +6860,7 @@
           "settings"
         ],
         "summary": "Update Engine",
-        "description": "Change one engine's settings. A field the engine does not have is refused (422). A key\nbelongs to one address (scheme, host and port): moving the OpenAI-compatible service's address\ndeletes the old address's key, and the new one needs its key set again (503 when the\ncredential store fails; nothing is saved then).",
+        "description": "Change one engine's settings. A field the engine does not have is refused (422). A key\nbelongs to one address (scheme, host and port): moving the OpenAI-compatible service's address\ndeletes the old address's key, and the new one needs its key set again (503 when the\ncredential store fails; nothing is saved then). The context size then goes back to the standard,\nunless one is given.",
         "operationId": "updateEngine",
         "parameters": [
           {
