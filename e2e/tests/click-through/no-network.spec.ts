@@ -11,7 +11,10 @@ test('without a network, meetings open and changes are saved', async ({ app }) =
 
   await app.go('/action-items')
   const task = page.getByRole('checkbox', { name: /Pay the deposit/ })
+  // Ticked at once; the answer says that it is saved.
+  const saved = page.waitForResponse((answer) => answer.request().method() === 'PATCH')
   await task.check()
+  expect((await saved).ok()).toBe(true)
   await app.restart()
   await app.go('/action-items')
   await expect(page.getByText('Check the contrast')).toBeVisible()
