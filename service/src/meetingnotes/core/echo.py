@@ -58,8 +58,8 @@ LESS_ECHO = 0.02
 LIKENESS_FRAMES = 40
 LEVEL_FRAMES = 20
 MUTE_FRAMES = 3
-# Nobody in the room spoke when the loudest moment of a stretch is this much quieter without the echo, 22 dB.
-# One short word, on 33 real devices, was above it unless the echo had already hidden it.
+# Nobody in the room spoke while the call played when the loudest moment of that is this much quieter without
+# the echo, 22 dB. One short word, on 33 real devices, was above it unless the echo had already hidden it.
 NOBODY = 0.08
 MOMENT_S = 0.1
 SPEECH_HZ = (200, 4000)
@@ -102,8 +102,9 @@ def take_out(mic: np.ndarray, call: np.ndarray, last: int | None = None) -> int 
             found = last = delay.samples
             own = _clean(recorded, played, delay.samples)
             own = _again(own, played, delay.samples)
-            if _loudest(own) < NOBODY * _loudest(recorded):
-                own[:] = 0
+            playing = _playing(played, len(own), SAMPLE_RATE)
+            if _loudest(own[playing]) < NOBODY * _loudest(recorded[playing]):
+                own[playing] = 0
             mic[start:end] = own[start - first :]
     return found
 
@@ -145,14 +146,19 @@ def _again(mic: np.ndarray, call: np.ndarray, last: int) -> np.ndarray:
 
 def own_moments(mic: np.ndarray, call: np.ndarray, rate: int = SAMPLE_RATE) -> np.ndarray:
     """The sound of mic from when the computer played nothing, which is no echo."""
+    return mic[~_playing(call, len(mic), rate)]
+
+
+def _playing(call: np.ndarray, length: int, rate: int) -> np.ndarray:
+    """For each of length samples, whether the computer played something then, in steps of half a second."""
     size = rate // 2
-    count = -(-len(mic) // size)
+    count = -(-length // size)
     padded = np.zeros(count * size, dtype=np.float32)
     padded[: len(call)] = np.abs(_samples(call[: len(padded)]))
     played = padded.reshape(count, size).max(axis=1) >= SILENT_PEAK
     # What was played just before can still be in the room.
     played[1:] |= played[:-1].copy()
-    return mic[~np.repeat(played, size)[: len(mic)]]
+    return np.repeat(played, size)[:length]
 
 
 def find_delay(mic: np.ndarray, call: np.ndarray, last: int | None = None) -> Delay:

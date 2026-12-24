@@ -117,6 +117,16 @@ def test_the_sound_is_as_recorded_while_the_computer_plays_nothing():
     assert at(without_echo(mic, call), 21, 39) == pytest.approx(at(mic, 21, 39), abs=1e-5)
 
 
+def test_a_quiet_person_is_kept_when_the_loud_call_has_gone_silent():
+    call, own = voice(2, 30), voice(1, 30) * np.float32(0.02)
+    call[4 * SAMPLE_RATE :] = 0
+    own[: 5 * SAMPLE_RATE] = 0
+    mic = in_room(call, gain=1) + own
+    heard = without_echo(mic, call)
+    assert not at(heard, 0, 4).any()
+    assert at(heard, 5, 30) == pytest.approx(at(mic, 5, 30), abs=1e-5)
+
+
 def test_the_delay_may_change_during_the_meeting():
     call = voice(2, 60)
     early, late = in_room(call, late_s=0.03), in_room(call, late_s=0.12)
@@ -295,6 +305,10 @@ def test_a_quiet_person_is_raised_by_their_own_level(tmp_path):
     assert gain(own) == quiet_gain(load_audio(tmp_path / "mic.wav")) > 10
     # On loudspeakers the call is far louder than the person, and does not count.
     assert gain(own + in_room(call, gain=0.1)) > 10
+    # Not even when the others have stopped before the rest.
+    call, own = np.pad(call[: 20 * SAMPLE_RATE], (0, 40 * SAMPLE_RATE)), voice(1, 60) * np.float32(0.025)
+    sf.write(tmp_path / "system.wav", call, SAMPLE_RATE, subtype="PCM_16")
+    assert gain(own + in_room(call), 55) > 10
 
 
 def test_a_failure_leaves_the_track_as_it_was(meeting, monkeypatch, caplog):

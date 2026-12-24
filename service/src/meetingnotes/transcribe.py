@@ -64,9 +64,10 @@ def load_rest(path: Path, start_s: float) -> tuple[np.ndarray, float]:
     first = max(0, start - round(BLOCK_S * SAMPLE_RATE))
     rest = audio[first:].copy()
     before = _guarded(last_delay, audio[:first], call[:first])
-    if take_call_out(rest, call[first:], before) is None:
+    found = take_call_out(rest, call[first:], before)
+    if found is None and before is None:
         return audio[start:], quiet_gain(audio)
-    rest = rest[start - first :]
+    rest = audio[start:] if found is None else rest[start - first :]
     # An echo says nothing of how loud the person is.
     own = own_moments(audio[::LEVEL_STEP], call[::LEVEL_STEP], SAMPLE_RATE // LEVEL_STEP)
     return rest, gain_for(level_of(np.concatenate([own, rest[::LEVEL_STEP]])))
