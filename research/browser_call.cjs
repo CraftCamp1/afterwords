@@ -5,14 +5,14 @@ const fs = require('fs'), os = require('os'), path = require('path');
 const pw = require('playwright');
 const [, , which = 'chromium', watcher, ...watcherArgs] = process.argv;
 const page_html = `<title>Pretend call</title><script>
-let track, sender, near, far, out;
+let track, sender, near, far, out, ctx;
 async function join(mic) {
   near = new RTCPeerConnection(); far = new RTCPeerConnection();
   near.onicecandidate = e => e.candidate && far.addIceCandidate(e.candidate);
   far.onicecandidate = e => e.candidate && near.addIceCandidate(e.candidate);
   near.ontrack = e => { out = new Audio(); out.srcObject = new MediaStream([e.track]); out.play(); };
   // The other side: a tone.
-  const ctx = new AudioContext(), tone = ctx.createOscillator(), send = ctx.createMediaStreamDestination();
+  ctx = new AudioContext(); const tone = ctx.createOscillator(), send = ctx.createMediaStreamDestination();
   tone.connect(send); tone.start(); far.addTrack(send.stream.getTracks()[0], send.stream);
   if (mic) await unmuteNew(); else near.addTransceiver('audio', { direction: 'recvonly' });
   await near.setLocalDescription(); await far.setRemoteDescription(near.localDescription);
@@ -35,7 +35,7 @@ async function alone(steps, pause) {
   }
   await fetch('/done', { method: 'POST' });
 }
-function leave() { track && track.stop(); near.close(); far.close(); out && (out.srcObject = null); sender = track = null; }
+function leave() { track && track.stop(); near.close(); far.close(); ctx.close(); out && (out.srcObject = null); sender = track = null; }
 </script>`;
 const say = text => console.log(new Date().toTimeString().slice(0, 8), '==', text);
 const wait = s => new Promise(r => setTimeout(r, s * 1000));

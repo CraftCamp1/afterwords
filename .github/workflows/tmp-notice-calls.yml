@@ -23,38 +23,12 @@ jobs:
           sound-ci-helpers/windows/setup_sound.ps1
       - run: npm i --no-save --no-audit --no-fund playwright@1.63.0; pip install -q pyaudiowpatch
       - run: ./research/allow_microphone.ps1; (Get-ComputerInfo).OsName; python research/mic_windows.py --once
-      - run: node research/browser_call.cjs msedge python research/mic_windows.py
-        timeout-minutes: 3
-        if: ${{ !cancelled() }}
-      - run: node research/browser_call.cjs chrome python research/mic_windows.py
-        timeout-minutes: 3
-        if: ${{ !cancelled() }}
-      - run: node research/browser_call.cjs "C:\Program Files\Mozilla Firefox\firefox.exe" python research/mic_windows.py
-        timeout-minutes: 3
-        if: ${{ !cancelled() }}
-      - run: ./research/own.ps1
-        timeout-minutes: 3
-        if: ${{ !cancelled() }}
-      - run: python research/mic_windows.py --cost
-        timeout-minutes: 3
-        if: ${{ !cancelled() }}
-  linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false, sparse-checkout: research }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 24 }
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils xvfb
-      - run: |
-          pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=speaker; pactl load-module module-null-sink sink_name=feed
-          pactl load-module module-remap-source master=feed.monitor source_name=mic
-          pactl set-default-sink speaker; pactl set-default-source mic
-      - run: npm i --no-save --no-audit --no-fund playwright@1.63.0; which firefox google-chrome
-      - run: xvfb-run -a node research/browser_call.cjs firefox python3 research/mic_linux.py
-        timeout-minutes: 3
-      - run: xvfb-run -a node research/browser_call.cjs chrome python3 research/mic_linux.py
-        timeout-minutes: 3
-        if: ${{ !cancelled() }}
+      - name: A call in Edge and one in Firefox while the microphone and the computer's own sound are recorded
+        timeout-minutes: 4
+        run: |
+          $mic = Start-Process python -ArgumentList "research/own_recording.py microphone 200" -NoNewWindow -PassThru
+          $own = Start-Process python -ArgumentList "research/own_recording.py computer 200" -NoNewWindow -PassThru
+          Start-Sleep 3
+          node research/browser_call.cjs msedge python research/mic_windows.py
+          node research/browser_call.cjs "C:\Program Files\Mozilla Firefox\firefox.exe" python research/mic_windows.py
+          Stop-Process -Id $mic.Id, $own.Id -Force
