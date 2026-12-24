@@ -3,19 +3,9 @@
 What changed in each release of AfterWords, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). The section for a version is used as its release notes.
+What is new since the last release is in [`changelog.d/`](changelog.d/), one file per change.
 
 ## [Unreleased]
-
-### Changed
-
-- Summaries with your own Claude key use Claude Sonnet 5.6 on a new install. If you use Sonnet 5.5, the side
-  menu offers the newer model once. The price per token is the same, and nothing changes unless you say yes.
-
-### Removed
-
-- Settings no longer offers faster-whisper for transcription and pyannote for speaker labels. The installed
-  app never included either. If one of them was chosen, the built-in one is used from now on, and a
-  Hugging Face token saved for pyannote is deleted from the PC.
 
 ## [0.3.0] - 2026-12-23
 
