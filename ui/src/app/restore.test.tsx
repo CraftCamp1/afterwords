@@ -52,7 +52,6 @@ function renderApp(scenario: Scenario, prepare?: (db: Db) => void, hash = '#/set
   return { db, user: userEvent.setup() }
 }
 
-const WAIT = { timeout: 5000 }
 const section = () => screen.findByRole('region', { name: 'Backup' })
 const restoreButtons = (s: HTMLElement) => within(s).findAllByRole('button', { name: /^Restore / })
 const firstButton = async (s: HTMLElement) => {
@@ -81,7 +80,7 @@ describe('restore in settings', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Restore' }))
     expect(await within(dialog).findByRole('progressbar', { name: 'Restore progress' })).toBeInTheDocument()
-    await waitFor(() => expect(shell.restart).toHaveBeenCalledOnce(), WAIT)
+    await waitFor(() => expect(shell.restart).toHaveBeenCalledOnce())
     expect(within(dialog).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
   })
 
@@ -93,7 +92,7 @@ describe('restore in settings', () => {
     await user.click(await firstButton(await section()))
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: 'Restore' }))
-    expect(await within(dialog).findByRole('alert', {}, WAIT)).toHaveTextContent('audio/1/mic.wav is missing')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('audio/1/mic.wav is missing')
     await user.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(shell.restart).not.toHaveBeenCalled()
   })
@@ -157,7 +156,7 @@ describe('a damaged database', () => {
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('What is left of the damaged data is kept for 30 days.')
     await user.click(within(dialog).getByRole('button', { name: 'Restore' }))
-    await waitFor(() => expect(shell.restart).toHaveBeenCalledOnce(), WAIT)
+    await waitFor(() => expect(shell.restart).toHaveBeenCalledOnce())
   })
 
   it('can start without meetings when there is no copy', async () => {
@@ -167,7 +166,7 @@ describe('a damaged database', () => {
     await user.click(screen.getByRole('button', { name: 'Start without meetings' }))
     const dialog = await screen.findByRole('dialog', { name: 'Start without meetings?' })
     await user.click(within(dialog).getByRole('button', { name: 'Start without meetings' }))
-    await waitFor(() => expect(shell.restart).toHaveBeenCalledOnce(), WAIT)
+    await waitFor(() => expect(shell.restart).toHaveBeenCalledOnce())
   })
 
   it('can cancel a restore that is ready, and then choose again', async () => {

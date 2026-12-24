@@ -34,13 +34,11 @@ function renderApp(hash: string) {
   return { db, user: userEvent.setup() }
 }
 
-const WAIT = { timeout: 4000 }
-
 describe('editing the summary', () => {
   it('keeps the text when it cannot be saved, and gives it up on Escape', async () => {
     const { db, user } = renderApp('#/meetings/1')
-    const summary = await screen.findByRole('region', { name: 'Summary' }, WAIT)
-    await user.click(await within(summary).findByRole('button', { name: 'Edit the summary' }, WAIT))
+    const summary = await screen.findByRole('region', { name: 'Summary' })
+    await user.click(await within(summary).findByRole('button', { name: 'Edit the summary' }))
     // A newer version came meanwhile, as after Redo summary.
     const latest = db.summaries.filter((s) => s.meeting_id === 1).at(-1)
     if (!latest) throw new Error('no summary')
@@ -49,7 +47,7 @@ describe('editing the summary', () => {
     await user.type(editor, ' More.')
     await user.tab()
 
-    expect(await within(summary).findByRole('alert', undefined, WAIT)).toHaveTextContent(/newer version/)
+    expect(await within(summary).findByRole('alert')).toHaveTextContent(/newer version/)
     expect(editor).toHaveValue(`${latest.body_markdown} More.`)
     await user.click(editor)
     await user.keyboard('{Escape}')
@@ -58,20 +56,20 @@ describe('editing the summary', () => {
 
   it('opens the text on a click and saves by itself, as one new version', async () => {
     const { db, user } = renderApp('#/meetings/1')
-    const summary = await screen.findByRole('region', { name: 'Summary' }, WAIT)
+    const summary = await screen.findByRole('region', { name: 'Summary' })
     const before = db.summaries.filter((s) => s.meeting_id === 1).length
-    await user.click(await within(summary).findByText(/went through what is left/, undefined, WAIT))
+    await user.click(await within(summary).findByText(/went through what is left/))
     const editor = within(summary).getByRole('textbox', { name: 'Summary text' })
     expect(within(summary).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
     await user.clear(editor)
     await user.type(editor, 'A shorter summary written by hand.')
 
     // Saved while the field is still open.
-    await waitFor(() => expect(db.summaries.at(-1)?.body_markdown).toBe('A shorter summary written by hand.'), WAIT)
+    await waitFor(() => expect(db.summaries.at(-1)?.body_markdown).toBe('A shorter summary written by hand.'))
     await user.type(editor, ' And more.')
     await user.tab()
 
-    expect(await within(summary).findByText('A shorter summary written by hand. And more.', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(summary).findByText('A shorter summary written by hand. And more.')).toBeInTheDocument()
     await waitFor(() => expect(within(summary).queryByRole('textbox')).not.toBeInTheDocument())
     const versions = db.summaries.filter((s) => s.meeting_id === 1)
     expect(versions).toHaveLength(before + 1)
@@ -80,9 +78,9 @@ describe('editing the summary', () => {
 
   it('opens from the pencil too, and stores nothing when nothing was changed', async () => {
     const { db, user } = renderApp('#/meetings/1')
-    const summary = await screen.findByRole('region', { name: 'Summary' }, WAIT)
+    const summary = await screen.findByRole('region', { name: 'Summary' })
     const before = db.summaries.length
-    await user.click(await within(summary).findByRole('button', { name: 'Edit the summary' }, WAIT))
+    await user.click(await within(summary).findByRole('button', { name: 'Edit the summary' }))
     expect(within(summary).getByRole('textbox', { name: 'Summary text' })).toHaveFocus()
     await user.keyboard('{Escape}')
 
