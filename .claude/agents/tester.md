@@ -14,6 +14,10 @@ Stop only the programs you started yourself.
 scenarios) and against the real service. Prefer the real service, and use the sample data for states that are
 hard to reach. Use Playwright with Chromium, at 1440 and 760 pixels wide, light and dark.
 
+**Let the machine go first.** The tests in `e2e/` click through the app by themselves, and `e2e/README.md` says what
+they cover. Look at the last run on this version, or run them, and spend your time on what they do not cover: what
+is new, what looks odd, and what a person would try that nobody planned.
+
 **Closed issues.** Go through the "Done when" list of each issue you were given, in the running app and not in the
 code.
 
@@ -38,6 +42,7 @@ Tested: version or commit, and how it was run
 Issues: #n works | #n does not: steps, expected, what happened, picture
 Paths: which ones, each fine or with faults
 Faults: 1. steps, expected, what happened, picture; stops the job | annoying | polish
+To automate: a fault the tests in `e2e/` should have caught, and the test that would
 Not tested: what this run could not reach, such as real sound or the installer
 ```
 

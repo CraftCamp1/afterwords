@@ -4,9 +4,13 @@ PortAudio reads the device list once per initialisation and only re-reads it aft
 the process has terminated. So both sources share one PortAudioHost, and reopening after a device
 change terminates it, which also closes the other source's stream; that source then reports a loss
 and reopens a moment later (the recorder pads the gap with silence).
+
+PortAudio is not thread-safe either: starting, opening or ending it in two threads at once ends the whole
+process. Each request for the device list runs in a thread of its own, so lists and sources take turns.
 """
 import ctypes
 import logging
+import threading
 import time
 from collections import deque
 from typing import Any
@@ -27,6 +31,8 @@ _E_RENDER, _E_CAPTURE, _E_MULTIMEDIA = 0, 1, 1
 _CLSID_ENUMERATOR = "{BCDE0395-E52F-467C-8E3D-C4579291692E}"
 _IID_ENUMERATOR = "{A95664D2-9614-4F35-A746-DE8DB63617E6}"
 _PVOID = ctypes.POINTER(ctypes.c_void_p)
+
+_portaudio = threading.Lock()
 
 
 class PortAudioHost:
@@ -78,6 +84,10 @@ class _WasapiSource:
         self._last_data_at = 0.0
 
     def open(self) -> int:
+        with _portaudio:
+            return self._open()
+
+    def _open(self) -> int:
         import pyaudiowpatch
 
         self._refresh_if_stale()
@@ -120,6 +130,10 @@ class _WasapiSource:
         return np.frombuffer(b"".join(chunks), dtype=np.float32).reshape(-1, self._channels)
 
     def close(self) -> None:
+        with _portaudio:
+            self._close()
+
+    def _close(self) -> None:
         stream, self._stream = self._stream, None
         self._lost_since_open = True
         if stream is None or self._generation != self.host.generation:
@@ -184,7 +198,7 @@ def list_devices() -> DeviceList:
     """Names for the settings screen: WASAPI microphones, and WASAPI outputs to capture from."""
     import pyaudiowpatch
 
-    with pyaudiowpatch.PyAudio() as pa:
+    with _portaudio, pyaudiowpatch.PyAudio() as pa:
         return DeviceList(
             mic=[d["name"] for d in _wasapi_devices(pa, inputs=True)],
             system=[d["name"] for d in _wasapi_devices(pa, inputs=False)],

@@ -657,18 +657,6 @@ export function useRemoveSpeakerLabels(id: number) {
   })
 }
 
-/** The token is write-only: the answer is the status, which only says whether one is set. */
-export function useSpeakersToken() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    // The token is the mutation's variables: drop it from the cache as soon as nothing shows it.
-    gcTime: 0,
-    mutationFn: (token: string | null) =>
-      api((c) => (token == null ? c.DELETE('/speakers/token') : c.PUT('/speakers/token', { body: { token } }))),
-    onSuccess: (status) => queryClient.setQueryData(keys.speakers, status),
-  })
-}
-
 export function useLogseqStatus() {
   return useQuery({ queryKey: keys.logseq, queryFn: () => api((c) => c.GET('/logseq')) })
 }
@@ -1063,7 +1051,6 @@ export function useUpdateSettings() {
       queryClient.setQueryData(keys.settings, settings)
       if (ENGINE_SETTINGS.some((key) => key in patch)) invalidateEngines(queryClient)
       if (EXPORT_SETTINGS.some((key) => key in patch)) void queryClient.invalidateQueries({ queryKey: keys.exportFolders })
-      if ('speaker_backend' in patch) void queryClient.invalidateQueries({ queryKey: keys.speakers })
       if ('archive_after_days' in patch || 'delete_after_days' in patch) {
         void queryClient.invalidateQueries({ queryKey: keys.retention })
       }

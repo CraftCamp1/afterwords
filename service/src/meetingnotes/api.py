@@ -25,7 +25,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse
 from pydantic import AwareDatetime, BaseModel, ValidationError
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from meetingnotes import api_models as m
 from meetingnotes import (
@@ -143,6 +143,24 @@ class BearerAuth:
                 await response(scope, receive, send)
                 return
         await self.app(scope, receive, send)
+
+
+class CloseWhenStopping:
+    """Ends each connection with its next answer once the web server is stopping. It closes the
+    connections it knows by itself; one opened in that moment would stay, and the page asks over it
+    every second."""
+
+    def __init__(self, app: ASGIApp, stopping: Callable[[], bool]) -> None:
+        self.app = app
+        self._stopping = stopping
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def last(message: Message) -> None:
+            if message["type"] == "http.response.start" and self._stopping():
+                message = {**message, "headers": [*message.get("headers", []), (b"connection", b"close")]}
+            await send(message)
+
+        await self.app(scope, receive, last if scope["type"] == "http" else send)
 
 
 class Worker(Protocol):
@@ -314,11 +332,6 @@ def _template(t: models.Template) -> m.Template:
             "own": meeting_types.is_own(t),
         }
     )
-
-
-def _speakers_status(deps: Deps) -> m.SpeakersStatus:
-    status = speakers.speakers_status(deps.settings, deps.data_dir)
-    return m.SpeakersStatus.model_validate(asdict(status))
 
 
 def _code_repo(repo: models.Repo) -> m.CodeRepo:
@@ -562,6 +575,8 @@ def _new_app(token: str, allowed_origins: Iterable[str], lifespan: Any) -> FastA
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
             allow_headers=["Authorization", "Content-Type"],
         )
+    # Outermost of all, so that preflight answers and refusals close the connection too.
+    app.add_middleware(CloseWhenStopping, stopping=lambda: _shutting_down(app))
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Any, exc: RequestValidationError) -> JSONResponse:
@@ -892,7 +907,7 @@ def create_app(
         # The worker cannot say it is downloading; the models still missing while it labels or
         # transcribes tell it.
         speaker_download = any(_labelling(j) for j in active) and speakers.download_pending(
-            deps.settings, deps.data_dir
+            deps.data_dir
         )
         speech_missing = (
             any(_transcribing(j) for j in active) and not deps.transcriber.model_presence().present
@@ -2662,7 +2677,8 @@ def create_app(
         """Change one engine's settings. A field the engine does not have is refused (422). A key
         belongs to one address (scheme, host and port): moving the OpenAI-compatible service's address
         deletes the old address's key, and the new one needs its key set again (503 when the
-        credential store fails; nothing is saved then)."""
+        credential store fails; nothing is saved then). The context size then goes back to the standard,
+        unless one is given."""
         allowed = engine_status.SETTING_FIELDS[name]
         changes = body.model_dump()
         wrong = [field for field in changes if field not in allowed]
@@ -2671,7 +2687,8 @@ def create_app(
                 [{"loc": ("body", f), "msg": "This engine has no such setting.", "type": "value_error"}
                  for f in wrong]
             )
-        updates = {allowed[field]: value for field, value in changes.items()}
+        updates = engine_status.setting_updates(name, changes)
+        updates = engine_status.with_context_size(deps.settings, updates)
         if "openai_base_url" in updates:
             try:
                 engine_keys.forget_moved_key(deps.settings, dataclasses.replace(deps.settings, **updates))
@@ -2798,27 +2815,7 @@ def create_app(
     @app.get("/speakers", operation_id="getSpeakersStatus", tags=["settings"])
     def speakers_status() -> m.SpeakersStatus:
         """Whether speaker labelling can run, and why not. Checks this PC only, without the network."""
-        return _speakers_status(deps)
-
-    @app.put("/speakers/token", operation_id="setSpeakersToken", tags=["settings"], responses={503: _PROBLEM})
-    def set_speakers_token(body: m.SpeakersToken) -> m.SpeakersStatus:
-        """Store the Hugging Face read token in the credential store. It is never returned."""
-        try:
-            speakers.save_token(body.token)
-        except speakers.TokenStoreError as exc:
-            raise HTTPException(503, str(exc)) from None
-        return _speakers_status(deps)
-
-    @app.delete(
-        "/speakers/token", operation_id="removeSpeakersToken", tags=["settings"], responses={503: _PROBLEM}
-    )
-    def remove_speakers_token() -> m.SpeakersStatus:
-        """Remove the stored token. Models already downloaded stay and keep working."""
-        try:
-            speakers.remove_token()
-        except speakers.TokenStoreError as exc:
-            raise HTTPException(503, str(exc)) from None
-        return _speakers_status(deps)
+        return m.SpeakersStatus.model_validate(asdict(speakers.speakers_status(deps.data_dir)))
 
     @app.get("/words", operation_id="getWords", tags=["settings"])
     async def get_words() -> m.WordList:
@@ -3738,6 +3735,8 @@ def serve(
             app = create_recovery_app(deps, token, recovery, allowed_origins=allowed_origins)
         else:
             app = create_app(deps, token, allowed_origins=allowed_origins)
+            # Off the start: a locked password store can wait for the person.
+            threading.Thread(target=speakers.remove_old_token, name="old-token", daemon=True).start()
         out = out or sys.stdout
         out.write(json.dumps({"port": sock.getsockname()[1], "token": token}) + "\n")
         out.flush()

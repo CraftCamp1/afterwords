@@ -6882,7 +6882,7 @@
           "settings"
         ],
         "summary": "Update Engine",
-        "description": "Change one engine's settings. A field the engine does not have is refused (422). A key\nbelongs to one address (scheme, host and port): moving the OpenAI-compatible service's address\ndeletes the old address's key, and the new one needs its key set again (503 when the\ncredential store fails; nothing is saved then).",
+        "description": "Change one engine's settings. A field the engine does not have is refused (422). A key\nbelongs to one address (scheme, host and port): moving the OpenAI-compatible service's address\ndeletes the old address's key, and the new one needs its key set again (503 when the\ncredential store fails; nothing is saved then). The context size then goes back to the standard,\nunless one is given.",
         "operationId": "updateEngine",
         "parameters": [
           {
@@ -7505,118 +7505,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/speakers/token": {
-      "put": {
-        "tags": [
-          "settings"
-        ],
-        "summary": "Set Speakers Token",
-        "description": "Store the Hugging Face read token in the credential store. It is never returned.",
-        "operationId": "setSpeakersToken",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SpeakersToken"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeakersStatus"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "settings"
-        ],
-        "summary": "Remove Speakers Token",
-        "description": "Remove the stored token. Models already downloaded stay and keep working.",
-        "operationId": "removeSpeakersToken",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeakersStatus"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -13121,6 +13009,12 @@
             "minimum": 4096.0,
             "title": "Context Tokens",
             "description": "openai and ollama"
+          },
+          "declined_model": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Declined Model",
+            "description": "claude_api only: the offered model that is not to be offered again"
           }
         },
         "additionalProperties": false,
@@ -13304,6 +13198,17 @@
             ],
             "title": "Included",
             "description": "False: this app does not include the engine, so it cannot be set up here"
+          },
+          "offer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelOffer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A newer model at the same price per token, for the person to take (model) or refuse (declined_model); null when there is none, it was refused, or the engine cannot be used"
           }
         },
         "type": "object",
@@ -14850,6 +14755,31 @@
           "name"
         ],
         "title": "MentionedLabel"
+      },
+      "ModelOffer": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "The newer model, as the value for the engine's model setting"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "current_name": {
+            "type": "string",
+            "title": "Current Name",
+            "description": "The name of the model in use"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "name",
+          "current_name"
+        ],
+        "title": "ModelOffer"
       },
       "ModelUsage": {
         "properties": {
@@ -17018,15 +16948,6 @@
             "title": "Code Tab",
             "description": "Show the Code tab on meetings while a code folder is linked"
           },
-          "speaker_backend": {
-            "type": "string",
-            "enum": [
-              "sherpa-onnx",
-              "pyannote"
-            ],
-            "title": "Speaker Backend",
-            "description": "sherpa-onnx: built in, no account (the default); pyannote: needs the speakers extra and a Hugging Face token"
-          },
           "audio_retention_hours": {
             "type": "integer",
             "title": "Audio Retention Hours"
@@ -17064,18 +16985,10 @@
             "type": "string",
             "title": "Default Language"
           },
-          "transcriber": {
-            "type": "string",
-            "enum": [
-              "openvino",
-              "faster-whisper"
-            ],
-            "title": "Transcriber"
-          },
           "live_transcript": {
             "type": "boolean",
             "title": "Live Transcript",
-            "description": "Transcribe a recording while it runs, as far as this PC keeps up (openvino only)"
+            "description": "Transcribe a recording while it runs, as far as this PC keeps up"
           },
           "openvino_model": {
             "type": "string",
@@ -17088,29 +17001,6 @@
           "openvino_device": {
             "type": "string",
             "title": "Openvino Device"
-          },
-          "whisper_model": {
-            "type": "string",
-            "title": "Whisper Model"
-          },
-          "whisper_detect_model": {
-            "type": "string",
-            "title": "Whisper Detect Model"
-          },
-          "whisper_models_by_language": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object",
-            "title": "Whisper Models By Language"
-          },
-          "whisper_compute_type": {
-            "type": "string",
-            "title": "Whisper Compute Type"
-          },
-          "whisper_batch_size": {
-            "type": "integer",
-            "title": "Whisper Batch Size"
           },
           "ollama_url": {
             "type": "string",
@@ -17161,20 +17051,13 @@
           "label_speakers_default",
           "speaker_labels_max_minutes",
           "code_tab",
-          "speaker_backend",
           "audio_retention_hours",
           "stop_after_silence_min",
           "default_language",
-          "transcriber",
           "live_transcript",
           "openvino_model",
           "openvino_model_revision",
           "openvino_device",
-          "whisper_model",
-          "whisper_detect_model",
-          "whisper_models_by_language",
-          "whisper_compute_type",
-          "whisper_batch_size",
           "ollama_url",
           "ollama_model",
           "mic_device",
@@ -17215,14 +17098,6 @@
           "code_tab": {
             "type": "boolean",
             "title": "Code Tab"
-          },
-          "speaker_backend": {
-            "type": "string",
-            "enum": [
-              "sherpa-onnx",
-              "pyannote"
-            ],
-            "title": "Speaker Backend"
           },
           "audio_retention_hours": {
             "type": "integer",
@@ -17267,14 +17142,6 @@
             "pattern": "^[a-z]{2,3}$",
             "title": "Default Language"
           },
-          "transcriber": {
-            "type": "string",
-            "enum": [
-              "openvino",
-              "faster-whisper"
-            ],
-            "title": "Transcriber"
-          },
           "live_transcript": {
             "type": "boolean",
             "title": "Live Transcript"
@@ -17294,51 +17161,6 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9.:,_()-]{0,60}$",
             "title": "Openvino Device"
-          },
-          "whisper_model": {
-            "type": "string",
-            "maxLength": 300,
-            "minLength": 1,
-            "title": "Whisper Model"
-          },
-          "whisper_detect_model": {
-            "type": "string",
-            "maxLength": 300,
-            "title": "Whisper Detect Model"
-          },
-          "whisper_models_by_language": {
-            "patternProperties": {
-              "^[a-z]{2,3}$": {
-                "type": "string",
-                "maxLength": 300,
-                "minLength": 1
-              }
-            },
-            "type": "object",
-            "maxProperties": 20,
-            "title": "Whisper Models By Language"
-          },
-          "whisper_compute_type": {
-            "type": "string",
-            "enum": [
-              "default",
-              "auto",
-              "int8",
-              "int8_float32",
-              "int8_float16",
-              "int8_bfloat16",
-              "int16",
-              "float16",
-              "bfloat16",
-              "float32"
-            ],
-            "title": "Whisper Compute Type"
-          },
-          "whisper_batch_size": {
-            "type": "integer",
-            "maximum": 64.0,
-            "minimum": 1.0,
-            "title": "Whisper Batch Size"
           },
           "ollama_url": {
             "type": "string",
@@ -17758,34 +17580,16 @@
           "installed": {
             "type": "boolean",
             "title": "Installed",
-            "description": "What the backend needs is installed (pyannote: the speakers extra)"
-          },
-          "token_set": {
-            "type": "boolean",
-            "title": "Token Set",
-            "description": "A Hugging Face token is stored; the token itself is never shown"
+            "description": "The labelling library is installed"
           },
           "models_present": {
             "type": "boolean",
             "title": "Models Present",
-            "description": "The backend's models are on this PC, so no network is needed"
+            "description": "The models are on this PC, so no network is needed"
           },
           "model": {
             "type": "string",
             "title": "Model"
-          },
-          "model_pages": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Model Pages",
-            "description": "Pages whose terms the Hugging Face account must accept"
-          },
-          "token_page": {
-            "type": "string",
-            "title": "Token Page",
-            "description": "Where to create a read token"
           },
           "note": {
             "anyOf": [
@@ -17798,20 +17602,11 @@
             ],
             "title": "Note"
           },
-          "backend": {
-            "type": "string",
-            "enum": [
-              "sherpa-onnx",
-              "pyannote"
-            ],
-            "title": "Backend",
-            "description": "The backend these fields describe (speaker_backend)"
-          },
           "download_bytes": {
             "type": "integer",
             "minimum": 0.0,
             "title": "Download Bytes",
-            "description": "sherpa-onnx: bytes the next labelling downloads once from GitHub before it starts; 0 when the models are on this PC. Always 0 for pyannote"
+            "description": "Bytes the next labelling downloads once from GitHub before it starts; 0 when the models are on this PC"
           }
         },
         "type": "object",
@@ -17819,33 +17614,12 @@
           "usable",
           "reason",
           "installed",
-          "token_set",
           "models_present",
           "model",
-          "model_pages",
-          "token_page",
           "note",
-          "backend",
           "download_bytes"
         ],
         "title": "SpeakersStatus"
-      },
-      "SpeakersToken": {
-        "properties": {
-          "token": {
-            "type": "string",
-            "maxLength": 300,
-            "minLength": 1,
-            "title": "Token",
-            "description": "Write-only: stored in the credential store and never returned"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "token"
-        ],
-        "title": "SpeakersToken"
       },
       "SpeechDevice": {
         "properties": {
@@ -17906,7 +17680,7 @@
           "present": {
             "type": "boolean",
             "title": "Present",
-            "description": "The speech model is on this PC, so transcription needs no network. Also true when it is not checked: the faster-whisper transcriber, a model folder, the openvino extra not installed"
+            "description": "The speech model is on this PC, so transcription needs no network. Also true when it is not checked: a model folder, the openvino extra not installed"
           },
           "download_bytes": {
             "anyOf": [
