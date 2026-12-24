@@ -21,6 +21,10 @@ The same with `--slips`, where the two tracks slip against each other twice:
 | Words of the others written as the person's | 286 | 14 |
 | The person's words wrong while both talk | 51.2 % | 15.3 % |
 
+The first column depends much on where the slips fall. Other slips gave 102 words and 18.8 %, and one device,
+where the model wrote the same words again and again, gave 71 of the 286. The second column had 13 and 17.7 %
+with the other slips.
+
 Most devices leave nothing of the others. The rest have a loudspeaker that distorts, or a delay that
 changes all the time. A person much quieter than the loudspeakers loses more words.
 
