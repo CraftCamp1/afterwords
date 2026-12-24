@@ -78,9 +78,10 @@
   flex: none;
 }
 
-/* On a line of its own when little more than the first letters would fit beside a full date. */
+/* On a line of its own when it does not fit beside the time, and cut only when it does not fit there either. */
 .meta > .tags {
-  flex: 1 1 80px;
+  flex: 0 1 auto;
+  max-width: 100%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
