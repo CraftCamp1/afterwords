@@ -12,35 +12,27 @@ const LIVE_SHOWN = 0.3
 const LIVE_BEHIND_S = 60
 
 const BOTH: Track[] = ['mic', 'system']
-interface Expected {
-  /** The tracks that have text while the meeting still goes on, unless the computer is too slow for it. */
-  live: Track[]
-  /** The microphone hears the others too, and the app writes them there as "me": a fault (#155). */
-  echo?: true
-}
-const SCENES: Record<string, Expected> = {
-  call: { live: BOTH },
+/** Each scene, with the tracks that have text while the meeting still goes on, unless the computer is too slow for it. */
+const SCENES: Record<string, Track[]> = {
+  call: BOTH,
   // The app waits two minutes before it decides how much louder a quiet microphone has to be.
-  'quiet-microphone': { live: ['system'] },
-  'one-room': { live: BOTH },
+  'quiet-microphone': ['system'],
+  'one-room': BOTH,
   // Half a minute of speech is over before the first text comes.
-  norwegian: { live: [] },
-  'mostly-listening': { live: ['system'], echo: true },
-  loudspeakers: { live: BOTH, echo: true },
-  'both-at-once': { live: BOTH, echo: true },
+  norwegian: [],
+  // The microphone hears the others too in these three.
+  'mostly-listening': ['system'],
+  loudspeakers: BOTH,
+  'both-at-once': BOTH,
 }
 
-for (const [name, { live: tracks, echo }] of Object.entries(SCENES))
+for (const [name, tracks] of Object.entries(SCENES))
   test(name, async ({ app, sound }) => {
     const { people, live, liveState, slow, wrongBy, ...heard } = await recordScene(app, sound, name)
     for (const track of BOTH) {
       const { lost, added, missing, twice } = heard[track]
       expect.soft(lost, `lost on ${track}`).toBeLessThan(WORDS)
       expect.soft(missing, `lines missing on ${track}`).toEqual([])
-      if (echo && track === 'mic') {
-        expect.soft(added, '#155 looks repaired for this scene: take its "echo" away').toBeGreaterThan(WORDS)
-        continue
-      }
       expect.soft(added, `added on ${track}`).toBeLessThan(WORDS)
       expect.soft(twice, `lines written twice on ${track}`).toEqual([])
     }
