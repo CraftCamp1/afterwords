@@ -1,0 +1,130 @@
+"""The seams between the pipeline and the heavy parts, so each can be swapped or faked in tests."""
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol, runtime_checkable
+
+import numpy as np
+
+from meetingnotes.core.prices import CallUsage
+from meetingnotes.models import Segment, Track
+
+Progress = Callable[[float], None]
+
+
+@dataclass(frozen=True)
+class TrackTranscript:
+    track: Track
+    language: str
+    segments: list[Segment]
+
+
+@dataclass(frozen=True)
+class ModelPresence:
+    present: bool
+    # Bytes the first use downloads when the model is not here; None when the size is not known.
+    download_bytes: int | None = 0
+
+
+class Transcriber(Protocol):
+    def model_presence(self) -> ModelPresence:
+        """Whether the speech model is on this PC. Reads only this PC; what it cannot check counts as
+        present."""
+        ...
+
+    def download_model(self, on_progress: Progress | None = None) -> None:
+        """Fetches a speech model that model_presence says is missing. Raises
+        TranscriberUnavailableError with a sentence for the person when it cannot."""
+        ...
+
+    def prepare(self, on_progress: Progress | None = None) -> None:
+        """Gets ready for the step's tracks. The speech model is fetched when speech first needs it; that
+        download reports its own progress, then progress starts again from 0."""
+        ...
+
+    def detect_meeting_language(self, paths: list[Path]) -> str: ...
+
+    def transcribe(
+        self,
+        audio_path: Path,
+        track: Track,
+        *,
+        language: str | None = None,
+        hotwords: list[str] | None = None,
+        on_progress: Progress | None = None,
+    ) -> TrackTranscript: ...
+
+
+@dataclass(frozen=True)
+class LivePiece:
+    """The first finished stretch of a track that is still being recorded. Times count from the start of
+    the audio given."""
+
+    segments: list[Segment]
+    # How far the audio is done with, speech or silence.
+    seconds: float
+    # False when only silence was passed over.
+    transcribed: bool
+
+
+@runtime_checkable
+class LiveTranscriber(Protocol):
+    """A transcriber that can also follow a recording while it runs. Its transcribe() takes start_s: what
+    came before it is left out, and times still count from the start of the track."""
+
+    def model_presence(self) -> ModelPresence: ...
+
+    def live_language(self, tracks: list[tuple[np.ndarray, float]], speech_s: float) -> str | None:
+        """The language heard across the tracks, each with its gain (see transcribe_next). None with less
+        than speech_s of speech, or none."""
+        ...
+
+    def transcribe_next(
+        self,
+        audio: np.ndarray,
+        track: Track,
+        *,
+        language: str,
+        hotwords: list[str] | None = None,
+        gain: float = 1.0,
+    ) -> LivePiece:
+        """gain: how much to raise the audio to find speech in it. The caller knows the whole track; a
+        piece without speech says nothing about how quiet the track is."""
+        ...
+
+
+@dataclass(frozen=True)
+class SpeakerTurn:
+    """A stretch of audio where one speaker talks. label is the diarizer's own name for the speaker."""
+
+    start_ms: int
+    end_ms: int
+    label: str
+
+
+class Diarizer(Protocol):
+    """Finds who spoke when in one 16 kHz mono track. Runs on this PC; nothing is sent anywhere.
+    Progress starts again from 0 once when the models were downloaded first."""
+
+    def diarize(
+        self, audio_path: Path, *, on_progress: Progress | None = None, speakers: int | None = None
+    ) -> list[SpeakerTurn]:
+        """speakers: how many voices to find; None finds the number too."""
+        ...
+
+
+class SummaryEngine(Protocol):
+    """A text-in, text-out model. It gets no tools: transcripts and code are untrusted text."""
+
+    name: str
+    model: str
+    is_local: bool
+    max_input_chars: int
+    # Told what each answer used, also one that is then refused as cut off or empty: it is paid for too.
+    on_usage: Callable[[CallUsage], None] | None
+
+    def input_limit(self, max_output_tokens: int | None = None) -> int:
+        """The input that fits with room for an answer of max_output_tokens (None: the usual room)."""
+        ...
+
+    def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str: ...

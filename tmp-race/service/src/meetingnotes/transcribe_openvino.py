@@ -1,0 +1,805 @@
+"""Local transcription with an OpenVINO Whisper model. Only speech found by voice detection reaches it."""
+import inspect
+import logging
+import os
+import re
+import threading
+import zlib
+from collections.abc import Callable, Iterator
+from dataclasses import replace
+from itertools import zip_longest
+from pathlib import Path
+from typing import Any, NamedTuple
+
+import numpy as np
+
+from meetingnotes.config import ENV_PLAIN_CPU, Settings
+from meetingnotes.core.language import normalize_language
+from meetingnotes.core.speech_level import quiet_gain
+from meetingnotes.core.speech_timestamps import SpeechOptions, speech_timestamps
+from meetingnotes.core.speech_windows import MAX_GAP_S, MAX_WINDOW_S, Region, map_chunks, plan_windows
+from meetingnotes.models import Segment, Track
+from meetingnotes.ports import LivePiece, ModelPresence, Progress, TrackTranscript
+from meetingnotes.silero import speech_probabilities
+from meetingnotes.transcribe import (
+    SAMPLE_RATE,
+    TranscriberUnavailableError,
+    collect_segments,
+    empty_transcript,
+    is_silent,
+    load_audio,
+    openvino_missing,
+    unique_words,
+)
+
+log = logging.getLogger(__name__)
+
+FALLBACK_DEVICE = "CPU"
+# How much of a recording is looked through for speech before the model's first download.
+EARLY_SPEECH_S = 120.0
+# Language is detected from up to this many windows of speech per track. Each costs a full pass of the
+# model (about 17 s on a processor with 4 cores), so it ends once two of them agree.
+DETECT_WINDOWS = 3
+AGREEING_VOTES = 2
+# Two short greetings are not enough to agree on.
+AGREEING_SPEECH_S = 15.0
+# Pauses shorter than this stay inside a region, so a region ends only at a real pause.
+MIN_SILENCE_MS = 2000
+SPEECH_PAD_MS = 400
+# While recording: speech without a pause is written once there is this much of it, and this much
+# silence is kept before what comes next, as a word may have begun in it.
+LIVE_CUT_S = 25.0
+LIVE_TAIL_S = 2.0
+# The word list goes in front of every window and shares the model's 448 tokens with the text:
+# at about 380 the text was cut short, at about 440 the pipeline refuses the call.
+HOTWORD_TOKENS = 150
+# Whisper's own threshold for text that is one phrase repeated in a loop.
+MAX_COMPRESSION_RATIO = 2.4
+# A window longer than the model's 30 s is decoded in passes; each moves on at its last full segment,
+# about 25 s of meeting speech. The streamer is called once per pass, without timestamps.
+PASS_ADVANCE_S = 25.0
+MODEL_FILES = (
+    "openvino_encoder_model.xml",
+    "openvino_encoder_model.bin",
+    "openvino_decoder_model.xml",
+    "openvino_decoder_model.bin",
+    "openvino_tokenizer.xml",
+    "openvino_tokenizer.bin",
+    "openvino_detokenizer.xml",
+    "openvino_detokenizer.bin",
+    "config.json",
+    "generation_config.json",
+    "preprocessor_config.json",
+)
+_REPO_ID = re.compile(r"[\w-][\w.-]*/[\w.-]+")
+
+# Size of the default model at its pinned revision (openvino_model_revision), all files: said before
+# the first download, which only then lists the files with their sizes.
+DEFAULT_MODEL_BYTES = 828_096_445
+# snapshot_download's bars of the bytes written to disk and of the bytes received. The received ones
+# move first: a file is put together on disk only once its first parts are here.
+WRITTEN_BAR = "huggingface_hub.snapshot_download"
+RECEIVED_BAR = "huggingface_hub.snapshot_download.transfer"
+# Received bytes alone never look finished: they can be more than the files hold.
+RECEIVED_MAX = 0.99
+OFFLINE = (
+    "The speech model is not on this PC yet, and downloads from Hugging Face are turned off on this PC "
+    "by the HF_HUB_OFFLINE setting. Remove that setting (or set it to 0), then retry."
+)
+# Models seen complete in the cache, by repo id and revision: live-state polls check only until then.
+_present: set[tuple[str, str | None]] = set()
+_check_failed = False
+
+PipelineFactory = Callable[[str, str, dict[str, str]], Any]
+SpeechDetector = Callable[[np.ndarray], list[Region]]
+FileKey = tuple[str, int, int]
+ModelResolver = Callable[[str, str, Progress | None], str]
+
+
+class RawSegment(NamedTuple):
+    start: float
+    end: float
+    text: str
+
+
+class OpenVinoTranscriber:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        cache_dir: Path | None = None,
+        pipeline_factory: PipelineFactory | None = None,
+        speech_regions: SpeechDetector | None = None,
+        resolve_model: ModelResolver | None = None,
+    ) -> None:
+        self._settings = settings
+        self._cache_dir = cache_dir
+        self._pipeline_factory = pipeline_factory or _default_pipeline_factory
+        self._speech_regions = speech_regions or silero_regions
+        self._resolve_model = resolve_model or resolve_model_path
+        self._lock = threading.RLock()
+        self._model_path: str | None = None
+        self._pipe: Any = None
+        self._fell_back = False
+        self._warned: set[str] = set()
+        # Speech found while detecting the language, for the transcription of the same files after it.
+        self._found: dict[FileKey, list[Region]] = {}
+        self._streaming = True
+        self._download_progress: Progress | None = None
+        self.device: str | None = None
+
+    def model_presence(self) -> ModelPresence:
+        return model_presence(self._settings)
+
+    def download_model(self, on_progress: Progress | None = None) -> None:
+        """Fetches the speech model now when it is not on this PC, instead of at the first transcription."""
+        resolve_model_path(self._settings.openvino_model, self._settings.openvino_model_revision, on_progress)
+
+    def prepare(self, on_progress: Progress | None = None) -> None:
+        # The model is fetched only once speech needs it, so a silent meeting needs no download.
+        with self._lock:
+            self._download_progress = on_progress
+
+    def detect_meeting_language(self, paths: list[Path]) -> str:
+        """The language with the most detected speech across the tracks."""
+        self._start_call()
+        self._found.clear()
+        heard: list[list[tuple[np.ndarray, float]]] = []
+        for path in paths:
+            audio = load_audio(path)
+            if is_silent(audio):
+                continue
+            windows = self._found[file_key(path)] = self._windows(audio)
+            heard.append(detection_samples(audio, windows))
+        votes = self._votes(in_turn(heard))
+        language = max(votes, key=lambda k: votes[k]) if votes else self._settings.default_language
+        log.info("meeting language %s from %d tracks", language, len(paths))
+        return language
+
+    def transcribe(
+        self,
+        audio_path: Path,
+        track: Track,
+        *,
+        language: str | None = None,
+        hotwords: list[str] | None = None,
+        on_progress: Progress | None = None,
+        start_s: float = 0.0,
+    ) -> TrackTranscript:
+        self._start_call()
+        whole = load_audio(audio_path)
+        audio = whole[round(start_s * SAMPLE_RATE) :]
+        fallback = normalize_language(language) if language else self._settings.default_language
+        if is_silent(audio):
+            return empty_transcript(track, fallback, on_progress)
+        windows = self._found.pop(file_key(audio_path), None)
+        if start_s:
+            # How quiet the track is shows in all of it: the rest may be only a pause at the end.
+            windows = self._raised_windows(audio, quiet_gain(whole))
+        elif windows is None:
+            windows = self._windows(audio)
+        if language is None:
+            votes = self._votes(detection_samples(audio, windows))
+            language = max(votes, key=lambda k: votes[k]) if votes else fallback
+        language = normalize_language(language)
+        if not windows:
+            return empty_transcript(track, language, on_progress)
+
+        duration = len(audio) / SAMPLE_RATE
+        report = rising(on_progress) if on_progress else None
+        at_position = (lambda seconds: report(seconds / duration)) if report else None
+        raw = self._run(audio, windows, language, hotwords or [], at_position)
+        segments = moved(collect_segments(raw, track, duration, report), round(start_s * 1000))
+        log.info(
+            "transcribed track %s: %d segments in %d windows, language %s",
+            track,
+            len(segments),
+            len(windows),
+            language,
+        )
+        return TrackTranscript(track=track, language=language, segments=segments)
+
+    def live_language(self, tracks: list[tuple[np.ndarray, float]], speech_s: float) -> str | None:
+        heard = [
+            detection_samples(audio, self._raised_windows(audio, gain))
+            for audio, gain in tracks
+            if not is_silent(audio)
+        ]
+        samples = in_turn(heard)
+        if not samples or sum(seconds for _, seconds in samples) < speech_s:
+            return None
+        votes = self._votes(samples)
+        return max(votes, key=lambda k: votes[k]) if votes else None
+
+    def transcribe_next(
+        self,
+        audio: np.ndarray,
+        track: Track,
+        *,
+        language: str,
+        hotwords: list[str] | None = None,
+        gain: float = 1.0,
+    ) -> LivePiece:
+        """The first stretch of speech that has ended, or, when somebody talks on, its first lines: the
+        last line is left for the next call, since a cut may have fallen inside it. That is also how
+        the model itself moves on through long audio, so the text is the same as afterwards."""
+        duration = len(audio) / SAMPLE_RATE
+        windows = [] if is_silent(audio) else self._raised_windows(audio, gain)
+        if not windows:
+            return LivePiece([], max(0.0, duration - LIVE_TAIL_S), transcribed=False)
+        start, end = windows[0]
+        talks_on = end - start > MAX_WINDOW_S
+        # Speech that follows within the gap would have joined this window.
+        ended = len(windows) > 1 or duration - end >= MAX_GAP_S
+        if not talks_on and not ended and end - start < LIVE_CUT_S:
+            return LivePiece([], max(0.0, start - LIVE_TAIL_S), transcribed=False)
+        end = min(end, start + MAX_WINDOW_S)
+        raw = list(self._run(audio, [(start, end)], normalize_language(language), hotwords or []))
+        if (talks_on or not ended) and len(raw) > 1 and raw[-1].start > start:
+            end = raw[-1].start
+            raw = raw[:-1]
+        return LivePiece(collect_segments(raw, track, duration, None), end, transcribed=True)
+
+    def _raised_windows(self, audio: np.ndarray, gain: float) -> list[Region]:
+        regions = self._speech_regions(audio)
+        if gain > 1.0:
+            # Only voice detection hears the raised copy; the model levels its input itself. What was
+            # found at the recorded level always stays.
+            regions = regions + self._speech_regions(np.clip(audio * np.float32(gain), -1.0, 1.0))
+        return plan_windows(regions, len(audio) / SAMPLE_RATE)
+
+    def _start_call(self) -> None:
+        with self._lock:
+            self._warned.clear()
+            self._streaming = True
+            if self._fell_back:
+                # A device that failed during the last call gets another chance.
+                self._pipe, self.device, self._fell_back = None, None, False
+
+    def _windows(self, audio: np.ndarray) -> list[Region]:
+        self._fetch_model_early(audio)
+        duration = len(audio) / SAMPLE_RATE
+        gain = quiet_gain(audio)
+        if gain > 1.0:
+            log.info("quiet track: raised %.0f times to find the speech", gain)
+        windows = self._raised_windows(audio, gain)
+        log.info("speech windows: %.0f s of %.0f s", sum(e - s for s, e in windows), duration)
+        return windows
+
+    def _votes(self, samples: list[tuple[np.ndarray, float]]) -> dict[str, float]:
+        votes: dict[str, float] = {}
+        counted = 0
+        for audio, seconds in samples:
+            # The language token comes before any text, so one new token is enough.
+            answer = self._generate(audio, {"task": "transcribe", "max_new_tokens": 1})
+            language = language_code(answer.language)
+            if language:
+                counted += 1
+                votes[language] = votes.get(language, 0.0) + seconds
+            if len(votes) == 1 and counted >= AGREEING_VOTES and sum(votes.values()) >= AGREEING_SPEECH_S:
+                break
+        return votes
+
+    def _run(
+        self,
+        audio: np.ndarray,
+        windows: list[Region],
+        language: str,
+        words: list[str],
+        at_position: Callable[[float], None] | None = None,
+    ) -> Iterator[RawSegment]:
+        kwargs: dict[str, Any] = {
+            "language": f"<|{language}|>",
+            "task": "transcribe",
+            "return_timestamps": True,
+        }
+        hotwords = self._hotwords(words)
+        if hotwords:
+            # The pipeline refuses hotwords=None.
+            kwargs["hotwords"] = hotwords
+        for window in windows:
+            # A window of one pass is reported by its chunks; only longer ones need the streamer.
+            long = window[1] - window[0] > MAX_WINDOW_S
+            passes = PassCounter(window, at_position) if at_position and long else None
+            chunks = self._window_chunks(window_audio(audio, window), kwargs, passes)
+            spans = map_chunks([(c.start_ts, c.end_ts) for c in chunks], window)
+            for chunk, (start, end) in zip(chunks, spans, strict=True):
+                yield RawSegment(start, end, chunk.text)
+
+    def _window_chunks(
+        self, audio: np.ndarray, kwargs: dict[str, Any], passes: "PassCounter | None" = None
+    ) -> list[Any]:
+        chunks = self._generate(audio, kwargs, passes).chunks or []
+        if "hotwords" in kwargs and any(is_repetitive(c.text) for c in chunks):
+            # The model can get stuck repeating a listed word until the token limit.
+            self._warn_once(
+                "loop", "openvino text repeated in a loop with the word list, window redone without it"
+            )
+            without = {k: v for k, v in kwargs.items() if k != "hotwords"}
+            chunks = self._generate(audio, without, passes).chunks or []
+        return chunks
+
+    def _hotwords(self, words: list[str]) -> str | None:
+        words = unique_words(words)
+        if not words:
+            return None
+        with self._lock:
+            tokenizer = self._pipeline().get_tokenizer()
+            kept: list[str] = []
+            for word in words:
+                if token_count(tokenizer, ", ".join([*kept, word])) > HOTWORD_TOKENS:
+                    break
+                kept.append(word)
+        if len(kept) < len(words):
+            log.info("hotwords: kept %d of %d (token limit)", len(kept), len(words))
+        return ", ".join(kept) or None
+
+    def _generate(
+        self, audio: np.ndarray, kwargs: dict[str, Any], passes: "PassCounter | None" = None
+    ) -> Any:
+        with self._lock:
+            pipe = self._pipeline()
+            if passes is not None and self._streaming:
+                passes.restart()
+                try:
+                    result = pipe.generate(audio, streamer=passes, **kwargs)
+                except Exception as exc:
+                    passes.raise_error()
+                    # The pipeline documents its streamer for short audio only; a version that refuses
+                    # it must not cost the transcript, so the same call goes on below without one.
+                    self._streaming = False
+                    self._warn_once(
+                        "streamer",
+                        "openvino failed with progress reporting (%s), going on without it",
+                        type(exc).__name__,
+                    )
+                else:
+                    passes.raise_error()
+                    return result
+            try:
+                return pipe.generate(audio, **kwargs)
+            except Exception as exc:
+                error = exc
+            if "hotwords" in kwargs:
+                # Dropped for the rest of the track: a list the model refuses fails every window.
+                del kwargs["hotwords"]
+                self._warn_once(
+                    "hotwords",
+                    "openvino failed with the word list (%s), going on without it",
+                    type(error).__name__,
+                )
+                try:
+                    return pipe.generate(audio, **kwargs)
+                except Exception as exc:
+                    error = exc
+            return self._retry_on_cpu(audio, kwargs, error)
+
+    def _retry_on_cpu(self, audio: np.ndarray, kwargs: dict[str, Any], error: Exception) -> Any:
+        failed = self.device
+        # A pipeline that failed during a run (driver reset, out of memory) is not used again.
+        self._pipe = None
+        if failed is None or failed.upper() == FALLBACK_DEVICE:
+            raise error
+        log.warning(
+            "openvino run on %s failed (%s), window again on %s",
+            failed,
+            type(error).__name__,
+            FALLBACK_DEVICE,
+        )
+        assert self._model_path is not None
+        self._pipe = self._load(self._model_path, FALLBACK_DEVICE)
+        self.device, self._fell_back = FALLBACK_DEVICE, True
+        try:
+            return self._pipe.generate(audio, **kwargs)
+        except Exception:
+            self._pipe = None
+            raise
+
+    def _warn_once(self, key: str, message: str, *args: Any) -> None:
+        if key not in self._warned:
+            self._warned.add(key)
+            log.warning(message, *args)
+
+    def _pipeline(self) -> Any:
+        with self._lock:
+            if self._pipe is None:
+                self._pipe, self.device = self._compile(self._fetch_model())
+            return self._pipe
+
+    def _fetch_model_early(self, audio: np.ndarray) -> None:
+        """Voice detection takes a while on a long recording. When the model still has to be downloaded
+        and the start already has speech in it, the download comes first, so it is seen to move."""
+        if self._model_path is None and not self.model_presence().present:
+            if self._speech_regions(audio[: round(EARLY_SPEECH_S * SAMPLE_RATE)]):
+                self._fetch_model()
+
+    def _fetch_model(self) -> str:
+        with self._lock:
+            if self._model_path is None:
+                self._model_path = self._resolve_model(
+                    self._settings.openvino_model,
+                    self._settings.openvino_model_revision,
+                    self._download_progress,
+                )
+                self._download_progress = None
+            return self._model_path
+
+    def _load(self, path: str, device: str) -> Any:
+        properties = {}
+        if self._cache_dir is not None:
+            # Compiled-model cache: later GPU loads take about 1 s instead of 4 s.
+            self._cache_dir.mkdir(parents=True, exist_ok=True)
+            properties["CACHE_DIR"] = str(self._cache_dir)
+        if device.upper() == FALLBACK_DEVICE and os.environ.get(ENV_PLAIN_CPU):
+            # Slower on some processors, so only after a crash: without the newest instructions (BF16, FP16).
+            properties["INFERENCE_PRECISION_HINT"] = "f32"
+        return self._pipeline_factory(path, device, properties)
+
+    def _compile(self, path: str) -> tuple[Any, str]:
+        device = self._settings.openvino_device.strip() or FALLBACK_DEVICE
+        log.info("loading openvino speech model on %s", device)
+        try:
+            return self._load(path, device), device
+        except TranscriberUnavailableError:
+            raise
+        except Exception as exc:
+            if device.upper() == FALLBACK_DEVICE:
+                raise
+            log.warning(
+                "openvino model could not be loaded on %s (%s), using %s",
+                device,
+                type(exc).__name__,
+                FALLBACK_DEVICE,
+            )
+        return self._load(path, FALLBACK_DEVICE), FALLBACK_DEVICE
+
+
+class PassCounter:
+    """The pipeline's streamer for one long window: each call means one more pass decoded, so the
+    track position moves on. Errors from reporting are kept for after the call, since raising inside
+    the pipeline would look like a device failure; the answer True ends the call at once."""
+
+    def __init__(self, window: Region, at_position: Callable[[float], None]) -> None:
+        self._window = window
+        self._at_position = at_position
+        self._passes = 0
+        self._error: Exception | None = None
+
+    def restart(self) -> None:
+        self._passes = 0
+
+    def __call__(self, _text: str) -> bool:
+        if self._error is not None:
+            return True
+        self._passes += 1
+        start, end = self._window
+        try:
+            self._at_position(min(start + self._passes * PASS_ADVANCE_S, end))
+        except Exception as exc:
+            self._error = exc
+        return self._error is not None
+
+    def raise_error(self) -> None:
+        if self._error is not None:
+            error, self._error = self._error, None
+            raise error
+
+
+def rising(on_progress: Progress) -> Progress:
+    """Passes on only values above the last one, so two sources of progress never step back."""
+    done = 0.0
+
+    def report(fraction: float) -> None:
+        nonlocal done
+        if fraction > done:
+            done = fraction
+            on_progress(fraction)
+
+    return report
+
+
+def file_key(path: Path) -> FileKey:
+    stat = Path(path).stat()
+    return str(path), stat.st_mtime_ns, stat.st_size
+
+
+def detection_samples(audio: np.ndarray, windows: list[Region]) -> list[tuple[np.ndarray, float]]:
+    """The audio of the first windows and how long each window is, to detect the language from."""
+    # Longer audio with one new token never finishes: the pipeline cannot move past its first 30 s.
+    most = round(MAX_WINDOW_S * SAMPLE_RATE)
+    return [(window_audio(audio, w)[:most], w[1] - w[0]) for w in windows[:DETECT_WINDOWS]]
+
+
+def in_turn(heard: list[list[tuple[np.ndarray, float]]]) -> list[tuple[np.ndarray, float]]:
+    """The tracks' samples in turn, so that both are heard before detection can end early."""
+    return [sample for turn in zip_longest(*heard) for sample in turn if sample]
+
+
+def moved(segments: list[Segment], by_ms: int) -> list[Segment]:
+    if not by_ms:
+        return segments
+    return [replace(s, start_ms=s.start_ms + by_ms, end_ms=s.end_ms + by_ms) for s in segments]
+
+
+def window_audio(audio: np.ndarray, window: Region) -> np.ndarray:
+    return audio[round(window[0] * SAMPLE_RATE) : round(window[1] * SAMPLE_RATE)]
+
+
+def language_code(raw: str | None) -> str:
+    """OpenVINO reports "no"; a language token such as "<|no|>" is accepted too."""
+    code = (raw or "").strip().removeprefix("<|").removesuffix("|>")
+    return normalize_language(code) if code else ""
+
+
+def token_count(tokenizer: Any, text: str) -> int:
+    return int(tokenizer.encode(text, add_special_tokens=False).input_ids.data.shape[-1])
+
+
+def is_repetitive(text: str) -> bool:
+    data = text.encode("utf-8")
+    return bool(data) and len(data) / len(zlib.compress(data)) > MAX_COMPRESSION_RATIO
+
+
+def silero_regions(audio: np.ndarray) -> list[Region]:
+    options = SpeechOptions(min_silence_ms=MIN_SILENCE_MS, speech_pad_ms=SPEECH_PAD_MS)
+    stretches = speech_timestamps(speech_probabilities(audio), len(audio), options, SAMPLE_RATE)
+    return [(start / SAMPLE_RATE, end / SAMPLE_RATE) for start, end in stretches]
+
+
+def is_repo_id(value: str) -> bool:
+    """owner/name, and not something that looks like or is a local path."""
+    return (
+        bool(_REPO_ID.fullmatch(value))
+        and all(part.strip(".") for part in value.split("/"))
+        and not Path(value).exists()
+    )
+
+
+def missing_model_files(folder: Path) -> list[str]:
+    return [name for name in MODEL_FILES if not (folder / name).is_file()]
+
+
+def model_presence(settings: Settings) -> ModelPresence:
+    global _check_failed
+    name = settings.openvino_model.strip()
+    if not is_repo_id(name):
+        # A model folder is checked when it is used.
+        return ModelPresence(present=True)
+    revision = settings.openvino_model_revision.strip() or None
+    if (name, revision) in _present:
+        return ModelPresence(present=True)
+    try:
+        if _cached_model(name, revision) is not None:
+            _present.add((name, revision))
+            return ModelPresence(present=True)
+    except ImportError:
+        # The transcribe step says what to install.
+        return ModelPresence(present=True)
+    except Exception as exc:
+        if not _check_failed:
+            _check_failed = True
+            log.warning("speech model cache could not be checked (%s)", type(exc).__name__)
+        return ModelPresence(present=True)
+    default = Settings()
+    known = (name, revision) == (default.openvino_model, default.openvino_model_revision)
+    return ModelPresence(present=False, download_bytes=DEFAULT_MODEL_BYTES if known else None)
+
+
+def resolve_model_path(name: str, revision: str = "", on_progress: Progress | None = None) -> str:
+    name = name.strip()
+    if is_repo_id(name):
+        return _hub_model(name, revision.strip() or None, on_progress)
+    folder = Path(name).expanduser()
+    if not name or not folder.is_dir():
+        raise TranscriberUnavailableError(
+            "The openvino_model setting is neither a model folder on this PC nor a Hugging Face "
+            "repo id (owner/name)."
+        )
+    missing = missing_model_files(folder)
+    if missing:
+        raise TranscriberUnavailableError(f"The openvino_model folder lacks {', '.join(missing[:3])}.")
+    return str(folder)
+
+
+def _cached_model(repo_id: str, revision: str | None) -> str | None:
+    from huggingface_hub import snapshot_download
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    try:
+        path = snapshot_download(repo_id, revision=revision, local_files_only=True)
+    except LocalEntryNotFoundError:
+        return None
+    # The hub only checks a cached snapshot when it also cached the file list.
+    return None if missing_model_files(Path(path)) else path
+
+
+def _hub_model(repo_id: str, revision: str | None, on_progress: Progress | None = None) -> str:
+    try:
+        from huggingface_hub import snapshot_download
+    except ImportError as exc:
+        raise TranscriberUnavailableError(openvino_missing()) from exc
+    label = f"{repo_id} at {revision}" if revision else repo_id
+    path = _cached_model(repo_id, revision)
+    if path is not None:
+        return path
+    if _offline():
+        raise TranscriberUnavailableError(OFFLINE)
+    log.info("downloading speech model %s", label)
+    bar_base = _bar_base(snapshot_download) if on_progress else None
+    progress = DownloadProgress(on_progress) if on_progress and bar_base else None
+    try:
+        if progress is not None and bar_base is not None:
+            bar = progress.bar_class(bar_base)
+            try:
+                files = snapshot_download(repo_id, revision=revision, dry_run=True, tqdm_class=bar)
+            except TypeError:
+                log.info("speech model download without byte progress: the dry run was refused")
+                progress = None
+            else:
+                progress.plan(files)
+                path = snapshot_download(repo_id, revision=revision, tqdm_class=bar)
+        if progress is None:
+            path = snapshot_download(repo_id, revision=revision)
+    except Exception as exc:
+        if progress is not None:
+            progress.raise_error()
+        raise TranscriberUnavailableError(download_failed(label, exc)) from exc
+    if progress is not None:
+        progress.raise_error()
+    missing = missing_model_files(Path(path))
+    if missing:
+        raise TranscriberUnavailableError(
+            f"The speech model {label} lacks {', '.join(missing[:3])}: not an OpenVINO Whisper model?"
+        )
+    if progress is not None:
+        # Transcription progress starts again from 0 after the download's.
+        progress.report_reset()
+    return path
+
+
+def _bar_base(snapshot_download: Callable[..., Any]) -> type | None:
+    """The hub's tqdm class, when this version of snapshot_download can report bytes through it."""
+    try:
+        from huggingface_hub.utils import tqdm
+
+        parameters = inspect.signature(snapshot_download).parameters
+    except (ImportError, TypeError, ValueError):
+        tqdm, parameters = None, {}
+    if tqdm is None or not {"dry_run", "tqdm_class"} <= parameters.keys():
+        log.info("speech model download without byte progress: this huggingface_hub cannot report it")
+        return None
+    return tqdm
+
+
+def _offline() -> bool:
+    try:
+        from huggingface_hub import constants
+
+        return bool(constants.is_offline_mode())
+    except (ImportError, AttributeError):
+        return False
+
+
+def download_failed(label: str, error: Exception) -> str:
+    if _caused_by(error, "OfflineModeIsEnabled"):
+        return OFFLINE
+    if _lost_connection(error):
+        # The hub keeps each finished file in its cache; a file cut off is fetched again whole.
+        return (
+            f"The speech model could not be downloaded: the connection to Hugging Face failed "
+            f"({type(error).__name__}). Check the internet connection, then retry. Files that finished "
+            "downloading are kept; an unfinished file starts again from the beginning."
+        )
+    return (
+        f"Could not download the speech model {label} ({type(error).__name__}). Check the internet "
+        "connection and retry; if it fails again, check the openvino_model and openvino_model_revision "
+        "settings."
+    )
+
+
+def _caused_by(error: BaseException, name: str) -> bool:
+    cause: BaseException | None = error
+    while cause is not None:
+        if type(cause).__name__ == name:
+            return True
+        cause = cause.__cause__ or cause.__context__
+    return False
+
+
+def _lost_connection(error: BaseException) -> bool:
+    kinds: list[type[BaseException]] = [ConnectionError, TimeoutError]
+    try:
+        # Outside local_files_only, LocalEntryNotFoundError means the hub could not be reached.
+        from huggingface_hub.errors import LocalEntryNotFoundError
+
+        kinds.append(LocalEntryNotFoundError)
+        from httpx2 import TransportError
+
+        kinds.append(TransportError)
+    except ImportError:
+        pass
+    cause: BaseException | None = error
+    while cause is not None:
+        if isinstance(cause, tuple(kinds)):
+            return True
+        cause = cause.__cause__ or cause.__context__
+    return False
+
+
+class DownloadProgress:
+    """Bytes of the model on this PC over its whole size, from snapshot_download's own bars of bytes
+    written and received, whichever is ahead. The library updates it from its download threads, so a
+    reporting error is kept for after the call, as PassCounter does."""
+
+    def __init__(self, report: Progress) -> None:
+        self._report = report
+        self._lock = threading.Lock()
+        self._total = 0
+        self._done = 0
+        self._received = 0
+        self._error: Exception | None = None
+
+    def plan(self, files: Any) -> None:
+        """From a dry run: the files already in the cache count as done."""
+        sizes = [(f.file_size or 0, f.will_download) for f in files]
+        with self._lock:
+            self._total = sum(size for size, _ in sizes)
+            self._done = sum(size for size, download in sizes if not download)
+            self._received = self._done
+            self._send()
+
+    def add(self, count: float) -> None:
+        with self._lock:
+            # Negative when the library rolls back a part it fetches again.
+            self._done += int(count)
+            self._send()
+
+    def receive(self, count: float) -> None:
+        with self._lock:
+            self._received += int(count)
+            self._send()
+
+    def _send(self) -> None:
+        if self._error is not None or self._total <= 0:
+            return
+        try:
+            written = min(max(self._done / self._total, 0.0), 1.0)
+            self._report(max(written, min(self._received / self._total, RECEIVED_MAX)))
+        except Exception as exc:
+            self._error = exc
+
+    def report_reset(self) -> None:
+        if self._error is None:
+            self._report(0.0)
+
+    def raise_error(self) -> None:
+        if self._error is not None:
+            error, self._error = self._error, None
+            raise error
+
+    def bar_class(self, base: type) -> type:
+        """A subclass of the hub's own tqdm, as snapshot_download's tqdm_class asks; it shows nothing."""
+        counters = {WRITTEN_BAR: self.add, RECEIVED_BAR: self.receive}
+
+        class Bar(base):  # type: ignore[misc, valid-type]
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                self._count = counters.get(kwargs.get("name"))
+                kwargs["disable"] = True
+                super().__init__(*args, **kwargs)
+
+            def update(self, n: float | None = 1) -> bool | None:
+                if self._count is not None and n:
+                    self._count(n)
+                return super().update(n)
+
+        return Bar
+
+
+def _default_pipeline_factory(path: str, device: str, properties: dict[str, str]) -> Any:
+    # openvino_genai imports openvino, whose conversion tools send a usage event unless opted out.
+    os.environ.setdefault("OPENVINO_TELEMETRY_OPTOUT", "1")
+    try:
+        import openvino_genai
+    except ImportError as exc:
+        raise TranscriberUnavailableError(openvino_missing()) from exc
+    return openvino_genai.WhisperPipeline(path, device, **properties)

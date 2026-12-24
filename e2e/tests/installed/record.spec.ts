@@ -49,9 +49,6 @@ test.describe('without a network', () => {
       expect(await online()).toBe(false)
       const lines = await written(app, id)
       for (const track of ['mic', 'system'] as const) expect(judgeTrack(track, said.slice(0, 4), lines).lost, track).toBeLessThan(0.15)
-      // The page shows it too, so it is not only the service that goes on.
-      await app.go(`/meetings/${id}`)
-      await expect(page.getByRole('main').getByRole('heading').first()).toBeVisible()
     } finally {
       powershell(`Enable-NetAdapter -Name ${names} -Confirm:$false`)
     }

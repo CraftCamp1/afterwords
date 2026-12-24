@@ -27,29 +27,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: clicks
-            run: --project=click-through
           - name: desktop
-            run: --project=installed --grep-invert "Record"
+            run: --project=installed --grep "Quit during|full disk"
             sound: true
-          - name: early
+          - name: calls-1
+            run: --project=recordings --grep "call"
+            sound: true
+          - name: calls-2
+            run: --project=recordings --grep "call"
+            sound: true
+          - name: calls-3
+            run: --project=recordings --grep "call"
+            sound: true
+          - name: early-on-030
             run: --project=installed --grep "at once after opening"
             sound: true
-          - name: offline
+            old: true
+          - name: offline-on-030
             run: --project=installed --grep "has no network"
             sound: true
-          - name: calls
-            run: --project=recordings --grep "call|quiet-microphone|norwegian|one-room"
-            sound: true
-          - name: loudspeakers
-            run: --project=recordings --grep "mostly-listening|loudspeakers|both-at-once"
-            sound: true
-          - name: interrupted
-            # All that the two above leave.
-            run: --project=recordings --grep-invert "call|quiet-microphone|norwegian|one-room|mostly-listening|loudspeakers|both-at-once"
-            sound: true
-          - name: update
-            run: --project=update
+            old: true
     name: test (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,6 +75,13 @@ jobs:
         run: |
           mkdir installer && mv built/packaging/out/installer/* installer/
           cat built/tag.txt; cd installer && ls -l && tr -d '\r' < SHA256SUMS.txt | sha256sum -c -
+      - name: Take 0.3.0 instead, which has both faults
+        if: matrix.old
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          rm -rf installer && gh release download v0.3.0 --dir installer --pattern '*-setup.exe' && ls installer
       - name: Get the last release, and what signs an update
         if: matrix.name == 'update'
         env:
@@ -88,6 +92,8 @@ jobs:
           gh release download --dir last --pattern '*-setup.exe' --pattern SHA256SUMS.txt
           (cd last && sha256sum --ignore-missing -c SHA256SUMS.txt)
           npm ci --ignore-scripts --prefix packaging/signer
+      - shell: pwsh
+        run: (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
       - name: Install the app
         shell: pwsh
         run: e2e/windows/install.ps1 (Get-Item ${{ matrix.name == 'update' && 'last' || 'installer' }}/*-setup.exe)
