@@ -1,7 +1,7 @@
 # meetingnotes service
 
 The local service of AfterWords. It records a meeting as two audio tracks (your microphone
-and the computer audio), transcribes them on this PC with OpenVINO (or faster-whisper), merges them into one
+and the computer audio), transcribes them on this PC with OpenVINO, merges them into one
 transcript and writes a summary with the chosen engine (Ollama on this PC, Claude with your
 own API key, or any OpenAI-compatible service). Everything is stored in one SQLite file. A command-line tool drives it today; the desktop app
 will use the small HTTP API that `meetingnotes serve` starts.
@@ -9,9 +9,9 @@ will use the small HTTP API that `meetingnotes serve` starts.
 ## Install
 
 The Windows installer (`packaging/README.md`) ships its own Python with the service and the extras
-`audio`, `openvino`, `secrets` and `claude-api`; it leaves out `transcribe` and `speakers`.
+`audio`, `openvino`, `secrets` and `claude-api`.
 In that build (a `meetingnotes-installed` file next to `python.exe`, read by `runtime.py`) the
-messages that would name a `uv sync` command say what the build does not include instead.
+messages that would name a `uv sync` command say what to do there instead.
 The installer is not code signed, so Windows SmartScreen shows "Windows protected your PC" the first
 time it runs (More info, then Run anyway).
 
@@ -26,44 +26,34 @@ For development, needs Python 3.11 or newer and [uv](https://docs.astral.sh/uv/)
 uv sync --all-extras
 ```
 
-The extras are `audio` (recording on Windows; Linux needs no extra), `openvino` (the default transcriber),
-`transcribe` (faster-whisper, the other transcriber), `claude-api` (the `claude_api` engine, the official `anthropic` SDK), `secrets`
-(the Windows Credential Manager, or the password store of a Linux desktop; needed for API keys) and `speakers` (the optional pyannote speaker labels, about 0.9 GB with a CPU-only torch).
-Without them the rest still installs and the tests run. The built-in speaker labels need no extra:
-`sherpa-onnx` (about 30 MB installed, with its own ONNX Runtime) is a plain dependency. Only the transcriber you choose needs its
-extra, for example `uv sync --extra audio --extra openvino`.
+The extras are `audio` (recording on Windows; Linux needs no extra), `openvino` (transcription),
+`claude-api` (the `claude_api` engine, the official `anthropic` SDK), and `secrets`
+(the Windows Credential Manager, or the password store of a Linux desktop; needed for API keys).
+Without them the rest still installs and the tests run. Speaker labels need no extra:
+`sherpa-onnx` (about 30 MB installed, with its own ONNX Runtime) is a plain dependency.
 
 ## Transcription
 
-Two transcribers, chosen with the `transcriber` setting:
+Whisper large-v3-turbo runs through OpenVINO, on the integrated graphics of the processor (device
+`GPU`). No separate graphics card is needed; "GPU" is OpenVINO's name for the graphics built into Intel
+Core Ultra and similar processors. If the model cannot be loaded on that device, the CPU is used instead
+and the log says so. If the device fails during a run (a driver reset, out of memory), that part is done
+again on the CPU and the next track tries the device again. Voice detection (the Silero VAD model, shipped
+with the package and run by OpenVINO on the CPU) finds the speech first and only speech goes to the model,
+so silent stretches give no invented text. The first load compiles the model for the device; the compiled
+model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
+stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
+of audio each), so a long talk without pauses still counts up.
 
-- `openvino` (default): Whisper large-v3-turbo through OpenVINO, on the integrated graphics of the
-  processor (device `GPU`). No separate graphics card is needed; "GPU" is OpenVINO's name for the
-  graphics built into Intel Core Ultra and similar processors. If the model cannot be loaded on
-  that device, the CPU is used instead and the log says so. If the device fails during a run (a
-  driver reset, out of memory), that part is done again on the CPU and the next track tries the
-  device again. Voice detection (the Silero VAD model, shipped with the package and run by OpenVINO
-  on the CPU) finds the speech first and only speech goes to the model, so silent stretches give no
-  invented text; it needs no faster-whisper, so the `openvino` extra brings neither PyAV nor
-  ctranslate2. The first load compiles the model for the device; the compiled model is cached in
-  `openvino-cache` in the data folder, which makes later starts faster. Progress moves per stretch
-  of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25
-  seconds of audio each), so a long talk without pauses still counts up.
-  `scripts/vad_compare.py` prints the speech stretches it finds in 16 kHz mono WAVs next to
-  faster-whisper's (when that is installed) and the largest difference; the four public sherpa-onnx
-  diarization samples give the same stretches to the sample.
-- `faster-whisper`: Whisper on the CPU. Slower, and the `whisper_*` settings apply to it only.
+If the `openvino` extra is not installed, the meeting fails at the transcribe step with a message that says
+what to install; `retry` runs it again. Other commands keep working. Another transcriber can be added
+behind the `Transcriber` protocol (`ports.py`) and `make_transcriber` (`app.py`).
 
-If the chosen transcriber's extra is not installed, or `transcriber` has an unknown value, the
-meeting fails at the transcribe step with a message that says what to install or which values are
-valid; `retry` runs it again. Other commands keep working.
-
-Both download their model from Hugging Face on first use, detect the language when the meeting has
-none, and use the custom word list (`meetingnotes words`) to help with names and terms. Keep that
-list short: it shares the model's 448-token window with the text. faster-whisper keeps the first
-500 characters; OpenVINO keeps the first 150 tokens: about 75 ordinary English words, 40 to 50
-product names or acronyms, 25 Norwegian compound words or ids. With OpenVINO, a word list can make the model repeat a
-listed word in a loop; such a part is transcribed again without the list, and a list the model
+The model is downloaded from Hugging Face on first use, the language is detected when the meeting has none,
+and the custom word list (`meetingnotes words`) helps with names and terms. Keep that list short: it shares
+the model's 448-token window with the text. The first 150 tokens are kept: about 75 ordinary English words,
+40 to 50 product names or acronyms, 25 Norwegian compound words or ids. A word list can make the model
+repeat a listed word in a loop; such a part is transcribed again without the list, and a list the model
 refuses is left out for the rest of that track. Both are logged.
 
 The language is heard from up to three stretches of speech per track, the tracks in turn, and finding it
@@ -129,64 +119,44 @@ out. With labelling off, the microphone is "me" and the computer audio "others".
 or the transcript tab) and the name shows on every line, in search hits and in the next summary, where
 it is also used for action-item owners.
 
-Two backends, chosen with the `speaker_backend` setting (Settings > Speaker labels in the app):
+Labelling needs no account and no extra install. It runs
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with the pyannote segmentation 3.0 model and
+the 3D-Speaker ERes2Net (VoxCeleb) voice model, both converted to ONNX by the sherpa-onnx project.
+The two files (33.4 MB) are downloaded at the first labelling from the sherpa-onnx releases on
+github.com, into `models/speakers` in the data folder; after that labelling runs without the
+internet. The address, size and SHA-256 of each file are fixed in `diarize_sherpa.py`; a file is
+used only after both match, a wrong one is deleted, and only https on `github.com` and its asset host
+`release-assets.githubusercontent.com` is contacted, redirects included. From the segmentation
+archive only `model.onnx` and its `LICENSE` are kept. Each download has a 30-second limit per read
+and 10 minutes in all. Before the models are loaded (once per worker, not at each status check) their
+sizes and SHA-256 are checked again, and a file that differs is deleted and downloaded again in the
+same job. This is on purpose: on some broken model files sherpa-onnx's native code ends the whole
+process instead of raising an error, which would take the worker down. Load and run errors from the
+library are reported in our own words with the error class only. Unlike the summary engines, this
+download honours the system proxy and certificate settings (`HTTPS_PROXY`, `SSL_CERT_FILE`), so it
+works on company networks; TLS verification stays on, and when the secure connection or the proxy
+fails the job says "no secure connection to GitHub; a company network or proxy may be blocking it".
+If the download fails (no internet), the
+label job fails with "Speaker labels need a one-time download of about 33 MB, and it could not be
+fetched: ..." and `retry` (or adding labels again) tries again; nothing else is affected. While it
+downloads, the live job in `GET /events/state` has `activity: "downloading_speaker_model"` and its
+progress is the download's; labelling then counts from 0. `meetingnotes speakers download` fetches
+the files ahead of time. It uses half the logical processors (at least 1, at most 8); the worker's
+lowered priority while recording covers these threads too. The clustering threshold (0.9) found the
+right number of main speakers on two recorded calls with 3 and 8 people, where 0.7 and 0.8 split
+each voice into several. When labels are
+added afterwards, `other_voices` on `POST /meetings/{id}/speaker-labels` gives the number of people
+besides the person: the clustering then looks for exactly that many voices, and the rule that folds
+short fragments into "others" is skipped (migration 022 keeps the number on the meeting). Licences
+of the package and both models: `THIRD_PARTY.md` at the repo root.
 
-- `sherpa-onnx` (default): built in, no account, no token and no extra install. It runs
-  [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with the pyannote segmentation 3.0 model and
-  the 3D-Speaker ERes2Net (VoxCeleb) voice model, both converted to ONNX by the sherpa-onnx project.
-  The two files (33.4 MB) are downloaded at the first labelling from the sherpa-onnx releases on
-  github.com, into `models/speakers` in the data folder; after that labelling runs without the
-  internet. The address, size and SHA-256 of each file are fixed in `diarize_sherpa.py`; a file is
-  used only after both match, a wrong one is deleted, and only https on `github.com` and its asset host
-  `release-assets.githubusercontent.com` is contacted, redirects included. From the segmentation
-  archive only `model.onnx` and its `LICENSE` are kept. Each download has a 30-second limit per read
-  and 10 minutes in all. Before the models are loaded (once per worker, not at each status check) their
-  sizes and SHA-256 are checked again, and a file that differs is deleted and downloaded again in the
-  same job. This is on purpose: on some broken model files sherpa-onnx's native code ends the whole
-  process instead of raising an error, which would take the worker down. Load and run errors from the
-  library are reported in our own words with the error class only. Unlike the summary engines, this
-  download honours the system proxy and certificate settings (`HTTPS_PROXY`, `SSL_CERT_FILE`), so it
-  works on company networks; TLS verification stays on, and when the secure connection or the proxy
-  fails the job says "no secure connection to GitHub; a company network or proxy may be blocking it".
-  If the download fails (no internet), the
-  label job fails with "Speaker labels need a one-time download of about 33 MB, and it could not be
-  fetched: ..." and `retry` (or adding labels again) tries again; nothing else is affected. While it
-  downloads, the live job in `GET /events/state` has `activity: "downloading_speaker_model"` and its
-  progress is the download's; labelling then counts from 0. `meetingnotes speakers download` fetches
-  the files ahead of time. It uses half the logical processors (at least 1, at most 8); the worker's
-  lowered priority while recording covers these threads too. The clustering threshold (0.9) found the
-  right number of main speakers on two recorded calls with 3 and 8 people, where 0.7 and 0.8 split
-  each voice into several; it has not been compared with pyannote on real meetings. When labels are
-  added afterwards, `other_voices` on `POST /meetings/{id}/speaker-labels` gives the number of people
-  besides the person: both backends then look for exactly that many voices, and the rule that folds
-  short fragments into "others" is skipped (migration 022 keeps the number on the meeting). Licences
-  of the package and both models: `THIRD_PARTY.md` at the repo root.
-- `pyannote`: [pyannote.audio](https://github.com/pyannote/pyannote-audio) with the community-1
-  pipeline. It needs the `speakers` extra, a free Hugging Face account, its model terms accepted and
-  a token. Existing installs are not switched to it: choose it in Settings, or set
-  `"speaker_backend": "pyannote"` in `settings.json`.
+The track goes to the model as 16 kHz mono in memory, loaded whole (a 2-hour track is about 460 MB as
+32-bit floats; `speaker_labels_max_minutes` bounds it). Another model can be added behind the `Diarizer`
+protocol (`ports.py`) and `make_diarizer` (`app.py`).
 
-Both get the computer-audio track as 16 kHz mono in memory, loaded whole (a 2-hour track is about
-460 MB as 32-bit floats; `speaker_labels_max_minutes` bounds it).
-
-Set up pyannote once:
-
-1. `uv sync --extra speakers --extra secrets` (torch comes from PyTorch's CPU-only index).
-2. Sign in at Hugging Face and accept the terms of
-   [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1).
-   That one repo holds the whole pipeline (segmentation, embedding and clustering models).
-3. Create a token with read access at https://huggingface.co/settings/tokens and store it with
-   `meetingnotes speakers set-token` (it asks with hidden input, or reads one line from stdin; never
-   as an argument), or in the app's Settings. It goes to the credential store only, is
-   never shown again, and is needed only for the download.
-4. `meetingnotes speakers download`, or let the first labelling do it (about 35 MB, a pinned commit
-   set by `speaker_model_revision`). `meetingnotes speakers status` shows what is missing without
-   using the network; `--online` also asks Hugging Face whether the token may download.
-
-After the download the pipeline is loaded from `speaker-models` in the data folder by its path, so
-the hub is not contacted again and the token is no longer used. The audio goes to the model in
-memory as 16 kHz mono. pyannote's own usage statistics (sent to pyannote.ai by default) are turned
-off before it is imported. Nothing about a meeting is sent anywhere.
+Versions up to 0.3.0 could also use pyannote, with a Hugging Face token. The service deletes a token saved
+for that from the credential store when it starts. Models it downloaded into `speaker-models` in the data
+folder are not used any more and can be deleted.
 
 When it runs:
 
@@ -194,8 +164,8 @@ When it runs:
   chosen when recording (`--label-speakers`). It can be changed until
   processing reaches the label step.
 - In a meeting's first processing, the label step runs after transcription and before the merge, so
-  the transcript and the summary have the names at once. If labelling fails (no token, terms not
-  accepted, model error) or is skipped (no computer audio, longer than
+  the transcript and the summary have the names at once. If labelling fails (a failed download,
+  a model error) or is skipped (no computer audio, longer than
   `speaker_labels_max_minutes`), the meeting is still transcribed and summarized and the reason is
   shown on it (`labels_state`, `labels_reason`).
 - Labels can be added afterwards while the audio is kept (`audio_retention_hours`, at most 24):
@@ -212,7 +182,7 @@ When it runs:
 Expect labelling to add CPU time and to make mistakes when people talk over each other; a line where
 two people speak goes to the one who spoke most of it.
 
-`scripts/speakers_open_check.py` checks the built-in backend on any 16 kHz mono WAV files: it
+`scripts/speakers_open_check.py` checks the labelling on any 16 kHz mono WAV files: it
 downloads the models the way the app does and prints, per file, the speakers and segments found and
 the seconds taken (never any text). It refuses to run without `MEETINGNOTES_DATA_DIR`, so point that
 at a scratch folder:
@@ -223,29 +193,6 @@ MEETINGNOTES_DATA_DIR=<scratch folder> uv run python scripts/speakers_open_check
 
 The public samples of the sherpa-onnx speaker-diarization docs (one four-speaker, three two-speaker
 WAVs) give the expected counts.
-
-With the faster-whisper transcriber, the built-in labels and its voice detection run in the same
-worker, and both bring ONNX Runtime (the OpenVINO transcriber's voice detection runs on OpenVINO and
-loads none): sherpa-onnx ships `sherpa_onnx/lib/onnxruntime.dll` (version 1.28.2), the `onnxruntime`
-package 1.32.0 has `onnxruntime/capi/onnxruntime.dll`. They do not clash: the package's Python module
-(`onnxruntime_pybind11_state.pyd`) has the runtime built in and never loads its `onnxruntime.dll`, so
-a process holds sherpa-onnx's DLL and the package's module side by side, in either order, and voice
-detection gives the same regions as in a process without sherpa-onnx.
-`scripts/onnxruntime_order_check.py` checks this again after an upgrade of either package (it needs
-the `transcribe` extra, `MEETINGNOTES_DATA_DIR` and a 16 kHz mono WAV, and prints versions, loaded
-runtimes and counts only).
-
-`scripts/speakers_check.py` is the real check of pyannote, to run once the token and terms are in place. It
-downloads the models into the data folder's `speaker-models`, runs them on one WAV and prints the
-number of speakers found, the time taken and the real-time factor (never any text):
-
-```
-uv run --extra speakers --extra secrets python scripts/speakers_check.py ../phase0/data/en_10min.wav
-```
-
-`en_10min.wav` is a four-person meeting, so it should find 4 speakers (exit code 2 otherwise). If
-the real-time factor times the usual meeting length pushes processing past about half an hour, add
-labels afterwards (or turn the default off) so the summary is not delayed.
 
 ## Commands
 
@@ -264,7 +211,7 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `retry` | Runs a failed meeting again from the step that failed. | `meetingnotes retry 12` |
 | `devices` | Names of the microphones and outputs, for the settings file. | `meetingnotes devices` |
 | `words` | Shows or replaces the custom word list that helps transcription with names and terms. | `meetingnotes words --set "Kubernetes,Grafana"` |
-| `speakers` | Speaker labels: `status [--online]`, `set-token`, `remove-token`, `download`, and `label ID [--summary]` to label a processed meeting while its audio is kept (see Speaker labels). | `meetingnotes speakers label 12 --summary` |
+| `speakers` | Speaker labels: `status`, `download`, and `label ID [--summary]` to label a processed meeting while its audio is kept (see Speaker labels). | `meetingnotes speakers label 12 --summary` |
 | `engines` | Summary engines: `list` (where each sends the text, whether it is ready), `set NAME [--model] [--base-url] [--name] [--context-tokens]`, `set-key NAME` (asked for hidden, or read from stdin; kept in the credential store), `delete-key NAME`, `test NAME` (one tiny fixed prompt, no meeting text) and `use NAME [--force]` (the default for new meetings). | `meetingnotes engines set openai --base-url http://127.0.0.1:1234/v1 --model m` |
 | `code` | Where in the code: `add PATH --space KEY [--name N] [--no-index]` links a repo folder and indexes it, `list`, `remove ID` (deletes the index, not the folder), `index [ID]` re-indexes changed files, `matches ID [--refresh] [--topics]` shows the files and symbols per topic of a meeting's summary (topic text only with `--topics`). See Where in the code. | `meetingnotes code add C:\src\shop --space work` |
 | `reindex` | Checks the search index against the meetings and rebuilds it; `--check` only checks (exit 1 when it is out of step). For repair only: the index follows every change by itself. | `meetingnotes reindex --check` |
@@ -326,7 +273,7 @@ The running service does not serve the schema.
 | Action items | `GET /action-items?space=&state=&owner=&due_from=&due_to=&meeting_id=` (`state` `open`, `done` or `all`, the default; `owner` matches whatever the case; `due_from` inclusive, `due_to` exclusive, both `YYYY-MM-DD`; open items of archived meetings are left out unless `include_archived=true` or `meeting_id` is given; open items first by due day, items without one last, then done ones latest ticked first; each item carries its meeting's title, start and space), `POST /meetings/{id}/action-items` (`task` 1 to 500 characters, optional `owner` and `due_text` up to 100; 201, made by hand), `PATCH /meetings/{id}/action-items/{item_id}` (any of `task`, `owner`, `due_text`, `done`; an empty owner or due clears it), `DELETE /meetings/{id}/action-items/{item_id}` (204). See Action items |
 | Search | `POST /search` (body: `q` and the same filters as `GET /meetings`, `archived` null or `hide` by default, `limit`, `offset`; see Search below) |
 | Transcript | `GET /meetings/{id}/transcript`, `GET /meetings/{id}/speakers`, `PUT /meetings/{id}/speakers/{label}` (display name), `GET /meetings/{id}/speakers/{label}/clip` (up to 8 seconds from that speaker's longest line as a base64 WAV, to hear who it is before naming them; 409 without lines, once the audio is deleted, or while a recording runs), `DELETE /meetings/{id}/speakers/{label}` (that speaker's lines go back under "others"; 409 for the user's own speaker and "others"), `POST /meetings/{id}/speaker-labels` (add labels afterwards, optional `with_summary` and `other_voices`; 409 once the audio is deleted), `DELETE /meetings/{id}/speaker-labels` |
-| Speakers | `GET /speakers` (whether labelling can run with the chosen backend and why not, and `download_bytes` still to fetch for the built-in one; this PC only, no network), `PUT /speakers/token` (write-only), `DELETE /speakers/token` |
+| Speakers | `GET /speakers` (whether labelling can run and why not, and `download_bytes` still to fetch; this PC only, no network) |
 | Tags | `GET`, `POST /tags`; `PATCH`, `DELETE /tags/{id}`; `PUT`, `DELETE /meetings/{id}/tags/{tag_id}` |
 | Spaces | `GET /spaces` (each with its `key`, `name`, own `export_dir`, the `folder` its exports go to, `is_default` and how many meetings and linked repos it holds), `POST /spaces` (`name`, up to 40 characters; 201; 409 when the name is taken, in any letter case, or there are 20 spaces), `PATCH /spaces/{key}` (`name`, `export_dir`; an empty folder goes back to a folder named after the space; 409 when the name is taken or the folder is, holds or sits in a linked repo folder), `DELETE /spaces/{key}?move_to=` (204; its meetings and linked repos move to `move_to` first, which also becomes the default when the removed space was; 409 when `move_to` is the same space or does not exist). A space's key never changes, and is what `space` means everywhere else. A `space` that does not exist is refused with 409 and a sentence |
 | Settings | `GET`, `PATCH /settings` (409 with a sentence when delete days are not more than archive days, or when the export folder, the Logseq folder or the Obsidian vault is, holds or sits in a linked repo folder); `GET /settings/devices`; `GET /retention` (the saved rules and the last run), `GET /retention/preview?archive_days=&delete_days=` (how many meetings those rules would archive and delete now; a rule left out is off; changes nothing), `POST /retention/run` (`allow_deletes`, the number of meetings the person confirmed; runs the saved rules once in the background, 202; 409 when both rules are off or a run is going on; see Old meetings); `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `GET`, `PATCH /templates/{id}`, `POST /templates/{id}/reset` |
@@ -799,9 +746,8 @@ restores set aside, `last-restore.json` with the result of the last one (and `re
 two processes from running jobs, recording, backing up or running the rules for old meetings at once. By default the
 folder is the user's app data folder (`%LOCALAPPDATA%\MeetingNotes` on Windows; `meetingnotes
 settings` prints it). The folder also holds `openvino-cache`, compiled speech models that can be
-deleted at any time, `models/speakers`, the built-in speaker-label models (deleting it means
-downloading them again at the next labelling), and `speaker-models`, the pyannote models (deleting it
-means downloading them again, with the token). To use another folder, or to move your data, stop the service, move the folder
+deleted at any time, and `models/speakers`, the speaker-label models (deleting it means
+downloading them again at the next labelling). To use another folder, or to move your data, stop the service, move the folder
 and set `MEETINGNOTES_DATA_DIR` to the new path.
 
 ## Backup and restore
@@ -842,8 +788,8 @@ folder `AfterWords backup <local date> <time>` inside the chosen folder:
 
 Left out: the database copies in `backups/`; `last-backup.json`; `openvino-cache`, `models` and `speaker-models`, which are made or
 downloaded again; lock files and scratch files; audio of deleted meetings; the audio of a meeting
-that is still being recorded, since it is being written (the result says so); and the API keys and
-the Hugging Face token, which stay in the credential store and are never exported. The
+that is still being recorded, since it is being written (the result says so); and the API keys,
+which stay in the credential store and are never exported. The
 access token of the service is made new at each start and is not stored. Audio deleted by the
 retention setting while the backup runs is left out of `backup.json` too.
 
@@ -903,7 +849,7 @@ A restore by hand still works: quit the app, run `meetingnotes backup --verify "
 `meetingnotes.db`, `meetingnotes.db-wal`, `meetingnotes.db-shm`, `settings.json` and `audio` out of the
 data folder, copy those of the backup in, and start the app.
 
-API keys and the Hugging Face token are not in a backup: on another PC, enter them again in
+API keys are not in a backup: on another PC, enter them again in
 Settings.
 
 ## Settings file
@@ -917,22 +863,13 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `default_engine` | `claude_api` | `claude_api`, `openai` or `ollama` |
 | `label_speakers_default` | `false` | Speaker labels for new meetings (see Speaker labels) |
 | `speaker_labels_max_minutes` | `180` | Computer audio longer than this is not labelled; the meeting is processed without labels and says why |
-| `speaker_backend` | `sherpa-onnx` | `sherpa-onnx` (built in, no account) or `pyannote` (needs the `speakers` extra and a token). A settings file from before this setting gets `sherpa-onnx` |
-| `speaker_model` | `pyannote/speaker-diarization-community-1` | pyannote only: Hugging Face repo id of the pipeline, or a local folder with its `config.yaml` and models |
-| `speaker_model_revision` | a fixed commit | pyannote only: commit of the Hugging Face pipeline; empty takes the latest. Change it together with `speaker_model` |
 | `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once. The app accepts 0 to 24 |
 | `stop_after_silence_min` | `0` | Stops a recording when the computer audio has been silent this many minutes, once it has carried a minute of sound (a call). `0` is off, otherwise 5 to 120: the others in a call are often quiet for a minute or two. The desktop app's notification says when a recording was stopped this way. A recording that never had computer audio, a paused one and one whose output device is lost are not stopped |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
-| `transcriber` | `openvino` | `openvino` or `faster-whisper` (see Transcription) |
-| `live_transcript` | `true` | Transcribe a recording while it runs, as far as this PC keeps up (`openvino` only, see Transcription) |
+| `live_transcript` | `true` | Transcribe a recording while it runs, as far as this PC keeps up (see Transcription) |
 | `openvino_model` | `OpenVINO/whisper-large-v3-turbo-int8-ov` | Hugging Face repo id (`owner/name`) or a local folder with an OpenVINO Whisper model |
 | `openvino_model_revision` | a fixed commit | Commit of the Hugging Face model; empty takes the latest. Change it together with `openvino_model` |
 | `openvino_device` | `GPU` | OpenVINO device: `GPU` (integrated graphics), `CPU` or `NPU` (the AI chip; its first load takes minutes). When the first-run setup is finished and this is still the default, it is set to the device that suits the PC: a graphics card OpenVINO can use, else the processor's built-in graphics, else `CPU` (`GET /speech/devices` lists them; the NPU is never picked) |
-| `whisper_model` | `large-v3-turbo` | faster-whisper speech model |
-| `whisper_detect_model` | empty | Model for language detection; empty uses `whisper_model`. Set it to a multilingual model when `whisper_model` is English-only (such as `distil-large-v3`) |
-| `whisper_models_by_language` | `{}` | Another model per language, keyed by the detected language code, for example `{"no": "<model name>"}`. Norwegian is always `no` (`nb` and `nn` count as `no`) |
-| `whisper_compute_type` | `int8` | faster-whisper compute type |
-| `whisper_batch_size` | `8` | Batched transcription; `1` turns batching off |
 | `ollama_url` | `http://127.0.0.1:11434` | Must be on this PC |
 | `ollama_model` | empty | Ollama model name; needed for the `ollama` engine |
 | `ollama_num_ctx` | `8192` | Ollama context size |
@@ -974,7 +911,7 @@ no service and download no model.
 - The Ollama engine needs Ollama installed and the model pulled. The Claude engine needs your own
   API key.
 - The first transcription downloads the speech model from Hugging Face: 828 MB for the default
-  OpenVINO model, 1 to 3 GB for faster-whisper (see Transcription).
+  model (see Transcription).
 - If the service is killed while recording, that meeting stays in status `recording` until the
   next `record`, `import`, `worker` or `serve` finishes it (see Commands). Audio not yet written to
   disk when the process died is lost.
