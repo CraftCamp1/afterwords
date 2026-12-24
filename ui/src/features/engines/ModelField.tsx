@@ -41,6 +41,16 @@ export function ModelField({ status, error, onClear, onSave }: Props) {
   // Enter and the blur after it would otherwise send the same value twice.
   const sending = useRef(false)
 
+  // Keep focus and the open menu when an address save finishes after the click.
+  // The query is keyed by address, but the draft and highlighted row are local.
+  const [address, setAddress] = useState(status.base_url)
+  if (address !== status.base_url) {
+    setAddress(status.base_url)
+    setDraft(null)
+    setActive(-1)
+    setAsked(open)
+  }
+
   const wanted = (draft ?? '').trim().toLocaleLowerCase()
   const shown = wanted
     ? models.filter((m) => m.id.toLocaleLowerCase().includes(wanted) || m.name.toLocaleLowerCase().includes(wanted))

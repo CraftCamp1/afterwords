@@ -368,6 +368,28 @@ describe('the steps and the models of a service', () => {
     expect(screen.queryByText(/^(Looking for|Choosing) /)).not.toBeInTheDocument()
   })
 
+  it('keeps the model list open when the address finishes saving after the click', async () => {
+    let release: (() => void) | undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { user } = renderApp(
+      'firstrun',
+      '#/',
+      http.patch(url('/engines/openai'), async () => {
+        await held
+      }),
+    )
+    await user.click(await screen.findByRole('radio', { name: OPENAI }, WAIT))
+    await user.click(screen.getByRole('button', { name: 'Another service' }))
+    await user.type(screen.getByLabelText('Address'), 'http://localhost:8080/v1{Enter}')
+    await user.click(modelField())
+    release?.()
+    await waitFor(() => expect(modelField()).toHaveAttribute('placeholder', 'Choose a model'), WAIT)
+    expect(await screen.findByRole('listbox', { name: 'Models' }, WAIT)).toBeVisible()
+    expect(modelField()).toHaveFocus()
+  })
+
   it('lists the models when the field is opened, and saves the one picked', async () => {
     const { db, user } = renderApp('default', '#/settings')
     db.engines.claudeApi.keySet = true
