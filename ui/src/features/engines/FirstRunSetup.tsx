@@ -53,7 +53,7 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
       </div>
       <div className={page.scroll}>
         <div className={page.reading}>
-          <h1 ref={heading} className={cx(page.pageTitle, styles.title)} tabIndex={-1}>
+          <h1 ref={heading} className={styles.title} tabIndex={-1}>
             Choose a summary engine
           </h1>
           <p className={styles.intro}>
