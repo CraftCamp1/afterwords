@@ -19,26 +19,32 @@ function Get-Checked($url, $name, $sha256) {
 
 $scream = Get-Checked 'https://github.com/duncanthrax/scream/releases/download/4.0/Scream4.0.zip' 'scream.zip' `
     'fa33e25f9a46c61e4e0cd83362c51c3d2a45c6fe4091aad7507e240e40f1a520'
-$cable = Get-Checked 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip' 'cable.zip' ''
+$cable = Get-Checked 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip' 'cable.zip' `
+    'bc44e8974191a5a2427d6c979e2dab08dbb09925f3f435dfa2f0ba3e45b6eb90'
 $devcon = Join-Path $scream 'Install\helpers\devcon-x64.exe'
 
-# Trust the makers' own signatures, so that Windows does not ask.
-foreach ($signed in "$scream\Install\driver\x64\scream.cat", (Get-ChildItem $cable -Filter '*.cat').FullName) {
-    foreach ($one in $signed) {
-        $s = Get-AuthenticodeSignature $one
-        Write-Host $one $s.Status $s.SignerCertificate.Subject
-        if ($s.SignerCertificate) {
-            $cer = Join-Path $work 'signer.cer'
-            [IO.File]::WriteAllBytes($cer, $s.SignerCertificate.Export('Cert'))
-            Import-Certificate $cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
-        }
-    }
-}
-Get-ChildItem $cable | Format-Table Name, Length | Out-String | Write-Host
+# The Scream driver's own certificate has expired. Signed again with one made here, Windows installs it without
+# a question that nobody can answer.
+$x64 = Join-Path $scream 'Install\driver\x64'
+$mine = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=AfterWords test sound' -CertStoreLocation Cert:\LocalMachine\My
+$cer = Join-Path $work 'test-sound.cer'
+Export-Certificate $mine -FilePath $cer | Out-Null
+foreach ($store in 'Root', 'TrustedPublisher') { Import-Certificate $cer -CertStoreLocation "Cert:\LocalMachine\$store" | Out-Null }
+(Set-AuthenticodeSignature "$x64\scream.cat" -Certificate $mine -HashAlgorithm SHA256).Status | Out-Host
+Import-Certificate (& {
+    $f = Join-Path $work 'cable.cer'
+    [IO.File]::WriteAllBytes($f, (Get-AuthenticodeSignature "$cable\vbaudio_cable64_win10.cat").SignerCertificate.Export('Cert')); $f
+}) -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
 
-& $devcon install "$scream\Install\driver\x64\Scream.inf" '*Scream' | Out-Host
+# A driver that Windows still has a question about would wait for ever.
+function Install-Driver($inf, $id) {
+    Write-Host "Installing $inf"
+    $run = Start-Process $devcon -ArgumentList 'install', "`"$inf`"", $id -NoNewWindow -PassThru
+    if (-not $run.WaitForExit(90000)) { $run.Kill(); Write-Warning "$id did not install in 90 s" }
+}
+Install-Driver "$x64\Scream.inf" '*Scream' 
 reg add HKLM\SOFTWARE\VB-Audio\Cable /v VBAudioCableWDM_LoopBack /t REG_DWORD /d 1 /f | Out-Host
-& $devcon install "$cable\vbMmeCable64_win10.inf" VBAudioVACWDM | Out-Host
+Install-Driver "$cable\vbMmeCable64_win10.inf" 'VBAudioVACWDM' 
 Restart-Service AudioEndpointBuilder -Force
 Start-Service Audiosrv
 Get-PnpDevice -Class MEDIA, AudioEndpoint -ErrorAction SilentlyContinue | Format-Table Status, FriendlyName, InstanceId -AutoSize | Out-String -Width 200 | Write-Host
