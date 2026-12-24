@@ -28,7 +28,7 @@ for s in pick:
     number = re.search(r"\b(\d+)\b", out).group(1)
     code, out = app("worker", "--once")
     code, shown = app("show", number, "--transcript")
-    labels = sorted(set(re.findall(r"(?:^|\W)(Speaker \d+|me)(?=\W)", shown, re.M)))
+    labels = sorted(set(re.findall(r"^\[[^\]]+\] (Speaker \d+|me):", shown, re.M)))
     good = len(labels) == s["people"]
     wrong += not good
     print("ok  " if good else "FAIL", s["name"], s["kind"], "people", s["people"], "found", labels,
