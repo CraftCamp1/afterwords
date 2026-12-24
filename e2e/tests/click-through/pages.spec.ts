@@ -55,7 +55,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       test('every page can be read and used by everyone, and fits', async ({ app }) => {
         test.slow()
         const { page } = app
-        const series = await app.api<{ id: number }>('POST', '/series', { name: 'Shop standup', kind: 'standup' })
+        const series = await app.newSeries('Shop standup', 'Standup')
         await app.api('PUT', '/meetings/5/series', { series_id: series.id })
         await app.api('POST', '/meetings/5/decisions', { kind: 'agreed', text: 'Buy the oven in Voss' })
         for (const [place, words] of PLACES) {
