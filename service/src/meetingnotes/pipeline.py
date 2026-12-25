@@ -411,7 +411,7 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         meeting.duration_ms,
     )
     segments = store.get_segments(ctx.conn, meeting_id)
-    body = summarize_segments(engine, meeting_type.prompt, segments, notes, about)
+    body = summarize_segments(engine, meeting_type.prompt, segments, notes, about, meeting.language)
     store.add_summary(
         ctx.conn,
         meeting_id,

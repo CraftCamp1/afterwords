@@ -56,7 +56,7 @@ export function MeetingTypesSettings() {
 
 const TypeHint = () => (
   <>
-    What the summary engine is told. The meeting&apos;s title, date and length, the transcript and your notes are added after it. A
+    What the summary engine is told. The meeting&apos;s title, date, length and language, the transcript and your notes are added after it. A
     change applies to the next summary.
   </>
 )
