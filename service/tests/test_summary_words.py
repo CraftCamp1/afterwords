@@ -734,6 +734,39 @@ def test_a_tick_does_not_land_on_another_task(
     conn.close()
 
 
+@pytest.mark.parametrize("again", ["edit", "redo"])
+def test_a_tick_stays_on_its_line_among_tasks_that_look_alike(tmp_path, monkeypatch, again):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    lines = [
+        "### Kari", "- Send the offer", "### Lars", "- Send the offer",
+        # Only "Send the offer" too, until the app knows Ida.
+        "### Budget and more", "- Send the offer - to Berg only - Ida", "- Send the offer - Friday",
+    ]
+
+    def write(lines):
+        text = "\n".join(["## Action items", *lines])
+        if again == "edit" and (summary := store.latest_summary(conn, meeting.id)):
+            store.rewrite_summary(conn, summary, text)
+        else:
+            store.add_summary(
+                conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=text
+            )
+
+    write(lines)
+    by_line = sorted(items(conn, meeting.id), key=lambda i: i.position)
+    for n in (1, 2):
+        store.update_action_item(conn, meeting.id, by_line[n].id, done=True)
+    store.add_speaker(conn, meeting.id, "Ida")
+    write(lines[2:])
+    assert {(i.task, i.owner, i.due_text, i.done, i.in_summary) for i in items(conn, meeting.id)} == {
+        ("Send the offer", "Lars", None, True, True),
+        ("Send the offer - to Berg only", "Ida", None, True, True),
+        ("Send the offer", None, "Friday", False, True),
+    }
+    conn.close()
+
+
 @pytest.mark.parametrize("heading, owner", [
     ("", None), ("### Website launch in January", None), ("### Kari Berg", "Kari Berg"),
 ])
