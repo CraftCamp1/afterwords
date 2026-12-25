@@ -85,6 +85,55 @@ around, that word at the end was enough in the 19 pieces tried.
 Voice detection stops most such sound before the model, and these pieces went past it, so 28 of 75 is not how
 often it happens in a meeting.
 
+## 2026-12-25, summaries as 0.4.0 reads them, and four longer meetings
+
+The same saved answers as in the next section, read again with `dev` at 77eefb2 (#219, #269). No model was asked, so
+only what the app makes of the answers is new.
+
+| | Claude, invented (9) | Redo (9) | qwen3:14b, invented (9) | Redo (9) |
+| --- | --- | --- | --- | --- |
+| Tasks found | 44 of 44, was 40 | 43 of 44, was 39 | 35 of 44, was 35 | 37 of 44, was 36 |
+| Owner right in the app | 43 of 44, was 32 of 40 | 42 of 43, was 31 of 39 | 28 of 35, was 17 | 32 of 37, was 18 of 36 |
+| Deadline right in the app | 33 of 33, was 19 of 29 | 32 of 32, was 19 of 28 | 15 of 29, was 8 | 19 of 30, was 9 of 29 |
+| Owner or deadline wrong in the app | 0 | 0 | 1 | 0 |
+| Ticks kept after Redo summary | 25 of 43, was 23 of 39 | | 7 of 35, was 7 of 34 | |
+
+**With Claude the app now shows what the summary says.** The one owner that is missing in each run is the person
+who recorded, written as "Jeg (møteopptaker)" or "Jeg («me»)" (#273). The one task that Redo misses stands in one
+line with another. Redo summary still loses ticks (#222).
+
+**Four longer meetings (#275).** The nine are almost too easy for Claude, so there are four more in English and
+Norwegian, three times as long, where people change their minds and hand tasks on. qwen3:14b wrote them on GitHub's
+processors at 15b920e. They are read with the same code as above.
+
+| | qwen3:14b, long (4) | Redo (4) |
+| --- | --- | --- |
+| Decisions found | 20 of 28 | 21 of 28 |
+| Tasks found | 24 of 32 | 22 of 32 |
+| Not in its list, but a word of it in the text | 14 | 14 |
+| Items not on the list | 0 | 0 |
+| Items in the other list | 3 | 4 |
+| Fell for a trap, of 34 | 1 | 1 |
+| Owner right in the app | 19 of 24 | 20 of 22 |
+| Owner in its place, elsewhere, wrong in the model's line | 17, 4, 1 | 14, 6, 1 |
+| Deadline right in the app | 9 of 20 | 12 of 20 |
+| Deadline in its place, elsewhere, wrong in the model's line | 13, 4, 1 | 18, 0, 1 |
+| Owner, deadline wrong in the app | 3, 1 | 2, 1 |
+| In the meeting's language | 4 of 4 | 4 of 4 |
+| Ticks kept after Redo summary | 4 of 18 | |
+| Minutes for each | 15 | 7 |
+| Tokens in, out for each | 4,580, 920 | 4,580, 870 |
+
+- **A task that is handed on goes wrong.** Each run gives one to the person who had it first: Gunnar for the snow
+  blower, Marcus for the call to the school. A walk that two people take together has only one of them, both times.
+- **Whole tasks are missing** that the nine meetings did not show, such as "I'll ring them on Friday".
+- **Some deadlines stand in their place, but the app can't read them**: "first half of May", "next Wednesday", "two
+  weeks before 1 May".
+- Every item was read by hand. A wrong owner in a sentence, such as "Ali skal kontakte Solveig", counts as missing in
+  the model's line and as wrong in the app, since the app now reads the name.
+
+Claude has not written these four yet.
+
 ## 2026-12-25, summaries of Claude, and of qwen3:14b told the language
 
 Measured with [`summaries/`](summaries/README.md). Claude Sonnet 5.6 is what the app recommends, run once at `dev`
