@@ -2061,8 +2061,8 @@ class FoundDecision(BaseModel):
     )
     outcome: Literal["recorded", "same", "ignored"] | None = Field(description="null until the person says")
     unchecked: bool = Field(
-        description="In a long series: a waiting line that the engine has not compared with every earlier"
-        " decision, without a suggestion and not surely new"
+        description="A waiting line that the engine has not compared with every earlier decision, without a"
+        " suggestion and not surely new"
     )
 
 
