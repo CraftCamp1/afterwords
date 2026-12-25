@@ -61,6 +61,8 @@ HOTWORD_TOKENS = 150
 WORD_TIME_REFUSALS = 3
 # Whisper's own threshold for text that is one phrase repeated in a loop.
 MAX_COMPRESSION_RATIO = 2.4
+# An ordinary word that is put last in the word list to see whether listed words were really said.
+EXTRA_WORD = "umbrella"
 # A window longer than the model's 30 s is decoded in passes; each moves on at its last full segment,
 # about 25 s of meeting speech. The streamer is called once per pass, without timestamps.
 PASS_ADVANCE_S = 25.0
@@ -78,6 +80,8 @@ MODEL_FILES = (
     "preprocessor_config.json",
 )
 _REPO_ID = re.compile(r"[\w-][\w.-]*/[\w.-]+")
+# The words of a line, without its signs.
+_WORDS = re.compile(r"[^\W_]+")
 
 # Size of the default model at its pinned revision (openvino_model_revision), all files: said before
 # the first download, which only then lists the files with their sizes.
@@ -339,16 +343,27 @@ class OpenVinoTranscriber:
         self, audio: np.ndarray, kwargs: dict[str, Any], passes: "PassCounter | None" = None
     ) -> tuple[list[Any], list[Any]]:
         answer = self._generate(audio, kwargs, passes)
-        chunks = answer.chunks or []
-        if "hotwords" in kwargs and any(is_repetitive(c.text) for c in chunks):
+        if "hotwords" in kwargs:
+            lines = [c.text for c in answer.chunks or []]
+            listed = [line for line in lines if only_listed_words(line, kwargs["hotwords"])]
             # The model can get stuck repeating a listed word until the token limit.
-            self._warn_once(
-                "loop", "openvino text repeated in a loop with the word list, window redone without it"
-            )
-            without = {k: v for k, v in kwargs.items() if k != "hotwords"}
-            answer = self._generate(audio, without, passes)
-            chunks = answer.chunks or []
-        return chunks, getattr(answer, "words", None) or []
+            loop = any(is_repetitive(line) for line in lines)
+            if loop or (listed and not self._were_said(listed, audio, kwargs, passes)):
+                self._warn_once("loop", "openvino repeated the word list, window written again without it")
+                without = {k: v for k, v in kwargs.items() if k != "hotwords"}
+                answer = self._generate(audio, without, passes)
+        return answer.chunks or [], getattr(answer, "words", None) or []
+
+    def _were_said(
+        self, lines: list[str], audio: np.ndarray, kwargs: dict[str, Any], passes: "PassCounter | None"
+    ) -> bool:
+        """Whether somebody said these lines of only listed words. For sound the model cannot make out, such
+        as talk under loud music, it answers with the list or its last word. With another word at the end it
+        then answers something else, while a word that was said stays."""
+        more = kwargs | {"hotwords": f"{kwargs['hotwords']}, {EXTRA_WORD}"}
+        again = self._generate(audio, more, passes)
+        heard = {word for c in again.chunks or [] for word in words_in(c.text)}
+        return all(heard.issuperset(words_in(line)) for line in lines)
 
     def _hotwords(self, words: list[str]) -> str | None:
         words = unique_words(words)
@@ -595,6 +610,15 @@ def token_count(tokenizer: Any, text: str) -> int:
 def is_repetitive(text: str) -> bool:
     data = text.encode("utf-8")
     return bool(data) and len(data) / len(zlib.compress(data)) > MAX_COMPRESSION_RATIO
+
+
+def words_in(text: str) -> list[str]:
+    return _WORDS.findall(text.casefold())
+
+
+def only_listed_words(line: str, hotwords: str) -> bool:
+    said = words_in(line)
+    return bool(said) and set(said) <= set(words_in(hotwords))
 
 
 def silero_regions(audio: np.ndarray) -> list[Region]:

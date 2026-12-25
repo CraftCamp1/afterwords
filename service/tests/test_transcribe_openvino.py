@@ -35,6 +35,10 @@ from meetingnotes.transcribe_openvino import (
 RATE = 16_000
 
 
+LIST = "API, KPI, Kari Nordmann"
+MORE = f"{LIST}, umbrella"
+
+
 def chunk(start, end, text):
     return SimpleNamespace(start_ts=start, end_ts=end, text=text)
 
@@ -811,6 +815,41 @@ def test_a_window_stuck_in_a_loop_with_hotwords_is_redone_without_them(wav):
     assert [s.text for s in result.segments] == ["clean"]
     assert "hotwords" in pipeline.calls[0][1]
     assert "hotwords" not in pipeline.calls[1][1]
+
+
+@pytest.mark.parametrize(
+    ("answers", "written", "lists"),
+    [
+        # Talk under loud music: another word at the end of the list gives another answer.
+        (["API, KPI", "The", "Okay, is everybody ready?"], ["Okay, is everybody ready?"], [LIST, MORE, None]),
+        (["KPI", "umbrella"], [], [LIST, MORE, None]),
+        # One of the two was said.
+        (["Kari Nordmann, KPI", "Kari Nordmann?", "Kari Nordman?"], ["Kari Nordman?"], [LIST, MORE, None]),
+        # Really said alone.
+        (["KPI.", " kpi"], ["KPI."], [LIST, MORE]),
+        (["Kari Nordmann?", "Kari. Nordmann!"], ["Kari Nordmann?"], [LIST, MORE]),
+        # Not only listed words, so there is nothing to check.
+        (["The API is slow."], ["The API is slow."], [LIST]),
+        (["..."], ["..."], [LIST]),
+    ],
+)
+def test_a_line_of_only_listed_words_stays_when_it_was_said(wav, answers, written, lists):
+    pipeline = FakePipeline(chunks=[[chunk(0, 1, answer)] for answer in answers])
+    words = LIST.split(", ")
+    result = make(Factory(pipeline)).transcribe(wav(), "mic", language="en", hotwords=words)
+
+    assert [s.text for s in result.segments] == written
+    assert [kwargs.get("hotwords") for _, kwargs in pipeline.calls] == lists
+
+
+def test_live_text_of_only_listed_words_is_checked_too():
+    answers = ["API, KPI", "The", "Okay, ready?"]
+    pipeline = FakePipeline(chunks=[[chunk(0, 1, answer)] for answer in answers])
+    transcriber = make(Factory(pipeline), [(0.0, 2.0)])
+    audio = np.full(10 * RATE, 0.1, dtype=np.float32)
+    piece = transcriber.transcribe_next(audio, "mic", language="en", hotwords=["API", "KPI"])
+
+    assert [s.text for s in piece.segments] == ["Okay, ready?"]
 
 
 def test_a_loop_without_hotwords_is_kept_and_runs_to_the_window_end(wav):
