@@ -673,9 +673,10 @@ Items are filled in when a summary is stored. Meetings summarized before this ex
 filling-in failed, are filled in by a background thread the service starts, one short transaction
 per meeting, so the start does not wait for it and the lists fill in through the revision
 (`action_item_runs` records which summary each meeting was read from, so this happens once, and a
-newer summary is never overwritten by an older one). Migration 034 forgot this for the summaries
-without a heading that was known before the words for Swedish, Danish and German came, so they are
-read once more. A summary's `action_item_lines` names the lines
+newer summary is never overwritten by an older one). The run also says which version of the words it
+went by. When the app knows more languages than that, the summary is looked through once more at the
+next start, and only for the sections that version did not know: items are added and nothing else
+changes, so what the person deleted stays away. A summary's `action_item_lines` names the lines
 (0-based, end exclusive, lines split on LF or CRLF) of each action item section that became items in
 full, so the interface can show the items in place of that section. It is empty when any line of the
 section did not become an item, and when the meeting's items were not taken from this summary (not

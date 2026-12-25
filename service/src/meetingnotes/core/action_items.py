@@ -44,7 +44,7 @@ _NOT_AN_OWNER = re.compile(rf"[.,;!?]|^(?:{pattern('not_owner_pattern')})\b", re
 _GENERIC_LABELS = frozenset(every("group"))
 _MARKS = re.compile(r"[*_`~\[\]()\"“”«»]")
 _UNCLEAR = re.compile(rf"[(?/]|\b(?:{pattern('unsure_pattern')})\b", re.IGNORECASE)
-_SPEAKER_LABEL = re.compile(rf"{_any('me')}|{pattern('speaker_pattern')}", re.IGNORECASE)
+_SPEAKER_LABEL = re.compile(rf"{pattern('me_pattern')}|{pattern('speaker_pattern')}", re.IGNORECASE)
 MISSING = frozenset({*every("missing"), "-", "--", "—", "–", "?"})
 _NONE_LINE = re.compile(rf"^(?:{_any('none')})(?:\s+(?:{_any('none_rest')})){{0,4}}$")
 _TABLE_HEADERS = {
@@ -88,7 +88,9 @@ def match_key(task: str) -> str:
     return " ".join(re.findall(r"\w+", text))
 
 
-def extract(summary_markdown: str, day: date) -> Extraction:
+def extract(summary_markdown: str, day: date, read_with: int = 0) -> Extraction:
+    """The items of every action items section. With read_with, only of the sections that an earlier run,
+    which went by that version of the words, did not know."""
     items: list[ExtractedItem] = []
     whole: list[tuple[int, int]] = []
     lines = summary_lines(summary_markdown)
@@ -101,12 +103,35 @@ def extract(summary_markdown: str, day: date) -> Extraction:
         end = i + 1
         while end < len(lines) and not _ends_section(lines[end], line.level):
             end += 1
-        found, clean = _section_items(lines[i + 1 : end], day)
+        section = lines[i + 1 : end]
+        i = end
+        if read_with and _was_known(line.heading, section, read_with):
+            continue
+        found, clean = _section_items(section, day)
         items.extend(found)
         if clean:
-            whole.append((line.index, lines[end - 1].index + 1))
-        i = end
+            whole.append((line.index, (section[-1] if section else line).index + 1))
     return Extraction(items, whole)
+
+
+def _was_known(heading: str, section, version: int) -> bool:
+    """Whether the words of a version were enough to read a section: its name, and its table's task column."""
+    names, columns = every("action", version), every("task_column", version)
+    if heading not in names and _without_note(heading).strip() not in names:
+        return False
+    in_table = False
+    for line in section:
+        row = _TABLE_ROW.match(line.text)
+        if row and not in_table:
+            named = [cell for cell in _cells(row) if _TABLE_HEADERS.get(cell.lower().rstrip(":")) == "task"]
+            if named and not any(cell.lower().rstrip(":") in columns for cell in named):
+                return False
+        in_table = bool(row)
+    return True
+
+
+def _cells(row: re.Match) -> list[str]:
+    return [plain_text(cell).strip() for cell in row.group(1).split("|")]
 
 
 def _without_note(text: str) -> str:
@@ -180,7 +205,7 @@ def _section_items(lines, day: date) -> tuple[list[ExtractedItem], bool]:
         if row:
             if _TABLE_RULE.match(row.group(1)):
                 continue
-            cells = [plain_text(c).strip() for c in row.group(1).split("|")]
+            cells = _cells(row)
             if not was_table:
                 named = [_TABLE_HEADERS.get(c.lower().rstrip(":")) for c in cells]
                 columns = [n or "" for n in named] if "task" in named else []

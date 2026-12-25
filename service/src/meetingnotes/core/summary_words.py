@@ -2,8 +2,12 @@
 
 A summary is written in the meeting's language, but its headings are sometimes left in English, and a
 heading says too little to tell the languages apart. So the words of all languages count at once, and a
-word must not mean something else in another language here. To add a language, add its words here and to
-LANGUAGES; missingSections in ui/src/features/settings/MeetingTypesSettings.tsx has the few it needs."""
+word must not mean something else in another language here. To add a language:
+
+- add its words here and to LANGUAGES, with the next version. Summaries that were read with an earlier
+  version are then looked through once more, for sections it did not know;
+- the interface has the few words it needs in missingSections (features/settings/MeetingTypesSettings.tsx)
+  and in LABEL and UNNAMED (lib/actionItems.ts)."""
 
 from dataclasses import dataclass
 
@@ -13,6 +17,8 @@ class Words:
     """Lists are written with | between the words, in lower case. A field that ends in _pattern is a
     regular expression."""
 
+    # Which version of these words the language came with (see VERSION).
+    version: int
     # Section names.
     action: str
     decision: str
@@ -35,8 +41,9 @@ class Words:
     # Group labels that are nobody: "Other", and the first word of a time or a reason.
     group: str
     not_owner_pattern: str
-    # Who a transcript line starts with: the person who recorded, "others" or "Speaker 1".
-    me: str
+    # Who a transcript line starts with: the person who recorded, "others" or "Speaker 1". What is a first
+    # name too, such as "Jag", only means the person who recorded in small letters.
+    me_pattern: str
     speaker_pattern: str
     # January to December, and Monday to Sunday, with the short forms of each after a space.
     months: str
@@ -64,6 +71,7 @@ class Words:
 
 
 ENGLISH = Words(
+    version=1,
     action="""action items | action points | actions | tasks | todo | to do | to-dos | todos | next steps |
         follow up | follow-up | follow ups""",
     decision="decisions | decisions made",
@@ -84,7 +92,7 @@ ENGLISH = Words(
     group="""other | others | general | misc | miscellaneous | various | rest | everything else | all |
         everyone | team""",
     not_owner_pattern="before|after|by|until|from|for|when|during|this|next",
-    me="me | i",
+    me_pattern="me|i",
     speaker_pattern=r"others|speaker \d+",
     months="""january jan | february feb | march mar | april apr | may | june jun | july jul | august aug |
         september sep sept | october oct | november nov | december dec""",
@@ -107,6 +115,7 @@ ENGLISH = Words(
 )
 
 NORWEGIAN = Words(
+    version=1,
     action="""tiltak | oppgaver | aksjonspunkter | handlingspunkter | aksjoner | oppfølging |
         oppfølgingspunkter | neste steg | gjøremål | oppgaveliste""",
     decision="beslutninger | vedtak | avgjørelser | konklusjoner",
@@ -126,7 +135,7 @@ NORWEGIAN = Words(
     unsure_pattern=r"trolig|kanskje|muligens|antagelig|usikker|uklart|foresl\S*|ikke|eller",
     group="annet | andre | generelt | diverse | øvrig | øvrige | resten | alle | felles | teamet",
     not_owner_pattern="før|etter|innen|til|fra|når|under|denne|neste",
-    me="meg | jeg",
+    me_pattern="meg|jeg",
     speaker_pattern="andre",
     months="""januar | februar | mars | april | mai | juni | juli | august | september | oktober okt |
         november | desember des""",
@@ -151,9 +160,11 @@ NORWEGIAN = Words(
 )
 
 SWEDISH = Words(
+    version=2,
     action="""åtgärder | åtgärd | åtgärdspunkter | åtgärdspunkt | åtgärdslista | uppgifter | uppgift |
         arbetsuppgifter | att göra | att-göra | att göra-lista | att-göra-lista | handlingspunkter |
-        aktionspunkter | aktioner | åtaganden | nästa steg | uppföljning | uppföljningspunkter""",
+        aktionspunkter | aktioner | åtaganden | nästa steg | åtgärdsplan | uppföljning |
+        uppföljningspunkter""",
     decision="beslut | beslutspunkter | fattade beslut | tagna beslut | beslut som fattades",
     question="öppna frågor | frågor | obesvarade frågor | olösta frågor | oklara frågor",
     topic="""ämnen | teman | diskussion | diskussionspunkter | huvudpunkter | viktiga punkter |
@@ -164,10 +175,11 @@ SWEDISH = Words(
     task_column="uppgift | åtgärd | åtgärdspunkt | handlingspunkt | aktivitet | att göra | vad",
     owner_column="ansvarig | ägare | vem",
     due_column="deadline | tidsfrist | slutdatum | förfallodatum | senast | när",
+    # Not "inga", which is a first name too.
     missing="""ej angivet | ej angiven | ej angett | inte angivet | inte angiven | inte angett |
         ej uppgivet | ej nämnt | inte nämnt | ej specificerat | inte specificerat | ej bestämt |
         inte bestämt | ej fastställt | inte fastställt | ej satt | saknas | okänt | okänd | oklart |
-        oklar | ingen | inget | inga""",
+        oklar | ingen | inget""",
     none="inga | ingen | inget | ej angivet | inte angivet",
     none_rest="""åtgärder | åtgärdspunkter | uppgifter | handlingspunkter | aktionspunkter | nästa steg |
         beslut | överenskomna | bestämdes | beslutades | fattades | fattade | togs | avtalades | nämndes |
@@ -180,7 +192,7 @@ SWEDISH = Words(
         teamet | gruppen""",
     # "Till" is a first name too, so it only counts before a word in small letters or a number.
     not_owner_pattern=r"före|efter|innan|inom|från|för|när|under|denna|detta|nästa|till(?=(?-i:\s+[a-zåäö\d]))",
-    me="mig | jag",
+    me_pattern="(?-i:mig|jag)",
     speaker_pattern=r"andra|övriga|talare \d+",
     months="""januari | februari | mars | april | maj | juni | juli | augusti | september | oktober okt |
         november | december""",
@@ -206,9 +218,10 @@ SWEDISH = Words(
 )
 
 DANISH = Words(
+    version=2,
     action="""handlingspunkter | handlingspunkt | handlinger | opgaver | opgave | opgaveliste |
         aktionspunkter | aktionspunkt | aktioner | tiltag | gøremål | næste skridt | næste trin |
-        opfølgning | opfølgningspunkter""",
+        handlingsliste | aktionsplan | opfølgning | opfølgningspunkter""",
     decision="beslutninger | beslutning | trufne beslutninger | afgørelser | vedtagelser | konklusioner",
     question="åbne spørgsmål | spørgsmål | uafklarede spørgsmål | ubesvarede spørgsmål | uafklaret",
     topic="""emner | temaer | diskussion | diskussionspunkter | hovedpunkter | drøftede emner |
@@ -216,7 +229,7 @@ DANISH = Words(
     other="resumé | opsummering | sammenfatning | sammendrag | overblik | deltagere | deltakere",
     owner_label="ansvarlig | ejer",
     due_label="deadline | frist | tidsfrist | forfaldsdato | senest",
-    task_column="opgave | handling | handlingspunkt | aktionspunkt | hvad",
+    task_column="opgave | handlingspunkt | aktionspunkt | hvad",
     owner_column="ansvarlig | ejer | hvem",
     due_column="deadline | frist | tidsfrist | forfaldsdato | senest | hvornår",
     missing="""ikke angivet | ikke oplyst | ikke nævnt | ikke specificeret | ikke bestemt | ikke aftalt |
@@ -232,7 +245,7 @@ DANISH = Words(
     group="""andet | andre | øvrigt | øvrige | generelt | diverse | alle | resten | fælles | teamet |
         gruppen""",
     not_owner_pattern="før|efter|inden|til|fra|når|under|denne|næste",
-    me="mig | jeg",
+    me_pattern="(?-i:mig)|jeg",
     speaker_pattern=r"andre|taler \d+",
     months="""januar | februar | marts | april | maj | juni | juli | august | september | oktober okt |
         november | december""",
@@ -250,17 +263,19 @@ DANISH = Words(
     week_unit="uge | uger",
     next_week_pattern=r"(?:i\s+)?(?:slutningen af\s+|udgangen af\s+)?næste uge",
     this_week_pattern=(
-        r"denne uge|i ugen|(?:i\s+)?(?:slutningen|udgangen) af (?:ugen|denne uge)|ugens udgang|"
+        r"(?:i\s+)?denne uge|i ugen|(?:i\s+)?(?:slutningen|udgangen) af (?:ugen|denne uge)|ugens udgang|"
         r"(?:i\s+)?weekenden"
     ),
     end_of_month_pattern=r"(?:i\s+)?(?:slutningen|udgangen) af (?:måneden|denne måned)|månedens udgang",
 )
 
 GERMAN = Words(
+    version=2,
     action="""aufgaben | aufgabe | aufgabenliste | offene aufgaben | maßnahmen | massnahmen | maßnahme |
         aktionspunkte | aktionspunkt | aktionen | aktion | aufgaben und maßnahmen |
-        maßnahmen und aufgaben | handlungspunkte | handlungsbedarf | handlungsschritte | arbeitsaufträge |
-        to-do | to-do-liste | todo-liste | nächste schritte | weiteres vorgehen""",
+        maßnahmen und aufgaben | maßnahmenplan | aktionsplan | handlungsplan | handlungspunkte |
+        handlungsbedarf | handlungsschritte | arbeitsaufträge | to-do | to-do-liste | todo-liste |
+        nächste schritte | weiteres vorgehen""",
     decision="""entscheidungen | entscheidung | getroffene entscheidungen | beschlüsse | beschluss |
         festlegungen | vereinbarungen""",
     question="""offene fragen | fragen | offene punkte | offene themen | ungeklärte fragen |
@@ -289,8 +304,8 @@ GERMAN = Words(
     ),
     group="""andere | anderes | sonstige | sonstiges | weitere | weiteres | allgemein | allgemeines |
         verschiedenes | übrige | übriges | rest | alle | gemeinsam | team | das team""",
-    not_owner_pattern="vor|nach|bis|ab|für|wenn|während|diese[nrs]?|nächste[nrs]?|kommende[nrs]?",
-    me="mich | ich",
+    not_owner_pattern="vor|nach|bis|für|wenn|während|diese[nrs]?|nächste[nrs]?|kommende[nrs]?",
+    me_pattern="(?-i:mich)|ich",
     speaker_pattern=r"andere|sprecher \d+",
     months="""januar jänner | februar | märz mrz | april | mai | juni | juli | august | september |
         oktober okt | november | dezember dez""",
@@ -307,17 +322,20 @@ GERMAN = Words(
     numbers="ein eine einem einer | zwei | drei | vier",
     day_unit="tag | tage | tagen",
     week_unit="woche | wochen",
-    next_week_pattern=r"(?:ende\s+)?(?:nächste[rn]?|kommende[rn]?|der nächsten|der kommenden) woche",
-    this_week_pattern=r"dieser? woche|ende (?:der|dieser) woche|wochenende",
+    next_week_pattern=r"(?:ende\s+|in\s+)?(?:der\s+)?(?:nächste|kommende)[rn]? woche",
+    this_week_pattern=r"(?:in\s+)?dieser? woche|ende (?:der|dieser) woche|wochenende",
     end_of_month_pattern=r"ende (?:des|dieses|diesen) monats|monatsende",
 )
 
 LANGUAGES = (ENGLISH, NORWEGIAN, SWEDISH, DANISH, GERMAN)
+VERSION = max(words.version for words in LANGUAGES)
 
 
-def every(field: str) -> tuple[str, ...]:
-    """The words of all languages, each once, longest first so that a pattern of them takes the whole."""
-    return tuple(sorted({w for words in LANGUAGES for w in words.listed(field)}, key=lambda w: (-len(w), w)))
+def every(field: str, version: int = VERSION) -> tuple[str, ...]:
+    """The words of all languages up to a version, each once, longest first so that a pattern of them takes
+    the whole."""
+    known = {w for words in LANGUAGES if words.version <= version for w in words.listed(field)}
+    return tuple(sorted(known, key=lambda w: (-len(w), w)))
 
 
 def pattern(field: str) -> str:
