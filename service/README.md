@@ -611,7 +611,8 @@ decisions, numbered per series (D-1, D-2), and each decision has versions: agree
 with the text, the day of the meeting it came from and optionally the person
 (`GET /series/{id}/decisions`). A decision's status is the kind of its newest version.
 
-Nothing enters the log on its own. `GET /meetings/{id}/decisions` lists the lines under a Decisions
+New decisions enter the log on their own after a summary, while changes to earlier decisions wait for
+the person. `GET /meetings/{id}/decisions` lists the lines under a Decisions
 heading in the meeting's latest summary (the combined notes for a meeting without one), each with what
 the person said about it so far and the standing decision it most likely repeats, changes or drops.
 The suggestion only pre-selects a choice. It comes from the summary's engine: right after a summary is
