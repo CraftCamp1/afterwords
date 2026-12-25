@@ -82,7 +82,9 @@ describe('the decision log on a meeting', () => {
     expect(db.meetings.find((m) => m.id === 1)?.series_id).toBe(db.series[0]?.id)
 
     const first = await within(block()).findByRole('group', { name: EXPORT_LINE })
-    expect(within(block()).getByText('Nothing yet. Nothing goes in the log until you add it.')).toBeInTheDocument()
+    expect(
+      within(block()).getByText('Nothing yet. New decisions go in by themselves after a summary; changes wait for you.'),
+    ).toBeInTheDocument()
     expect(within(first).getByRole('combobox', { name: 'About' })).toHaveValue('')
     await user.click(within(first).getByRole('button', { name: 'Add to the log' }))
     await within(block()).findByRole('button', { name: `Remove from the log: ${EXPORT_LINE}` })
