@@ -213,22 +213,55 @@ def test_openai_gives_an_answer_with_room_all_that_is_left_of_the_context():
 
 
 @pytest.mark.parametrize("status", [400, 402, 404, 413, 422, 429])
-def test_openai_asks_for_the_room_alone_when_the_service_refuses_more(status):
+def test_openai_lowers_a_limit_the_service_refuses(status):
     """A refused request is not answered, so there is one answer to pay for."""
-    bodies, told = [], []
-    engine = openai(refuses_over(4096, status, bodies))
+    bodies, told, sleeps = [], [], []
+    engine = openai(refuses_over(4096, status, bodies), context_tokens=131_072, sleeps=sleeps)
     engine.on_usage = told.append
-    assert engine.complete("s", "u", room=4096) == "Whole"
-    # A 429 is tried again as it is first, since the minute may be over.
-    assert [b["max_tokens"] > 4096 for b in bodies] == [True] * (len(bodies) - 1) + [False]
-    assert bodies[-1]["max_tokens"] == 4096 and len(bodies) <= 3 and len(told) == 1
+    assert engine.complete("s", "u", room=9000) == "Whole"
+    # The first is tried again after a wait, since the minute may be over by then.
+    waited = [32_768] * len(sleeps)
+    assert [b["max_tokens"] for b in bodies] == [*waited, 32_768, 9000, 4096]
+    assert len(sleeps) == (status == 429) and len(told) == 1
 
 
-@pytest.mark.parametrize(("status", "asked"), [(400, 2), (401, 1), (500, 1)])
-def test_openai_says_why_when_the_room_is_refused_too(status, asked):
+def test_a_small_plan_still_gets_its_wait():
+    """Groq answers 413 when one request alone is over the minute, and 429 when the ones before it were."""
+    bodies, sleeps = [], []
+
+    def handler(request):
+        bodies.append(json.loads(request.content)["max_tokens"])
+        if bodies[-1] > 2048:
+            return httpx.Response(413, json={"error": {"code": "rate_limit_exceeded"}})
+        return chat_reply("Whole") if sleeps else httpx.Response(429, headers={"retry-after": "12"})
+
+    assert openai(handler, sleeps=sleeps).complete("s", "u", room=2048) == "Whole"
+    assert bodies[1:] == [2048, 2048] and sleeps == [12.0]
+
+
+def test_a_large_context_does_not_cost_the_room_to_think():
+    """The app takes over the model's own context, and most write far less than that."""
     bodies = []
+    engine = openai(refuses_over(65_536, 400, bodies), context_tokens=200_000)
+    assert engine.complete("s", "u", room=2048) == "Whole"
+    assert [b["max_tokens"] for b in bodies] == [32_768]
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "asked"),
+    [(400, None, 2), (401, None, 1), (429, "insufficient_quota", 1), (500, None, 1)],
+)
+def test_openai_says_why_when_every_limit_is_refused(status, code, asked):
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        # Too long to wait for.
+        error = {"error": {"message": "not that many", "code": code}}
+        return httpx.Response(status, json=error, headers={"retry-after": "3600"})
+
     with pytest.raises(EngineError, match=str(status)):
-        openai(refuses_over(0, status, bodies)).complete("s", "u", room=4096)
+        openai(handler).complete("s", "u", room=4096)
     assert len(bodies) == asked
 
 

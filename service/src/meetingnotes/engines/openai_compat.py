@@ -38,6 +38,9 @@ COMPLETION_TOKEN_HOSTS: set[str] = set()
 # How a service refuses a limit over what the model writes, the credit left or the tokens per minute.
 # OpenRouter has no provider (404) when none writes that much.
 REFUSES_THE_LIMIT = (400, 402, 404, 413, 422, 429)
+# Most models write this much, and the older ones the least.
+LONG_ANSWER_TOKENS = 32_768
+SHORT_ANSWER_TOKENS = 4096
 
 
 @dataclass(frozen=True)
@@ -134,15 +137,11 @@ class OpenAICompatibleEngine:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "stream": False,
         }
-        limit = max_output_tokens
-        if limit is None and room is not None:
-            # Named, since some services stop at about 1,000 tokens when no limit is given.
-            limit = tokens_left(self.context_tokens, size)
         started = time.monotonic()
-        response = self._ask(body, limit)
-        if room is not None and limit != room and response.status_code in REFUSES_THE_LIMIT:
-            log.info("%s refused with HTTP %d; retrying once with less", self.host, response.status_code)
-            response = self._ask(body, room)
+        if room is None or max_output_tokens is not None:
+            response = self._ask(body, max_output_tokens)
+        else:
+            response = self._ask_with_room(body, room, tokens_left(self.context_tokens, size))
         self._check_status(response)
         report_usage(self.on_usage, lambda: self._usage(response))
         text = self._parse(response)
@@ -152,17 +151,33 @@ class OpenAICompatibleEngine:
         )
         return text
 
-    def _ask(self, body: dict, max_output_tokens: int | None) -> httpx.Response:
+    def _ask_with_room(self, body: dict, room: int, left: int) -> httpx.Response:
+        """A limit is always named, since some services stop at about 1,000 tokens without one. One that is
+        refused is lowered. The service has then written nothing, so no answer is paid for twice."""
+        first = min(left, max(room, LONG_ANSWER_TOKENS))
+        response = self._ask(body, first)
+        lower = sorted({room, min(room, SHORT_ANSWER_TOKENS)} - {first}, reverse=True)
+        for limit in lower:
+            # A smaller limit does not help an account without credit, which OpenAI says with a 429.
+            refused = response.status_code
+            if refused not in REFUSES_THE_LIMIT or (refused == 429 and needs_credit(response)):
+                break
+            log.info("%s refused with HTTP %d; retrying with a lower limit", self.host, refused)
+            # The last may be the only one a small plan allows, so it can wait for the next minute.
+            response = self._ask(body, limit, waits=limit == lower[-1])
+        return response
+
+    def _ask(self, body: dict, max_output_tokens: int | None, *, waits: bool = True) -> httpx.Response:
         headers = self._headers()
         if max_output_tokens is not None:
             field = "max_completion_tokens" if self.host in COMPLETION_TOKEN_HOSTS else "max_tokens"
             body = {**body, field: max_output_tokens}
-        response = self._post(headers, body)
+        response = self._post(headers, body, waits)
         if response.status_code == 400 and "max_tokens" in body and wants_completion_tokens(response):
             log.info("%s wants max_completion_tokens; retrying once with it", self.host)
             COMPLETION_TOKEN_HOSTS.add(self.host)
             body["max_completion_tokens"] = body.pop("max_tokens")
-            response = self._post(headers, body)
+            response = self._post(headers, body, waits)
         return response
 
     def models(self) -> list[ModelChoice]:
@@ -204,7 +219,7 @@ class OpenAICompatibleEngine:
             headers["Authorization"] = f"Bearer {self._key}"
         return headers
 
-    def _post(self, headers: dict[str, str], body: dict) -> httpx.Response:
+    def _post(self, headers: dict[str, str], body: dict, waits: bool) -> httpx.Response:
         return post_json(
             self._client,
             f"{self.base_url}/chat/completions",
@@ -213,6 +228,7 @@ class OpenAICompatibleEngine:
             timeout=self._timeout,
             provider=self.provider,
             sleep=self._sleep,
+            waits=waits,
         )
 
     def _check_status(self, response: httpx.Response) -> None:

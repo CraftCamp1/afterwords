@@ -141,6 +141,7 @@ class SummaryEngine(Protocol):
     def complete(
         self, system: str, user: str, *, max_output_tokens: int | None = None, room: int | None = None
     ) -> str:
-        """The answer is stopped at max_output_tokens. With room it can be at least that many tokens, and
-        longer while the model can: one that thinks first spends the same tokens on it."""
+        """The answer is stopped at max_output_tokens. With room it can be at least that many tokens, unless
+        the service refuses that many, and longer while the model can: one that thinks first spends the same
+        tokens on it."""
         ...

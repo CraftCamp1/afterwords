@@ -537,13 +537,14 @@ needs `after_edit: true` (`--new-version`), so an edit is never replaced silentl
 version stays as an earlier one. A draft changed after a run was queued (or during it) fails that
 run, and a failed run cannot be retried over such an edit (409): start a new comparison. A version
 says `notes_changed` when my note or an added note was added, changed or deleted since it was made. `compare-info` and `compare` say which engine runs and whether
-it is on this PC (Ollama) or sends the notes and transcript to the cloud (Claude); the engine is fixed
-when the run is queued. The run keeps room for the answer in the engine's context size: half a token
-for each character of the notes, and at least 4,096 tokens. When that leaves no place for the
+it is on this PC (Ollama) or sends the notes and transcript to the cloud (Claude); the engine is
+fixed when the run is queued. The run keeps room for the answer in the engine's context size: half a
+token for each character of the notes, and at least 4,096 tokens. When that leaves no place for the
 transcript, the notes are compared without it, and when they don't fit then either, they are tried
-with less room, at most 4,096 tokens and at least 2,048. The answer may use all that is left of the
-context, since a model that thinks first spends the same tokens on it. A service that refuses so
-much is asked once more for the room alone. `compare-info` says when the notes are too long. Added
+with less room, at most 4,096 tokens and at least 2,048. The answer may use what is left of the
+context (for an OpenAI-compatible service at most 32,768 tokens, or the room when that is more),
+since a model that thinks first spends the same tokens on it. When a service refuses that many it is
+asked for the room alone, and then for 4,096. `compare-info` says when the notes are too long. Added
 notes cannot be signed "Me", "You" or "Myself"; the owner's note is marked as such in the prompt.
 
 ### Choices on disagreements
