@@ -299,8 +299,8 @@ GERMAN = Words(
     none="keine | es wurden keine | es gab keine | keiner | nichts | nicht angegeben",
     none_rest="""aufgaben | maßnahmen | massnahmen | aktionspunkte | aktionen | to-dos |
         nächsten schritte | nächste schritte | weiteren schritte | zu tun | entscheidungen | beschlüsse |
-        konkreten | offenen | vereinbart | beschlossen | festgelegt | getroffen | gefasst | genannt | erwähnt |
-        besprochen | wurden | wurde""",
+        konkreten | offenen | vereinbart | beschlossen | festgelegt | getroffen | gefasst | genannt |
+        erwähnt | besprochen | wurden | wurde""",
     unsure_pattern=(
         "vermutlich|vielleicht|möglicherweise|wahrscheinlich|eventuell|evtl|unklar|unsicher|vorgeschlagen|"
         "nicht|oder"
