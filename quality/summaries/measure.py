@@ -58,6 +58,8 @@ class CostLimit:
 
     stop_at: float
     spent_file: Path
+    # What the service may take on top of a cost that the engine counted, without saying so.
+    surcharge = 1.0
     # The sum before the request that is under way.
     _before: float
 
@@ -85,7 +87,7 @@ class CostLimit:
 
         def settle(used: CallUsage) -> None:
             if used.cost_usd is not None:
-                self._write_down(before + used.cost_usd)
+                self._write_down(before + used.cost_usd * self.surcharge)
             if tell is not None:
                 tell(used)
 
@@ -117,6 +119,8 @@ class OpenAIWithALimit(CostLimit, OpenAICompatibleEngine):
     length and the price is always the standard one. A request that OpenAI refuses costs nothing, so it may be
     sent once more when there were too many in a minute."""
 
+    surcharge = IN_ONE_REGION
+
     def __init__(self, model: str, api_key: str, stop_at: float, spent_file: Path, *, client=None) -> None:
         super().__init__(
             f"https://{OPENAI_HOST}/v1", model, api_key,
@@ -130,7 +134,7 @@ class OpenAIWithALimit(CostLimit, OpenAICompatibleEngine):
     def dearest(self, text_tokens: int) -> float:
         # Text that the service keeps for a next request costs more than text it only reads.
         most = Tokens(self.model, 0, OPENAI_ANSWER_TOKENS, cache_write=text_tokens)
-        return cost(OPENAI_PRICES, [most]) * IN_ONE_REGION
+        return cost(OPENAI_PRICES, [most]) * self.surcharge
 
     def _ask(self, body: dict, max_output_tokens: int | None, *, waits: bool = True) -> httpx.Response:
         # A project can be set to a faster service, which costs more.

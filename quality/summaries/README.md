@@ -77,11 +77,12 @@ The same, with **Actions > Test summaries with OpenAI > Run workflow**. One run 
 which the app suggests at OpenAI, and `gpt-6-luna`, at a twentieth of the price. Both together stop before 2 dollars.
 Luna comes first, so that it is measured also when the money runs out.
 
-`measure.py --openai gpt-6-luna` does it for one model. An answer costs at most 64 cents with Sol and 3 with Luna,
-since it may have 64,000 tokens with what the model thinks, as Claude's in the app. The app sets no such limit at
-OpenAI: an answer that is longer counts here as one that misses everything. A request that OpenAI refuses costs
-nothing, and one that failed in another way counts as the most. The runs with Claude on the same computer
-count in the same sum.
+`measure.py --openai gpt-6-luna` does it for one model. An answer costs at most about 70 cents with Sol and 4 with
+Luna, since it may have 64,000 tokens with what the model thinks, as Claude's in the app. So it can stop at 1.30. The
+app sets no such limit at OpenAI: an answer that is longer counts here as one that misses everything. A request that
+OpenAI refuses costs nothing, and one that failed in another way counts as the most. The sum has a tenth on top of the
+price list, which OpenAI takes when a project is bound to a region. The runs with Claude on the same computer count in
+the same sum, so do one at a time.
 
 Before the first run, somebody who may change the repository's settings does this once:
 

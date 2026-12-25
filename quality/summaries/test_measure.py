@@ -254,7 +254,8 @@ def test_openai_is_asked_through_the_apps_own_steps_and_the_cost_is_kept(tmp_pat
     assert (sent["model"], sent["service_tier"]) == ("gpt-6.2-sol", "default")
     assert {request.url.host for request in asked} == {"api.openai.com"}
     assert spent["dollars"] == pytest.approx(0.70 * len(asked))
-    assert engine.spent == pytest.approx(spent["dollars"])
+    # OpenAI does not say when it takes a tenth more for a region, so the limit counts with it.
+    assert engine.spent == pytest.approx(spent["dollars"] * 1.1)
 
 
 def test_an_answer_from_openai_has_a_longest_length_so_that_its_cost_is_known(tmp_path):
@@ -302,7 +303,7 @@ def test_the_paid_services_share_one_limit(tmp_path):
     engine, asked = openai(tmp_path, "gpt-6-luna")
     engine.complete("system", "user")
     assert len(asked) == 1
-    assert engine.spent == pytest.approx(1.40 + 0.035)
+    assert engine.spent == pytest.approx(1.40 + 0.035 * 1.1)
 
 
 def test_a_run_with_openai_needs_its_key_and_says_which_model_it_was(monkeypatch, tmp_path, capsys):
