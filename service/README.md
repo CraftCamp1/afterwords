@@ -675,7 +675,7 @@ per meeting, so the start does not wait for it and the lists fill in through the
 (`action_item_runs` records which summary each meeting was read from, so this happens once, and a
 newer summary is never overwritten by an older one). The run also says which version of the words it
 went by. When the app knows more languages than that, the summary is looked through once more at the
-next start. Only lines that version made no item of can give new ones, and nothing else changes, so
+next start. Only what that version did not find is added, and nothing else changes, so
 what the person deleted stays away. A summary's `action_item_lines` names the lines (0-based, end
 exclusive, lines split on LF or CRLF) of each action item section that became items in full, so the
 interface can show the items in place of that section. It is empty when any line of the section did

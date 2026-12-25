@@ -30,9 +30,11 @@ def _any(field: str, version: int = VERSION) -> str:
 @lru_cache
 def _labelled(version: int) -> re.Pattern:
     """A task with its owner and deadline in brackets: "Send the offer (owner: Kari, deadline: Friday)"."""
+    # The first version knew fewer words for the deadline here than elsewhere.
+    due = "deadline|due|frist" if version == 1 else _any("due_label", version)
     return re.compile(
         rf"^(?P<task>.+?)\s*\(\s*(?:{_any('owner_label', version)})\s*:\s*(?P<owner>[^,;()]+?)\s*[,;]\s*"
-        rf"(?:{_any('due_label', version)})\s*:\s*(?P<due>[^()]+?)\s*\)\s*\.?$",
+        rf"(?:{due})\s*:\s*(?P<due>[^()]+?)\s*\)\s*\.?$",
         re.IGNORECASE,
     )
 
@@ -97,12 +99,14 @@ def match_key(task: str) -> str:
 
 
 def extract(summary_markdown: str, day: date, read_with: int = 0) -> Extraction:
-    """The items of every action items section. With read_with, only those from lines that an earlier run,
-    which went by that version of the words, made no item of."""
+    """The items of every action items section. With read_with, only those that an earlier run, which went
+    by that version of the words, did not find: neither their line nor the same task on another one."""
     found = _read(summary_markdown, day, VERSION)
     if read_with:
         before = {item.line for item in _read(summary_markdown, day, read_with).items}
-        found = replace(found, items=[item for item in found.items if item.line not in before])
+        tasks = {match_key(item.task) for item in found.items if item.line in before}
+        # Leaves out what was found before, and the same task when it is on a new line too.
+        found = replace(found, items=[item for item in found.items if match_key(item.task) not in tasks])
     return found
 
 
@@ -138,7 +142,7 @@ def _without_note(text: str) -> str:
     return text if start == -1 else end[:start].rstrip()
 
 
-def is_action_heading(name: str, version: int) -> bool:
+def is_action_heading(name: str, version: int = VERSION) -> bool:
     """An action items heading, also with a note in brackets: "Action items (task - owner - deadline)"."""
     return "action" in (section_kind(name, version), section_kind(_without_note(name).strip(), version))
 

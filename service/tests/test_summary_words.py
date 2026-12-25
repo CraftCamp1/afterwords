@@ -281,6 +281,9 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
     add_item(3, 6, "Testa", "summary", 1)
     old.execute("UPDATE action_items SET in_summary = 0 WHERE id = 3")
     # The bullet was read and then deleted, the table was not read.
+    # Neither of these was found, because of the line's shape and "due date".
+    lines = "Send it (owner: Lena, due date: Friday)\n\nTesten (Verantwortlich: Lena, Frist: Freitag)"
+    add(8, f"## Action items\n{lines}\n")
     table = "| Aufgabe | Wer |\n|---|---|\n| Neu | Lena |\n"
     add(7, f"## Action items\n### Aufgaben\n- Weg - Lena - Freitag\n\n{table}")
     # Everything in these was found, and then deleted by the person. Names that were not known before were
@@ -289,6 +292,8 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
     known += [
         "## Action items\n### Aufgaben", "## Oppgaver\n### Handlinger", "## Action items\n**To-do**",
         "**Action items**\nTo-do:", "# Follow up\n## Zusammenfassung\nText.\n## Aufgaben",
+        # The same tasks in both.
+        "## Next steps\n- Planen - me - Friday\n- Testen (Verantwortlich: Lena, Frist: Freitag)\n## Aufgaben",
     ]
     deleted = "- Testen (Verantwortlich: Lena, Frist: Freitag)\n- Planen - Lena - Freitag\n"
     for meeting_id, heading in enumerate(known, start=10):
@@ -299,7 +304,7 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
     conn = connect(deps.db_path)
     assert conn.execute("PRAGMA user_version").fetchone()[0] == 34
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
-    assert store.backfill_action_items(conn) == 7 + len(known)
+    assert store.backfill_action_items(conn) == 8 + len(known)
     assert store.backfill_action_items(conn) == 0
     conn.close()
 
@@ -308,7 +313,7 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
         for item in client.get("/action-items").json():
             found.setdefault(item["meeting_id"], set()).add((item["task"], item["source"], item["done"]))
         # The interface leaves a section out of the summary only when its items are in the list.
-        sections = {n: client.get(f"/meetings/{n}").json()["summary"] for n in range(1, 8)}
+        sections = {n: client.get(f"/meetings/{n}").json()["summary"] for n in range(1, 9)}
     assert found == {
         1: {("Testen", "summary", False), ("Follow-up planen", "summary", False)},
         2: {("Testen", "summary", False)},
@@ -317,6 +322,7 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
         5: {("Merket", "summary", True), ("Ny", "summary", False)},
         6: {("Testa", "summary", True)},
         7: {("Neu", "summary", False)},
+        8: {("Send it", "summary", False), ("Testen", "summary", False)},
     }
     assert all(section["action_item_lines"] for section in sections.values())
 

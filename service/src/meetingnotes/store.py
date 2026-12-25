@@ -2434,10 +2434,10 @@ def _insert_found(
 def add_unread_action_items(
     conn: sqlite3.Connection, meeting_id: int, summary_id: int, body_markdown: str
 ) -> bool:
-    """Take the items of the lines that an earlier version of the words made none of, from a summary that
-    was read with it. Nothing else changes: an item of another line that is gone was deleted by the person,
-    and a task they wrote themselves is not added again. False when it is done already, or when a newer
-    summary was read meanwhile."""
+    """Take the items that an earlier version of the words did not find, from a summary that was read with
+    it. Nothing else changes: an item it did find and that is gone was deleted by the person, and a task
+    they wrote themselves is not added again. False when it is done already, or when a newer summary was
+    read meanwhile."""
     day = action_items.meeting_date(get_meeting(conn, meeting_id).started_at)
     now = now_iso()
     with transaction(conn):

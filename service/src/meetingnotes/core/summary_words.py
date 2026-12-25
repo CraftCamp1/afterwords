@@ -5,7 +5,7 @@ heading says too little to tell the languages apart. So the words of all languag
 word must not mean something else in another language here. To add a language:
 
 - add its words here and to LANGUAGES, with the next version. Summaries that were read with an earlier
-  version are then looked through once more, for sections it did not know;
+  version are then looked through once more, for what it did not find;
 - the interface has the few words it needs in missingSections (features/settings/MeetingTypesSettings.tsx)
   and in LABEL and UNNAMED (lib/actionItems.ts)."""
 
