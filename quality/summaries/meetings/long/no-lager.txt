@@ -41,7 +41,7 @@ Yusuf: Apropos, jeg leste om et lager i Nederland der de bare har roboter. Det e
 Henrik: Å, det har jeg sett! Vi burde hatt sånne.
 Berit: Ja, ta den over ditt budsjett, du.
 Henrik: Ha ha. Neste år, kanskje.
-me: En ting om gangen. Hva med nettet i hallen, Henrik? Skannerne må jo ha dekning.
+me: En ting om gangen. Hva med nettet i hallen, Henrik? Skanerne må jo ha dekning.
 Henrik: Ja, det er ... det vet jeg ikke helt ennå. Det er satt opp, men jeg har ikke gått rundt og målt. Særlig innerst, ved kjølerommet, der er det tykke vegger.
 me: Det må vi vite før vi flytter.
 Henrik: Jeg kan dra ut dit neste uke og teste det. Mandag eller tirsdag, tenker jeg.
@@ -73,7 +73,7 @@ Henrik: Det går fint for meg.
 Berit: For min del også.
 me: Da flytter vi lørdag 13. mars i stedet.
 Silje: Ja, og søndagen, hvis det trengs.
-me: Ja. Og Silje, kan du få en skikkelig bekreftelse på de reolene? Jeg vil ikke stå der uten.
+me: Ja. Og Silje, kan du få en skikkelig bekreftelse på de rolene? Jeg vil ikke stå der uten.
 Silje: Jeg ringer dem i morgen tidlig. Hun er bare der på formiddagen.
 me: Fint. Og så det gamle lageret. Berit?
 Berit: Ja, jeg har sett på kontrakten. Vi kan bli ut april hvis vi vil, men da må utleieren få beskjed skriftlig før månedsskiftet. Det koster 45 000 for den ekstra måneden.
@@ -127,9 +127,9 @@ me: Det finner vi ut av. Var det noe mer om systemet, Henrik? Skal det være kla
 Henrik: Ja, det var vel det vi ble enige om i desember, at vi bytter system samtidig som vi flytter. Det står jeg ved.
 me: Ja, det ligger fast.
 Berit: Nå må jeg gå. Ha det, alle sammen.
-me: Ha det, Berit. Hils til tannlegen.
+me: Ha det, Berit. Hils tannlegen.
 Yusuf: En siste ting. Den gamle trucken, den gule. Skal den være med, eller?
-Silje: Den lekker olje over alt.
+Silje: Den lekker olje overalt.
 Yusuf: Vi kunne jo solgt den.
 me: La oss ikke ta det nå. Vi ser på den når vi har flyttet.
 Yusuf: Greit.
