@@ -149,13 +149,13 @@ describe('the decision log on a meeting', () => {
   })
 })
 
-describe('a line in a long series', () => {
-  it('says when the engine has not compared it with every earlier decision', async () => {
+describe('a line that waits', () => {
+  it.each([1, 61])('says when the engine has not compared it with every one of %i earlier decisions', async (count) => {
     const { user } = renderApp('#/meetings/1', (db) => {
       db.series.push({ id: 900, name: 'Release', kind: 'other' })
       const meeting = db.meetings.find((m) => m.id === 1)
       if (meeting) meeting.series_id = 900
-      for (let n = 1; n <= 61; n++) {
+      for (let n = 1; n <= count; n++) {
         db.decisions.push({
           id: 1000 + n,
           series_id: 900,

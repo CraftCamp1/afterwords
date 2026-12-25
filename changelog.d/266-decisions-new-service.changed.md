@@ -1,1 +1,1 @@
-After you change to another summary service outside your PC, the new one no longer gets earlier decisions from meetings that only the old one read. In a series with decisions from before the change, new decisions wait on the Decisions tab until you add them.
+After you change to another summary service outside your PC, the new one no longer gets earlier decisions from meetings that only the old one read. A new decision that may be about one of those waits on the Decisions tab until you add it.
