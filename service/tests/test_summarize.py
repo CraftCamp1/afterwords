@@ -313,7 +313,7 @@ def test_every_part_of_a_long_meeting_is_asked_for_in_its_language_and_fits():
     [
         "Write everything in English.", "Skriv referatet på engelsk.", "Skriv på svenska.",
         "Schreibe das Protokoll auf Deutsch.", "Skriv på nynorsk", "Résume en FRANÇAIS.",
-        "Antwoord in het Nederlands",
+        "Antwoord in het Nederlands", "Scrivi in italiano.", "Write it in Ukrainian.",
     ],
 )
 def test_instructions_that_name_a_language_get_no_other_one_in_the_request(wish):
