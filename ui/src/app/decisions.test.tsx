@@ -148,7 +148,7 @@ describe('the decision log on a meeting', () => {
 })
 
 describe('a line in a long series', () => {
-  it('says that it waits because it was not compared with every decision', async () => {
+  it('says when the engine has not compared it with every earlier decision', async () => {
     const { user } = renderApp('#/meetings/1', (db) => {
       db.series.push({ id: 900, name: 'Release', kind: 'other' })
       const meeting = db.meetings.find((m) => m.id === 1)
@@ -168,11 +168,11 @@ describe('a line in a long series', () => {
     })
     await openTab(user, 'Decisions')
     const line = await within(block()).findByRole('group', { name: EXPORT_LINE })
-    expect(within(line).getByText(/^Not compared with every earlier decision/)).toBeInTheDocument()
+    expect(within(line).getByText(/^The summary engine has not compared this with every earlier decision/)).toBeInTheDocument()
     await user.click(within(line).getByRole('button', { name: 'Not a decision' }))
     await within(block()).findByRole('button', { name: `Ask again about: ${EXPORT_LINE}` })
     // The other found line still says it.
-    expect(within(block()).getAllByText(/^Not compared with every earlier decision/)).toHaveLength(1)
+    expect(within(block()).getAllByText(/^The summary engine has not compared this with every earlier decision/)).toHaveLength(1)
   })
 })
 

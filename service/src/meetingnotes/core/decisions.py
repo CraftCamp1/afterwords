@@ -2,7 +2,7 @@
 
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from itertools import zip_longest
 from typing import Literal
@@ -36,8 +36,8 @@ class Suggestion:
 
 Judged = Literal["new", "same", "changed", "dropped"]
 MAX_JUDGED = 60
-# Words are compared by their start, so that "budsjett" and "budsjettet" are the same word.
-_WORD_START = 5
+# Words are compared by their start, so that an ending makes no difference.
+_WORD_START, _MIN_START = 5, 3
 JUDGE_SYSTEM = """\
 You compare decisions from a new meeting with the decisions that stood before it.
 
@@ -88,6 +88,18 @@ def _topics(text: str) -> set[str]:
     return {word[:_WORD_START] for word in match_key(text).split() if word not in STOP_WORDS}
 
 
+def _among(mine: set[str], theirs: Iterable[str]) -> set[str]:
+    """Those of their words that are also mine, with or without an ending: "pris" and "prisen"."""
+    starts = tuple(word for word in mine if len(word) >= _MIN_START)
+
+    def known(word: str) -> bool:
+        if word in mine or word.startswith(starts):
+            return True
+        return len(word) >= _MIN_START and any(start.startswith(word) for start in starts)
+
+    return {word for word in theirs if known(word)}
+
+
 def most_likely(lines: Sequence[str], standing: Sequence[str], most: int) -> set[int]:
     """Which of the standing decisions, given oldest first, the lines are most likely about, at most so
     many: those that share the rarest words with a line, each line in turn, and then the newest."""
@@ -95,8 +107,8 @@ def most_likely(lines: Sequence[str], standing: Sequence[str], most: int) -> set
     held = Counter(topic for theirs in topics for topic in theirs)
 
     def ranked(line: str) -> list[int]:
-        mine = _topics(line)
-        scores = {i: sum(1 / held[t] for t in mine & theirs) for i, theirs in enumerate(topics)}
+        shared = _among(_topics(line), held)
+        scores = {i: sum(1 / held[t] for t in shared & theirs) for i, theirs in enumerate(topics)}
         return sorted((i for i in scores if scores[i]), key=lambda i: (scores[i], i), reverse=True)
 
     turns = [i for turn in zip_longest(*map(ranked, lines)) for i in turn if i is not None]
@@ -104,9 +116,13 @@ def most_likely(lines: Sequence[str], standing: Sequence[str], most: int) -> set
     return set(list(dict.fromkeys([*turns, *newest_first]))[:most])
 
 
-def may_be_about(line: str, body: str) -> bool:
-    """Whether they share a word that says something."""
-    return not _topics(line).isdisjoint(_topics(body))
+def about_none(lines: Sequence[str], bodies: Sequence[str]) -> set[int]:
+    """Which of the lines share no word with any of the decisions. A line of only filler words does not
+    say what it is about, so it is not among them."""
+    if not bodies:
+        return set(range(len(lines)))
+    held = set[str]().union(*map(_topics, bodies))
+    return {i for i, line in enumerate(lines) if (mine := _topics(line)) and not _among(mine, held)}
 
 
 def extract(markdown: str) -> list[Candidate]:

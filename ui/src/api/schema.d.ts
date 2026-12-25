@@ -3757,7 +3757,7 @@ export interface components {
             outcome: ("recorded" | "same" | "ignored") | null;
             /**
              * Unchecked
-             * @description It waits because it was not compared with every earlier decision of a long series
+             * @description In a long series: the engine has not compared it with every earlier decision
              */
             unchecked: boolean;
         };

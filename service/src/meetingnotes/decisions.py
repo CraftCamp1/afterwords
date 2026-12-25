@@ -67,7 +67,8 @@ class Found:
     text: str
     suggestion: text.Suggestion | None
     outcome: Outcome | None
-    # It waits because it was not compared with every earlier decision, and no suggestion says more.
+    # In a long series: the engine has not compared it with every earlier decision, and no suggestion
+    # says more.
     unchecked: bool = False
 
 
@@ -343,18 +344,19 @@ def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> i
     answer."""
     meeting = store.get_meeting(conn, meeting_id)
     lines = _lines(conn, meeting_id)[: text.MAX_JUDGED]
+    bodies = [c.text for c in lines]
     standing = _standing(conn, meeting)
 
     def allowed(versions: list[Version]) -> bool:
         return all(v.meeting_id is not None and _left_this_pc(conn, v.meeting_id) for v in versions)
 
     may_see = [s for s in standing if engine.is_local or allowed(s[2])]
-    shown = _most_likely([c.text for c in lines], may_see)
+    shown = _most_likely(bodies, may_see)
     shown_ids = {decision_id for decision_id, _, _ in shown}
     left_out = [body for decision_id, body, _ in may_see if decision_id not in shown_ids]
     answers: dict[int, tuple[text.Judged, int | None]] = {}
     if lines and shown:
-        user = text.judge_message([c.text for c in lines], [body for _, body, _ in shown])
+        user = text.judge_message(bodies, [body for _, body, _ in shown])
         # No cap on the answer when the input fits: a thinking model spends it before it writes.
         fits = len(text.JUDGE_SYSTEM) + len(user) <= engine.input_limit()
         reply = engine.complete(
@@ -363,17 +365,14 @@ def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> i
             max_output_tokens=None if fits else text.MAX_JUDGED * 12,
         )
         answers = text.parse_judgement(reply, len(lines), len(shown))
-
-    def is_new(line: str) -> bool:
-        """Only known when the engine may see every standing decision, and none that was left out can be
-        what the line is about."""
-        return len(may_see) == len(standing) and not any(text.may_be_about(line, body) for body in left_out)
-
+    # "new" is only known when the engine may see every standing decision, and the line shares no word
+    # with one that was left out.
+    surely_new = text.about_none(bodies, left_out) if len(may_see) == len(standing) else set()
     conn.execute("BEGIN IMMEDIATE")
     try:
         conn.execute("DELETE FROM decision_judgements WHERE meeting_id = ?", (meeting_id,))
         for index, (kind, about) in answers.items():
-            if kind == "new" and not is_new(lines[index].text):
+            if kind == "new" and index not in surely_new:
                 continue
             conn.execute(
                 "INSERT INTO decision_judgements (meeting_id, match_key, kind, decision_id)"
