@@ -619,14 +619,18 @@ rewording or another language is still recognised (migration 021 keeps the answe
 this PC only sees decisions whose every version came from a meeting that the same service already got:
 for a summary, or for a comparison that had room for the transcript or a meeting without one. Services
 are told apart by the host in `destination` of those summaries and comparisons; without one it is not
-known who read the meeting, and the decision is not sent. For the rest, and whenever the engine gave no
-usable answer, shared words decide as before. With more than 60 standing decisions the engine sees 60: the ones that share
-the rarest words with the lines, each line in turn, and then the newest. Filler words don't count,
-and a word with most other endings is the same word. A line it calls new is then only taken as new
-when it shares no word with a decision that was left out; else it waits. In such a series
-`unchecked` is true for a waiting line that the engine has not compared with every earlier decision,
-when it has no suggestion and is not surely new. A meeting put in a series after its summary gets
-the word matching until its summary is redone. Lines of a meeting without a series are listed too,
+known who read the meeting, and the decision is not sent. With more than 60 standing decisions the
+engine sees 60: the ones that share the rarest words with the lines, each line in turn, and then the
+newest.
+
+What the engine is not shown is compared on this PC, by shared words. Filler words don't count, and a
+word with most other endings is the same word. A line that shares a word with such a decision is not
+taken as new, whatever the engine says; one that shares none is new when the engine says so, or when there
+is nothing to show the engine, which is then not asked. Words say nothing across languages: when the
+engine may not see a decision from a meeting in another language, no line is taken as new. Lines without a
+usable answer wait. Shared words then decide the suggestion, and `unchecked` is true for a line without
+one that the engine has not compared with every earlier decision. A meeting put in a series after its
+summary gets the word matching until its summary is redone. Lines of a meeting without a series are listed too,
 and `GET /decisions/pending`
 lists the newest meetings with lines nobody answered. `GET /meetings/{id}/earlier` lists the meetings held
 before one in its series, newest first, with how many such lines the newest 30 have. `POST /series/{id}/decisions` adds a decision by

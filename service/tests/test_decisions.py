@@ -23,13 +23,13 @@ Talked.
 SECOND = "## Decisions\n- Delivery moves to 15 January, not 20 December.\n- We keep the weekly meeting.\n"
 
 
-def add_meeting(deps, summary, started_at, title="Customer sync"):
+def add_meeting(deps, summary, started_at, title="Customer sync", language=None):
     conn = deps.connect()
     try:
         meeting = store.create_meeting(
             conn, title=title, space="work", engine="ollama", started_at=started_at
         )
-        store.update_meeting(conn, meeting.id, status="done")
+        store.update_meeting(conn, meeting.id, status="done", language=language)
         if summary:
             store.add_summary(
                 conn, meeting.id, engine="ollama", model="m", template_id=None, body_markdown=summary
@@ -487,9 +487,9 @@ REWORDED = (
 
 
 def judged_log(client, deps):
-    """Two meetings in a series; the first one's two decisions stand, the second says them in other words."""
-    first = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00")
-    second = add_meeting(deps, REWORDED, "2026-12-04T09:00:00+00:00")
+    """Two meetings in a series; the first one's two decisions stand, the second says them in Norwegian."""
+    first = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00", language="en")
+    second = add_meeting(deps, REWORDED, "2026-12-04T09:00:00+00:00", language="no")
     series = client.post("/series", json={"name": "Customer X"}).json()["id"]
     for meeting_id in (first, second):
         client.put(f"/meetings/{meeting_id}/series", json={"series_id": series})
@@ -575,14 +575,14 @@ def test_a_service_outside_this_pc_only_sees_decisions_from_meetings_it_already_
             assert decisions.judge(conn, second, engine) == 1
             assert len(engine.calls) == 1
             assert suggestions(client, second)[0] == {"decision_id": delivery, "kind": "changed"}
-            # A decision added by hand never left this PC: it is not shown, so "new" is not known.
+            # A decision added by hand never left this PC: it is not shown, and shared words decide here.
             series = store.get_meeting(conn, second).series_id
             decisions.record_by_hand(conn, series, "2026-11-25", kind="agreed", body="Budget is fixed.")
             engine = Outside(reply="1: changed 1\n3: new")
             decisions.judge(conn, second, engine)
             assert "Budget" not in engine.users[0]
             kinds = conn.execute("SELECT kind FROM decision_judgements WHERE meeting_id = ?", (second,))
-            assert [r[0] for r in kinds] == ["changed"]
+            assert sorted(r[0] for r in kinds) == ["changed", "new"]
         finally:
             conn.close()
 
@@ -650,6 +650,50 @@ def test_a_decision_from_two_meetings_is_only_seen_by_a_service_that_read_both(d
             store.add_summary(conn, between, body_markdown="Notes", **claude)
             decisions.judge(conn, second, engine)
             assert "Delivery by 23 December." in engine.users[1].split("</standing>")[0]
+        finally:
+            conn.close()
+
+
+def test_a_decision_written_by_hand_does_not_stop_new_ones_from_being_logged(deps):
+    """An engine outside this PC never sees it; a line about it waits, and the others go in the log."""
+    notes = "## Decisions\n- The budget is raised to 50 000.\n- Coffee is free on Fridays."
+    with client_for(deps) as client:
+        conn = deps.connect()
+        try:
+            series = client.post("/series", json={"name": "Customer X"}).json()["id"]
+            decisions.record_by_hand(conn, series, "2026-11-25", kind="agreed", body="Budget is fixed.")
+            claude = sent_to(deps.settings, "claude_api")
+            for day in ("2026-12-04", "2026-12-11"):
+                meeting = add_meeting(deps, None, f"{day}T09:00:00+00:00", language="en")
+                client.put(f"/meetings/{meeting}/series", json={"series_id": series})
+                store.add_summary(conn, meeting, body_markdown=notes.replace("Fridays", day), **claude)
+                engine = Outside(reply="1: new\n2: new")
+                decisions.judge(conn, meeting, engine)
+                assert decisions.log_found_if_new(conn, meeting) == 1
+                found = client.get(f"/meetings/{meeting}/decisions").json()["found"]
+                assert [(f["outcome"], f["unchecked"]) for f in found] == [(None, True), ("recorded", False)]
+                if day == "2026-12-04":
+                    assert engine.calls == [], "there was nothing to show it"
+            standing = engine.users[0].split("</standing>")[0]
+            assert "Coffee is free on 2026-12-04." in standing and "Budget" not in standing
+        finally:
+            conn.close()
+
+
+def test_shared_words_decide_nothing_about_a_decision_in_another_language(deps):
+    """The new service may not see the English decisions, so the Norwegian lines about them wait."""
+    with client_for(deps) as client:
+        first, second, _ = judged_log(client, deps)
+        conn = deps.connect()
+        try:
+            for language, new in (("en", 0), ("no", 3), (None, 3)):
+                store.update_meeting(conn, first, language=language)
+                decisions.judge(conn, second, Outside())
+                assert conn.execute("SELECT COUNT(*) FROM decision_judgements").fetchone()[0] == new
+            # An engine on this PC sees them all, so its word counts.
+            store.update_meeting(conn, first, language="en")
+            decisions.judge(conn, second, FakeEngine(reply="1: changed 1\n2: same 2\n3: new"))
+            assert decisions.log_found_if_new(conn, second) == 2
         finally:
             conn.close()
 
@@ -827,7 +871,7 @@ def test_a_shorter_series_is_shown_whole_and_in_order(deps):
         try:
             meeting, _ = rooms_log(client, deps, conn, text.MAX_JUDGED, ["Room 300 needs paint."])
             (line,) = client.get(f"/meetings/{meeting}/decisions").json()["found"]
-            assert not line["unchecked"]
+            assert line["unchecked"], "nobody has compared it yet"
             engine = Reader()
             decisions.judge(conn, meeting, engine)
             rooms = [f"Room {101 + i} gets a lamp." for i in range(text.MAX_JUDGED)]
@@ -838,7 +882,7 @@ def test_a_shorter_series_is_shown_whole_and_in_order(deps):
 
 
 def test_a_long_series_shows_an_engine_outside_this_pc_no_more_than_before(deps):
-    """The most likely decision was written by hand, so it stays here, and nothing is new for sure."""
+    """The most likely decision was written by hand, so it stays here, and the line about it waits."""
     class OutsideReader(Reader):
         is_local = False
         host = "api.anthropic.com"
@@ -856,9 +900,9 @@ def test_a_long_series_shows_an_engine_outside_this_pc_no_more_than_before(deps)
             decisions.judge(conn, meeting, engine)
             shown = engine.users[0].split("</standing>")[0]
             assert "Room 170" not in shown and shown.count("gets a lamp") == text.MAX_JUDGED
-            assert decisions.log_found_if_new(conn, meeting) == 0
+            assert decisions.log_found_if_new(conn, meeting) == 1
             found = client.get(f"/meetings/{meeting}/decisions").json()["found"]
-            assert [f["unchecked"] for f in found] == [True, True]
+            assert [(f["outcome"], f["unchecked"]) for f in found] == [(None, True), ("recorded", False)]
         finally:
             conn.close()
 
