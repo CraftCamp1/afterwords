@@ -63,8 +63,8 @@ list, each with the right owner and deadline where they belong. (The one more th
 with another.) The app then loses three things:
 
 - All four tasks of the meeting in Nynorsk, since it doesn't know the heading "Oppgåver" (#269).
-- Seven of the eight owners missing in each run are two people who share a task. The eighth is "Jeg
-  (møteopptaker)".
+- Seven of the eight owners missing in each run are two people who share a task. The eighth is the
+  person who recorded, written as "Jeg (møteopptaker)" or "Jeg («me»)".
 - All ten and nine missing deadlines are words such as "før jul" and "uke 3".
 
 Read with the code of pull request #239 (at 0251e5f), which is for the last two, the same answers give 39 of 40 and
