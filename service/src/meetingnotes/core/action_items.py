@@ -430,6 +430,16 @@ def _is_first_name(name: str, whole: str) -> bool:
     return name == whole or (whole.startswith(f"{name} ") and not _AND.search(whole))
 
 
+def may_be_same(owner: str, other: str) -> bool:
+    """Whether two owners share a person, as far as their names tell: "Kari" and "Kari Berg", or "Ola" and
+    "Kari og Ola"."""
+    return any(
+        _is_first_name(name, whole) or _is_first_name(whole, name)
+        for name in _AND.split(owner) if name
+        for whole in _AND.split(other) if whole
+    )
+
+
 def _label_text(raw: str) -> str:
     text = plain_text(_LABEL_HASHES.sub("", raw.strip())).strip().rstrip(":").strip()
     return _LIST_NUMBER.sub("", text)

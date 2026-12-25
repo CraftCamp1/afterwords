@@ -105,6 +105,40 @@ CASES = {
         "- Call Kari [x]\n- Check the numbers\n- Call Kari - not stated - Friday",
         0,
     ),
+    "names that are written longer, with one more task": (
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Lars - Friday",
+        "- Send the offer - Kari Berg - Friday [x]\n- Send the offer - Lars Holm - Friday\n"
+        "- Send the offer - Ida Moen - Friday",
+        0,
+    ),
+    "labels that are written longer, with other days": (
+        "### Kari\n- Fill in it - not stated - Friday [x]\n### Lars\n- Fill in it - not stated - Monday",
+        "### Kari Berg\n- Fill in it - not stated - Monday [x]\n"
+        "### Lars Holm\n- Fill in it - not stated - Tuesday",
+        0,
+    ),
+    "one of two people": (
+        "- Send the offer - Ola - Friday [x]\n- Send the offer - Lars - Friday",
+        "- Send the offer - Lars - Friday\n- Send the offer - Kari og Ola - Monday [x]\n"
+        "- Send the offer - Ida - Friday",
+        0,
+    ),
+    "someone else with the same day": (
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Lars - Friday",
+        "- Send the offer - Lars - Friday\n- Send the offer - Ida - Friday",
+        1,
+    ),
+    "someone else, when nothing is the same": (
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Lars - Monday",
+        "- Send the offer - Lars - Wednesday\n- Send the offer - Ida - Monday",
+        1,
+    ),
+    "a line under another heading, in another place": (
+        "- Send the offer - Lars - Monday\n### Kari\n- Send the offer - not stated - Friday [x]",
+        "### Sales\n- Send the offer - not stated - Friday [x]\n- Send the offer - Lars - Tuesday\n"
+        "- Send the offer - Ida - Monday",
+        0,
+    ),
     "one line that is there twice": (
         "- Call Kari [x]", "### Budget\n- Call Kari [x]\n- Call Kari", 0
     ),
@@ -190,6 +224,28 @@ def test_an_item_that_was_gone_comes_back_only_as_itself(conn):
     assert ticks(conn, meeting.id) == [False]
     write(conn, meeting.id, "- Send the offer - Lars - Friday\n- Send the offer - Lars - Monday")
     assert ticks(conn, meeting.id) == [False, True]
+
+
+def test_an_item_that_was_gone_is_not_the_one_of_another_label(conn):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    line = "- Fill in the survey - not stated - Friday"
+    write(conn, meeting.id, f"### Kari\n{line}\n### Lars\n{line}")
+    tick(conn, meeting.id, [True, False])
+    write(conn, meeting.id, f"### Lars\n{line}")
+    write(conn, meeting.id, f"### Lars\n{line}\n### Ida\n{line}")
+    assert ticks(conn, meeting.id) == [False, False]
+    assert ticks(conn, meeting.id, in_summary=0) == [True]
+
+
+@pytest.mark.parametrize("other", ["", "\n- Fill in the survey - Ida - Monday"])
+def test_an_item_that_was_gone_comes_back_with_its_line(conn, other):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    line = "- Fill in the survey - not stated - Friday"
+    write(conn, meeting.id, f"- Check the numbers{other}\n### Budget\n{line}")
+    tick(conn, meeting.id, [False] * (2 if other else 1) + [True])
+    write(conn, meeting.id, f"- Check the numbers{other}")
+    write(conn, meeting.id, f"- Check the numbers{other}\n{line}")
+    assert ticks(conn, meeting.id) == [False] * (2 if other else 1) + [True]
 
 
 def test_an_item_that_was_gone_comes_back_with_its_person(conn):

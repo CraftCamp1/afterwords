@@ -709,15 +709,17 @@ When a summary is redone, its items are matched to the stored ones (`core/same_i
 those from the very same line under the same label, and then those with the same task text (case,
 marks of punctuation and spacing aside). Among several of these the ones that have the most in
 common go together: the owner or the label, which count most, the deadline, the rest of the line,
-and the place among them when there are as many as before. An owner that the app is not sure of
-counts too, and what neither of them says does not. When two are as likely, an item that is done or
-edited is matched to none of them, since a tick on the wrong task is worse than one too few. One
-that is no longer in the summary comes back when its task does, but among others with that task only
-if the owner or the label is the same too. A matched item keeps its tick and takes the new task,
-owner and deadline. An item that is gone is removed when it was open and kept with `in_summary:
-false` when it was done. Items added by hand, and items whose task, owner or deadline was edited,
-are never changed or removed by a redo; an edited one still matches its old task, so it is not added
-twice. Moving a meeting to another start time reads the relative deadlines again.
+and the place among them when there are as many as before. "Kari" and "Kari Berg" can be the same,
+and an owner that the app is not sure of counts too; what neither of them says does not. When
+several are as likely, their order decides if there are as many items as tasks. Otherwise an item
+that is done or edited is matched to none of them, since a tick on the wrong task is worse than one
+too few. Nor does it go to a line for someone else, unless that stands in its place. One that is no
+longer in the summary comes back when its task does, but among others with that task only if the
+owner or the label is the same too. A matched item keeps its tick and takes the new task, owner and
+deadline. An item that is gone is removed when it was open and kept with `in_summary: false` when it
+was done. Items added by hand, and items whose task, owner or deadline was edited, are never changed
+or removed by a redo; an edited one still matches its old task, so it is not added twice. Moving a
+meeting to another start time reads the relative deadlines again.
 
 Items are filled in when a summary is stored. Meetings summarized before this existed, or whose
 filling-in failed, are filled in by a background thread the service starts, one short transaction
