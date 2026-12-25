@@ -768,6 +768,25 @@ def test_a_line_of_someone_else_with_the_same_words_does_not_take_the_tick(tmp_p
     conn.close()
 
 
+def test_an_older_item_goes_to_the_line_with_its_day(tmp_path, monkeypatch):
+    # The words of the first line are the task of the older item too, which has no line of its own.
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    store.add_summary(
+        conn, meeting.id, engine="e", model="m", template_id=None,
+        body_markdown="## Action items\n- Send TASK-A - Kari - Friday",
+    )
+    conn.execute("UPDATE action_items SET done = 1, read_from = NULL")
+    store.add_summary(
+        conn, meeting.id, engine="e", model="m", template_id=None,
+        body_markdown="## Action items\n### Kari\n- Send TASK-A\n- Send TASK-A - Kari - Friday",
+    )
+    assert {(i.task, i.owner, i.due_text, i.done) for i in items(conn, meeting.id)} == {
+        ("Send TASK-A", "Kari", None, False), ("Send TASK-A", "Kari", "Friday", True)
+    }
+    conn.close()
+
+
 def test_an_older_item_gets_its_deadline_under_a_name_that_is_not_known(tmp_path, monkeypatch):
     conn = connect(make_deps(tmp_path, monkeypatch).db_path)
     meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")

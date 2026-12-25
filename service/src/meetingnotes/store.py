@@ -2461,15 +2461,17 @@ def _paired(
         read_from = row["read_from"]
         now = action_items.read_again(read_from, day, people) if read_from else None
         # The earlier versions of the app kept no line, but often took the whole of it as the task.
-        line = words(read_from) if read_from else row["match_key"]
+        whole = words(read_from) if read_from else row["match_key"]
         of_rows[row_id] = (
-            of_item(now, read_from) if now else said(row["match_key"], row["owner"], row["due_text"], line)
+            of_item(now, read_from) if now else said(row["match_key"], row["owner"], row["due_text"], whole)
         )
     of_items = [of_item(item, item.read_from) for item in items]
     task, owner, due, line = range(4)
-    for parts in ((line, owner), (task, owner, due), (task, owner), (task, due), (line,), (task,)):
+    for parts in (
+        (line, owner, due), (task, owner, due), (line, owner), (task, owner), (task, due), (line,), (task,)
+    ):
         alike = itemgetter(*parts)
-        pair({row_id: alike(said) for row_id, said in of_rows.items()}, [alike(said) for said in of_items])
+        pair({row_id: alike(row) for row_id, row in of_rows.items()}, [alike(item) for item in of_items])
     return pairs
 
 
