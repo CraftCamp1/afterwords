@@ -3,6 +3,58 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-25, seven languages
+
+Measured with `run.py` and `languages.py` (#218): read sentences from FLEURS, 20 minutes in each language, on a
+processor. The bar in #218 is Norwegian: no more wrong words than that.
+
+| | Best quality | Range | Faster | Range |
+| --- | --- | --- | --- | --- |
+| German | 4.1 % | 3.0 to 5.2 | 11.0 % | 8.7 to 13.6 |
+| Dutch | 6.3 % | 5.3 to 7.5 | 20.2 % | 16.2 to 25.3 |
+| French | 6.6 % | 4.6 to 9.2 | 15.4 % | 12.0 to 19.5 |
+| Norwegian | 8.4 % | 6.9 to 10.0 | 25.8 % | 23.3 to 28.6 |
+| Swedish | 8.4 % | 6.7 to 10.3 | 22.7 % | 19.8 to 25.6 |
+| Danish | 12.2 % | 10.1 to 14.6 | 34.5 % | 31.5 to 37.8 |
+| English | 13.8 % | 8.1 to 21.1 | 26.7 % | 17.3 to 37.1 |
+
+The range is where 95 of 100 results fall when the sentences are drawn again by chance, 2,000 times. A one-off
+script did that from the `results.json` of the runs.
+
+**German, French and Dutch are below Norwegian with both models, and Danish is above it.** Swedish is about equal.
+French is the least sure of the three: its range with the best model reaches past Norwegian's result.
+
+**The language was right every time:** in all 28 samples, and in all 252 stretches of 20 seconds with the best
+model (every second stretch for Norwegian, English, Swedish and Danish) and 359 with the faster one. Dutch and
+German were never mixed up. Stretches with too little speech, where the app waits for more, are not counted: 19 of
+the 56 German ones, five Dutch and one French.
+
+**English and French lose sentences to the loudness, not to the language.** FLEURS has very quiet and loud
+sentences next to each other, 40 decibels apart in English, and then quiet or loud ones go missing. With each
+sentence equally loud (`--level`) English has 6.3 % wrong. French goes from 7.6 to 5.0 % in three of its four
+samples; the fourth crashed the speech engine (#278).
+
+**Many wrong words are harmless:** "19" for "neunzehn", "Leighton" for "Layton", "wild card" in one word. Danish
+has more that change the meaning: "førte" became "fødte", "planter" became "planeter".
+
+**Speeches are harder.** Ten minutes in each language from the European Parliament (VoxPopuli, CC0) and the
+Norwegian one (`prepare_npsc.py 20170207 20171122`). A one-off script joined the European ones, drawn by chance from
+the test part, into two samples a language:
+
+| | Best quality | Faster |
+| --- | --- | --- |
+| French | 9.8 % | 13.8 % |
+| Norwegian | 14.4 % | 33.6 % |
+| German | 15.5 % | 19.1 % |
+| Dutch | 19.9 % | 27.8 % |
+
+These say less. The European transcripts are tidied, so words that were said are often missing or changed in them,
+and the clips are single sentences by many people. But in Dutch and German the best model also lost or garbled
+whole sentences: 8.8 and 4.8 of the points are places with eight or more wrong words in a row, against 0.6 in
+Norwegian.
+
+**Not measured:** real meetings in these languages, and built-in graphics.
+
 ## 2026-12-25, words from the word list that nobody said
 
 Measured with `music.py` (#110): three English meetings, 75 pieces of 12 seconds, under invented music 15
