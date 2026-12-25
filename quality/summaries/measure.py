@@ -2,7 +2,7 @@
 
   uv run python summaries/measure.py --name new                   every meeting that is not kept apart
   uv run python summaries/measure.py --name new no-booking        only this one
-  uv run python summaries/measure.py --name redo --temperature 0.6 --seed 2
+  uv run python summaries/measure.py --name redo --seed 2         again, as Redo summary does
 
 Needs Ollama, running and with the model. Each answer is saved in summaries/out/<name>/ as soon as it is
 there, and is not asked for again. Nothing is sent to another computer."""
@@ -17,6 +17,7 @@ from pathlib import Path
 import httpx
 from meetingnotes import pipeline, store
 from meetingnotes.config import Settings
+from meetingnotes.core.summarize import SummarizeError
 from meetingnotes.engines import EngineError
 from meetingnotes.engines.catalog import RECOMMENDED_OLLAMA
 from meetingnotes.engines.ollama import OllamaEngine
@@ -27,16 +28,16 @@ OUT = HERE / "out"
 MEASURED = "afterwords-measure"
 
 
-def prepare_model(client: httpx.Client, model: str, temperature: float, seed: int) -> str:
-    """Makes the model known under a name of its own, with a fixed temperature and seed, so that a run can be
-    repeated. The app itself sends neither. Gives the fingerprint of the model."""
+def prepare_model(client: httpx.Client, model: str, seed: int) -> str:
+    """Makes the model known under a name of its own, with a fixed seed, so that a run can be repeated. The
+    rest stays as the model comes, as in the app: at temperature 0, qwen3:14b wrote far too much in long
+    meetings. Gives the fingerprint of the model."""
     models = client.get("/api/tags").raise_for_status().json()["models"]
     digest = next((m["digest"] for m in models if m["name"] == model), None)
     if digest is None:
         raise SystemExit(f"Ollama does not have {model}. Run: ollama pull {model}")
-    settings = {"temperature": temperature, "seed": seed}
     client.post(
-        "/api/create", json={"model": MEASURED, "from": model, "parameters": settings, "stream": False}
+        "/api/create", json={"model": MEASURED, "from": model, "parameters": {"seed": seed}, "stream": False}
     ).raise_for_status()
     return digest
 
@@ -67,7 +68,6 @@ def main() -> None:
     parser.add_argument("--name", required=True, help="what to call this run")
     parser.add_argument("--apart", action="store_true", help="the meetings kept apart, before a release")
     parser.add_argument("--model", default=RECOMMENDED_OLLAMA, help="a model in Ollama")
-    parser.add_argument("--temperature", type=float, default=0)
     parser.add_argument("--seed", type=int, default=1)
     args = parser.parse_args()
 
@@ -84,15 +84,15 @@ def main() -> None:
         settings.ollama_url, MEASURED, num_ctx=settings.ollama_num_ctx, timeout_s=settings.ollama_timeout_s
     )
     with httpx.Client(base_url=engine.base_url, timeout=600, trust_env=False) as client:
-        digest = prepare_model(client, args.model, args.temperature, args.seed)
+        digest = prepare_model(client, args.model, args.seed)
         version = client.get("/api/version").raise_for_status().json()["version"]
 
     logging.basicConfig(level=logging.WARNING)
     out = OUT / args.name
     out.mkdir(parents=True, exist_ok=True)
     how = {
-        "model": args.model, "digest": digest, "ollama": version, "temperature": args.temperature,
-        "seed": args.seed, "context": settings.ollama_num_ctx,
+        "model": args.model, "digest": digest, "ollama": version, "seed": args.seed,
+        "context": settings.ollama_num_ctx,
     }  # fmt: skip
     for name in names:
         if (out / f"{name}.md").is_file():
@@ -101,7 +101,7 @@ def main() -> None:
             body, spent = summarize(found[name], engine, settings)
             (out / f"{name}.md").write_text(body + "\n", encoding="utf-8")
             facts = how | {"spent": spent}
-        except EngineError as exc:
+        except (EngineError, SummarizeError) as exc:
             facts = how | {"error": str(exc)}
         (out / f"{name}.json").write_text(json.dumps(facts, indent=1) + "\n", encoding="utf-8")
         print(f"{name}: {facts.get('spent', facts.get('error'))}", flush=True)

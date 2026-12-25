@@ -14,6 +14,9 @@ on:
         description: Only the meetings kept apart, before a release
         type: boolean
         default: false
+  # TEMPORARY: it can't be started by hand before this file is on dev.
+  pull_request:
+    paths: [.github/workflows/summaries.yml]
 
 permissions:
   contents: read
@@ -42,11 +45,14 @@ jobs:
             {"name": "norwegian-2", "meetings": "nn-kulturhus mix-support", "redo": true},
             {"name": "english", "meetings": "en-release en-office", "redo": true},
             {"name": "others", "meetings": "de-baeckerei sv-bageri da-bageri", "redo": true},
-            {"name": "ami-1", "meetings": "ES2008a TS3008a"},
-            {"name": "ami-2", "meetings": "IS1009a ES2015a IS1000a"},
-            {"name": "ami-3", "meetings": "ES2008b"},
-            {"name": "ami-4", "meetings": "ES2015c"},
-            {"name": "ami-5", "meetings": "IS1008d"}
+            {"name": "ami-1", "meetings": "ES2008a"},
+            {"name": "ami-2", "meetings": "TS3008a"},
+            {"name": "ami-3", "meetings": "IS1009a"},
+            {"name": "ami-4", "meetings": "ES2015a"},
+            {"name": "ami-5", "meetings": "IS1000a"},
+            {"name": "ami-6", "meetings": "ES2008b"},
+            {"name": "ami-7", "meetings": "ES2015c"},
+            {"name": "ami-8", "meetings": "IS1008d"}
           ]') }}
     name: write (${{ matrix.name }})
     services:
@@ -81,11 +87,13 @@ jobs:
       - name: Write them again, as Redo summary does
         if: matrix.redo
         run: |
-          # The temperature that the model itself asks for, which the app leaves as it is.
           # shellcheck disable=SC2086
-          uv run --frozen python ../quality/summaries/measure.py $MEETINGS --name redo --model "$MODEL" \
-            --temperature 0.6 --seed 2
+          uv run --frozen python ../quality/summaries/measure.py $MEETINGS --name redo --model "$MODEL" --seed 2
         working-directory: service
+      # The whole answers, for who can't download the files of a run.
+      - run: tail -n +1 out/*/*
+        if: always()
+        working-directory: quality/summaries
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -121,6 +129,3 @@ jobs:
           cat counted.md
           sed -n '/^| |/,$p' counted.md >> "$GITHUB_STEP_SUMMARY"
         working-directory: service
-      # The whole answers, for who can't download the files of a run.
-      - run: tail -n +1 out/*/*
-        working-directory: quality/summaries

@@ -47,8 +47,8 @@ uv run python summaries/measure.py --name new
 uv run python summaries/count.py answers/2026-12-25-qwen3-14b out/new
 ```
 
-`measure.py` only talks to Ollama on the same PC, so nothing is sent anywhere. It uses temperature 0 and a fixed
-seed, which the app does not, so that two runs of the same code can be compared.
+`measure.py` only talks to Ollama on the same PC, so nothing is sent anywhere. It uses a fixed seed,
+which the app does not, so that two runs of the same code on the same kind of machine give about the same.
 
 `count.py --details` shows every item and what it was taken for. Read the ones that are "not on the list" before
 you believe a number: the summary may be right and the pattern too narrow, or AMI's notes not complete.

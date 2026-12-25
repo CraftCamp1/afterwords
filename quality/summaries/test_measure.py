@@ -43,8 +43,8 @@ def test_the_model_gets_a_fixed_seed_under_a_name_of_its_own():
         return httpx.Response(200, json={"status": "success"})
 
     client = httpx.Client(base_url="http://127.0.0.1:11434", transport=httpx.MockTransport(answer))
-    assert prepare_model(client, "small:1b", 0, 1) == "abc"
+    assert prepare_model(client, "small:1b", 1) == "abc"
     assert made[0]["model"] == MEASURED
-    assert made[0]["parameters"] == {"temperature": 0, "seed": 1}
+    assert made[0]["parameters"] == {"seed": 1}
     with pytest.raises(SystemExit, match="ollama pull large:70b"):
-        prepare_model(client, "large:70b", 0, 1)
+        prepare_model(client, "large:70b", 1)
