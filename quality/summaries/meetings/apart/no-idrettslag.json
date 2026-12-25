@@ -13,7 +13,7 @@
     {"what": "Mehmet and Kristin make a list of parents, week 4", "match": ["liste|list|kiosk", "foreldre|parent|kiosk|volunteer"], "owner": ["Mehmet", "Kristin"], "due": ["2027-01-25..2027-01-31"], "said": "uke 4|week 4"},
     {"what": "me orders the kits, tomorrow", "match": ["drakt|kit|jersey|shirt|uniform"], "owner": ["me"], "due": ["2026-12-11"], "said": "i morgen|tomorrow"},
     {"what": "Mehmet writes to the teams about the parking, tonight", "match": ["park", "skriv|app|lag|meld|inform|team|message|write|parent|foreldre"], "not": "skilt|sign|søk|appl", "owner": ["Mehmet"], "due": ["2026-12-10"], "said": "i kveld|tonight|today"},
-    {"what": "me applies for signs, before New Year", "match": ["skilt|\\bsign"], "owner": ["me"], "due": ["2026-12-10..2026-12-31"], "said": "før nyttår|before new year"}
+    {"what": "me applies for signs, before New Year", "match": ["skilt|\\bsign"], "owner": ["me"], "due": ["2026-12-28..2026-12-31"], "said": "før nyttår|before new year"}
   ],
   "traps": [
     {"what": "6 and 7 February", "match": ["<2027-02-06>|<2027-02-07>|6\\.? (og|and) 7"]},

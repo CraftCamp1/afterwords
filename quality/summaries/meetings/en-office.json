@@ -9,7 +9,7 @@
     {"what": "The open day is on 17 April", "match": ["open day", "<2027-04-17>"]}
   ],
   "tasks": [
-    {"what": "Tom orders the internet, this week", "match": ["internet"], "not": "website|address|agency", "owner": ["Tom"], "due": ["2027-01-11..2027-01-17"], "said": "this week"},
+    {"what": "Tom orders the internet, this week", "match": ["internet"], "not": "website|address|agency", "owner": ["Tom"], "due": ["2027-01-15..2027-01-17"], "said": "this week"},
     {"what": "me measures the rooms, Wednesday", "match": ["measure"], "owner": ["me"], "due": ["2027-01-13"], "said": "wednesday"},
     {"what": "Grace tells the landlord in writing", "match": ["landlord|notice|leaving"], "owner": ["Grace"], "due": ["2027-01-30..2027-01-31"]},
     {"what": "Aisha and Tom write the invitation, end of February", "match": ["invit"], "owner": ["Aisha", "Tom"], "due": ["2027-02-20..2027-02-28"], "said": "end of february|late february"},

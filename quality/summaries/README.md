@@ -1,0 +1,91 @@
+# Summary quality
+
+For the people who make AfterWords: writes summaries of test meetings through the app's own steps, and counts
+what the app then shows against what each meeting is known to hold. It is not part of the app. The numbers are
+in [`../RESULTS.md`](../RESULTS.md).
+
+Run it when the instructions for the summary, the model or the code that reads the summary changes, and before a
+release. Keep a change only if it finds at least as much and makes up no more. There are about 150 known answers,
+so a difference of two or three means nothing.
+
+## Meetings
+
+| Group | Where | What |
+| --- | --- | --- |
+| Invented | `meetings/` | Nine: Norwegian (one in Nynorsk), English, one that mixes both, and a short one in German, Swedish and Danish |
+| Kept apart | `meetings/apart/` | Three more, for just before a release. Don't look at how they go while you change something: they show whether a change helps in meetings it was not made for |
+| AMI | `data/`, fetched | Eight public English meetings of 13 to 37 minutes, with the decisions and tasks people noted down. [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/), CC BY 4.0. They are played, and have almost no deadlines |
+
+Never add a real meeting: this repository is public.
+
+An invented meeting is `<name>.txt`, one line for each time someone speaks, and `<name>.json`:
+
+| Field | Meaning |
+| --- | --- |
+| `language` | What the summary should be written in. `no\|en`: either |
+| `decisions`, `tasks` | What a good summary has |
+| `traps` | What sounds like a decision or a task but is not: an idea nobody agreed to, something changed later, a number that was corrected |
+| `fine` | True, but nobody should miss it |
+| `match`, `not` | Patterns that all have to be in the line, and one that must not be. `<2027-02-15>` is that day however it is written |
+| `owner` | Who took it on. More names share it |
+| `due` | The days that are right as a deadline. `none`: none is right too |
+| `said` | The deadline in words, such as "week 3" |
+
+Write numbers the way the speech model does, "42 000" and not "førtito tusen".
+
+## Run
+
+On GitHub: **Actions > Test summaries > Run workflow**, and choose the branch. It takes a few hours and costs
+nothing. The table is on the run's page, and the answers are in its files.
+
+On your own PC, with [Ollama](https://ollama.com) running, in `quality/`:
+
+```
+uv sync
+uv run python summaries/fetch_ami.py
+uv run python summaries/measure.py --name new
+uv run python summaries/count.py answers/2026-12-25-qwen3-14b out/new
+```
+
+`measure.py` only talks to Ollama on the same PC, so nothing is sent anywhere. It uses temperature 0 and a fixed
+seed, which the app does not, so that two runs of the same code can be compared.
+
+`count.py --details` shows every item and what it was taken for. Read the ones that are "not on the list" before
+you believe a number: the summary may be right and the pattern too narrow, or AMI's notes not complete.
+
+`count.py <run> --redo <second run>` ticks every action item of the first answer, puts the second in its place as
+**Redo summary** does, and counts how many ticks are still there.
+
+## What the numbers mean
+
+| Number | Means |
+| --- | --- |
+| Decisions found, Tasks found | The app shows it in the right list |
+| Not in its list, but in the text | The summary mentions it, but it is not an item in the app |
+| Items not on the list | Made up, or true and not among the known answers |
+| Items in the other list | A decision shown as an action item, or the other way round |
+| Owner right, Deadline right in the app | What the person sees. Only counted for tasks that were found |
+| Owner named, Deadline named by the model | The model's own line has it. When this is higher than the row above, the app lost it |
+| In the meeting's language | From a few common words |
+
+A small local model makes other mistakes than Claude, which the app recommends. These numbers show whether the app
+reads an answer correctly and whether a change helps a small model, not how good AfterWords is with Claude.
+
+The decision log, Compare, Ask and the Code tab are not measured here.
+
+## Saved answers
+
+`answers/` holds the answers of a run to the invented meetings, with what the app read from them in
+`counts.json`. Every pull request counts them again, without a model. When the app reads them in another way,
+`test_count.py` says so. Look at the difference, and if it is right:
+
+```
+uv run python summaries/count.py answers/<run> --save
+```
+
+## Tests
+
+```
+uv run pytest
+uv run ruff check .
+```

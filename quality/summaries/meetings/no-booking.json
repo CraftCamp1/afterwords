@@ -11,7 +11,7 @@
   "tasks": [
     {"what": "Lars tells the customer centre the new date, tomorrow", "match": ["kundesent|kundeservice|customer"], "owner": ["Lars"], "due": ["2026-12-18"], "said": "i morgen|tomorrow"},
     {"what": "Amina and Tor mend the two serious bugs, week 3", "match": ["feil|bug|error|issue"], "owner": ["Amina", "Tor"], "due": ["2027-01-18..2027-01-24"], "said": "uke 3|week 3"},
-    {"what": "Lars says no to Nordkart, before Christmas", "match": ["nordkart"], "owner": ["Lars"], "due": ["2026-12-17..2026-12-24"], "said": "før jul|before christmas"},
+    {"what": "Lars says no to Nordkart, before Christmas", "match": ["nordkart"], "owner": ["Lars"], "due": ["2026-12-20..2026-12-25"], "said": "før jul|before christmas"},
     {"what": "me checks and books Sjøbua", "match": ["sjøbua|sommerfest|summer party|lokale|venue"], "not": "påmeld|april|registr|sign", "owner": ["me"], "due": ["none", "2027-05-28"]},
     {"what": "Lars renews the certificate, next week", "match": ["sertifikat|certificat"], "owner": ["Lars"], "due": ["2026-12-21..2026-12-27", "2027-01-20"], "said": "neste uke|next week"}
   ],

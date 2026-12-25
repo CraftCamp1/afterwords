@@ -1,0 +1,50 @@
+import json
+
+import httpx
+import pytest
+from meetingnotes.config import Settings
+from meetingnotes.engines.ollama import OllamaEngine
+
+from measure import MEASURED, prepare_model, summarize
+from meetings import INVENTED, read
+
+BOOKING = read(INVENTED / "no-booking.json")
+
+
+def test_a_meeting_goes_through_the_apps_own_steps():
+    asked = []
+
+    def answer(request):
+        asked.append(json.loads(request.content))
+        message = {"role": "assistant", "content": "# Beslutninger\n- Lansering 15. februar."}
+        return httpx.Response(200, json={"message": message, "prompt_eval_count": 1500, "eval_count": 20})
+
+    client = httpx.Client(transport=httpx.MockTransport(answer))
+    settings = Settings(ollama_model=MEASURED)
+    engine = OllamaEngine(settings.ollama_url, MEASURED, num_ctx=settings.ollama_num_ctx, client=client)
+    body, spent = summarize(BOOKING, engine, settings)
+
+    assert body == "# Beslutninger\n- Lansering 15. februar."
+    assert (spent["answers"], spent["tokens_in"], spent["tokens_out"]) == (1, 1500, 20)
+    assert len(asked) == 1
+    transcript = asked[0]["messages"][1]["content"]
+    assert "Thursday 2026-12-17" in transcript
+    assert "Lars: Det kan jeg gjøre. Jeg sender dem en e-post i morgen." in transcript
+    assert "Speaker 1" not in transcript
+
+
+def test_the_model_gets_a_fixed_seed_under_a_name_of_its_own():
+    made = []
+
+    def answer(request):
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [{"name": "small:1b", "digest": "abc"}]})
+        made.append(json.loads(request.content))
+        return httpx.Response(200, json={"status": "success"})
+
+    client = httpx.Client(base_url="http://127.0.0.1:11434", transport=httpx.MockTransport(answer))
+    assert prepare_model(client, "small:1b", 0, 1) == "abc"
+    assert made[0]["model"] == MEASURED
+    assert made[0]["parameters"] == {"temperature": 0, "seed": 1}
+    with pytest.raises(SystemExit, match="ollama pull large:70b"):
+        prepare_model(client, "large:70b", 0, 1)
