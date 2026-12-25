@@ -131,8 +131,9 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   }
 
   const saveAddress = async (address: string) => {
-    // Away from a known service: its name and model do not go along.
-    const ok = await saveEngine('base_url', { base_url: address, ...(service && { display_name: '', model: '' }) })
+    // Away from a known service, also one that is still being saved: its name and model do not go along.
+    const leaving = service ?? saving.current
+    const ok = await saveEngine('base_url', { base_url: address, ...(leaving && { display_name: '', model: '' }) })
     // `status` is still the one before, and without this the fields of an own service would go away until the new one
     // comes. The address is stored without a slash at the end, so what was typed does not tell.
     const stored = queryClient.getQueryData<EngineStatus[]>(keys.engines)?.find((e) => e.name === status.name)
