@@ -82,13 +82,13 @@ jobs:
           uv run --frozen python ../quality/summaries/measure.py $MEETINGS --name first --model "$MODEL"
         working-directory: service
       - name: Write them again, as Redo summary does
-        if: matrix.redo
+        if: matrix.redo && !cancelled()
         run: |
           # shellcheck disable=SC2086
           uv run --frozen python ../quality/summaries/measure.py $MEETINGS --name redo --model "$MODEL" --seed 2
         working-directory: service
       # The whole answers, for who can't download the files of a run.
-      - run: tail -n +1 out/*/*
+      - run: tail -v -n +1 out/*/*
         if: always()
         working-directory: quality/summaries
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

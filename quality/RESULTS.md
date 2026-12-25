@@ -36,14 +36,15 @@ owners, 4 were two people who share a task, 4 stood first in the line, and one w
 the model also gave one task to the wrong person, and two deadlines in the wrong year: 2026-01-08 for a
 meeting in December 2026.
 
-**Redo summary loses the ticks (#222).** 28 of 34 ticked action items came back as new ones, nearly all because
-the model words them in another way each time.
+**Redo summary loses the ticks (#222).** 28 of 34 ticked action items came back as new ones, nearly all
+because the model words them in another way each time.
 
 **Long meetings are thin.** In the AMI meetings a quarter of the decisions and a third of the tasks that
 people noted are in the lists. How much of the rest the text says was not read by hand. Many of AMI's
 decisions are facts from the start of the project, such as the price, so read these numbers against another
 run and not as a mark. In one meeting the model found no action items and wrote that in a sentence, which the
-app shows as an action item (#246).
+app shows as an action item (#246). The eighth meeting, ES2008b, has no number: Ollama stopped with an error
+after two hours.
 
 **Tasks are also listed as decisions.** That is most of "in the other list". Nearly all of them are in the
 right list too.

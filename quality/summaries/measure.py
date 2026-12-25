@@ -107,6 +107,7 @@ def main() -> None:
         "model": args.model, "digest": digest, "ollama": version, "seed": args.seed,
         "context": settings.ollama_num_ctx,
     }  # fmt: skip
+    stopped = []
     for name in names:
         if is_there(out, name, how):
             print(f"{name}: kept the answer that is there", flush=True)
@@ -114,12 +115,20 @@ def main() -> None:
         try:
             body, spent = summarize(found[name], engine, settings)
             facts = how | {"spent": spent}
-        except (EngineError, SummarizeError) as exc:
+        except SummarizeError as exc:
+            # The app would have no summary either, so it counts as one that misses everything.
             body, facts = "", how | {"error": str(exc)}
+        except EngineError as exc:
+            # Ollama itself stopped. That says nothing about the summary, so nothing is kept.
+            stopped.append(f"{name}: {exc}")
+            print(stopped[-1], flush=True)
+            continue
         (out / f"{name}.json").write_text(json.dumps(facts, indent=1) + "\n", encoding="utf-8")
         if body:
             (out / f"{name}.md").write_text(body + "\n", encoding="utf-8")
         print(f"{name}: {facts.get('spent', facts.get('error'))}", flush=True)
+    if stopped:
+        raise SystemExit("Not measured:\n" + "\n".join(stopped))
 
 
 if __name__ == "__main__":

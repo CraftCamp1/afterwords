@@ -3,8 +3,11 @@ import json
 import httpx
 import pytest
 from meetingnotes.config import Settings
+from meetingnotes.core.summarize import SummarizeError
+from meetingnotes.engines import EngineError
 from meetingnotes.engines.ollama import OllamaEngine
 
+import measure
 from measure import MEASURED, is_there, prepare_model, summarize
 from meetings import INVENTED, read
 
@@ -60,3 +63,24 @@ def test_an_answer_that_is_there_is_kept_unless_it_was_made_in_another_way(tmp_p
     assert is_there(tmp_path, "a", how)
     with pytest.raises(SystemExit, match="another model or seed"):
         is_there(tmp_path, "a", how | {"seed": 2})
+
+
+def test_a_meeting_where_ollama_stops_is_left_out(monkeypatch, tmp_path):
+    def written(meeting, engine, settings):
+        if meeting.name == "no-booking":
+            raise EngineError("unexpected EOF")
+        if meeting.name == "en-office":
+            raise SummarizeError("did not shorten the text")
+        return "# Decisions", {"seconds": 1}
+
+    client = httpx.Client
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"version": "1"}))
+    monkeypatch.setattr(httpx, "Client", lambda **kw: client(**kw, transport=transport))
+    monkeypatch.setattr(measure, "OUT", tmp_path)
+    monkeypatch.setattr(measure, "prepare_model", lambda *_: "abc")
+    monkeypatch.setattr(measure, "summarize", written)
+    monkeypatch.setattr("sys.argv", ["measure.py", "--name", "a", "no-booking", "en-office", "en-release"])
+    with pytest.raises(SystemExit, match="no-booking: unexpected EOF"):
+        measure.main()
+    names = {path.name for path in (tmp_path / "a").iterdir()}
+    assert names == {"en-office.json", "en-release.json", "en-release.md"}
