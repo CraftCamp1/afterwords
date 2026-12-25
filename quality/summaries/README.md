@@ -121,7 +121,7 @@ The decision log, Compare, Ask and the Code tab are not measured here.
 
 ## Saved answers
 
-`answers/` holds the answers of a run to the invented meetings, with what the app read from them in
+`answers/` holds the answers of a run to the invented or the long meetings, with what the app read from them in
 `counts.json`. Every pull request counts them again, without a model. When the app reads them in another way,
 `test_count.py` says so. Look at the difference, and if it is right:
 
