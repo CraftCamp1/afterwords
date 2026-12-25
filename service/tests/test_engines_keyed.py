@@ -5,6 +5,9 @@ import io
 import json
 import logging
 import socket
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -821,14 +824,14 @@ def test_api_lists_every_engine_with_where_the_text_goes(deps, monkeypatch):
 def test_api_keys_are_write_only(deps, fake_keyring, caplog):
     caplog.set_level(logging.DEBUG)
     with client_for(deps) as client:
-        response = client.put("/engines/openai/key", json={"key": KEY})
+        response = client.put("/engines/openai/key", json={"key": KEY, "base_url": HOSTED})
         assert response.status_code == 409 and "address" in response.json()["detail"]
         response = client.patch(
             "/engines/openai", json={"base_url": HOSTED, "model": "m", "display_name": "Work"}
         )
         assert response.status_code == 200
         assert response.json()["base_url"] == HOSTED and response.json()["display_name"] == "Work"
-        response = client.put("/engines/openai/key", json={"key": KEY})
+        response = client.put("/engines/openai/key", json={"key": KEY, "base_url": HOSTED})
         assert (
             response.status_code == 200 and response.json()["key_set"] is True and response.json()["usable"]
         )
@@ -844,6 +847,66 @@ def test_api_keys_are_write_only(deps, fake_keyring, caplog):
     assert fake_keyring == {}
     assert KEY not in caplog.text
     assert KEY not in (deps.data_dir / "settings.json").read_text(encoding="utf-8")
+
+
+def test_api_keeps_a_key_only_for_the_address_it_was_given_for(deps, fake_keyring, monkeypatch):
+    monkeypatch.setattr(engine_status, "local_server_reachable", lambda url: True)
+    with client_for(deps) as client:
+        client.patch("/engines/openai", json={"base_url": LOCAL, "model": "m"})
+        for other in (HOSTED, "http://localhost:4321/v1", "ftp://x", ""):
+            response = client.put("/engines/openai/key", json={"key": KEY, "base_url": other})
+            assert response.status_code == 409 and KEY not in response.text
+            assert "has changed or is not saved" in response.json()["detail"]
+        response = client.put("/engines/openai/key", json={"key": KEY})
+        assert response.status_code == 422 and KEY not in response.text
+        assert fake_keyring == {}
+        # Another path of the same service, and a slash too much.
+        response = client.put("/engines/openai/key", json={"key": KEY, "base_url": LOCAL + "/"})
+        assert response.status_code == 200 and response.json()["key_set"] is True
+
+
+def test_api_answers_for_the_address_the_key_was_saved_for(deps, fake_keyring, monkeypatch):
+    with client_for(deps) as client:
+
+        def moved(url):
+            deps.settings.openai_base_url = HOSTED
+            return True
+
+        monkeypatch.setattr(engine_status, "local_server_reachable", lambda url: True)
+        client.patch("/engines/openai", json={"base_url": LOCAL, "model": "m"})
+        monkeypatch.setattr(engine_status, "local_server_reachable", moved)
+        response = client.put("/engines/openai/key", json={"key": KEY, "base_url": LOCAL})
+        assert (response.json()["base_url"], response.json()["key_set"]) == (LOCAL, True)
+
+        # The list names the address in use when it answers, or it would put the old one back on the screen.
+        deps.settings.openai_base_url = LOCAL
+        listed = {e["name"]: e for e in client.get("/engines").json()}
+        assert listed["openai"]["base_url"] == HOSTED
+
+
+def test_api_does_not_save_a_key_while_its_address_changes(deps, fake_keyring, monkeypatch):
+    """Refused, or saved first and removed with its address: never left for a service nobody uses."""
+    monkeypatch.setattr(engine_status, "local_server_reachable", lambda url: True)
+    leaving, go_on = threading.Event(), threading.Event()
+    forget = engine_keys.forget_moved_key
+
+    def slowly(before, after):
+        forget(before, after)
+        if after.openai_base_url == LOCAL:
+            leaving.set()
+            assert go_on.wait(10)
+
+    monkeypatch.setattr(engine_keys, "forget_moved_key", slowly)
+    with client_for(deps) as client, ThreadPoolExecutor(2) as pool:
+        client.patch("/engines/openai", json={"base_url": HOSTED, "model": "m"})
+        moving = pool.submit(client.patch, "/engines/openai", json={"base_url": LOCAL})
+        assert leaving.wait(10)
+        saving = pool.submit(client.put, "/engines/openai/key", json={"key": KEY, "base_url": HOSTED})
+        time.sleep(0.2)
+        go_on.set()
+        assert moving.result(10).status_code == 200
+        assert saving.result(10).status_code == 409
+    assert fake_keyring == {}
 
 
 def test_api_engine_settings_are_checked_per_engine(deps):
@@ -1205,12 +1268,14 @@ def test_moving_the_address_deletes_the_old_destinations_key(deps, fake_keyring,
     monkeypatch.setattr(engine_status, "local_server_reachable", lambda url: True)
     with client_for(deps) as client:
         client.patch("/engines/openai", json={"base_url": HOSTED, "model": "m"})
-        client.put("/engines/openai/key", json={"key": KEY})
+        client.put("/engines/openai/key", json={"key": KEY, "base_url": HOSTED})
         assert client.patch("/engines/openai", json={"base_url": HOSTED + "/"}).json()["key_set"] is True
         moved = client.patch("/engines/openai", json={"base_url": "https://llm.example.test:8443/v1"})
         assert moved.status_code == 200 and moved.json()["key_set"] is False
         assert fake_keyring == {}
-        client.put("/engines/openai/key", json={"key": KEY})
+        client.put(
+            "/engines/openai/key", json={"key": KEY, "base_url": "https://llm.example.test:8443/v1"}
+        )
     code, _ = run(deps, "engines", "set", "openai", "--base-url", LOCAL)
     assert code == 0 and fake_keyring == {}
 
@@ -1220,7 +1285,7 @@ def test_a_failing_store_keeps_the_old_address(deps, fake_keyring, monkeypatch):
 
     with client_for(deps) as client:
         client.patch("/engines/openai", json={"base_url": HOSTED, "model": "m"})
-        client.put("/engines/openai/key", json={"key": KEY})
+        client.put("/engines/openai/key", json={"key": KEY, "base_url": HOSTED})
 
         def broken(service, name):
             raise OSError(f"store failed for {name}")
