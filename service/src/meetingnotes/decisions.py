@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
-from meetingnotes import store
+from meetingnotes import meeting_types, store
 from meetingnotes.core import decisions as text
 from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.decisions import Kind
@@ -29,6 +29,8 @@ class Series:
     meetings: int
     decisions: int
     kind: SeriesKind = "other"
+    # The meeting type its meetings get; None is the general one.
+    type_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -65,6 +67,9 @@ class Found:
     text: str
     suggestion: text.Suggestion | None
     outcome: Outcome | None
+    # In a long series: the engine has not compared it with every earlier decision, and no suggestion
+    # says more.
+    unchecked: bool = False
 
 
 @dataclass(frozen=True)
@@ -83,6 +88,17 @@ PENDING_MEETINGS = 30
 
 
 @dataclass(frozen=True)
+class EarlierMeeting:
+    """A meeting held before another one in the same series."""
+
+    meeting_id: int
+    title: str
+    started_at: str
+    # Found decisions nobody has said anything about yet.
+    to_decide: int
+
+
+@dataclass(frozen=True)
 class MeetingDecisions:
     series_id: int | None
     found: list[Found]
@@ -93,7 +109,7 @@ class MeetingDecisions:
 _SERIES = (
     "SELECT s.id, s.name,"
     " (SELECT COUNT(*) FROM meetings m WHERE m.series_id = s.id) AS meetings,"
-    " (SELECT COUNT(*) FROM decisions d WHERE d.series_id = s.id) AS decisions, s.kind"
+    " (SELECT COUNT(*) FROM decisions d WHERE d.series_id = s.id) AS decisions, s.kind, s.type_id"
     " FROM series s"
 )
 _VERSION = (
@@ -115,10 +131,21 @@ def get_series(conn: sqlite3.Connection, series_id: int) -> Series:
     return Series(**dict(row))
 
 
-def create_series(conn: sqlite3.Connection, name: str, kind: SeriesKind = "other") -> Series:
+def _kind(conn: sqlite3.Connection, type_id: int | None) -> SeriesKind:
+    return "standup" if type_id is not None and meeting_types.is_standup(conn, type_id) else "other"
+
+
+def series_made(conn: sqlite3.Connection, series_id: int) -> str:
+    return conn.execute("SELECT created_at FROM series WHERE id = ?", (series_id,)).fetchone()[0]
+
+
+def create_series(conn: sqlite3.Connection, name: str, type_id: int | None = None) -> Series:
+    if type_id is not None:
+        meeting_types.check(conn, type_id)
     try:
         cur = conn.execute(
-            "INSERT INTO series (name, created_at, kind) VALUES (?, ?, ?)", (name, store.now_iso(), kind)
+            "INSERT INTO series (name, created_at, kind, type_id) VALUES (?, ?, ?, ?)",
+            (name, store.now_iso(), _kind(conn, type_id), type_id),
         )
     except sqlite3.IntegrityError:
         raise DecisionError("a series with that name exists already") from None
@@ -134,17 +161,22 @@ def rename_series(conn: sqlite3.Connection, series_id: int, name: str) -> Series
     return get_series(conn, series_id)
 
 
-def set_series_kind(conn: sqlite3.Connection, series_id: int, kind: SeriesKind) -> Series:
-    """What its meetings found or logged stays; the standup log shows only standup series."""
+def set_series_type(conn: sqlite3.Connection, series_id: int, type_id: int) -> Series:
+    """For its coming meetings; the ones with a summary keep their type. What its meetings found or
+    logged stays, and the standup log shows only standup series."""
     get_series(conn, series_id)
-    conn.execute("UPDATE series SET kind = ? WHERE id = ?", (kind, series_id))
+    meeting_types.check(conn, type_id)
+    conn.execute(
+        "UPDATE series SET type_id = ?, kind = ? WHERE id = ?", (type_id, _kind(conn, type_id), series_id)
+    )
     return get_series(conn, series_id)
 
 
-def delete_series(conn: sqlite3.Connection, series_id: int) -> None:
-    """Its meetings stay, without a series. A series with decisions is kept: the log would go with it."""
-    if get_series(conn, series_id).decisions:
-        raise DecisionError("this series has decisions in its log; it cannot be removed")
+def delete_series(conn: sqlite3.Connection, series_id: int, *, with_decisions: bool = False) -> None:
+    """Its meetings stay, without a series. Its decision log goes with it, so a series that has one is
+    only deleted when that is asked for."""
+    if get_series(conn, series_id).decisions and not with_decisions:
+        raise DecisionError("this series has decisions in its log, which would be deleted with it")
     conn.execute("DELETE FROM series WHERE id = ?", (series_id,))
 
 
@@ -236,6 +268,7 @@ def meeting_decisions(conn: sqlite3.Connection, meeting_id: int) -> MeetingDecis
     standing = _standing(conn, meeting)
     names = store.speaker_names(conn, meeting_id)
     judged = {names.key(k): v for k, v in _judgements(conn, meeting_id).items()}
+    many = len(standing) > text.MAX_JUDGED
     still = {decision_id for decision_id, _, _ in standing}
     pairs = [(decision_id, body) for decision_id, body, _ in standing]
 
@@ -249,11 +282,12 @@ def meeting_decisions(conn: sqlite3.Connection, meeting_id: int) -> MeetingDecis
             return text.Suggestion(about, kind)
         return text.suggest(c.text, pairs)
 
-    found = [
-        Found(c.key, c.text, suggestion(c), outcomes.get(c.key))
-        for c in lines
-    ]
-    return MeetingDecisions(meeting.series_id, found, recorded)
+    def found_line(c: text.Candidate) -> Found:
+        about, outcome = suggestion(c), outcomes.get(c.key)
+        unchecked = many and about is None and outcome is None and names.key(c.key) not in judged
+        return Found(c.key, c.text, about, outcome, unchecked)
+
+    return MeetingDecisions(meeting.series_id, [found_line(c) for c in lines], recorded)
 
 
 def _standing(conn: sqlite3.Connection, meeting: Meeting) -> list[tuple[int, str, list[Version]]]:
@@ -291,21 +325,38 @@ def _left_this_pc(conn: sqlite3.Connection, meeting_id: int) -> bool:
     )
 
 
+def _most_likely(
+    lines: list[str], standing: list[tuple[int, str, list[Version]]]
+) -> list[tuple[int, str, list[Version]]]:
+    """The standing decisions the engine is shown, by number: all of them when there are not too many."""
+    if len(standing) <= text.MAX_JUDGED:
+        return standing
+    by_age = sorted(standing, key=lambda s: (s[2][0].decided_on, s[2][0].id))
+    picked = text.most_likely(lines, [body for _, body, _ in by_age], text.MAX_JUDGED)
+    ids = {by_age[i][0] for i in picked}
+    return [s for s in standing if s[0] in ids]
+
+
 def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> int:
     """Asks the engine what each found line is against the standing decisions, and keeps the answers
     as suggestions. An engine outside this PC only sees decisions whose meetings already left this PC.
-    Returns how many lines got an answer."""
+    In a long series it sees the ones the lines are most likely about. Returns how many lines got an
+    answer."""
     meeting = store.get_meeting(conn, meeting_id)
     lines = _lines(conn, meeting_id)[: text.MAX_JUDGED]
+    bodies = [c.text for c in lines]
     standing = _standing(conn, meeting)
 
     def allowed(versions: list[Version]) -> bool:
         return all(v.meeting_id is not None and _left_this_pc(conn, v.meeting_id) for v in versions)
 
-    shown = [s for s in standing if engine.is_local or allowed(s[2])][: text.MAX_JUDGED]
+    may_see = [s for s in standing if engine.is_local or allowed(s[2])]
+    shown = _most_likely(bodies, may_see)
+    shown_ids = {decision_id for decision_id, _, _ in shown}
+    left_out = [body for decision_id, body, _ in may_see if decision_id not in shown_ids]
     answers: dict[int, tuple[text.Judged, int | None]] = {}
     if lines and shown:
-        user = text.judge_message([c.text for c in lines], [body for _, body, _ in shown])
+        user = text.judge_message(bodies, [body for _, body, _ in shown])
         # No cap on the answer when the input fits: a thinking model spends it before it writes.
         fits = len(text.JUDGE_SYSTEM) + len(user) <= engine.input_limit()
         reply = engine.complete(
@@ -314,13 +365,14 @@ def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> i
             max_output_tokens=None if fits else text.MAX_JUDGED * 12,
         )
         answers = text.parse_judgement(reply, len(lines), len(shown))
-    # "new" is only known when the engine saw every standing decision.
-    complete = len(shown) == len(standing)
+    # "new" is only known when the engine may see every standing decision, and the line shares no word
+    # with one that was left out.
+    surely_new = text.about_none(bodies, left_out) if len(may_see) == len(standing) else set()
     conn.execute("BEGIN IMMEDIATE")
     try:
         conn.execute("DELETE FROM decision_judgements WHERE meeting_id = ?", (meeting_id,))
         for index, (kind, about) in answers.items():
-            if kind == "new" and not complete:
+            if kind == "new" and index not in surely_new:
                 continue
             conn.execute(
                 "INSERT INTO decision_judgements (meeting_id, match_key, kind, decision_id)"
@@ -349,11 +401,30 @@ def pending(conn: sqlite3.Connection) -> list[Pending]:
     ).fetchall()
     found: list[Pending] = []
     for row in rows:
-        outcomes = _outcomes(conn, row["id"])
-        count = sum(1 for c in _lines(conn, row["id"], outcomes) if c.key not in outcomes)
+        count = _to_decide(conn, row["id"])
         if count:
             found.append(Pending(*row, count))
     return found
+
+
+def _to_decide(conn: sqlite3.Connection, meeting_id: int) -> int:
+    outcomes = _outcomes(conn, meeting_id)
+    return sum(1 for c in _lines(conn, meeting_id, outcomes) if c.key not in outcomes)
+
+
+def earlier_meetings(conn: sqlite3.Connection, meeting_id: int) -> list[EarlierMeeting]:
+    """The meetings held before this one in its series, newest first; none without a series. As in
+    pending, only the newest are looked through for decisions."""
+    rows = conn.execute(
+        "SELECT e.id, e.title, e.started_at FROM meetings e JOIN meetings m ON m.series_id = e.series_id"
+        " WHERE m.id = ? AND e.archived_at IS NULL AND (e.started_at, e.id) < (m.started_at, m.id)"
+        " ORDER BY e.started_at DESC, e.id DESC",
+        (meeting_id,),
+    ).fetchall()
+    return [
+        EarlierMeeting(*row, _to_decide(conn, row["id"]) if index < PENDING_MEETINGS else 0)
+        for index, row in enumerate(rows)
+    ]
 
 
 def record(

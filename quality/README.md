@@ -5,6 +5,8 @@ compares the result with what was really said, and shows the words that went wro
 reason. It is not part of the app, and users never see it. `phase0/` picked the first speech model;
 this folder is for making the transcripts better.
 
+Summaries, action items and decisions are measured in [`summaries/`](summaries/README.md).
+
 The loop: run it, read the report, change one thing, run it again under another name, keep the change
 only if the numbers say so.
 
@@ -46,6 +48,37 @@ uv run python run.py --name with-words --words
 ```
 
 `--set` takes any setting of the app. Open `out/<name>/report.html` for the result.
+
+## The call in the microphone
+
+On loudspeakers the microphone hears the others too, and their words must not be written as the person's.
+`echo.py` counts them with real devices from the
+[AEC Challenge](https://github.com/microsoft/AEC-Challenge) (CC BY 4.0). Put its
+`*_farend_singletalk_mic.flac`, `*_farend_singletalk_lpb.flac` and `*_nearend_singletalk_mic.flac` files, at
+16 kHz, in `data/aec/`. A [copy in that format](https://huggingface.co/datasets/richiejp/aec-challenge-16k)
+is in `real/`; one of its shards is more than enough.
+
+```
+uv run python echo.py --every 8
+```
+
+With `--slips` the two tracks also slip against each other twice, as when the recorder has set one of them to
+the clock again.
+
+## Words from the word list that nobody said
+
+When music drowns the talk, the model can answer with the word list itself. `music.py` puts invented music over
+the English samples and counts how often that is written, without and with the app's check of such lines. The
+words that were really said must stay. Put recordings of single words in `data/alone/`, named after the word:
+`--alone` counts how many are written, and `--between` does so with other talk before and after them. Those in
+the results are utterances of one word cut from the
+[AMI headsets](https://huggingface.co/datasets/edinburghcstr/ami).
+
+```
+uv run python music.py --louder 15
+uv run python music.py --alone
+uv run python music.py --between
+```
 
 ## Reasons
 

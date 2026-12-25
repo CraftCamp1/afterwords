@@ -65,6 +65,12 @@ class LivePiece:
     seconds: float
     # False when only silence was passed over.
     transcribed: bool
+    # The words after the finished stretch, from newest_from on. They can still change. None: not
+    # written this time.
+    newest: list[Segment] | None = None
+    newest_from: float = 0.0
+    # Where the speech behind newest ended.
+    heard: float = 0.0
 
 
 @runtime_checkable
@@ -84,12 +90,17 @@ class LiveTranscriber(Protocol):
         audio: np.ndarray,
         track: Track,
         *,
-        language: str,
+        language: str | None,
         hotwords: list[str] | None = None,
         gain: float = 1.0,
+        heard: float | None = None,
+        on_model: Callable[[], None] | None = None,
     ) -> LivePiece:
         """gain: how much to raise the audio to find speech in it. The caller knows the whole track; a
-        piece without speech says nothing about how quiet the track is."""
+        piece without speech says nothing about how quiet the track is.
+        language: None lets the model guess it, stretch by stretch.
+        heard: also give the newest words when somebody has spoken after this. None: leave them.
+        on_model: told just before the speech model runs, which it does not at every call."""
         ...
 
 
@@ -127,4 +138,10 @@ class SummaryEngine(Protocol):
         """The input that fits with room for an answer of max_output_tokens (None: the usual room)."""
         ...
 
-    def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str: ...
+    def complete(
+        self, system: str, user: str, *, max_output_tokens: int | None = None, room: int | None = None
+    ) -> str:
+        """The answer is stopped at max_output_tokens. With room it can be at least that many tokens, unless
+        the service refuses that many, and longer while the model can: one that thinks first spends the same
+        tokens on it."""
+        ...
