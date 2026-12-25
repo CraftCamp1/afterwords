@@ -680,6 +680,30 @@ def test_a_decision_written_by_hand_does_not_stop_new_ones_from_being_logged(dep
             conn.close()
 
 
+def test_a_line_about_what_a_decision_said_before_it_was_changed_waits(deps):
+    """The newest text only says what changed, so the older ones and their language count too."""
+    with client_for(deps) as client:
+        first, second, (delivery, _) = judged_log(client, deps)
+        conn = deps.connect()
+        try:
+            series = store.get_meeting(conn, second).series_id
+            decisions.record_by_hand(
+                conn, series, "2026-11-25", kind="changed", body="Moved to January.", decision_id=delivery
+            )
+            notes = "## Decisions\n- The delivery is cancelled.\n- Coffee is free on Fridays."
+            third = add_meeting(deps, notes, "2026-12-11T09:00:00+00:00", language="en")
+            client.put(f"/meetings/{third}/series", json={"series_id": series})
+            decisions.judge(conn, third, Outside())
+            assert decisions.log_found_if_new(conn, third) == 1
+            found = client.get(f"/meetings/{third}/decisions").json()["found"]
+            assert [(f["outcome"], f["unchecked"]) for f in found] == [(None, True), ("recorded", False)]
+
+            conn.execute("DELETE FROM decision_versions WHERE decision_id != ?", (delivery,))
+            assert decisions.judge(conn, second, Outside()) == 0, "the first version was in English"
+        finally:
+            conn.close()
+
+
 def test_shared_words_decide_nothing_about_a_decision_in_another_language(deps):
     """The new service may not see the English decisions, so the Norwegian lines about them wait."""
     with client_for(deps) as client:
@@ -773,6 +797,8 @@ def test_a_line_is_about_none_of_the_decisions_only_when_no_word_is_shared():
     # Only filler words.
     assert not about_none("We will not do this") and not about_none("We will do it")
     assert text.about_none(["We will do it", "Coffee"], []) == {0, 1}
+    # Words that are written together can't be compared one by one.
+    assert not about_none("バスは月曜日に出る") and not about_none("预算是五万") and about_none("커피는 무료")
 
 
 class Reader(FakeEngine):

@@ -369,8 +369,10 @@ def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> i
     shown_ids = {decision_id for decision_id, _, _ in shown}
     # What the engine is not shown is compared here, by words: a line that shares one with it waits. Words
     # say nothing across languages, so every line waits when the engine may not see a decision in another.
-    surely_new = text.about_none(bodies, [body for id_, body, _ in standing if id_ not in shown_ids])
-    if any(id_ not in may_see_ids and _in_another_language(conn, meeting, v[0]) for id_, _, v in standing):
+    # Earlier versions count too: a later one often only says what changed, not about what.
+    not_shown = [v for decision_id, _, versions in standing if decision_id not in shown_ids for v in versions]
+    surely_new = text.about_none(bodies, [v.text for v in not_shown])
+    if any(v.decision_id not in may_see_ids and _in_another_language(conn, meeting, v) for v in not_shown):
         surely_new = set()
     answers: dict[int, tuple[text.Judged, int | None]] = {}
     if lines and shown:

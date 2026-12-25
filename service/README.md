@@ -623,14 +623,16 @@ known who read the meeting, and the decision is not sent. With more than 60 stan
 engine sees 60: the ones that share the rarest words with the lines, each line in turn, and then the
 newest.
 
-What the engine is not shown is compared on this PC, by shared words. Filler words don't count, and a
-word with most other endings is the same word. A line that shares a word with such a decision is not
-taken as new, whatever the engine says; one that shares none is new when the engine says so, or when there
-is nothing to show the engine, which is then not asked. Words say nothing across languages: when the
-engine may not see a decision from a meeting in another language, no line is taken as new. Lines without a
-usable answer wait. Shared words then decide the suggestion, and `unchecked` is true for a line without
-one that the engine has not compared with every earlier decision. A meeting put in a series after its
-summary gets the word matching until its summary is redone. Lines of a meeting without a series are listed too,
+What the engine is not shown is compared on this PC, by shared words, with all its versions. Filler words
+don't count, and a word with most other endings is the same word. A line that shares a word with such a
+decision is not taken as new, whatever the engine says; one that shares none is new when the engine says
+so, or when there is nothing to show the engine, which is then not asked. Words say nothing across
+languages: when the engine may not see a decision from a meeting that is known to be in another language,
+no line is taken as new. A line in a script without spaces, such as Japanese, has no words to compare and
+is not either. Lines without a usable answer wait. Shared words then decide the suggestion, and
+`unchecked` is true for a line without one that the engine has not compared with every earlier decision.
+A meeting put in a series after its summary gets the word matching until its summary is redone.
+Lines of a meeting without a series are listed too,
 and `GET /decisions/pending`
 lists the newest meetings with lines nobody answered. `GET /meetings/{id}/earlier` lists the meetings held
 before one in its series, newest first, with how many such lines the newest 30 have. `POST /series/{id}/decisions` adds a decision by

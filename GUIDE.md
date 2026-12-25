@@ -192,8 +192,8 @@ A decision log follows a meeting series, such as a weekly meeting with the same 
    are marked. Lines that change or drop an earlier decision wait for you: confirm them on the
    **Decisions** tab. A new one waits too when it may be about a decision that the summary engine did not
    get, and the tab says so. That can happen in a series with more than 60 decisions, and with a service
-   outside your PC. Such a service never gets a decision you added without a meeting, or one from a
-   meeting that only another service read.
+   outside your PC. Such a service only gets decisions from meetings it has read itself, so never one
+   that you added without a meeting.
 3. **Decision log** in the side menu shows each decision of the series as it stands now. Open one to
    see its history: when it was agreed, changed or dropped, and in which meeting. **By meeting** shows
    the same log meeting by meeting, newest first.
