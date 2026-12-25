@@ -11,10 +11,11 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 from meetingnotes import decisions, store
-from meetingnotes.core.action_items import is_action_heading, match_key
+from meetingnotes.core.action_items import is_action_heading, is_none_line, match_key, parse_due
 
 from meetings import AMI, APART, HERE, INVENTED, Known, Meeting, add_to_app, all_in
 
@@ -30,6 +31,8 @@ _AND = re.compile(r"\s*(?:,|/|&|\+|\b(?:and|og|och|und)\b)\s*", re.IGNORECASE)
 # Between the parts of "task - owner - deadline", and the deadlines that can only be read in one way.
 _SEPARATOR = re.compile(r"\s+[-–—|]\s+")
 _ISO_DAY = re.compile(r"\b20\d\d-\d\d-\d\d\b")
+_LABEL = re.compile(r"^[^\W\d]+:\s*")
+_WORDS_IN_A_NAME = 3
 _ME = frozenset("me i meg jeg eg mig jag ich mich".split())
 
 # The numbers of a run kept beside its answers.
@@ -126,16 +129,16 @@ def judge_owner(entry: Known, items: list[Item]) -> str:
     return RIGHT if given else MISSING
 
 
+def day_fits(entry: Known, day: str | None) -> bool:
+    return any(
+        (first is None) == (day is None) and (day is None or str(first) <= day <= str(last))
+        for first, last in entry.due or ()
+    )
+
+
 def judge_due(entry: Known, items: list[Item]) -> str | None:
     """None where nobody gave a deadline and the app shows none."""
-
-    def fits(day: str | None) -> bool:
-        return any(
-            (first is None) == (day is None) and (day is None or str(first) <= day <= str(last))
-            for first, last in entry.due or ()
-        )
-
-    if any(item.due and not fits(item.due) for item in items):
+    if any(item.due and not day_fits(entry, item.due) for item in items):
         return WRONG
     if not entry.dated:
         return None
@@ -148,27 +151,35 @@ def named_in(text: str, people_there: frozenset[str]) -> frozenset[str]:
 
 
 def parts_of(line: str) -> list[str]:
-    return _SEPARATOR.split(line.strip().strip("|").strip().lstrip("*-+ "))
+    """The parts of "- task - owner: Ola - deadline: Friday.", without what stands around them."""
+    parts = _SEPARATOR.split(line.strip().strip("|").strip().lstrip("*-+ "))
+    return parts[:1] + [_LABEL.sub("", part).strip(" .") for part in parts[1:]]
 
 
 def owner_by_model(entry: Known, line: str, people_there: frozenset[str]) -> str:
     wanted = frozenset(name.casefold() for name in entry.owner or ())
-    parts = parts_of(line)
-    place = "" if len(parts) < 2 else parts[-2] if len(parts) > 2 else parts[1]
-    given = named_in(place, people_there)
-    if given == wanted:
-        return IN_PLACE
-    if wanted <= named_in(line, people_there):
-        return ELSEWHERE
-    return WRONG if given or people(parts[0]) <= people_there else MISSING
+    first, *rest = parts_of(line)
+    if rest and people(first) <= people_there:
+        # The owner comes first, and what follows is the task.
+        return ELSEWHERE if people(first) == wanted else WRONG
+    place = rest[-2] if len(rest) > 1 else "".join(rest)
+    if place and not is_none_line(place):
+        if people(place) <= people_there:
+            return IN_PLACE if people(place) == wanted else WRONG
+        # Someone who was not there. In a line of two parts it can also be the deadline.
+        if len(rest) > 1 and len(place.split()) <= _WORDS_IN_A_NAME:
+            return WRONG
+    return ELSEWHERE if wanted <= named_in(line, people_there) else MISSING
 
 
-def due_by_model(entry: Known, line: str) -> str | None:
-    parts = parts_of(line)
-    given = parts[-1] if len(parts) > 1 else ""
-    if entry.due_named_in(given):
+def due_by_model(entry: Known, line: str, day: date, people_there: frozenset[str]) -> str | None:
+    first, *rest = parts_of(line)
+    alone = len(rest) == 1 and people(first) <= people_there
+    place = rest[-1] if rest and not alone else ""
+    read = parse_due(place, day).date
+    if entry.due_named_in(place) or (read and day_fits(entry, read.isoformat())):
         return IN_PLACE if entry.dated else None
-    if _ISO_DAY.search(given):
+    if read or _ISO_DAY.search(place):
         return WRONG
     if not entry.dated:
         return None
@@ -180,7 +191,7 @@ def worst(states: list[str | None]) -> str | None:
     return next((s for s in (WRONG, IN_PLACE, ELSEWHERE, MISSING) if s in states), None)
 
 
-def judge(entry: Known, items: list[Item], body: str, people_there: frozenset[str]) -> Verdict:
+def judge(entry: Known, items: list[Item], body: str, day: date, people_there: frozenset[str]) -> Verdict:
     mine = [item for item in items if entry.fits(item.text)]
     if not mine:
         there = any(entry.fits(line) for line in body.splitlines())
@@ -193,7 +204,9 @@ def judge(entry: Known, items: list[Item], body: str, people_there: frozenset[st
         owner_by_model=worst([owner_by_model(entry, item.line, people_there) for item in mine])
         if entry.owner
         else None,
-        due_by_model=worst([due_by_model(entry, item.line) for item in mine]) if entry.due else None,
+        due_by_model=worst([due_by_model(entry, item.line, day, people_there) for item in mine])
+        if entry.due
+        else None,
         dated=entry.dated,
     )
 
@@ -202,8 +215,10 @@ def count(meeting: Meeting, body: str) -> Count:
     shown_decisions, shown_tasks = what_the_app_shows(meeting, body)
     people_there = frozenset(who.casefold() for who, _ in meeting.lines)
     result = Count(
-        decisions=[judge(entry, shown_decisions, body, people_there) for entry in meeting.decisions],
-        tasks=[judge(entry, shown_tasks, body, people_there) for entry in meeting.tasks],
+        decisions=[
+            judge(entry, shown_decisions, body, meeting.day, people_there) for entry in meeting.decisions
+        ],
+        tasks=[judge(entry, shown_tasks, body, meeting.day, people_there) for entry in meeting.tasks],
         right_language=language_of(body) in meeting.languages,
     )
     for kind, items, here, other in (

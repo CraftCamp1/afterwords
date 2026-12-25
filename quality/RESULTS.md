@@ -17,7 +17,7 @@ meetings once more with another seed, as **Redo summary** does.
 | Items in the other list | 16 | 20 | 3 |
 | Fell for a trap | 0 of 36 | 1 of 36 | |
 | Owner right in the app | 29 of 38 | 26 of 37 | |
-| Owner in its place, elsewhere, wrong in the model's line | 33, 4, 0 | 31, 5, 1 | |
+| Owner in its place, elsewhere, wrong in the model's line | 33, 4, 1 | 31, 5, 1 | |
 | Deadline right in the app | 15 of 32 | 15 of 30 | |
 | Deadline in its place, elsewhere, wrong in the model's line | 26, 6, 0 | 24, 1, 2 | |
 | Owner or deadline wrong in the app | 0 | 0 | |
@@ -32,12 +32,12 @@ English summary. The two English ones and the one that mixes Norwegian and Engli
 **The app loses owners and deadlines (#219).** It showed three of four owners and half of the deadlines, and
 never a wrong one. Of the 17 deadlines missing in the first run, the model had written 11 where they belong
 ("before Christmas", "tonight", "week 2"), and 6 inside the task with "not stated" after it. Of the 9 missing
-owners, 4 were two people who share a task, 4 stood first in the line, and one the model did not know. In Redo
+owners, 4 were two people who share a task, 4 stood first in the line, and one was wrong in the line. In Redo
 the model also gave one task to the wrong person, and two deadlines in the wrong year: 2026-01-08 for a
 meeting in December 2026.
 
-**Redo summary loses the ticks (#222).** 28 of 34 ticked action items came back as new ones, because the model
-words them in another way each time.
+**Redo summary loses the ticks (#222).** 28 of 34 ticked action items came back as new ones, nearly all because
+the model words them in another way each time.
 
 **Long meetings are thin.** In the AMI meetings a quarter of the decisions and a third of the tasks that
 people noted are in the lists. How much of the rest the text says was not read by hand. Many of AMI's

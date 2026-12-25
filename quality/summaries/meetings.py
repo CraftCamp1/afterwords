@@ -39,7 +39,7 @@ def day_pattern(day: date) -> str:
     return (
         rf"(?:{day.isoformat()}|(?:\b{d}(?:st|nd|rd|th|\.)?\s+(?:of\s+)?(?:{m})\b"
         rf"|\b(?:{m})\s+(?:the\s+)?{d}(?:st|nd|rd|th|\b)|\b0?{d}\.0?{day.month}\b)"
-        rf"(?![,.]?\s*(?!{day.year})20\d\d\b))"
+        rf"(?![,.]?\s*(?!{day.year})20\d\d\b|\.(?!{day:%y}\b)\d\d\b))"
     )
 
 

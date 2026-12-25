@@ -43,9 +43,23 @@ def test_a_day_is_found_however_it_is_written():
 
 def test_a_day_in_another_year_is_another_day():
     day = pattern("<2027-01-23>")
-    for text in ("January 23, 2027", "23. januar 2027", "23.01.2027", "January 23 - Tor", "January 23rd."):
+    for text in (
+        "January 23, 2027",
+        "23. januar 2027",
+        "23.01.2027",
+        "23.01.27",
+        "January 23 - Tor",
+        "January 23rd.",
+    ):
         assert day.search(f"Open on {text}"), text
-    for text in ("January 23, 2026", "23. januar 2026", "23.01.2026", "January 23rd 2026", "2026-01-23"):
+    for text in (
+        "January 23, 2026",
+        "23. januar 2026",
+        "23.01.2026",
+        "23.01.26",
+        "January 23rd 2026",
+        "2026-01-23",
+    ):
         assert not day.search(f"Open on {text}"), text
 
 

@@ -65,6 +65,16 @@ def summarize(meeting: Meeting, engine: OllamaEngine, settings: Settings) -> tup
     return body, {"seconds": seconds, "answers": used[0], "tokens_in": used[1], "tokens_out": used[2]}
 
 
+def is_there(out: Path, name: str, how: dict) -> bool:
+    """Whether the answer was written before, in the same way."""
+    if not (out / f"{name}.md").is_file():
+        return False
+    before = json.loads((out / f"{name}.json").read_text(encoding="utf-8"))
+    if any(before.get(key) != value for key, value in how.items()):
+        raise SystemExit(f"{out} has answers from another model or seed. Choose another --name.")
+    return True
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument("meetings", nargs="*", help="names; without any, all that are not kept apart")
@@ -98,10 +108,7 @@ def main() -> None:
         "context": settings.ollama_num_ctx,
     }  # fmt: skip
     for name in names:
-        if (out / f"{name}.md").is_file():
-            before = json.loads((out / f"{name}.json").read_text(encoding="utf-8"))
-            if how.items() - before.items():
-                parser.error(f"{out} has answers from another model or seed. Choose another --name")
+        if is_there(out, name, how):
             print(f"{name}: kept the answer that is there", flush=True)
             continue
         try:

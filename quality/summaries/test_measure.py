@@ -5,7 +5,7 @@ import pytest
 from meetingnotes.config import Settings
 from meetingnotes.engines.ollama import OllamaEngine
 
-from measure import MEASURED, prepare_model, summarize
+from measure import MEASURED, is_there, prepare_model, summarize
 from meetings import INVENTED, read
 
 BOOKING = read(INVENTED / "no-booking.json")
@@ -50,3 +50,13 @@ def test_the_model_gets_a_fixed_seed_under_a_name_of_its_own():
         prepare_model(client, "large:70b", 1)
     with pytest.raises(SystemExit, match="does not run on this computer"):
         prepare_model(client, "large:480b-cloud", 1)
+
+
+def test_an_answer_that_is_there_is_kept_unless_it_was_made_in_another_way(tmp_path):
+    how = {"model": "small:1b", "seed": 1}
+    assert not is_there(tmp_path, "a", how)
+    (tmp_path / "a.md").write_text("# Decisions\n", encoding="utf-8")
+    (tmp_path / "a.json").write_text(json.dumps(how | {"spent": {"seconds": 5}}), encoding="utf-8")
+    assert is_there(tmp_path, "a", how)
+    with pytest.raises(SystemExit, match="another model or seed"):
+        is_there(tmp_path, "a", how | {"seed": 2})

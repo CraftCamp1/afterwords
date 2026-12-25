@@ -48,7 +48,7 @@
   "Owner wrong in the app": "0",
   "Owner in its place in the model's line": "5",
   "Owner elsewhere in the model's line": "0",
-  "Owner wrong in the model's line": "0",
+  "Owner wrong in the model's line": "1",
   "Deadline right in the app": "3 of 4",
   "Deadline wrong in the app": "0",
   "Deadline in its place in the model's line": "4",
