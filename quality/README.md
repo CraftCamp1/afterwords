@@ -5,6 +5,8 @@ compares the result with what was really said, and shows the words that went wro
 reason. It is not part of the app, and users never see it. `phase0/` picked the first speech model;
 this folder is for making the transcripts better.
 
+Summaries, action items and decisions are measured in [`summaries/`](summaries/README.md).
+
 The loop: run it, read the report, change one thing, run it again under another name, keep the change
 only if the numbers say so.
 
