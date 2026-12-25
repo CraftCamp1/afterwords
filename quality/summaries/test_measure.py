@@ -1,14 +1,15 @@
 import json
 
 import httpx
+import httpx2
 import pytest
 from meetingnotes.config import Settings
 from meetingnotes.core.summarize import SummarizeError
-from meetingnotes.engines import EngineError
+from meetingnotes.engines import EngineError, claude_api
 from meetingnotes.engines.ollama import OllamaEngine
 
 import measure
-from measure import MEASURED, is_the_models_fault, is_there, prepare_model, summarize
+from measure import KEY, MEASURED, ClaudeWithALimit, is_the_models_fault, is_there, prepare_model, summarize
 from meetings import INVENTED, read
 
 BOOKING = read(INVENTED / "no-booking.json")
@@ -49,6 +50,7 @@ def test_an_answer_the_model_spoiled_is_told_from_ollama_stopping():
     assert fault(status_code=200, json={"message": {"content": ""}})
     assert fault(status_code=200, json={"message": {"content": "- a"}, "done_reason": "length"})
     assert not fault(status_code=500, json={"error": "unexpected EOF"})
+    assert is_the_models_fault(EngineError("Claude declined to answer this request (refusal)."))
 
 
 def test_the_model_gets_a_fixed_seed_under_a_name_of_its_own():
@@ -101,3 +103,112 @@ def test_a_meeting_where_ollama_stops_is_left_out(monkeypatch, tmp_path):
         measure.main()
     names = {path.name for path in (tmp_path / "a").iterdir()}
     assert names == {"en-office.json", "en-release.json", "en-release.md"}
+
+
+def claude(tmp_path, stop_at=2.0, fails=None):
+    """The engine with a service of our own behind it, and what it was asked."""
+    asked = []
+
+    text = "# Beslutninger\n- Lansering 15. februar."
+
+    def events():
+        usage = {"input_tokens": 100_000, "output_tokens": 0}
+        yield "message_start", {
+            "message": {
+                "id": "msg_1", "type": "message", "role": "assistant", "model": claude_api.DEFAULT_MODEL,
+                "content": [], "stop_reason": None, "stop_sequence": None, "usage": usage,
+            }
+        }  # fmt: skip
+        yield "content_block_start", {"index": 0, "content_block": {"type": "text", "text": ""}}
+        yield "content_block_delta", {"index": 0, "delta": {"type": "text_delta", "text": text}}
+        yield "content_block_stop", {"index": 0}
+        yield (
+            "message_delta",
+            {
+                "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+                "usage": {"output_tokens": 50_000},
+            },
+        )
+        yield "message_stop", {}
+
+    def reply(request):
+        asked.append(request)
+        if fails:
+            return httpx2.Response(fails, json={"error": {"type": "api_error", "message": "no"}})
+        body = "".join(f"event: {n}\ndata: {json.dumps({'type': n} | data)}\n\n" for n, data in events())
+        return httpx2.Response(200, headers={"content-type": "text/event-stream"}, text=body)
+
+    client = httpx2.Client(transport=httpx2.MockTransport(reply))
+    return ClaudeWithALimit("invented-key", stop_at, tmp_path / "dollars.json", http_client=client), asked
+
+
+def test_claude_is_asked_through_the_apps_own_steps_and_the_cost_is_kept(tmp_path):
+    engine, asked = claude(tmp_path, stop_at=10)
+    body, spent = summarize(BOOKING, engine, Settings())
+    assert body == "# Beslutninger\n- Lansering 15. februar."
+    assert "Lars: Det kan jeg gjøre." in json.loads(asked[0].content)["messages"][0]["content"]
+    assert {request.url.host for request in asked} == {claude_api.API_HOST}
+    # 100,000 tokens in and 50,000 out are 70 cents.
+    assert spent["dollars"] == pytest.approx(0.70 * len(asked))
+    assert engine.spent == pytest.approx(spent["dollars"])
+
+
+def test_claude_is_not_asked_when_the_answer_could_bring_the_cost_over_the_limit(tmp_path):
+    engine, asked = claude(tmp_path)
+    engine.complete("system", "user")
+    engine.complete("system", "user")
+    assert engine.spent == pytest.approx(1.40)
+    # A second run on this computer goes on from the same sum.
+    engine, more = claude(tmp_path)
+    with pytest.raises(SystemExit, match="Stopped at 1.40 dollars"):
+        engine.complete("system", "user")
+    assert (len(asked), len(more)) == (2, 0)
+
+
+def test_a_request_that_failed_is_counted_as_the_most_it_can_cost(tmp_path):
+    engine, _ = claude(tmp_path, fails=500)
+    with pytest.raises(EngineError):
+        engine.complete("system", "user")
+    assert engine.spent == pytest.approx(0.704, abs=0.001)
+
+
+def test_a_request_is_sent_once_to_one_model_so_that_the_most_it_can_cost_is_known(tmp_path):
+    engine, asked = claude(tmp_path, fails=529)
+    with pytest.raises(EngineError):
+        engine.complete("system", "user")
+    assert len(asked) == 1
+    assert "fallbacks" not in json.loads(asked[0].content)
+
+
+def run_claude(monkeypatch, tmp_path, engine, *names):
+    monkeypatch.setattr(measure, "OUT", tmp_path)
+    monkeypatch.setattr(measure, "ClaudeWithALimit", lambda *_: engine)
+    monkeypatch.setattr("sys.argv", ["measure.py", "--name", "a", "--claude", *names])
+    measure.main()
+
+
+def test_claude_needs_a_key_and_never_shows_it(monkeypatch, tmp_path, capsys):
+    engine, asked = claude(tmp_path, fails=401)
+    monkeypatch.delenv(KEY, raising=False)
+    with pytest.raises(SystemExit, match=f"no key in {KEY}"):
+        run_claude(monkeypatch, tmp_path, engine, "no-booking")
+    assert asked == []
+    monkeypatch.setenv(KEY, "invented-key")
+    with pytest.raises(SystemExit, match="no-booking: Claude: the key was refused"):
+        run_claude(monkeypatch, tmp_path, engine, "no-booking")
+    shown = capsys.readouterr()
+    assert "invented-key" not in shown.out + shown.err
+
+
+def test_a_meeting_that_is_not_public_is_not_sent(monkeypatch, tmp_path, capsys):
+    engine, asked = claude(tmp_path)
+    monkeypatch.setenv(KEY, "invented-key")
+    monkeypatch.setattr(measure, "AMI", tmp_path / "data")
+    (tmp_path / "data").mkdir()
+    for end in (".json", ".txt"):
+        text = (INVENTED / f"no-booking{end}").read_text(encoding="utf-8")
+        (tmp_path / "data" / f"of-my-own{end}").write_text(text, encoding="utf-8")
+    with pytest.raises(SystemExit):
+        run_claude(monkeypatch, tmp_path, engine)
+    assert "not a public meeting, so not sent: of-my-own" in capsys.readouterr().err
+    assert asked == []

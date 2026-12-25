@@ -376,6 +376,8 @@ def main() -> None:
             if spent[group]:
                 column["Minutes for each"] = f"{spent[group]['seconds'] / 60 / len(counts):.0f}"
                 column["Tokens in, out"] = f"{spent[group]['tokens_in']}, {spent[group]['tokens_out']}"
+            if spent[group]["dollars"]:
+                column["Dollars"] = f"{spent[group]['dollars']:.2f}"
             if args.redo:
                 again = answers_in(args.redo)
                 kept = [

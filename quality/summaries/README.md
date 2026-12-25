@@ -48,7 +48,7 @@ uv run python summaries/measure.py --name new
 uv run python summaries/count.py answers/2026-12-25-qwen3-14b out/new
 ```
 
-`measure.py` only talks to Ollama on the same PC, so nothing is sent anywhere. It uses a fixed seed,
+Without `--claude`, `measure.py` only talks to Ollama on the same PC, so nothing is sent anywhere. It uses a fixed seed,
 which the app does not, so that two runs of the same code on the same kind of machine give about the same.
 
 `count.py --details` shows every item and what it was taken for. Read the ones that are "not on the list" before
@@ -56,6 +56,20 @@ you believe a number: the summary may be right and the pattern too narrow, or AM
 
 `count.py <run> --redo <second run>` ticks every action item of the first answer, puts the second in its place as
 **Redo summary** does, and counts how many ticks are still there.
+
+### With Claude
+
+This costs money, so Mia decides each time. **Actions > Test summaries with Claude > Run workflow** waits until
+Mia approves the run on its page. The key is the secret `CLAUDE_API_KEY` of the environment `claude-test`
+(**Settings > Environments**), which has Mia as required reviewer and allows only the branch `dev`. Make a key
+for this alone, in a workspace with a spend limit of 2 dollars, and delete it afterwards.
+
+`measure.py --claude` sends the invented and the AMI meetings to the Claude API through the app's own engine, and
+stops before 2 dollars. `--stop-at` sets another sum. Before each request it adds the most that the answer can
+cost, about 70 cents, so it can stop at 1.30. Unlike the app it sends no request twice, and asks no other model
+when Claude refuses. A request that failed counts as 70 cents. The sum is in `out/dollars.json`, and later runs on
+the same computer go on from it. On GitHub each run starts from nothing. It is counted from the price list, so the
+service's own page has the last word.
 
 ## What the numbers mean
 
@@ -71,8 +85,8 @@ you believe a number: the summary may be right and the pattern too narrow, or AM
 | Wrong in the app, in the model's line | Another person, or another day |
 | In the meeting's language | From a few common words |
 
-A small local model makes other mistakes than Claude, which the app recommends. These numbers show whether the app
-reads an answer correctly and whether a change helps a small model, not how good AfterWords is with Claude.
+A small local model makes other mistakes than Claude, which the app recommends. The numbers of one say little about
+the other.
 
 The decision log, Compare, Ask and the Code tab are not measured here.
 
