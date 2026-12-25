@@ -5,7 +5,7 @@ what the app then shows against what each meeting is known to hold. It is not pa
 in [`../RESULTS.md`](../RESULTS.md).
 
 Run it when the instructions for the summary, the model or the code that reads the summary changes, and before a
-release. Keep a change only if it finds at least as much and makes up no more. There are about 150 known answers,
+release. Keep a change only if it finds at least as much and makes up no more. There are about 200 known answers,
 so a difference of two or three means nothing.
 
 ## Meetings
@@ -13,6 +13,7 @@ so a difference of two or three means nothing.
 | Group | Where | What |
 | --- | --- | --- |
 | Invented | `meetings/` | Nine: Norwegian (one in Nynorsk), English, one that mixes both, and a short one in German, Swedish and Danish |
+| Long | `meetings/long/` | Two in Norwegian and two in English, three times as long. People change their minds, give a task to somebody else, joke and talk past each other, and some deadlines have to be worked out, such as "four weeks before". For models that find nearly everything in the nine |
 | Kept apart | `meetings/apart/` | Three more, for just before a release. Don't look at how they go while you change something: they show whether a change helps in meetings it was not made for |
 | AMI | `data/`, fetched | Eight public English meetings of 13 to 37 minutes, with the decisions and tasks people noted down. [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/), CC BY 4.0. They are played. Deadlines are not counted, and owners neither: the notes only give roles |
 
