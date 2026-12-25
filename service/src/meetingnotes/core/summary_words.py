@@ -237,16 +237,18 @@ NYNORSK = Words(
     unsure_pattern=r"truleg|kanskje|moglegvis|usikker|uklart|føresl\S*|ikkje|eller",
     team_pattern=r"alle saman|(?:heile )(?:\w+ )?\w*(?:teamet|gruppa|avdelinga)",
     not_team_pattern="frå",
+    # "Eg" goes only with the words of this language, so those in NORWEGIAN are here too.
     does_pattern=(
-        "tek|følgjer|sjekkar|tingar|kontaktar|ringjer|lagar|skriv|avklarar|undersøkjer|oppdaterer|"
-        "førebur|snakkar|spør|gjer|hentar|bookar|kallar|ordnar|organiserer|koordinerer|testar|rettar|innkallar"
+        NORWEGIAN.does_pattern + "|tek|følgjer|sjekkar|tingar|kontaktar|ringjer|lagar|skriv|avklarar|"
+        "undersøkjer|førebur|snakkar|gjer|hentar|bookar|kallar|ordnar|testar|rettar|innkallar"
     ),
     group="øvrige | ymse",
     not_owner_pattern="innan|frå",
     # As the summary writes it, but not the company EG.
     me_pattern="(?-i:[Ee]g)",
     weekdays="måndag | tysdag | onsdag | torsdag | fredag | laurdag | sundag",
-    by="innan | seinast",
+    # "By" here, but "before" in Swedish, where the day alone says something else.
+    before="innan",
     this_pattern="komande|førstkomande",
     part_of_today="i føremiddag",
     tomorrow="i morgon | imorgon",

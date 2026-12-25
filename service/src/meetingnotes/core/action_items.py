@@ -31,6 +31,9 @@ MAX_DUE_WORDS = 8
 MAX_SHORT_DUE_WORDS = 3
 # A deadline without a year this long before the meeting is next year's ("by 10 January" in December).
 PAST_DAYS_FOR_NEXT_YEAR = 31
+# "28 December - 3 January" is a span over the new year; with more days between them the second day is before
+# the first.
+MAX_DAYS_OVER_NEW_YEAR = 183
 # A sub-heading over a group of items is taken as their owner only when it is this short.
 MAX_LABEL_WORDS = 4
 MAX_LABEL_CHARS = 40
@@ -115,8 +118,10 @@ class ExtractedItem:
     owner: str | None
     due_text: str | None
     due: Due
-    # The line of the summary it was read from.
+    # The line of the summary it was read from, by its number, and as read_again takes it: the group label
+    # over it, if any, a line break, and the line without its bullet.
     line: int = field(default=-1, compare=False)
+    read_from: str = field(default="", compare=False)
 
 
 @dataclass(frozen=True)
@@ -172,6 +177,16 @@ def extract(
         sections.append(lines[i:end])
         i = end
     return Extraction(items, [] if _OTHER_BREAKS.search(summary_markdown) else sections)
+
+
+def read_again(read_from: str, day: date, people: frozenset[str]) -> ExtractedItem | None:
+    """How the line of an item is read now. None for one of a table, where the columns say what is what."""
+    label, _, text = read_from.partition("\n")
+    if _TABLE_ROW.match(text):
+        return None
+    heading = f"### {label}\n" if label else ""
+    items = extract(f"## Action items\n{heading}- {text}", day, people).items
+    return items[0] if len(items) == 1 else None
 
 
 def is_action_heading(name: str, version: int = VERSION) -> bool:
@@ -238,7 +253,7 @@ def _section_items(
             if not was_table:
                 columns = _columns(cells, version)
             elif columns and (item := _table_item(cells, columns, day, people)):
-                items.append(replace(item, line=line.index))
+                items.append(replace(item, line=line.index, read_from=f"{label or ''}\n{raw.strip()}"))
             continue
         bullet = BULLET.match(raw)
         if bullet:
@@ -256,7 +271,9 @@ def _section_items(
         read = _read_line(text, people, version)
         # A plain sentence such as "These were agreed:" is not an item.
         if read.task and (bullet or not read.sentence):
-            items.append(ExtractedItem(read.task, read.owner, read.due, parse_due(read.due, day), line.index))
+            due = parse_due(read.due, day)
+            read_from = f"{label or ''}\n{text}"
+            items.append(ExtractedItem(read.task, read.owner, read.due, due, line.index, read_from))
             if read.said:
                 said.add(line.index)
     close_group()
@@ -578,8 +595,10 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
             if not is_owner and not names_first:
                 # "Send the offer - to the customer - Kari".
                 return _in_order(before_last, last, "", people)
-        elif is_day and len(parts) == 3 and not names_first and sure_owner(last, people):
-            return _in_order(first, last, middle, people)
+        elif is_day and len(parts) == 3 and not names_first and not _is_clear_day(last):
+            # "Send the offer - Friday - Urgent": who or what comes last is not known.
+            line = _in_order(first, "", middle, people)
+            return replace(line, unsure=not _is_missing(last)) if line else None
     if len(parts) == 3:
         if names_first and not is_owner:
             # "Jonas - Send the offer - Friday": Jonas may be a person or a topic, so both stay in the task.
@@ -607,7 +626,11 @@ def _between_parts(plain: str, people: frozenset[str]) -> list[re.Match[str]]:
         if in_owner_place:
             first = plain[: found[0].start()]
             in_owner_place = not _is_known(first, people) and not _is_name(first)
-        if not _is_span(part, after, people, in_owner_place):
+        # "Budget - Team 2 - 12 January", but not "Gather team 2 - 12 January".
+        is_team = found and _TEAM.fullmatch(part) and _is_clear_day(_SEPARATOR.split(after, maxsplit=1)[0])
+        if is_team and not _is_known(plain[: found[0].start()], people):
+            found.append(dash)
+        elif not _is_span(part, after, people, in_owner_place):
             found.append(dash)
     return found
 
@@ -625,9 +648,6 @@ def _is_span(part: str, after: str, people: frozenset[str], in_owner_place: bool
     if _ENDS_WITH_SPEAKERS.search(end) or _OWNER_LABEL.sub("", part) in _MONTHS_AND_NAMES:
         # "Send it - Speaker 1 and 2 - 12 January", and "Send it - Jan - mars".
         return False
-    if _TEAM.fullmatch(part) and _is_clear_day(who):
-        # "Budget - Team 2 - 12 January".
-        return False
     days = [(first.search(end), last.match(after)) for first, last in _DAY_SPANS]
     if any(first and last and _runs_forward(first[0], last[0]) for first, last in days):
         return True
@@ -636,15 +656,18 @@ def _is_span(part: str, after: str, people: frozenset[str], in_owner_place: bool
 
 
 def _runs_forward(first: str, last: str) -> bool:
-    """Whether a span can go from the one day to the other: "28 December - 3 January" does, but the deadline
-    in "the meeting 20 January - 15 January" and "version 16.2 - 20 January" is no end of a span."""
+    """Whether a span can go from the one day to the other: "28 December - 3 January" does, over the new year,
+    but the deadline in "the meeting 20 January - 15 January" and "version 16.2 - 20 January" is no end of a
+    span."""
     if re.fullmatch(r"\d{1,2}\.\d{1,2}", first) and re.search(r"[^\W\d_]", last):
         return False
     start, end = (parse_due(day, _ANY_DAY).date for day in (first, last))
     if not start or not end:
         return True
-    days = (end.timetuple().tm_yday - start.timetuple().tm_yday) % 366
-    return 0 < days < 183
+    if _HAS_YEAR.search(first) and _HAS_YEAR.search(last):
+        return start < end
+    days = end.timetuple().tm_yday - start.timetuple().tm_yday
+    return days > 0 or days + 366 <= MAX_DAYS_OVER_NEW_YEAR
 
 
 def _starts_with_owner(plain: str, people: frozenset[str], sentence: bool = False) -> _Line | None:
@@ -699,7 +722,7 @@ def _is_clear_day(value: str) -> bool:
 def _is_day_span(value: str) -> bool:
     """ "Monday - Friday" and "10 - 12 January", and nothing more than that."""
     first, *rest = _SEPARATOR.split(value, maxsplit=1)
-    return bool(rest) and _is_clear_day(rest[0]) and (first.isdigit() or _is_clear_day(first))
+    return bool(rest) and _is_clear_day(rest[0]) and (re.fullmatch(_NUMBER, first) or _is_clear_day(first))
 
 
 def _is_sample(text: str) -> bool:
@@ -795,6 +818,7 @@ _LIST_NUMBER = re.compile(
     rf"^\s*(\d{{1,3}})[.)]\s+(?![^\W\d_A-ZÆØÅÄÖÜÉ]|(?i:{_MONTH}|{pattern('period_pattern')})\b)"
 )
 _ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+_HAS_YEAR = re.compile(r"\d{4}|[./]\d{1,2}[./]\d{2}")
 _DAY_MONTH = re.compile(rf"^(\d{{1,2}})(?:{_ORDINAL}|\.)?\s+(?:of\s+)?({_MONTH})\.?,?(?:\s+(\d{{4}}))?$")
 _MONTH_DAY = re.compile(rf"^({_MONTH})\.?\s+(\d{{1,2}})(?:{_ORDINAL})?,?(?:\s+(\d{{4}}))?$")
 _DOTTED = re.compile(r"^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}|\d{2}))?$")

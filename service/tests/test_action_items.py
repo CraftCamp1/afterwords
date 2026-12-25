@@ -1053,8 +1053,11 @@ def test_the_end_of_a_span_is_not_the_deadline(span):
     ("Budget - Friday - Kari", ("Budget", "Kari", "Friday")),
     # What is no day is more about the task.
     ("Send it - to the customer - Kari", ("Send it - to the customer", "Kari", None)),
-    # Nobody the app knows: it is a name where the owner is, but "Jonas" at the start may be one too.
-    ("Send it - Friday - Ida", ("Send it", "Ida", "Friday")),
+    # Nobody the app knows.
+    ("Send it - Friday - Ida", ("Send it", None, "Friday")),
+    ("Send it - 12 January - Urgent", ("Send it", None, "12 January")),
+    ("Send it - Friday - when Berg has seen it", ("Send it", None, "Friday")),
+    ("Send it - Friday - not stated", ("Send it", None, "Friday")),
     ("Jonas - Friday - Budget", ("Jonas - Friday - Budget", None, None)),
     ("Jonas - Send it to them - Kari", ("Jonas - Send it to them - Kari", None, None)),
     ("Ida og Jonas - Send it to them - Friday", ("Ida og Jonas - Send it to them", None, "Friday")),
@@ -1065,6 +1068,8 @@ def test_the_owner_can_be_the_last_part(line, expected):
 
 @pytest.mark.parametrize("line, expected", [
     ("Budget - Team 2 - 12 January", ("Budget", "Team 2", "12 January")),
+    ("Gather team 2 - 12 January", ("Gather team 2 - 12 January", None, None)),
+    ("Kari - Gather team 2 - 12 January", ("Gather team 2 - 12 January", "Kari", None)),
     ("Kari - Upgrade to Postgres 16.2 - 20 January", ("Upgrade to Postgres 16.2", "Kari", "20 January")),
     ("Kari - Upgrade to Postgres 9.6 - 20 June", ("Upgrade to Postgres 9.6", "Kari", "20 June")),
     ("Kari - Plan the trip 20 January - 15 January", ("Plan the trip 20 January", "Kari", "15 January")),
@@ -1074,6 +1079,14 @@ def test_the_owner_can_be_the_last_part(line, expected):
     ("Kari - Book it 28 December - 3 January", ("Book it 28 December - 3 January", "Kari", None)),
     ("Kari - Book it 28.12. - 03.01.", ("Book it 28.12. - 03.01.", "Kari", None)),
     ("Kari - Plan week 52 - week 2", ("Plan week 52 - week 2", "Kari", None)),
+    # And these are more than half a year.
+    ("Keep the log 1 January - 31 December", ("Keep the log 1 January - 31 December", None, None)),
+    ("Plan week 2 - week 40", ("Plan week 2 - week 40", None, None)),
+    ("Report 1 July 2026 - 30 June 2027", ("Report 1 July 2026 - 30 June 2027", None, None)),
+    ("Report 1.7.26 - 30.6.27", ("Report 1.7.26 - 30.6.27", None, None)),
+    ("Kari - Report on 1 July 2027 - 30 June 2027", ("Report on 1 July 2027", "Kari", "30 June 2027")),
+    # A day with its dot.
+    ("Send it - 10. - 12. januar - Kari", ("Send it", "Kari", "10. - 12. januar")),
 ])
 def test_a_deadline_that_cannot_be_the_end_of_a_span(line, expected):
     assert split_line(line, name_starts(["Kari"])) == expected

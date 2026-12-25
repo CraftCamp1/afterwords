@@ -681,9 +681,10 @@ which need someone the app knows: a participant of any meeting, `me` or `Speaker
 (Kari, Friday)`, `Kari: send the list` and `Kari sends the list`, the last only with a word from
 `does_pattern` after the name; these two may end with ` - Friday` too. A dash within a span (`10 -
 12 January`, `Monday - Friday`, `week 2 - week 4`, `50 - 100 people`) splits nothing, unless the
-second day comes before the first. A line of any other shape is all task: nothing is guessed. An
-owner is a name, several (`Ola og Kari`, `Ola/Kari`, each of them in `owners`) or a team
-(`designteamet`); an unsure one (`Kari?`, `Ola or Kari`) or anything else is left out.
+second day comes before the first (`28 December - 3 January` does not). A line of any other shape is
+all task: nothing is guessed. An owner is a name, several (`Ola og Kari`, `Ola/Kari`, each of them
+in `owners`) or a team (`designteamet`); an unsure one (`Kari?`, `Ola or Kari`) or anything else is
+left out.
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). Such a
@@ -704,21 +705,25 @@ of month` and `end of January` the last day, `before Christmas` 23 December and 
 that; these are marked `due_approximate`. A slashed date that could be read two ways, or any other
 text such as `next month`, gets no date.
 
-When a summary is redone, its items are matched to the stored ones by their task text (case, marks
-of punctuation and spacing aside), in order. A matched item keeps its tick and takes the new owner
-and deadline. An item that is gone is removed when it was open and kept with `in_summary: false`
-when it was done. Items added by hand, and items whose task, owner or deadline was edited, are never
-changed or removed by a redo; an edited one still matches its old task, so it is not added twice.
-Moving a meeting to another start time reads the relative deadlines again.
+When a summary is redone, its items are matched to the stored ones: first by the line they were read
+from, with the label over its group, and then by their task text (case, marks of punctuation and
+spacing aside), if possible with the same owner and deadline, in order. A matched item keeps its
+tick and takes the new task, owner and deadline. An item that is gone is removed when it was open
+and kept with `in_summary: false` when it was done. Items added by hand, and items whose task, owner
+or deadline was edited, are never changed or removed by a redo; an edited one still matches its old
+task, so it is not added twice. Moving a meeting to another start time reads the relative deadlines
+again.
 
 Items are filled in when a summary is stored. Meetings summarized before this existed, or whose
 filling-in failed, are filled in by a background thread the service starts, one short transaction
 per meeting, so the start does not wait for it and the lists fill in through the revision
 (`action_item_runs` records which summary each meeting was read from, so this happens once, and a
-newer summary is never overwritten by an older one). An item is known again by its task. A line can
-be read in another way than before because someone was named, or renamed, so it is also compared as
-it was read then. When the person edits a summary, the items of the lines they left alone stay as
-they are.
+newer summary is never overwritten by an older one).
+
+How a line is read depends on who the app knows, and people get a name, or another one, after a
+summary. So each item remembers its line (`read_from`), and the task texts are compared as those
+lines are read now. A line that is there again, after a redo or an edit, keeps what its item said:
+the item only takes what the app reads better now, such as the owner once the person has a name.
 
 The run also says which version of the words it went by. When the app reads more than that, the
 summary is read once more at the next start, both as that version did and as the app does now. An
