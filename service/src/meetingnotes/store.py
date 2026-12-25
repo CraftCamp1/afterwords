@@ -2309,21 +2309,44 @@ def transaction(conn: sqlite3.Connection) -> Iterator[None]:
 
 
 _ACTION_ITEM_SELECT = (
-    "SELECT a.*, g.title AS meeting_title, g.started_at AS meeting_started_at, g.space AS meeting_space"
-    " FROM action_items a JOIN meetings g ON g.id = a.meeting_id"
+    "SELECT a.*, g.title AS meeting_title, g.started_at AS meeting_started_at, g.space AS meeting_space,"
+    " r.words FROM action_items a JOIN meetings g ON g.id = a.meeting_id"
+    " LEFT JOIN action_item_runs r ON r.meeting_id = a.meeting_id"
 )
 
 
+def _owner_on_page(row: sqlite3.Row, words: int | None) -> str | None:
+    """The owner of an item in a meeting whose items were read with that version of the words. An earlier app
+    took anything for an owner, also "Kari took the lead"."""
+    if row["source"] != "summary" or row["edited"] or (words or 0) >= action_items.SURE_OWNERS:
+        return row["owner"]
+    return action_items.sure_owner(row["owner"] or "")
+
+
+def _drop_unsure_owners(conn: sqlite3.Connection, meeting_id: int, people: frozenset[str]) -> None:
+    """Once a meeting is read with the words of now, what is stored is what is shown. So take away what an
+    earlier app took for an owner on items that are kept from an earlier summary."""
+    run = conn.execute("SELECT words FROM action_item_runs WHERE meeting_id = ?", (meeting_id,)).fetchone()
+    if run and run["words"] >= action_items.SURE_OWNERS:
+        return
+    rows = conn.execute(
+        "SELECT id, owner FROM action_items WHERE meeting_id = ? AND source = 'summary' AND edited = 0"
+        " AND owner IS NOT NULL",
+        (meeting_id,),
+    ).fetchall()
+    unsure = [(row["id"],) for row in rows if action_items.sure_owner(row["owner"], people) is None]
+    conn.executemany("UPDATE action_items SET owner = NULL WHERE id = ?", unsure)
+
+
 def _action_item(row: sqlite3.Row, names: SpeakerNames, people: set[str]) -> ActionItem:
-    data = {k: row[k] for k in row.keys() if k != "match_key"}
+    data = {k: row[k] for k in row.keys() if k not in ("match_key", "words")}
     data["task"] = names.in_text(data["task"])
-    if data["source"] == "summary" and not data["edited"]:
-        # Kept from an older summary and an app that took anything for an owner.
-        data["owner"] = action_items.sure_owner(data["owner"] or "")
+    data["owner"] = _owner_on_page(row, row["words"])
     if data["owner"] is not None:
-        data["owner"] = action_items.each_person(data["owner"], names.person)
+        data["owner"] = action_items.each_person(data["owner"], names.person, people)
         # Someone who had several labels is there once.
-        found = {(n := names.person(name)).casefold(): n for name in action_items.people_in(row["owner"])}
+        owners = action_items.people_in(row["owner"], people)
+        found = {(n := names.person(name)).casefold(): n for name in owners}
         data["owners"] = list(found.values())
         data["owner_is_participant"] = all(name.strip().casefold() in people for name in data["owners"])
     for flag in ("due_approximate", "done", "edited", "in_summary"):
@@ -2363,7 +2386,8 @@ def sync_action_items(
     is done (False) when a newer summary came meanwhile, or another run took these items already."""
     meeting = get_meeting(conn, meeting_id)
     day = action_items.meeting_date(meeting.started_at)
-    read = action_items.extract(body_markdown, day, _line_starts(conn))
+    people = _line_starts(conn)
+    read = action_items.extract(body_markdown, day, people)
     found = read.items
     now = now_iso()
     with transaction(conn):
@@ -2373,6 +2397,7 @@ def sync_action_items(
             ).fetchone()[0]
             if latest != summary_id or action_items_taken_from(conn, meeting_id) == summary_id:
                 return False
+        _drop_unsure_owners(conn, meeting_id, people)
         rows = conn.execute(
             "SELECT * FROM action_items WHERE meeting_id = ? AND source = 'summary' ORDER BY position, id",
             (meeting_id,),
@@ -2434,17 +2459,18 @@ def _listed_sections(
     conn: sqlite3.Connection, meeting_id: int, read: action_items.Extraction, names: SpeakerNames
 ) -> list[tuple[int, int]]:
     """The line ranges of the sections whose every word is on an item of the meeting as the page shows it."""
-    texts: dict[str, list[str]] = {}
+    shown: dict[str, list[action_items.OnPage]] = {}
     for row in conn.execute("SELECT * FROM action_items WHERE meeting_id = ?", (meeting_id,)):
-        owner = row["owner"] or ""
-        if row["source"] == "summary" and not row["edited"]:
-            owner = action_items.sure_owner(owner)
         due_date = date.fromisoformat(row["due_date"]) if row["due_date"] else None
-        due = action_items.Due(due_date, bool(row["due_approximate"]))
-        text = names.in_text(action_items.on_page(row["task"], owner, row["due_text"], due))
+        item = action_items.OnPage(
+            names.in_text(row["task"]),
+            names.in_text(row["owner"] or ""),
+            names.in_text(row["due_text"] or ""),
+            action_items.Due(due_date, bool(row["due_approximate"])),
+        )
         for key in {row["match_key"] or "", action_items.match_key(row["task"])}:
-            texts.setdefault(names.key(key), []).append(text)
-    pages = {item.line: texts.get(names.key(action_items.match_key(item.task)), []) for item in read.items}
+            shown.setdefault(names.key(key), []).append(item)
+    pages = {item.line: shown.get(names.key(action_items.match_key(item.task)), []) for item in read.items}
     return read.listed(pages, names.in_text)
 
 
@@ -2499,10 +2525,12 @@ def reread_action_items(
             "SELECT * FROM action_items WHERE meeting_id = ? ORDER BY position, id", (meeting_id,)
         ).fetchall()
         stored: dict[str, list[sqlite3.Row]] = {}
+        # Those that are kept from an earlier summary are no items of this one.
+        kept: dict[str, list[sqlite3.Row]] = {}
         for row in rows:
             if row["source"] == "summary":
                 key = names.key(row["match_key"] or action_items.match_key(row["task"]))
-                stored.setdefault(key, []).append(row)
+                (stored if row["in_summary"] else kept).setdefault(key, []).append(row)
         read = action_items.extract(body_markdown, day, people)
         now_read = {item.line: item for item in read.items}
         earlier: dict[str, list[action_items.ExtractedItem]] = {}
@@ -2523,14 +2551,14 @@ def reread_action_items(
         for item in read.items:
             if item.line in before or key_of(item.task) in known:
                 continue
-            # One that is ticked, from a summary before this one.
-            if same := stored.get(key_of(item.task)):
+            if same := stored.get(key_of(item.task)) or kept.get(key_of(item.task)):
                 updates.append((same.pop(0), item))
                 continue
             _insert_found(conn, meeting_id, summary_id, position, item, now)
             position += 1
         for row, item in updates:
-            _update_found(conn, row, summary_id, item, now)
+            _update_found(conn, row, summary_id, item, now, people)
+        _drop_unsure_owners(conn, meeting_id, people)
         conn.execute(
             "UPDATE action_item_runs SET words = ?, listed_lines = ? WHERE meeting_id = ?",
             (summary_words.VERSION, json.dumps(_listed_sections(conn, meeting_id, read, names)), meeting_id),
@@ -2560,7 +2588,12 @@ def _rows_of_lines(
 
 
 def _update_found(
-    conn: sqlite3.Connection, row: sqlite3.Row, summary_id: int, item: action_items.ExtractedItem, now: str
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    summary_id: int,
+    item: action_items.ExtractedItem,
+    now: str,
+    people: frozenset[str],
 ) -> None:
     """Give an item what the app reads from its line now. One that the person changed keeps its texts."""
     conn.execute(
@@ -2572,7 +2605,7 @@ def _update_found(
     owner, due = item.owner, _due_columns_of(item)
     if item.task == row["task"]:
         # An owner or a deadline that it had is not taken away.
-        owner = owner or row["owner"]
+        owner = owner or action_items.sure_owner(row["owner"] or "", people)
         due = due if item.due_text else (row["due_text"], row["due_date"], row["due_approximate"])
     texts = (item.task, owner, *due)
     if texts == tuple(row[c] for c in ("task", "owner", "due_text", "due_date", "due_approximate")):

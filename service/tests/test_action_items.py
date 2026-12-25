@@ -10,15 +10,14 @@ from meetingnotes import store
 from meetingnotes.core.action_items import (
     Due,
     Extraction,
+    OnPage,
     each_person,
     extract,
     is_none_line,
     match_key,
     name_starts,
-    on_page,
     parse_due,
     people_in,
-    split_line,
 )
 from meetingnotes.core.code_match import extract_topics
 from meetingnotes.db.connection import connect
@@ -54,7 +53,12 @@ def tasks(markdown: str, day: date = DAY) -> list[tuple]:
 
 def left_out(read: Extraction) -> list[tuple[int, int]]:
     """The sections that the summary leaves out while the list has the items as they were read."""
-    return read.listed({i.line: [on_page(i.task, i.owner, i.due_text, i.due)] for i in read.items})
+    return read.listed({i.line: [OnPage(i.task, i.owner, i.due_text, i.due)] for i in read.items})
+
+
+def split_line(line: str, people: frozenset[str] = frozenset()) -> tuple[str, str | None, str | None]:
+    (item,) = extract(f"## Action items\n- {line}", DAY, people).items
+    return item.task, item.owner, item.due_text
 
 
 def test_items_come_from_the_action_items_section_only_split_as_the_template_asks():
@@ -885,6 +889,9 @@ def test_the_summary_is_shown_when_a_table_says_more_than_the_items():
     ("## Action items\n### Kari\n### Ola\n- Send it", False),
     ("## Action items\n### Kari (3)\n- Send it", False),
     ("## Action items\n### Budget 2027\n- Send it - Kari - Friday", False),
+    # That the task has the same word does not say whose it is.
+    ("## Action items\n### Everyone\n- Make sure everyone has read it - not stated - Friday", False),
+    ("## Action items\n### Kari\n- Go through Kari's numbers - Ola - Friday", False),
     ("## Aufgaben\n### 15. Januar\n- Angebot schicken", False),
     # A number that is the place in a list says nothing, and any other does.
     ("## Action items\n1. Send it - Kari\n2. Pay it - Ola\n1. Call Berg - Kari", True),
@@ -895,6 +902,8 @@ def test_the_summary_is_shown_when_a_table_says_more_than_the_items():
     ("## Aufgaben\n1. Januar planen - Kari - Freitag", False),
     # Tables: the number of the row, other columns, and heads that the app does not know.
     ("## Aufgaben\n| Nr. | Aufgabe | Wer |\n|---|---|---|\n| 1 | Angebot schicken | Kari |", True),
+    ("## Action items\n| # | Task |\n|---|---|\n| #1 | Send it |\n| #2 | Pay it |", True),
+    ("## Action items\n| # | Task |\n|---|---|\n| #412 | Send it |", False),
     ("## Aufgaben\n| KW | Aufgabe | Wer |\n|---|---|---|\n| 51 | Angebot schicken | Kari |", False),
     ("## Action items\n|  | Task | Owner |\n|---|---|---|\n| Urgent | Send it | Kari |", False),
     ("## Action items\n| Task | Owner | Week 2 |\n|---|---|---|\n| Send it | Kari | - |", False),
@@ -982,6 +991,79 @@ def test_a_line_that_starts_with_someone_the_app_knows_is_theirs(line, expected)
     assert split_line(line, name_starts(["Lars Berg", "Kari", "Mark Lie", "me"])) == expected
 
 
+@pytest.mark.parametrize("line, expected", [
+    ("Book the hotel 10 - 12 January", ("Book the hotel 10 - 12 January", None, None)),
+    ("Bestill hotell 10. – 12. januar", ("Bestill hotell 10. – 12. januar", None, None)),
+    ("Kari - Book it 10 January - 12 January", ("Book it 10 January - 12 January", "Kari", None)),
+    ("Kari - Cover the desk Monday - Friday", ("Cover the desk Monday - Friday", "Kari", None)),
+    ("Kari - Cover the desk Mon - Wed - Friday", ("Cover the desk Mon - Wed", "Kari", "Friday")),
+    ("Book the hotel 10 - 12 January - Kari - Friday", ("Book the hotel 10 - 12 January", "Kari", "Friday")),
+    ("Book the hotel - Kari - 10 - 12 January", ("Book the hotel", "Kari", "10 - 12 January")),
+    ("Kari - Invite 50 - 100 people - Friday", ("Invite 50 - 100 people", "Kari", "Friday")),
+    # These dashes are between two things.
+    ("Finish part 2 - Friday", ("Finish part 2", None, "Friday")),
+    ("Kari - Finish part 2 - 12.01.2027", ("Finish part 2", "Kari", "12.01.2027")),
+    ("Kari - Finish part 2 - 2027-01-12", ("Finish part 2", "Kari", "2027-01-12")),
+    ("Kari - Order 500 - 12 January", ("Order 500", "Kari", "12 January")),
+    ("Kari - Book the room at 14:00 - 12 January", ("Book the room at 14:00", "Kari", "12 January")),
+    ("Kari - Prepare the meeting 8 January - Monday", ("Prepare the meeting 8 January", "Kari", "Monday")),
+    ("Send it - Speaker 2 - 12 January", ("Send it", "Speaker 2", "12 January")),
+    ("Send it - Speaker 2 - 10 - 12 January", ("Send it", "Speaker 2", "10 - 12 January")),
+    ("Send it - Speaker 1 and 2 - 12 January", ("Send it", None, "12 January")),
+    ("Send it - Team 2 - 12 January", ("Send it", None, "12 January")),
+    ("Send it - Tor - fre", ("Send it", "Tor", "fre")),
+    ("Send it - Jan - mars", ("Send it", "Jan", "mars")),
+    ("Send the budget for May - Jan - Friday", ("Send the budget for May", "Jan", "Friday")),
+    ("Send the budget for May - June Lie - Friday", ("Send the budget for May", "June Lie", "Friday")),
+    ("Send faktura for mai - Jan-Erik - fredag", ("Send faktura for mai", "Jan-Erik", "fredag")),
+    ("Send faktura for mai - Jan og Kari - fredag", ("Send faktura for mai", "Jan og Kari", "fredag")),
+    ("Bestill flagg til 17. mai - Jan/Kari - fredag", ("Bestill flagg til 17. mai", "Jan/Kari", "fredag")),
+    ("Send faktura for mai - Jan de Vries - fre", ("Send faktura for mai", "Jan de Vries", "fre")),
+    ("Send it before Sunday - May-Britt - Friday", ("Send it before Sunday", "May-Britt", "Friday")),
+    ("Lag vaktliste for lør - Tor Berg - fredag", ("Lag vaktliste for lør", "Tor Berg", "fredag")),
+])
+def test_a_dash_within_a_time_does_not_end_the_task(line, expected):
+    assert split_line(line, name_starts(["Kari"])) == expected
+
+
+@pytest.mark.parametrize("span", [
+    "10.01.2027 - 12.01.2027", "10. - 12.01.2027", "2027-01-10 - 2027-01-12", "10/1 - 12/1",
+    "January 10 - 12", "January 10, 2027 - January 12, 2027", "10th of January - 12th of January",
+    "Friday, 8 January - Sunday, 10 January", "Friday 8 January 2027 - Sunday 10 January 2027",
+    "8 January - Sunday 10 January", "Friday 8 January - Sunday", "Freitag, den 8. - Sonntag, den 10. Januar",
+    "Mon - Fri", "man - fre", "week 2 - week 4", "week 2 - 4", "uke 2 – uke 4", "January - March",
+    "mai - juni 2027", "2026 - 2027", "10:00 - 11:30", "9 am - 11 am",
+])
+def test_the_end_of_a_span_is_not_the_deadline(span):
+    for task in (f"Cover the desk {span}", f"Cover the desk - {span}"):
+        assert split_line(task) == (task, None, None)
+    line = f"Kari - Cover the desk {span}"
+    assert split_line(line, name_starts(["Kari"])) == (f"Cover the desk {span}", "Kari", None)
+
+
+def test_a_participant_is_an_owner_whatever_the_name_is_like():
+    names = ("Anne Marie Berg Hansen", "Kari (Sales)", "Berg, Kari (Sales)", "de Vries", "李伟", "Na")
+    people = name_starts(names)
+    for name in names:
+        for lines in (f"### {name}\n- Send it", f"- {name} - Send it", f"- Send it - {name} - not stated",
+                      f"| Task | Owner |\n|---|---|\n| Send it | {name} |"):
+            summary = f"## Action items\n{lines}"
+            found = extract(summary, DAY, people)
+            assert [(i.task, i.owner) for i in found.items] == [("Send it", name)], lines
+            assert left_out(found) == [(0, len(summary.splitlines()))]
+    assert split_line("Send it - Kari (Finance) - Friday", people) == ("Send it", None, "Friday")
+
+
+def test_several_owners_with_a_label():
+    line = "Write the invitation – owners: Aisha and Tom – deadline: end of February"
+    assert split_line(line) == ("Write the invitation", "Aisha and Tom", "end of February")
+
+
+def test_a_line_that_repeats_itself_is_still_read():
+    line = "Ring Berg - " + "kveld " * 3000
+    assert split_line(line)[1:] == (None, None)
+
+
 def test_a_line_without_a_bullet_is_an_item_when_it_has_a_dash():
     people = name_starts(["Kari"])
     for line, due in (("Kari sends TASK-AZ - next Friday", None), ("Kari: send TASK-AZ - Friday", "Friday")):
@@ -1005,6 +1087,12 @@ def test_a_label_over_the_items_is_the_owner_of_each_of_them():
     summary = "## Action items\n### Budget\n- Kari sends TASK-AX\n- Book TASK-AY\n"
     assert [i.owner for i in extract(summary, DAY, people).items] == ["Kari", "Budget"]
     assert left_out(extract(summary, DAY, people)) == []
+    # "Others" in Swedish, and a first name.
+    found = extract("## Uppgifter\n### Andra\n- Skicka TASK-AX\n", DAY, name_starts(["Andra Berg"]))
+    assert (found.items[0].owner, left_out(found)) == (None, [])
+    # Berg may be a customer.
+    found = extract("## Action items\n### Berg\n- Send TASK-AX - Kari Berg - Friday\n", DAY, people)
+    assert (found.items[0].owner, left_out(found)) == ("Kari Berg", [])
     # Here the label and the line say two different things, and nobody is lost.
     for label, owner in (("Kari", "Kari og Lars"), ("Kari og Lars", "Kari"), ("Kari", "Kari Lie")):
         for line in (f"Send TASK-AX - {owner} - Friday", f"{owner}: send TASK-AX"):
@@ -1025,12 +1113,7 @@ def test_shared_owners_are_named_and_found_one_by_one(deps):
         conn, title="Sync", space="work", engine="claude_api", started_at="2026-12-03T12:00:00+00:00"
     )
     store.add_speaker(conn, meeting.id, "Ola")
-    body = (
-        "## Action items\n- Send TASK-AQ - Ola and Speaker 2 - Friday\n"
-        "- Call TASK-AR - the design team - Monday\n- Ola - Write TASK-AS - not stated\n"
-        "- Book TASK-AT - Kari\n"
-    )
-    store.add_summary(conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body)
+    store.add_speaker(conn, meeting.id, "Siri (Sales)")
     # What an app before 0.1 could store, from a summary that is not the latest.
     conn.execute(
         "INSERT INTO action_items (meeting_id, position, task, owner, done, source, match_key, in_summary,"
@@ -1038,6 +1121,17 @@ def test_shared_owners_are_named_and_found_one_by_one(deps):
         " VALUES (?, 9, 'Old TASK-AU', 'Kari took the lead', 1, 'summary', 'old task au', 0, ?, ?)",
         (meeting.id, meeting.started_at, meeting.started_at),
     )
+    body = (
+        "## Action items\n- Send TASK-AQ - Ola and Speaker 2 - Friday\n"
+        "- Call TASK-AR - the design team - Monday\n- Ola - Write TASK-AS - not stated\n"
+        "- Book TASK-AT - Kari\n"
+    )
+    done = "- Plan TASK-AV - Siri (Sales) og Ola - Friday\n"
+    store.add_summary(conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body + done)
+    (planned,) = [i for i in store.list_action_items(conn) if i.task == "Plan TASK-AV"]
+    store.update_action_item(conn, meeting.id, planned.id, done=True)
+    # Done, and no longer in the summary.
+    store.add_summary(conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body)
     conn.close()
     with client_for(deps) as client:
         listed = {i["task"]: (i["owner"], i["owners"]) for i in client.get("/action-items").json()}
@@ -1048,9 +1142,10 @@ def test_shared_owners_are_named_and_found_one_by_one(deps):
             # The app does not know a Kari, so the text stays whole.
             "Book TASK-AT - Kari": (None, []),
             "Old TASK-AU": (None, []),
+            "Plan TASK-AV": ("Siri (Sales) og Ola", ["Siri (Sales)", "Ola"]),
         }
         found = client.get("/action-items", params={"owner": "ola"}).json()
-        assert {i["task"] for i in found} == {"Send TASK-AQ", "Write TASK-AS"}
+        assert {i["task"] for i in found} == {"Send TASK-AQ", "Write TASK-AS", "Plan TASK-AV"}
         # What a person types is kept as it is, and is still each of them.
         (item,) = client.get("/action-items", params={"owner": "the design team"}).json()
         path = f"/meetings/{meeting.id}/action-items/{item['id']}"

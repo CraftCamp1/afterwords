@@ -102,7 +102,7 @@ export function SinceLastTime({ meeting, startOpen }: Props) {
                     <span className={cx(item.done && styles.done)}>{item.task}</span>
                     <span className={cx(styles.meta, 'num')}>
                       {owner && <span>{owner}</span>}
-                      {due && <span className={cx(isOverdue(item, today) && styles.overdue)}>Due {formatDay(due)}</span>}
+                      {due && <span className={cx(isOverdue(item, today) && styles.overdue)}>Due {formatDay(due, today)}</span>}
                       <a href={`#/meetings/${String(item.meeting_id)}`} title={item.meeting_title}>
                         From {day(item.meeting_started_at)}
                       </a>

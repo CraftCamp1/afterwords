@@ -296,7 +296,7 @@ function DateField({ item, done, today, onSave }: DateProps) {
   return (
     <span className={cx(styles.date, !date && styles.dateEmpty)} title={hint ?? undefined}>
       {overdue && <span className={styles.warmDot} aria-hidden="true" />}
-      <span aria-hidden="true">{date ? formatDay(date) : (hint ?? 'Set date')}</span>
+      <span aria-hidden="true">{date ? formatDay(date, today) : (hint ?? 'Set date')}</span>
       <input
         type="date"
         className={styles.dateInput}

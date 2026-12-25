@@ -184,9 +184,14 @@ export function openCount(items: readonly ActionItem[] | undefined): number {
   return items?.filter((i) => !i.done).length ?? 0
 }
 
-export function formatDay(day: string, locale?: string): string {
+/** Over half a year away, "1 Mar" could be taken for another year's. The weekday makes room for the year. */
+const DAYS_WITHOUT_YEAR = 183
+
+export function formatDay(day: string, today: Date, locale?: string): string {
   const [y, m, d] = day.split('-').map(Number)
-  return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(y ?? 0, (m ?? 1) - 1, d ?? 1))
+  const date = new Date(y ?? 0, (m ?? 1) - 1, d ?? 1)
+  const isFar = Math.abs(date.getTime() - today.getTime()) > DAYS_WITHOUT_YEAR * 86_400_000
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', ...(isFar ? { year: 'numeric' } : { weekday: 'short' }) }).format(date)
 }
 
 const inRanges = (i: number, ranges: readonly LineRange[]) => ranges.some((r) => i >= r.start && i < r.end)

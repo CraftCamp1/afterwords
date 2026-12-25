@@ -650,12 +650,13 @@ and the template's own `task - owner - deadline` is left out.
 A line is split as `task - owner - deadline` (also with `–`, `—` or `|`), with more dashes in the
 task when the last two parts are an owner and a deadline. `not stated`, `ikke oppgitt` and empty
 count as missing. The other shapes are `task (Owner: x, Deadline: y)`, `task - deadline`, and these,
-which need someone the app knows: a participant of any meeting, `me` or `Speaker 1`. They are `Kari -
-Send the list - Friday`, `Send the list - Kari`, `Send the list (Kari, Friday)`, `Kari: send the
-list` and `Kari sends the list`, the last only with a word from `does_pattern` after the name; these
-two may end with ` - Friday` too. A line of any other shape is all task: nothing is guessed. An owner is a name, several (`Ola og Kari`,
-`Ola/Kari`, each of them in `owners`) or a team (`designteamet`); an unsure one (`Kari?`, `Ola or
-Kari`) or anything else is left out.
+which need someone the app knows: a participant of any meeting, `me` or `Speaker 1`. They are
+`Kari - Send the list - Friday`, `Send the list - Kari`, `Send the list (Kari, Friday)`, `Kari: send
+the list` and `Kari sends the list`, the last only with a word from `does_pattern` after the name;
+these two may end with ` - Friday` too. A dash within a span (`10 - 12 January`, `Monday - Friday`,
+`week 2 - week 4`, `50 - 100 people`) splits nothing. A line of any other shape is all task: nothing
+is guessed. An owner is a name, several (`Ola og Kari`, `Ola/Kari`, each of them in `owners`) or a
+team (`designteamet`); an unsure one (`Kari?`, `Ola or Kari`) or anything else is left out.
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). Such a
@@ -668,12 +669,12 @@ The deadline is kept as written. It becomes a date only when that is clear: an I
 month in any of the languages (a day already a month past at the meeting is next year's), `31.12`,
 `today`, `tonight` or `i morgen`. A note in brackets or a time of day is left aside (`Friday
 (tentative)` and `Friday at 12` are Friday). The interface shows the words themselves when the date
-is worked out from them, or is not all that was said. A weekday is the first one after the meeting's day;
-`next Friday` or `neste fredag` could mean either Friday, so it gets no date. `next week` is the
-Friday of the week after, `this week` that week's Friday, `week 2` the Friday of that week, `end of
-month` and `end of January` the last day, `before Christmas` 23 December and `in 3 days` just that;
-these are marked `due_approximate`. A slashed date that could be read two ways, or any other text
-such as `next month`, gets no date.
+is worked out from them, or is not all that was said. A weekday is the first one after the meeting's
+day; `next Friday` or `neste fredag` could mean either Friday, so it gets no date. `next week` is
+the Friday of the week after, `this week` that week's Friday, `week 2` the Friday of that week, `end
+of month` and `end of January` the last day, `before Christmas` 23 December and `in 3 days` just
+that; these are marked `due_approximate`. A slashed date that could be read two ways, or any other
+text such as `next month`, gets no date.
 
 When a summary is redone, its items are matched to the stored ones by their task text (case, marks
 of punctuation and spacing aside), in order. A matched item keeps its tick and takes the new owner
@@ -699,16 +700,18 @@ showing its own lines.
 A summary's `action_item_lines` names the lines (0-based, end exclusive, lines split on LF or CRLF)
 of each action item section that the list can stand in for, so the interface can show the items in
 place of that section. The rule is one: every word, number and sign on a section's lines is on an
-item of that line as the page shows it, and otherwise the section is shown, since a task that is
-there twice is better than one that is lost. An unsure owner, a note in the heading, `before 15
-January` (the page shows the day alone), a table column the app does not know, a link's address and
-an item that the person has changed or deleted all make it shown. Only layout marks, the place in a
-list, names of parts such as `Owner:` and what stands for a missing owner or deadline count for
-nothing. The lines are decided when the items are taken and stored with the run (`listed_lines`), so
-naming someone or changing or deleting an item afterwards does not bring the section back. They are
-decided anew when a summary is edited, redone or, after an update, read once more; then a section
-with an item that the person changed or deleted is shown. Until that is done there are none. Action items are not searched or exported on their own; the summary text they
-come from is. They are in the database, so backups hold them. Logs hold ids and counts only.
+item of that line as the page shows it, and the label over a group is the owner of each of them.
+Otherwise the section is shown, since a task that is there twice is better than one that is lost. An
+unsure owner, a note in the heading, `before 15 January` (the page shows the day alone), a table
+column the app does not know, a link's address and an item that the person has changed or deleted
+all make it shown. Only layout marks, the place in a list, names of parts such as `Owner:` and what
+stands for a missing owner or deadline count for nothing. The lines are decided when the items are
+taken and stored with the run (`listed_lines`), so naming someone or changing or deleting an item
+afterwards does not bring the section back. They are decided anew when a summary is edited, redone
+or, after an update, read once more; then a section with an item that the person changed or deleted
+is shown. Until that is done there are none. Action items are not searched or exported on their own;
+the summary text they come from is. They are in the database, so backups hold them. Logs hold ids
+and counts only.
 
 ## Where in the code
 

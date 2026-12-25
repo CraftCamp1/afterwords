@@ -11,7 +11,15 @@ from meetingnotes.core.action_items import extract, is_none_line, match_key, par
 from meetingnotes.core.code_match import section_kind
 from meetingnotes.core.decisions import extract as decisions
 from meetingnotes.core.speaker_names import SpeakerNames
-from meetingnotes.core.summary_words import DANISH, GERMAN, LANGUAGES, LATER_HEADINGS, SWEDISH, numbered
+from meetingnotes.core.summary_words import (
+    DANISH,
+    GERMAN,
+    LANGUAGES,
+    LATER_WORDS,
+    SWEDISH,
+    VERSION,
+    numbered,
+)
 from meetingnotes.db.connection import connect
 from test_action_items import items, left_out
 from test_api import client_for
@@ -99,7 +107,7 @@ def test_every_heading_of_a_language_is_known_as_what_it_is(words):
     for kind in ("action", "decision", "question", "topic", "other"):
         for name in words.listed(kind):
             assert section_kind(name) == (None if kind == "other" else kind), name
-    if words is not LATER_HEADINGS:
+    if words is not LATER_WORDS:
         assert len(words.listed("months")) == 12 and len(words.listed("weekdays")) == 7
         empty = {f.name for f in fields(words) if not getattr(words, f.name)}
         assert empty <= {"ordinal_pattern", "part_of_today", "period_pattern"}
@@ -228,6 +236,14 @@ def test_words_that_are_first_names_too_stay_owners():
         assert extract(f"## Aufgaben\n- Testen - {name} - Freitag\n", DAY).items[0].owner == name
     for name in ("Inga", "Till", "Till Berg", "Mai", "Ab"):
         assert extract(f"## Aufgaben\n### {name}\n- Testen\n", DAY).items[0].owner == name
+
+
+def test_an_older_version_reads_a_line_as_it_did():
+    # It did not know "owners:", so it saw seven words for the owner, and kept the line whole.
+    summary = "## Action items\n- Send it - Owners: Kari, Ola, Per, Anne and Ida - Friday\n"
+    now, before = (extract(summary, DAY, version=version).items[0] for version in (VERSION, 2))
+    assert (now.task, now.owner) == ("Send it", "Kari, Ola, Per, Anne and Ida")
+    assert before.task == "Send it - Owners: Kari, Ola, Per, Anne and Ida - Friday"
 
 
 # Summaries from before the app knew these words
@@ -440,6 +456,37 @@ def test_a_deleted_item_is_told_from_the_others_or_nothing_is_changed(tmp_path, 
         # Nobody saw the whole of the deleted one in the list.
         assert listed(conn, meeting.id) == []
         conn.close()
+
+
+def test_a_ticked_item_of_an_earlier_summary_is_not_taken_for_a_line_of_this_one(tmp_path, monkeypatch):
+    # 0.3.1 called all of these "Kari". The first is deleted, and the third is from the summary before.
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    store.add_speaker(conn, meeting.id, "Kari")
+    read_by_0_3_1(
+        conn, meeting.id, "## Action items\n- Kari - Call Berg - Friday\n- Kari - Order chairs - Monday",
+        ("Kari", None, "Monday", 0), ("Kari", None, "Tuesday", 1),
+    )
+    conn.execute("UPDATE action_items SET in_summary = 0 WHERE done = 1")
+    assert store.backfill_action_items(conn) == 1
+    assert {(i.task, i.owner, i.due_text, i.done) for i in items(conn, meeting.id)} == {
+        ("Order chairs", "Kari", "Monday", False), ("Kari", None, "Tuesday", True)
+    }
+    assert listed(conn, meeting.id) == []
+    conn.close()
+
+
+def test_an_owner_stays_on_the_page_when_the_participant_gets_another_name(tmp_path, monkeypatch):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    name = "Anne Marie Berg Hansen"
+    speaker = store.add_speaker(conn, meeting.id, name)
+    body = f"## Action items\n- Send it - {name} - Friday"
+    store.add_summary(conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body)
+    store.rename_speaker(conn, meeting.id, speaker.label, "Anne")
+    assert [i.owner for i in items(conn, meeting.id)] == [name]
+    assert listed(conn, meeting.id) == body.split("\n")
+    conn.close()
 
 
 def test_a_section_stays_shown_until_its_items_are_in_the_list(tmp_path, monkeypatch):

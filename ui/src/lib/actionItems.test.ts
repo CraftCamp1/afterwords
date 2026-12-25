@@ -157,7 +157,15 @@ describe('due date', () => {
     expect(dueHint(chosen)).toBeNull()
     expect(dueHint(item({ id: 3, due_text: 'after the release' }))).toBe('after the release')
     expect(dueHint(item({ id: 4 }))).toBeNull()
-    expect(formatDay('2026-12-04', 'en-GB')).toBe('Fri 4 Dec')
+  })
+
+  it('says the year of a day that is far away', () => {
+    const today = new Date(2026, 11, 20)
+    expect(formatDay('2026-12-04', today, 'en-GB')).toBe('Fri 4 Dec')
+    expect(formatDay('2027-01-08', today, 'en-GB')).toBe('Fri 8 Jan')
+    // Someone wrote the wrong year in January, and someone means the year after next.
+    expect(formatDay('2026-01-08', today, 'en-GB')).toBe('8 Jan 2026')
+    expect(formatDay('2028-03-01', today, 'en-GB')).toBe('1 Mar 2028')
   })
 })
 

@@ -9,7 +9,7 @@ word must not mean something else in another language here. To add a language:
 - the interface has the few words it needs in missingSections (features/settings/MeetingTypesSettings.tsx)
   and in UNNAMED (lib/actionItems.ts).
 
-A heading for a language that is here already goes in LATER_HEADINGS, or in a new one like it when that
+Words for a language that is here already go in LATER_WORDS, or in a new one like it when that
 version has been released."""
 
 from dataclasses import dataclass
@@ -440,16 +440,17 @@ GERMAN = Words(
     period_pattern="Quartal|Halbjahr|Woche|Monat",
 )
 
-# Headings that came after their language. They have a version of their own, since what an earlier version
+# Words that came after their language. They have a version of their own, since what an earlier version
 # found depends on the words it had.
-LATER_HEADINGS = Words(
+LATER_WORDS = Words(
     version=3,
     action="handlingspunkt | handlingsliste | neste skritt | aksjonspunkt",
     decision="""key decisions | decision | decisions taken | avgjerder | beslutninger tatt |
         viktige beslutninger | vedtatte beslutninger""",
+    owner_label="owners | eiere | ansvariga | ansvarlige | verantwortliche personen",
 )
 
-LANGUAGES = (ENGLISH, NORWEGIAN, SWEDISH, DANISH, GERMAN, LATER_HEADINGS)
+LANGUAGES = (ENGLISH, NORWEGIAN, SWEDISH, DANISH, GERMAN, LATER_WORDS)
 VERSION = max(words.version for words in LANGUAGES)
 
 
