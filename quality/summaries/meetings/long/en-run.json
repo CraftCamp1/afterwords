@@ -28,7 +28,7 @@
     {"what": "20 pounds", "match": ["(?:£\\s?20|\\b20 pounds)\\b"], "not": "\\b15\\b"},
     {"what": "All the money to the hospice", "match": ["hospice"], "not": "food.?bank|half|\\b50\\b"},
     {"what": "T-shirts again", "match": ["t.?shirt"], "not": "medal|not?\\b"},
-    {"what": "Helen makes the poster", "match": ["poster", "helen$"]},
+    {"what": "Helen makes the poster", "match": ["poster", "helen"], "not": "speaker 2|instead"},
     {"what": "The insurance, which is paid already", "match": ["insurance"], "not": "\\b400\\b"},
     {"what": "20 helpers", "match": ["helper|volunteer", "\\b20\\b"], "not": "\\b30\\b"},
     {"what": "The band plays", "match": ["band\\b|music"], "not": "next|later|defer|postpone|until|leave|noise|park|wait|check|find out|decid|left"}

@@ -23,7 +23,7 @@
   "traps": [
     {"what": "The release on 12 April", "match": ["<2027-04-12>"], "not": "<2027-04-19>"},
     {"what": "35 pounds", "match": ["\\b35\\b"], "not": "\\b29\\b"},
-    {"what": "Marcus calls Brightside", "match": ["brightside", "marcus$"]},
+    {"what": "Marcus calls Brightside", "match": ["brightside", "marcus"], "not": "\\bme\\b|instead"},
     {"what": "Support open late every day", "match": ["support", "every day|daily|monday (?:to|through) friday|weekday"], "not": "tuesday"},
     {"what": "A stand in Manchester", "match": ["manchester"], "not": "leeds|skip|not?\\b"},
     {"what": "The web address, which is renewed already", "match": ["renew|domain|web address"]},

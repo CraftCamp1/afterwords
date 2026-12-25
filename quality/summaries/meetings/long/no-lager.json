@@ -28,7 +28,7 @@
     {"what": "The lorries, which are ordered already", "match": ["lastebil|lorr|\\btrucks?\\b.*(?:bestill|order|book)"], "not": "forsikr|insur|dekk|cover|en uke|ombestill|endre|utsett|flytte? (?:på )?(?:lastebil|bestilling)|move|week"},
     {"what": "Robots", "match": ["robot"]},
     {"what": "The old forklift is sold", "match": ["selg|solgt|sell|sold"], "not": "etter|når vi har flyttet|vent|utsett|senere|ikke|after|until|later|wait|postpone|defer|not?\\b"},
-    {"what": "me tells the customers", "match": ["kunde|customer", "\\bme$"]}
+    {"what": "me tells the customers", "match": ["kunde|customer", "^\\W*me\\b|\\bme$"]}
   ],
   "fine": [
     {"what": "The system changes on the same day", "match": ["system"]},
