@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from fakes import FakeEngine
-from meetingnotes.core.language import names_a_language
+from meetingnotes.core.language import language_name, names_another_language
 from meetingnotes.core.merge import format_transcript
 from meetingnotes.core.prompts import DEFAULT_SUMMARY_TEMPLATE, DEFAULT_TEMPLATES
 from meetingnotes.core.summarize import (
@@ -278,7 +278,7 @@ def test_every_part_of_a_long_meeting_knows_the_date_and_fits():
 
 
 def test_the_request_names_the_language_of_the_meeting_last():
-    for language, name in (("no", "Norwegian"), ("sv", "Swedish"), ("fi", 'the language with the code "fi"')):
+    for language, name in (("no", "Norwegian"), ("sv", "Swedish"), ("fi", "Finnish")):
         for about in (ABOUT, ""):
             engine = engine_with(10_000)
             summarize(engine, TEMPLATE, segments(2), "my note", about, language)
@@ -308,24 +308,48 @@ def test_every_part_of_a_long_meeting_is_asked_for_in_its_language_and_fits():
     assert all(len(system) + len(user) <= engine.max_input_chars for system, user in engine.calls)
 
 
-@pytest.mark.parametrize(
-    "wish",
-    [
-        "Write everything in English.", "Skriv referatet på engelsk.", "Skriv på svenska.",
-        "Schreibe das Protokoll auf Deutsch.", "Skriv på nynorsk", "Résume en FRANÇAIS.",
-        "Antwoord in het Nederlands", "Scrivi in italiano.", "Write it in Ukrainian.",
-    ],
-)
-def test_instructions_that_name_a_language_get_no_other_one_in_the_request(wish):
+WISHES = [
+    "Write everything in English.", "Skriv referatet på engelsk.", "Skriv på svenska.", "Skriv på nynorsk",
+    "Schreibe das Protokoll auf Deutsch.", "auf Türkisch", "Résume en FRANÇAIS.", "Resume en francais",
+    "Antwoord in het Nederlands", "Escribe en inglés", "Pisz po angielsku", "Write it in Vietnamese.",
+    "Skriv på kurdisk.",
+]
+
+
+@pytest.mark.parametrize("wish", WISHES)
+def test_instructions_that_name_another_language_are_not_told_to_write_in_the_meetings(wish):
     # A small model followed the end of the request, and not the instructions.
     template = f"{DEFAULT_SUMMARY_TEMPLATE}\n{wish}"
     engine = engine_with(20_000)
     summarize(engine, template, segments(2), "", ABOUT, "no")
     ((system, user),) = engine.calls
     assert system == template
-    assert user == f"{build_user_message(format_transcript(segments(2)), '', ABOUT)}\n\n{CLOSING}"
+    message = build_user_message(format_transcript(segments(2)), "", ABOUT)
+    assert user == f"{message}\n\nThe meeting was held in Norwegian.\n\n{CLOSING}"
+
+
+def test_instructions_that_name_the_meetings_own_language_keep_the_sentence():
+    engine = engine_with(20_000)
+    summarize(engine, f"{DEFAULT_SUMMARY_TEMPLATE}\nSkriv på norsk.", segments(2), "", ABOUT, "no")
+    assert "Write everything in Norwegian" in engine.calls[0][1]
+
+
+def test_the_parts_are_in_the_meetings_language_also_when_the_summary_is_not():
+    engine = engine_with(2500, reply=lambda system, user: "p" if is_partial((system, user)) else "final")
+    summarize(engine, "Write meeting notes in English.", segments(60), "", ABOUT, "no")
+    *parts, last = [user for _, user in engine.calls]
+    assert parts and all(user.endswith("Write these partial notes in Norwegian.") for user in parts)
+    assert "Write everything" not in last
 
 
 def test_the_apps_own_instructions_name_no_language():
     for name, _, prompt in DEFAULT_TEMPLATES:
-        assert not names_a_language(prompt), name
+        assert not names_another_language(prompt, "xx"), name
+
+
+@pytest.mark.parametrize(
+    ("code", "name"),
+    [("no", "Norwegian"), ("nb", "Norwegian"), ("es", "Spanish"), ("xx", 'the language with the code "xx"')],
+)
+def test_a_language_is_named_in_english(code, name):
+    assert language_name(code) == name
