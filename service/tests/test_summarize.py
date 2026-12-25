@@ -283,8 +283,8 @@ def test_the_request_names_the_language_of_the_meeting_last():
             ((system, user),) = engine.calls
             assert system == TEMPLATE
             request = user.split("</notes>")[1]
-            asked = f"\n\nThe meeting was held in {name}. Write everything in {name}, unless your instructions ask"
-            assert request.startswith(asked)
+            assert request.startswith(f"\n\nThe meeting was held in {name}. Write everything in {name}, ")
+            assert "unless your instructions ask for another language" in request
             assert request.endswith(f"\n\n{CLOSING}")
 
 
