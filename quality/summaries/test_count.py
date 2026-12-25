@@ -145,6 +145,7 @@ def test_an_empty_answer_misses_everything():
         ("no", "Det vart bestemt at vi ikkje skal flytte, og Olav er ansvarleg."),
         ("no", "Vi sender ikke brevet. James foreslo at Ingvild oversetter det, og at kundene ringer."),
         ("da", "Det blev besluttet, at vi ikke skal flytte, og prisen er sat op af butikken."),
+        ("da", "Freja foreslog, at prisen på brødet sættes op, og Mikkel var enig, da melet er blevet dyrere."),
         ("sv", "Det blev bestämt att vi inte ska flytta, och Elin är ansvarig."),
         ("de", "Es wurde beschlossen, dass die Bäckerei nicht umzieht und der Preis steigt."),
     ],
