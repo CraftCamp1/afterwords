@@ -3,12 +3,12 @@
   "language": "no|en",
   "date": "2026-12-15",
   "decisions": [
-    {"what": "Take Helpwise if the price is 65 dollars", "match": ["helpwise"]},
+    {"what": "Take Helpwise if the price is 65 dollars", "match": ["helpwise"], "not": "(this|current) year|old(er)? (case|ticket)|i år|årets|eldre"},
     {"what": "Move only this year's cases", "match": ["sak|case|ticket"]},
     {"what": "Oslo is open until 8 on Fridays from February", "match": ["fredag|friday"]}
   ],
   "tasks": [
-    {"what": "James asks Helpwise for the London price, Thursday", "match": ["helpwise|pris|price"], "owner": ["James"], "due": ["2026-12-17"], "said": "torsdag|thursday"},
+    {"what": "James asks Helpwise for the London price, Thursday", "match": ["helpwise|pris|price"], "not": "\\bsak|case|ticket|ski?ript", "owner": ["James"], "due": ["2026-12-17"], "said": "torsdag|thursday"},
     {"what": "James sends Sondre the script, tonight", "match": ["skript|script"], "not": "skrive|write|lag(e|er)|create", "owner": ["James"], "due": ["2026-12-15"], "said": "tonight|i kveld|today|i dag"},
     {"what": "Ingvild and Sondre make the rota, week 2", "match": ["vaktlist|rota\\b|roster|shift|schedule"], "owner": ["Ingvild", "Sondre"], "due": ["2027-01-11..2027-01-17"], "said": "uke 2|week 2"},
     {"what": "me updates the opening hours on the website, before Christmas", "match": ["åpningstid|opening hours|nettsid|website"], "owner": ["me"], "due": ["2026-12-20..2026-12-25"], "said": "før jul|before christmas"},

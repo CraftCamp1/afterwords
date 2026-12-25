@@ -1,10 +1,12 @@
 """The invented meetings have to be right themselves, or the counts mean nothing."""
 
+from dataclasses import replace
 from datetime import date
 
 import pytest
+from meetingnotes import store
 
-from meetings import APART, INVENTED, all_in, pattern
+from meetings import APART, INVENTED, add_to_app, all_in, pattern
 
 MEETINGS = all_in(INVENTED) + all_in(APART)
 
@@ -50,3 +52,14 @@ def test_a_deadline_can_be_a_span_of_days_or_words():
     assert task.due_named_in("Fikse feilene - Amina og Tor - uke 3")
     assert task.due_named_in("Fikse feilene - Amina og Tor - 2027-01-22")
     assert not task.due_named_in("Fikse feilene - Amina og Tor - 2027-02-13")
+
+
+def test_somebody_without_a_name_keeps_their_number():
+    lines = (("Speaker 2", "Hello."), ("me", "Hi."), ("Tor", "Good morning."), ("Speaker 1", "Morning."))
+    conn, meeting_id = add_to_app(replace(MEETINGS[0], lines=lines), ":memory:")
+    tasks = {"Order cake": "Speaker 1", "Book a room": "Speaker 2", "Pay for it": "Tor"}
+    body = "# Action items\n" + "\n".join(f"- {task} - {who} - not stated" for task, who in tasks.items())
+    store.add_summary(conn, meeting_id, engine="ollama", model="", template_id=None, body_markdown=body)
+    owners = {item.task: item.owner for item in store.list_action_items(conn, meeting_id=meeting_id)}
+    conn.close()
+    assert owners == tasks

@@ -45,13 +45,11 @@ def test_a_meeting_gets_its_lines_in_order_and_its_answers():
             '<decisions><sentence nite:id="M.rdhillon.s.8">It is sold.</sentence></decisions></root>',
         }
     )
-    answers = {"decisions": {"8": ["sold"]}, "tasks": {"7": {"match": ["design"], "owner": ["ID"]}}}
+    answers = {"decisions": {"8": ["sold"]}, "tasks": {"7": ["design"]}}
     transcript, facts = convert(archive, "M", answers)
     assert transcript == "me: We sell it.\nSpeaker 1: Fine.\n"
     assert facts["decisions"] == [{"what": "It is sold.", "match": ["sold"]}]
-    assert facts["tasks"] == [
-        {"what": "The designer will design.", "match": ["design"], "owner": ["Speaker 1"]}
-    ]
+    assert facts["tasks"] == [{"what": "The designer will design.", "match": ["design"]}]
 
 
 def test_every_meeting_has_answers_to_look_for():

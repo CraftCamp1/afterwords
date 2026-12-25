@@ -11,9 +11,9 @@
   "tasks": [
     {"what": "Marcus mends the import, 8 January", "match": ["import"], "owner": ["Marcus"], "due": ["2027-01-08"]},
     {"what": "Marcus sends Priya the list of changes, tomorrow", "match": ["list|changes"], "not": "write|notes by|pricing", "owner": ["Marcus"], "due": ["2026-12-18"], "said": "tomorrow"},
-    {"what": "Priya writes the release notes, Wednesday", "match": ["release notes"], "not": "list", "owner": ["Priya"], "due": ["2026-12-23"], "said": "wednesday"},
+    {"what": "Priya writes the release notes, Wednesday", "match": ["release notes"], "not": "(send|give|provide|prepare|make|share|get)\\w* .*(list|changes) (for|to)\\b", "owner": ["Priya"], "due": ["2026-12-23"], "said": "wednesday"},
     {"what": "Dana drafts the new pricing page, 7 January", "match": ["pric|page", "draft|page|design"], "owner": ["Dana"], "due": ["2027-01-07"], "not": "review|go through|raise"},
-    {"what": "me puts a message on the phone line", "match": ["phone"], "owner": ["me"], "due": ["none", "2026-12-22"], "said": "tuesday"},
+    {"what": "me puts a message on the phone line", "match": ["phone"], "not": "(tell|inform)\\w* oliver.*phone", "owner": ["me"], "due": ["none", "2026-12-22"], "said": "tuesday"},
     {"what": "me tells Oliver, before Tuesday", "match": ["oliver|front desk"], "owner": ["me"], "due": ["none", "2026-12-21..2026-12-22"], "said": "tuesday"},
     {"what": "Dana checks the certificate, this afternoon", "match": ["certificat"], "owner": ["Dana"], "due": ["2026-12-17"], "said": "this afternoon|today"}
   ],

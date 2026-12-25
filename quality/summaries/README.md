@@ -14,7 +14,7 @@ so a difference of two or three means nothing.
 | --- | --- | --- |
 | Invented | `meetings/` | Nine: Norwegian (one in Nynorsk), English, one that mixes both, and a short one in German, Swedish and Danish |
 | Kept apart | `meetings/apart/` | Three more, for just before a release. Don't look at how they go while you change something: they show whether a change helps in meetings it was not made for |
-| AMI | `data/`, fetched | Eight public English meetings of 13 to 37 minutes, with the decisions and tasks people noted down. [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/), CC BY 4.0. They are played, and have almost no deadlines |
+| AMI | `data/`, fetched | Eight public English meetings of 13 to 37 minutes, with the decisions and tasks people noted down. [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/), CC BY 4.0. They are played. Deadlines are not counted, and owners neither: the notes only give roles |
 
 Never add a real meeting: this repository is public.
 

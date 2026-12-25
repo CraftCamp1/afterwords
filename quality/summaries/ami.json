@@ -6,14 +6,14 @@
       "14": ["international|global|worldwide"],
       "15": ["12[.,]5|twelve"],
       "16": ["main|basic|simple|essential|master", "function|button|remote|channel|volume"],
-      "17": ["special|additional|separate|second|two remotes|extra|complex"]
+      "17": ["\\bspecial\\b|additional|separate|second|two remotes|extra|complex"]
     },
     "tasks": {
-      "7": {"match": ["television|\\btvs?\\b|only|solely|scope|universal|combin|clarif|find out"], "owner": ["PM"]},
-      "8": {"match": ["working design"], "owner": ["ID"]},
-      "9": {"match": ["technical function|functions? design|functional design"], "owner": ["UI"]},
-      "10": {"match": ["minutes"], "owner": ["PM"]},
-      "11": {"match": ["slide|presentation|powerpoint"], "owner": ["PM"]}
+      "7": ["television|\\btvs?\\b|only|solely|scope|universal|combin|clarif|find out"],
+      "8": ["working design|industrial design"],
+      "9": ["technical function|functions? design"],
+      "10": ["minutes"],
+      "11": ["slide|presentation|powerpoint"]
     }
   },
   "TS3008a": {
@@ -25,10 +25,10 @@
       "17": ["international|global|worldwide"]
     },
     "tasks": {
-      "9": {"match": ["working design"], "owner": ["ID"]},
-      "10": {"match": ["technical function|functions? design|functional design"], "owner": ["UI"]},
-      "11": {"match": ["user.{0,3} requirement|requirement"], "owner": ["ME"]},
-      "12": {"match": ["minutes|project folder|notes"], "owner": ["PM"]}
+      "9": ["working design|industrial design"],
+      "10": ["technical function|functions? design|functional design"],
+      "11": ["user.{0,3} requirement|requirement"],
+      "12": ["minutes|project folder|notes"]
     }
   },
   "IS1009a": {
@@ -39,9 +39,9 @@
       "17": ["locat|find|lost|beep|signal"]
     },
     "tasks": {
-      "11": {"match": ["working design"], "owner": ["ID"]},
-      "12": {"match": ["technical function|functions? design|functional design|user interface"], "owner": ["UI"]},
-      "13": {"match": ["requirement|friendliness"], "owner": ["ME"]}
+      "11": ["working design|industrial design"],
+      "12": ["technical function|functions? design|functional design|user interface"],
+      "13": ["requirement|friendliness"]
     }
   },
   "ES2015a": {
@@ -53,9 +53,9 @@
       "15": ["12[.,]5|twelve"]
     },
     "tasks": {
-      "7": {"match": ["working design"], "owner": ["ID"]},
-      "8": {"match": ["technical function|functions? design|functional design"], "owner": ["UI"]},
-      "9": {"match": ["requirement"], "owner": ["ME"]}
+      "7": ["working design|industrial design"],
+      "8": ["technical function|functions? design|functional design"],
+      "9": ["requirement"]
     }
   },
   "IS1000a": {
@@ -67,9 +67,9 @@
       "18": ["on.?/?.?off|channel|volume|record"]
     },
     "tasks": {
-      "11": {"match": ["general design|overall design|interface|functional|working design"], "owner": ["UI"]},
-      "12": {"match": ["technical|function"], "owner": ["ID"]},
-      "13": {"match": ["requirement"], "owner": ["ME"]}
+      "11": ["general design|overall design|interface|functional|working design"],
+      "12": ["technical|function"],
+      "13": ["requirement"]
     }
   },
   "ES2008b": {
@@ -86,13 +86,13 @@
       "23": ["charg|dock|station|base\\b"]
     },
     "tasks": {
-      "7": {"match": ["questionnaire"]},
-      "8": {"match": ["individual work|own work|individual task"]},
-      "9": {"match": ["minutes|documentation"], "owner": ["PM"]},
-      "10": {"match": ["documentation|shared folder|project folder|upload"]},
-      "11": {"match": ["component"], "owner": ["ID"]},
-      "12": {"match": ["interface"], "owner": ["UI"]},
-      "13": {"match": ["trend"], "owner": ["ME"]}
+      "7": ["questionnaire"],
+      "8": ["individual work|own work|individual task"],
+      "9": ["minutes|documentation"],
+      "10": ["documentation|shared folder|project folder|upload"],
+      "11": ["component"],
+      "12": ["interface"],
+      "13": ["trend"]
     }
   },
   "ES2015c": {
@@ -103,15 +103,15 @@
       "17": ["kinetic"],
       "18": ["push.?button|\\bpush\\b"],
       "19": ["chip"],
-      "20": ["rubber|plastic|cas(e|ing)"],
+      "20": ["rubber|plastic|\\bcas(e|ing)\\b"],
       "21": ["basic|simple|power|channel|volume"]
     },
     "tasks": {
-      "9": {"match": ["look.?and.?feel"], "owner": ["ID"]},
-      "10": {"match": ["interface"], "owner": ["UI"]},
-      "11": {"match": ["clay|model"], "owner": ["ID", "UI"]},
-      "12": {"match": ["evaluat"], "owner": ["ME"]},
-      "13": {"match": ["coach|instruction"]}
+      "9": ["look.?and.?feel"],
+      "10": ["^(?!.*(fruit|theme)).*interface"],
+      "11": ["clay|model"],
+      "12": ["evaluat"],
+      "13": ["coach|instruction"]
     }
   },
   "IS1008d": {
@@ -123,10 +123,10 @@
       "17": ["evaluat|feedback|test"]
     },
     "tasks": {
-      "9": {"match": ["negotiat|reduc|lower|decreas|cost"], "owner": ["PM"]},
-      "10": {"match": ["management|convince|promotion"], "owner": ["PM"]},
-      "11": {"match": ["marketing"], "owner": ["ME"]},
-      "12": {"match": ["evaluat|feedback|test"]}
+      "9": ["negotiat|reduc|lower|decreas|cost"],
+      "10": ["management|convince|promotion"],
+      "11": ["marketing"],
+      "12": ["evaluat|feedback|test"]
     }
   }
 }

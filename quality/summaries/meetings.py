@@ -8,9 +8,11 @@ import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from itertools import count
 from pathlib import Path
 
 from meetingnotes import store
+from meetingnotes.core.speakers import SPEAKER_PREFIX
 from meetingnotes.db.connection import connect
 from meetingnotes.models import ME_LABEL, Segment
 
@@ -144,11 +146,15 @@ def add_to_app(meeting: Meeting, database: Path | str) -> tuple[sqlite3.Connecti
     made = store.create_meeting(
         conn, title=meeting.title, space=space, engine="ollama", started_at=start.isoformat()
     )
-    labels: dict[str, str] = {ME_LABEL: ME_LABEL}
+    # Somebody without a name keeps the number they have, since the app puts names in place of the labels.
+    labels = {who: who for who, _ in meeting.lines if who == ME_LABEL or who.startswith(SPEAKER_PREFIX)}
+    free = (label for n in count(1) if (label := f"{SPEAKER_PREFIX}{n}") not in labels)
     segments = []
     at = 0
     for who, text in meeting.lines:
-        label = labels.setdefault(who, f"Speaker {len(labels)}")
+        if who not in labels:
+            labels[who] = next(free)
+        label = labels[who]
         end = at + len(text) * MS_PER_CHAR
         segments.append(Segment(at, end, text, "mic" if label == ME_LABEL else "system", label))
         at = end + PAUSE_MS

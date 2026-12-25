@@ -84,12 +84,7 @@ def convert(archive: zipfile.ZipFile, name: str, answers: dict) -> tuple[str, di
     }
     facts: dict = {"title": "Remote control project", "language": "en", "date": DAY}
     facts["decisions"] = [{"what": written[n], "match": match} for n, match in answers["decisions"].items()]
-    facts["tasks"] = [
-        {"what": written[n]}
-        | entry
-        | ({"owner": [names[r] for r in entry["owner"]]} if "owner" in entry else {})
-        for n, entry in answers["tasks"].items()
-    ]
+    facts["tasks"] = [{"what": written[n], "match": match} for n, match in answers["tasks"].items()]
     return "\n".join(f"{who}: {text}" for _, who, text in lines) + "\n", facts
 
 

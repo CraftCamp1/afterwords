@@ -8,7 +8,7 @@
   ],
   "tasks": [
     {"what": "Jonas tells the newspaper, tomorrow", "match": ["zeitung|anzeige|newspaper|\\bad\\b|advert"], "owner": ["Jonas"], "due": ["2026-12-16"], "said": "morgen|tomorrow"},
-    {"what": "Lena and Jonas run the till in the first week", "match": ["kasse|till|register|cash"], "owner": ["Lena", "Jonas"], "due": ["none", "2027-01-23..2027-01-30"]},
+    {"what": "Lena and Jonas run the till in the first week", "match": ["kasse|\\btill\\b|register|cash"], "owner": ["Lena", "Jonas"], "due": ["none", "2027-01-23..2027-01-30"]},
     {"what": "Lena prints the price labels, Friday", "match": ["preisschild|price (tag|label|sign)"], "owner": ["Lena"], "due": ["2026-12-18"], "said": "freitag|friday"},
     {"what": "me calls the electrician, before Christmas", "match": ["elektriker|electrician|lampe"], "owner": ["me"], "due": ["2026-12-20..2026-12-25"], "said": "vor weihnachten|before christmas"}
   ],
