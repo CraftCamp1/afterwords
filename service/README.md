@@ -617,10 +617,10 @@ The suggestion only pre-selects a choice. It comes from the summary's engine: ri
 written, the same engine is asked once what each found line is against the decisions that stood, so a
 rewording or another language is still recognised (migration 021 keeps the answers). A service outside
 this PC only sees decisions whose every version came from a meeting that the same service already got:
-for a summary, or for a comparison that had room for the transcript. Services are told apart by the host
-in `destination` of those summaries and comparisons; without one it is not known who read the meeting,
-and the decision is not sent. For the rest, and whenever the engine gave no usable answer, shared words
-decide as before. With more than 60 standing decisions the engine sees 60: the ones that share
+for a summary, or for a comparison that had room for the transcript or a meeting without one. Services
+are told apart by the host in `destination` of those summaries and comparisons; without one it is not
+known who read the meeting, and the decision is not sent. For the rest, and whenever the engine gave no
+usable answer, shared words decide as before. With more than 60 standing decisions the engine sees 60: the ones that share
 the rarest words with the lines, each line in turn, and then the newest. Filler words don't count,
 and a word with most other endings is the same word. A line it calls new is then only taken as new
 when it shares no word with a decision that was left out; else it waits. In such a series

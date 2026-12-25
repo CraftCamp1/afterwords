@@ -192,8 +192,7 @@ A decision log follows a meeting series, such as a weekly meeting with the same 
    are marked. Lines that change or drop an earlier decision wait for you: confirm them on the
    **Decisions** tab. In a series with more than 60 decisions a new one can wait too, and the tab says so.
    New ones also wait after you change to another service outside your PC: it does not get decisions
-   from meetings that only the old one read, so it can't tell what is new. To let it compare them, use
-   **Redo summary** on those meetings with the new service. That sends those meetings to it.
+   from meetings that only the old one read, so it can't tell what is new. Add them on that tab.
 3. **Decision log** in the side menu shows each decision of the series as it stands now. Open one to
    see its history: when it was agreed, changed or dropped, and in which meeting. **By meeting** shows
    the same log meeting by meeting, newest first.
