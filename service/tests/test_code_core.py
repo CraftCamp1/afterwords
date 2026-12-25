@@ -4,6 +4,12 @@ from meetingnotes.core import code_index as ci
 from meetingnotes.core import code_match as cm
 from meetingnotes.core.code_index import Symbol
 
+
+def test_topic_terms_stop_at_first_distinct_stems(monkeypatch):
+    monkeypatch.setattr(cm, "MAX_TERMS", 2)
+    assert cm.topic_terms("alpha alpha betaGamma delta") == ("alpha", "beta")
+
+
 # Skip rules
 
 

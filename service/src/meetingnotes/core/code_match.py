@@ -272,8 +272,8 @@ def make_topic(text: str, kind: TopicKind) -> Topic | None:
 def topic_terms(text: str, *, keep_stopwords: bool = False) -> tuple[str, ...]:
     """Search terms of a text. keep_stopwords is for identifiers: update_meeting is about both words."""
     found: list[str] = []
-    for word in _WORD.findall(text):
-        for part in identifier_words(word):
+    for match in _WORD.finditer(text):
+        for part in identifier_words(match.group()):
             if len(part) < 3 or part.isdigit() or part in _EXTENSIONS:
                 continue
             if part in STOPWORDS and not keep_stopwords:
@@ -281,7 +281,9 @@ def topic_terms(text: str, *, keep_stopwords: bool = False) -> tuple[str, ...]:
             term = stem(part)
             if term not in found and (keep_stopwords or term not in STOPWORDS):
                 found.append(term)
-    return tuple(found[:MAX_TERMS])
+                if len(found) == MAX_TERMS:
+                    return tuple(found)
+    return tuple(found)
 
 
 # Written with dots like a module path, but only words.
