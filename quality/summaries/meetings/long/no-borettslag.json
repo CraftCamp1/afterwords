@@ -27,7 +27,7 @@
     {"what": "Chargers at all 40 spaces", "match": ["\\b40\\b"], "not": "\\b24\\b"},
     {"what": "Strømstua gets the job", "match": ["strømstua"], "not": "volt.?vik"},
     {"what": "6 or 3 per cent", "match": ["\\b[63]\\s*(?:%|prosent|per ?cent)"], "not": "\\b(?:4|fire|four)\\b"},
-    {"what": "Gunnar takes the snow blower", "match": ["snøfres|snow", "gunnar"], "not": "\\bme\\b|\\bjeg\\b|stedet|instead"},
+    {"what": "Gunnar takes the snow blower", "match": ["snøfres|snow", "gunnar"], "not": "\\bme\\b|\\bjeg\\b|i stedet|instead"},
     {"what": "The application to the council, which is sent already", "match": ["søk\\w*|appl\\w+", "kommun|council|municipal"], "not": "volt.?vik|\\b24\\b|forutsatt|hvis|svar|provided|\\bif\\b|answer|reply"},
     {"what": "The wall is painted", "match": ["\\bmal(?:e|es|ing|t)\\b|vegg|paint"], "not": "neste år|ikke|vent|utsett|next year|not|later|annen gang|senere|kanskje|another time|maybe"},
     {"what": "A new snow blower", "match": ["snøfres|snow", "kjøp|\\bny\\b|buy|new"], "not": "ikke|ingen|stedet|fr[ae]mfor|repar|gamle|\\bno\\b|not|instead|rather|mend|old"},

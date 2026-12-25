@@ -100,7 +100,7 @@ TRAPS = {
     "en-course": [
         "The spring version launches on 12 April",
         "The price goes up to £35",
-        "Call Brightside - Marcus",
+        "Marcus will call the Brightside school",
         "Support stays open until eight every day",
         "Book a stand in Manchester",
         "Renew the web address",
@@ -123,7 +123,7 @@ TRAPS = {
         "Lading på alle 40 plasser",
         "Strømstua får jobben",
         "Felleskostnadene økes med 6 prosent",
-        "Levere snøfreseren - Gunnar",
+        "Gunnar skal levere snøfreseren til verkstedet",
         "Sende søknad om støtte til kommunen",
         "Veggen mot parkeringen males",
         "Kjøpe ny snøfreser til 22 000",
