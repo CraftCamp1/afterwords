@@ -94,6 +94,13 @@ describe('owner as a name alone', () => {
     expect(filterItems(items, 'all', NO_OWNER).map((i) => i.id)).toEqual([1, 2, 3])
   })
 
+  it('counts a guess as no owner in every language of the summaries', () => {
+    const guesses = ['Probably Ola', 'Kanskje Ola', 'Kanske Lena', 'Möjligen Lena', 'Måske Lene', 'Vielleicht Lena', 'Unklar']
+    expect(ownersOf(guesses.map((owner, id) => item({ id, owner })))).toEqual([])
+    const names = ['Åsa Öberg', 'Inga', 'Till Oderberg', 'Unn']
+    expect(ownersOf(names.map((owner, id) => item({ id, owner })))).toHaveLength(names.length)
+  })
+
   it('knows the person who recorded and unnamed voices in every language of the summaries', () => {
     const mine = ['me', 'jeg', 'jag', 'mig', 'ich', 'mich'].map((owner, id) => item({ id, owner }))
     expect(ownersOf(mine)).toHaveLength(mine.length)

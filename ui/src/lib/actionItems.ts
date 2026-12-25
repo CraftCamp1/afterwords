@@ -98,9 +98,19 @@ export function filterItems(
   })
 }
 
-const UNCLEAR = /[(?/]|\b(?:trolig|kanskje|muligens|antagelig|usikker|uklart|foresl\S*|probably|maybe|possibly|likely|unclear|unsure|suggested|tbd|ikke|not|eller|or)\b/i
+// The service has the same words, and those that start a transcript line, in summary_words.py.
+const UNCLEAR = new RegExp(
+  `[(?/]|\\b(?:${[
+    'probably|maybe|possibly|likely|unclear|unsure|suggested|tbd|not|or',
+    'trolig|kanskje|muligens|antagelig|usikker|uklart|foresl\\S*|ikke|eller',
+    'kanske|möjligen|möjligtvis|troligen|troligtvis|förmodligen|antagligen|oklart?|osäkert?|föresl\\S*|inte',
+    'måske|muligvis|formentlig|formodentlig|sandsynligvis|antageligt|usikkert',
+    'vermutlich|vielleicht|möglicherweise|wahrscheinlich|eventuell|evtl|unklar|unsicher|vorgeschlagen|nicht|oder',
+  ].join('|')})\\b`,
+  'i',
+)
 
-// Who a transcript line starts with, as a summary writes it. The service has the same words in summary_words.py.
+// Who a transcript line starts with, as a summary writes it.
 const LABEL = /^(?:me|meg|mig|mich|jeg|jag|ich|i|others|andre|andra|övriga|andere|(?:speaker|talare|taler|sprecher) \d+)$/i
 const NAME = /^\p{Lu}[\p{L}.-]*(?: \p{Lu}[\p{L}.-]*){0,2}$/u
 
