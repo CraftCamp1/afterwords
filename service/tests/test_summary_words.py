@@ -306,7 +306,7 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
     old.close()
 
     conn = connect(deps.db_path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 34
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert store.backfill_action_items(conn) == 8 + len(known)
     assert store.backfill_action_items(conn) == 0
@@ -328,7 +328,7 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
         7: {("Neu", "summary", False)},
         8: {("Send it", "summary", False), ("Testen", "summary", False)},
     }
-    assert all(section["action_item_lines"] for section in sections.values())
+    assert [n for n, section in sections.items() if not section["action_item_lines"]] == [4]
 
     conn = connect(deps.db_path)
     rows = {row["id"]: tuple(row) for row in conn.execute("SELECT * FROM action_items")}
@@ -436,6 +436,8 @@ def test_a_deleted_item_is_told_from_the_others_or_nothing_is_changed(tmp_path, 
         assert store.backfill_action_items(conn) == int(taken)
         assert [(i.task, i.owner, i.due_text, i.done) for i in items(conn, meeting.id)] == [expected]
         assert (store.action_items_taken_from(conn, meeting.id) is not None) == taken
+        # Nobody saw the whole of the deleted one in the list.
+        assert listed(conn, meeting.id) == []
         conn.close()
 
 
@@ -458,3 +460,133 @@ def test_a_section_stays_shown_until_its_items_are_in_the_list(tmp_path, monkeyp
     assert store.action_items_taken_from(conn, meeting.id) == summary.id
     assert len(items(conn, meeting.id)) == 1
     conn.close()
+
+
+def listed(conn, meeting_id):
+    """The lines that the interface leaves out of the summary, because the list has them."""
+    summary = store.latest_summary(conn, meeting_id)
+    lines = summary.body_markdown.split("\n")
+    return [line for start, end in store.listed_lines(conn, summary) for line in lines[start:end]]
+
+
+def test_naming_someone_later_never_hides_a_task_that_the_list_does_not_have(tmp_path, monkeypatch):
+    # Read with these names known, each of them is a whole line. In the list they are only a name, or no name.
+    for body, stored in (
+        ("## Action items\n- Lars og Kari - Send the budget - Friday", ("Lars og Kari", None)),
+        ("## Action items\n### Lars\n- Kari gets the list", ("Kari gets the list", "Lars")),
+    ):
+        conn = connect(make_deps(tmp_path / stored[0], monkeypatch).db_path)
+        meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+        store.add_summary(conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body)
+        before = listed(conn, meeting.id)
+        for name in ("Lars", "Kari"):
+            store.add_speaker(conn, meeting.id, name)
+            store.backfill_action_items(conn)
+            assert [(i.task, i.owner) for i in items(conn, meeting.id)] == [stored]
+            assert listed(conn, meeting.id) == before
+        assert not any("budget" in line for line in before)
+        # Written again, the app knows them.
+        store.add_summary(conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body)
+        if stored[0] == "Lars og Kari":
+            (item,) = items(conn, meeting.id)
+            assert (item.task, item.owner) == ("Send the budget", "Lars og Kari")
+            assert listed(conn, meeting.id) == body.split("\n")
+        conn.close()
+
+
+def test_the_section_stays_away_when_an_item_is_changed_or_deleted(tmp_path, monkeypatch):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    body = "## Action items\n- Send it - Lars - Friday\n- Call Berg - Kari - not stated"
+    store.add_summary(conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body)
+    send, call = items(conn, meeting.id)
+    store.delete_action_item(conn, meeting.id, send.id)
+    store.update_action_item(conn, meeting.id, call.id, owner=None)
+    assert listed(conn, meeting.id) == body.split("\n")
+    # Written again, the owner that was taken away is in the summary, and not in the list.
+    store.add_summary(conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body)
+    assert [(i.task, i.owner) for i in items(conn, meeting.id)] == [("Send it", "Lars"), ("Call Berg", None)]
+    assert listed(conn, meeting.id) == []
+    conn.close()
+
+
+def test_a_changed_summary_gets_new_lines_or_none(tmp_path, monkeypatch):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    section = "## Action items\n- Send it - Lars - Friday"
+    summary = store.add_summary(
+        conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=section
+    )
+    longer = f"## Summary\nAll went well.\n{section}\n- Call Berg - Kari - Monday"
+    summary = store.rewrite_summary(conn, summary, longer)
+    assert listed(conn, meeting.id) == longer.split("\n")[2:]
+
+    # The text is saved, but not its items: it shows its own lines until the next start.
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "sync_action_items", lambda *args, **kwargs: 1 / 0)
+        store.rewrite_summary(conn, summary, "## Action items\n- Pay it - Lars - Friday")
+    assert listed(conn, meeting.id) == []
+    assert store.backfill_action_items(conn) == 1
+    assert [i.task for i in items(conn, meeting.id)] == ["Pay it"]
+    assert listed(conn, meeting.id) == ["## Action items", "- Pay it - Lars - Friday"]
+    conn.close()
+
+
+def test_an_older_meeting_shows_a_task_that_the_person_never_saw_in_the_list(tmp_path, monkeypatch):
+    # Of the first line 0.3.1 kept only "Lars", and the second as one task.
+    part, whole = "Lars - Send the budget - Friday", "Send the budget - to Berg - Lars - Friday"
+    for number, (line, stored, change, rows, is_listed) in enumerate((
+        (part, ("Lars", None, "Friday", 0), None, [("Send the budget", "Lars")], True),
+        (part, ("Lars", None, "Friday", 0), "delete", [], False),
+        (part, ("Lars", None, "Friday", 0), "Ask Lars", [("Ask Lars", None)], False),
+        (whole, (whole, None, None, 0), None, [("Send the budget - to Berg", "Lars")], True),
+        # Someone who deleted the whole task has seen it.
+        (whole, (whole, None, None, 0), "delete", [], True),
+    )):
+        conn = connect(make_deps(tmp_path / str(number), monkeypatch).db_path)
+        meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+        store.add_speaker(conn, meeting.id, "Lars")
+        read_by_0_3_1(conn, meeting.id, f"## Action items\n- {line}", stored)
+        (item,) = items(conn, meeting.id)
+        if change == "delete":
+            store.delete_action_item(conn, meeting.id, item.id)
+        elif change:
+            store.update_action_item(conn, meeting.id, item.id, task=change)
+        assert listed(conn, meeting.id) == []
+        assert store.backfill_action_items(conn) == 1
+        assert [(i.task, i.owner) for i in items(conn, meeting.id)] == rows
+        assert listed(conn, meeting.id) == (["## Action items", f"- {line}"] if is_listed else [])
+        conn.close()
+
+
+def test_an_older_meeting_gets_a_line_that_was_not_an_item_then(tmp_path, monkeypatch):
+    # 0.3.1 took no line without a bullet when it knew neither of the two in the brackets.
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    body = (
+        "## Action items\n- Call Berg - Kari - Friday\n\n"
+        "Send the budget (owner: Lars og Kari, deadline: not stated)\n\nPay it (owner: Lars, due: not stated)"
+    )
+    read_by_0_3_1(conn, meeting.id, body, ("Call Berg", "Kari", "Friday", 0), ("Pay it", "Lars", None, 0))
+    assert store.backfill_action_items(conn) == 1
+    assert {(i.task, i.owner) for i in items(conn, meeting.id)} == {
+        ("Call Berg", "Kari"), ("Send the budget", "Lars og Kari"), ("Pay it", "Lars")
+    }
+    assert listed(conn, meeting.id) == body.split("\n")
+    conn.close()
+
+
+def test_an_older_changed_item_stands_for_its_line_only_when_it_says_as_much(tmp_path, monkeypatch):
+    for number, (due, shown) in enumerate(((None, True), ("Monday", False))):
+        conn = connect(make_deps(tmp_path / str(number), monkeypatch).db_path)
+        meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+        body = "## Action items\n- Send it - Lars - Friday"
+        read_by_0_3_1(conn, meeting.id, body, ("Send it", "Lars", "Friday", 0))
+        (item,) = items(conn, meeting.id)
+        store.update_action_item(conn, meeting.id, item.id, task="Send all of it", due_text=due)
+        assert store.backfill_action_items(conn) == 1
+        assert [(i.task, i.owner, i.due_text) for i in items(conn, meeting.id)] == [
+            ("Send all of it", "Lars", due)
+        ]
+        assert (listed(conn, meeting.id) == []) == shown
+        conn.close()

@@ -70,7 +70,8 @@ _BRACKET_SEPARATOR = re.compile(r"\s+[-–—|]\s+|\s*[,;]\s*")
 _AND = re.compile(rf"\s*[,/]\s*|\s+[&+]\s+|\s+(?:{pattern('and_pattern')})\s+", re.IGNORECASE)
 # What a name may have in small letters after its first word: "Dr. van der Berg".
 _NAME_PARTICLES = frozenset("af al av bin da de del den der di dos du el la le ten ter van von zu".split())
-MISSING = frozenset({*every("missing"), "-", "--", "—", "–", "?"})
+_NO_WORDS = frozenset({"", "-", "--", "—", "–", "?"})
+MISSING = frozenset({*every("missing"), *_NO_WORDS} - {""})
 # The first version of the words from which a line is read in more shapes than "task - owner - deadline".
 _MORE_SHAPES = 3
 # A day that says nothing, to find out whether a text names a date at all. Its year has a 29 February and a
@@ -106,7 +107,8 @@ class ExtractedItem:
 class Extraction:
     items: list[ExtractedItem]
     # Line ranges (start, end exclusive) of action item sections whose every line became an item or
-    # said there were none, so the items can stand in for them.
+    # said there were none, so the items can stand in for them. None when the text breaks lines anywhere
+    # but at LF or CRLF: the interface counts lines only at those, and must leave out the same ones.
     whole_sections: list[tuple[int, int]]
 
 
@@ -144,7 +146,7 @@ def extract(
         if clean:
             whole.append((line.index, lines[end - 1].index + 1))
         i = end
-    return Extraction(items, whole)
+    return Extraction(items, [] if _OTHER_BREAKS.search(summary_markdown) else whole)
 
 
 def is_action_heading(name: str, version: int = VERSION) -> bool:
@@ -161,14 +163,6 @@ def _ends_section(line, level: int, version: int) -> bool:
         or is_known_section(line.heading, version)
         or is_action_heading(line.heading, version)
     )
-
-
-def whole_sections(summary_markdown: str, people: frozenset[str] = frozenset()) -> list[tuple[int, int]]:
-    """extract's whole_sections, or none when the text breaks lines anywhere but at LF or CRLF: the
-    interface counts lines only at those, and must leave out the same ones."""
-    if _OTHER_BREAKS.search(summary_markdown):
-        return []
-    return extract(summary_markdown, date.today(), people).whole_sections
 
 
 def _section_items(
@@ -221,11 +215,15 @@ def _section_items(
             continue
         if row:
             if _TABLE_RULE.match(row.group(1)):
+                # Without heads it is not sure what the columns are.
+                clean = clean and was_table
                 continue
             cells = [plain_text(c).strip() for c in row.group(1).split("|")]
             if not was_table:
                 names = [c.lower().rstrip(":") for c in cells]
                 columns = [_TABLE_HEADERS.get(n, "") for n in names]
+                # Of two heads for the same, such as "Action" and "Task", an item has only the last.
+                columns = [c if c not in columns[i:] else "" for i, c in enumerate(columns, start=1)]
                 if not any(n in every("task_column", version) for n in names):
                     columns = []
                 clean = clean and bool(columns)
@@ -235,8 +233,8 @@ def _section_items(
                     items.append(replace(item, line=line.index))
                     clean = clean and all_kept
                 elif any(cells):
-                    # A task cell is only dropped when it says none; a row without one is not an item.
-                    if cells[columns.index("task")]:
+                    # A row is only dropped when it says none; one without a task is not an item.
+                    if all_kept and cells[columns.index("task")]:
                         said_none = True
                     else:
                         clean = False
@@ -301,7 +299,7 @@ def _label_owner(label: str) -> str | None:
 
 
 def _table_item(cells: list[str], columns: list[str], day: date) -> tuple[ExtractedItem | None, bool]:
-    """The row's item, and whether it says all that the row does."""
+    """The row's item, and whether it says all that the row does. No item says all of "None"."""
     if len(cells) != len(columns):
         text = " | ".join(c for c in cells if c)
         item = ExtractedItem(_clip(text, MAX_TASK_CHARS), None, None, Due(None)) if text else None
@@ -309,7 +307,8 @@ def _table_item(cells: list[str], columns: list[str], day: date) -> tuple[Extrac
     fields = {name: cell for name, cell in zip(columns, cells, strict=True) if name}
     task = fields.get("task", "")
     if not task or is_none_line(task):
-        return None, True
+        # "None" says that there are no tasks, but not beside a cell that says something.
+        return None, not any(_present(cell) and not is_none_line(cell) for cell in cells)
     owner = sure_owner(fields.get("owner", ""))
     due_text = _present(fields.get("due", ""))
     others = [cell for name, cell in zip(columns, cells, strict=True) if not name]
@@ -361,8 +360,8 @@ def _read_line(text: str, people: frozenset[str], version: int) -> _Line:
     parts = _SEPARATOR.split(plain)
     if labelled := _labelled(version).match(plain):
         line = _in_order(labelled["task"], labelled["owner"], labelled["due"])
-        if line and version < _MORE_SHAPES and len(parts) == 1 and not (line.owner or line.due):
-            line = replace(line, sentence=True)
+        if line and version < _MORE_SHAPES and len(parts) == 1:
+            line = replace(line, sentence=not _was_found(labelled["owner"], labelled["due"], version))
     elif version < _MORE_SHAPES:
         line = _in_order(*parts) if len(parts) == 3 else None
     else:
@@ -375,6 +374,22 @@ def _read_line(text: str, people: frozenset[str], version: int) -> _Line:
     return line or _Line(
         _clip(plain, MAX_TASK_CHARS), all_kept=len(plain) <= MAX_TASK_CHARS, sentence=len(parts) == 1
     )
+
+
+def _was_found(owner: str, due: str, version: int) -> bool:
+    """Whether the versions before _MORE_SHAPES took one of the two, by the words that they knew: a deadline,
+    or an owner that is one person or a label."""
+    missing = {*every("missing", version), *_NO_WORDS}
+    if _simple(due) not in missing:
+        return True
+    unsure = rf"[(?/]|\b(?:{pattern('unsure_pattern', version)})\b"
+    if _simple(owner) in missing or re.search(unsure, owner, re.IGNORECASE):
+        return False
+    labels = f"{pattern('me_pattern', version)}|{pattern('speaker_pattern', version)}"
+    if re.fullmatch(labels, owner, re.IGNORECASE):
+        return True
+    words = owner.split()
+    return len(words) <= 3 and all(w[0].isupper() and re.sub("[.-]", "", w).isalpha() for w in words)
 
 
 def _in_order(task: str, owner: str, due: str) -> _Line | None:
@@ -482,7 +497,8 @@ def _is_clear_day(value: str) -> bool:
     value = _DUE_LABEL.sub("", value)
     # The end of "(Monday - Friday)" is not one either.
     whole = value.count("(") == value.count(")")
-    return whole and parse_due(value, _ANY_DAY).date is not None and not _MAYBE_A_DAY.match(_simple(value))
+    bare = _simple(without_note(value) or value)
+    return whole and parse_due(value, _ANY_DAY).date is not None and not _MAYBE_A_DAY.match(bare)
 
 
 def _is_sample(text: str) -> bool:

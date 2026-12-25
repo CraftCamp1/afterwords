@@ -447,9 +447,9 @@ def every(field: str, version: int = VERSION) -> tuple[str, ...]:
     return tuple(sorted(known, key=lambda w: (-len(w), w)))
 
 
-def pattern(field: str) -> str:
-    """The languages' patterns as one."""
-    return "|".join(p for words in LANGUAGES if (p := getattr(words, field)))
+def pattern(field: str, version: int = VERSION) -> str:
+    """The patterns of all languages up to a version, as one."""
+    return "|".join(p for words in LANGUAGES if words.version <= version and (p := getattr(words, field)))
 
 
 def numbered(field: str) -> dict[str, int]:

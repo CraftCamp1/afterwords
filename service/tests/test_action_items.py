@@ -17,7 +17,6 @@ from meetingnotes.core.action_items import (
     parse_due,
     people_in,
     split_line,
-    whole_sections,
 )
 from meetingnotes.core.code_match import extract_topics
 from meetingnotes.db.connection import connect
@@ -231,6 +230,7 @@ def test_two_action_sections_are_both_read():
         ("Raise it to version - 1.2", ("Raise it to version - 1.2", None, None)),
         ("Plan the trial - two weeks", ("Plan the trial - two weeks", None, None)),
         ("Do it - Tor", ("Do it - Tor", None, None)),
+        ("Do it - Tor (unclear)", ("Do it - Tor (unclear)", None, None)),
         ("Do it - Berlin", ("Do it - Berlin", None, None)),
         ("Do it (me - 2026-12-10)", ("Do it", "me", "2026-12-10")),
         ("Do it (owner: Kari, Friday).", ("Do it", "Kari", "Friday")),
@@ -573,7 +573,7 @@ Nothing to do.', 't');
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 34
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     legacy = store.get_action_item(conn, 2, 5)
     assert (legacy.task, legacy.owner, legacy.done, legacy.source) == ("Legacy TASK-T", "me", True, "manual")
@@ -759,9 +759,9 @@ def test_a_summary_with_text_beside_the_items_is_shown_whole(tmp_path, monkeypat
 
 def test_lines_are_only_left_out_when_the_interface_counts_them_the_same_way():
     summary = "## Action items\n- Do TASK-X - me - Friday\n"
-    assert whole_sections(summary) == [(0, 2)]
-    assert whole_sections(summary.replace("\n", "\r\n")) == [(0, 2)]
-    assert whole_sections("Intro\u2028text\n" + summary) == []
+    assert extract(summary, DAY).whole_sections == [(0, 2)]
+    assert extract(summary.replace("\n", "\r\n"), DAY).whole_sections == [(0, 2)]
+    assert extract("Intro\u2028text\n" + summary, DAY).whole_sections == []
 
 
 def test_a_table_without_a_task_column_is_not_items_and_keeps_the_section_shown():
@@ -849,6 +849,17 @@ def test_the_summary_is_shown_when_a_table_says_more_than_the_items():
     row = "| # | Task | Owner |\n|---|---|---|\n| {} | Send the budget | Kari |\n"
     assert extract("## Action items\n" + row.format("1."), DAY).whole_sections == [(0, 4)]
     assert extract("## Action items\n" + row.format("12.01"), DAY).whole_sections == []
+    # Under the wrong heads the task is not where it is looked for. "None" alone says that there are none.
+    head = "## Action items\n| # | Task | Owner |\n|---|---|---|\n"
+    assert extract(head + "| Send the budget | not stated | Friday |", DAY).whole_sections == []
+    assert extract(head + "| - | None | - |", DAY).whole_sections == [(0, 4)]
+    # Nothing of a table without heads is an item, and of two heads for the same only the last is.
+    summary = "## Action items\n- Call Berg - Kari - Friday\n|---|---|\n| Send the budget | Kari |"
+    assert extract(summary, DAY).whole_sections == []
+    row = "## Action items\n| Action | Task |\n|---|---|\n| {} | Send the budget |"
+    for cell, whole in (("Call Berg", []), ("-", [(0, 4)])):
+        found = extract(row.format(cell), DAY)
+        assert [i.task for i in found.items] == ["Send the budget"] and found.whole_sections == whole
 
 
 @pytest.mark.parametrize(
@@ -923,13 +934,13 @@ def test_a_label_over_the_items_is_the_owner_of_each_of_them():
         summary = "## Action items\n" + lines.format(label)
         found = extract(summary, DAY, people)
         assert [i.owner for i in found.items] == [label, label]
-        assert whole_sections(summary, people) == [(0, 4)]
+        assert extract(summary, DAY, people).whole_sections == [(0, 4)]
     # The label has the whole name, or is a topic.
     summary = "## Action items\n### Kari Lie\n- Kari: send TASK-AX\n- Book TASK-AY\n"
     assert [i.owner for i in extract(summary, DAY, people).items] == ["Kari Lie", "Kari Lie"]
     summary = "## Action items\n### Budget\n- Kari sends TASK-AX\n- Book TASK-AY\n"
     assert [i.owner for i in extract(summary, DAY, people).items] == ["Kari", "Budget"]
-    assert whole_sections(summary, people) == []
+    assert extract(summary, DAY, people).whole_sections == []
     # Here the label and the line say two different things, and nobody is lost.
     for label, owner in (("Kari", "Kari og Lars"), ("Kari og Lars", "Kari"), ("Kari", "Kari Lie")):
         for line in (f"Send TASK-AX - {owner} - Friday", f"{owner}: send TASK-AX"):
@@ -939,9 +950,9 @@ def test_a_label_over_the_items_is_the_owner_of_each_of_them():
             assert found.whole_sections == []
     summary = "## Action items\n### Lars\n- Send TASK-AX - Kari - Friday\n- Book TASK-AY\n"
     assert [i.owner for i in extract(summary, DAY, people).items] == ["Kari", None]
-    assert whole_sections(summary, people) == []
+    assert extract(summary, DAY, people).whole_sections == []
     summary = "## Action items\n### Lars\n- Kari: send TASK-AX\n- Book TASK-AY\n"
-    assert whole_sections(summary, people) == []
+    assert extract(summary, DAY, people).whole_sections == []
 
 
 def test_shared_owners_are_named_and_found_one_by_one(deps):

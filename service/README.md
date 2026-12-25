@@ -697,12 +697,14 @@ it can't be told which of them was deleted, the meeting is left as it is, and it
 showing its own lines.
 
 A summary's `action_item_lines` names the lines (0-based, end exclusive, lines split on LF or CRLF)
-of each action item section that became items in full, so the interface can show the items in place
-of that section. It is empty when any line of the section did not become an item or says something
-that the item does not, such as an unsure owner, and when the meeting's items were not taken from
-this summary (not yet, or the run failed). Action items are not searched or exported on their own;
-the summary text they come from is. They are in the database, so backups hold them. Logs hold ids
-and counts only.
+of each action item section that the list has in full, so the interface can show the items in place
+of that section. A section is not among them when a line of it did not become an item or says
+something that the item does not, such as an unsure owner, or when the person changed or deleted an
+item that never had all of the line's task. They are decided when the items are taken and stored
+with the run (`listed_lines`): someone who is named later can change how a line would be read, but
+not what is in the list. A summary that is edited gets new ones with its items, and there are none
+until that is done. Action items are not searched or exported on their own; the summary text they
+come from is. They are in the database, so backups hold them. Logs hold ids and counts only.
 
 ## Where in the code
 
