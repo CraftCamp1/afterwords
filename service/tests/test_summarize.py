@@ -3,7 +3,9 @@ from datetime import date
 import pytest
 
 from fakes import FakeEngine
+from meetingnotes.core.language import names_a_language
 from meetingnotes.core.merge import format_transcript
+from meetingnotes.core.prompts import DEFAULT_SUMMARY_TEMPLATE, DEFAULT_TEMPLATES
 from meetingnotes.core.summarize import (
     CLOSING,
     SummarizeError,
@@ -304,3 +306,26 @@ def test_every_part_of_a_long_meeting_is_asked_for_in_its_language_and_fits():
     assert all(user.endswith("Write these partial notes in Norwegian.") for user in parts)
     assert "unless your instructions ask for another language" in last and last.endswith(CLOSING)
     assert all(len(system) + len(user) <= engine.max_input_chars for system, user in engine.calls)
+
+
+@pytest.mark.parametrize(
+    "wish",
+    [
+        "Write everything in English.", "Skriv referatet på engelsk.", "Skriv på svenska.",
+        "Schreibe das Protokoll auf Deutsch.", "Skriv på nynorsk", "Résume en FRANÇAIS.",
+        "Antwoord in het Nederlands",
+    ],
+)
+def test_instructions_that_name_a_language_get_no_other_one_in_the_request(wish):
+    # A small model followed the end of the request, and not the instructions.
+    template = f"{DEFAULT_SUMMARY_TEMPLATE}\n{wish}"
+    engine = engine_with(20_000)
+    summarize(engine, template, segments(2), "", ABOUT, "no")
+    ((system, user),) = engine.calls
+    assert system == template
+    assert user == f"{build_user_message(format_transcript(segments(2)), '', ABOUT)}\n\n{CLOSING}"
+
+
+def test_the_apps_own_instructions_name_no_language():
+    for name, _, prompt in DEFAULT_TEMPLATES:
+        assert not names_a_language(prompt), name
