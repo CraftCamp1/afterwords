@@ -133,7 +133,8 @@ export function ModelField({ status, onSave }: Props) {
               }}
               onBlur={() => {
                 setOpen(false)
-                if (draft !== null) void save(draft)
+                // A refused name is sent again on Enter only, so that nothing moves under a click elsewhere.
+                if (draft !== null && !error) void save(draft)
               }}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

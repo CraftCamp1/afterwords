@@ -317,8 +317,6 @@ def openai_status(settings: Settings, *, probe: bool = True) -> EngineStatus:
 
 
 def engine_status(settings: Settings, name: str) -> EngineStatus:
-    # A copy: the settings can change while a server is asked, and the answer is about one address.
-    settings = dataclasses.replace(settings)
     if name == "ollama":
         return ollama_status(settings)
     if name == "claude_api":

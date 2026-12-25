@@ -180,8 +180,11 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
     const checked = sent.then(
       async (saved) => {
         const now = queryClient.getQueryData<EngineStatus[]>(keys.engines)?.find((e) => e.name === name)
-        // Nothing to show or check when another service was chosen while this one answered.
-        if (now?.base_url !== saved.base_url) return true
+        // Another service was chosen while this one answered: nothing to show or check, only to ask again.
+        if (now && now.base_url !== saved.base_url) {
+          void queryClient.invalidateQueries({ queryKey: keys.engines })
+          return true
+        }
         storeEngine(queryClient, saved)
         await checkKey(saved)
         return true
@@ -447,7 +450,10 @@ function EngineField({ label, hint, saved, placeholder, inputMode, input, onSave
               // Now, not when the field is left: a click on a button below misses when the button moves up.
               setRefused(null)
             }}
-            onBlur={() => void commit()}
+            onBlur={() => {
+              // A refused value is sent again on Enter only, so that nothing moves under a click elsewhere.
+              if (!error) void commit()
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()

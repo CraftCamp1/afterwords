@@ -2695,8 +2695,9 @@ def create_app(
         statuses = engine_status.engine_statuses(deps.settings)
         return [m.EngineStatus.model_validate(asdict(s)) for s in statuses]
 
-    def one_engine(name: str) -> m.EngineStatus:
-        return m.EngineStatus.model_validate(asdict(engine_status.engine_status(deps.settings, name)))
+    def one_engine(name: str, settings: Settings | None = None) -> m.EngineStatus:
+        status = engine_status.engine_status(settings or deps.settings, name)
+        return m.EngineStatus.model_validate(asdict(status))
 
     @app.patch("/engines/{name}", operation_id="updateEngine", tags=["settings"], responses={503: _PROBLEM})
     def update_engine(name: m.EngineName, body: m.EnginePatch) -> m.EngineStatus:
@@ -2744,11 +2745,13 @@ def create_app(
         try:
             with engine_address:
                 engine_keys.save_key(name, deps.settings, body.key, base_url)
+                # A copy: the address can change while a server is asked, and the answer is about this one.
+                saved_for = dataclasses.replace(deps.settings)
         except engine_keys.NoAddressError as exc:
             raise HTTPException(409, str(exc)) from None
         except engine_keys.KeyStoreError as exc:
             raise HTTPException(503, str(exc)) from None
-        return one_engine(name)
+        return one_engine(name, saved_for)
 
     @app.delete(
         "/engines/{name}/key", operation_id="removeEngineKey", tags=["settings"], responses={503: _PROBLEM}

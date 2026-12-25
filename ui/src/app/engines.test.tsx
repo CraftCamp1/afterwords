@@ -259,10 +259,59 @@ describe('Test', () => {
     expect(await within(section).findByText('Not tested: something above is not saved.')).toBeInTheDocument()
 
     await user.clear(field)
-    await user.type(field, before)
+    await user.type(field, before.slice(0, -1))
+    // While it is typed: when the field is left, the button must not move away from under the mouse.
+    expect(field).toBeValid()
+    await user.type(field, before.slice(-1))
     await user.click(within(section).getByRole('button', { name: 'Test' }))
     expect(await within(section).findByText('Works (1.2 s).')).toBeInTheDocument()
-    expect(field).toBeValid()
+  })
+
+  it('does not blame a new name for the model that the service before refused', async () => {
+    const { user } = renderApp(
+      'default',
+      '#/settings',
+      http.patch(url('/engines/openai'), async ({ request }) => {
+        const { model } = (await request.clone().json()) as { model?: string }
+        return model === 'refused' ? HttpResponse.json({ detail: 'disk full' }, { status: 503 }) : undefined
+      }),
+    )
+    const section = await card('llm.example.test')
+    await user.clear(within(section).getByLabelText('Model'))
+    await user.type(within(section).getByLabelText('Model'), 'refused{Enter}')
+    await waitFor(() => expect(within(section).getByLabelText('Model')).toBeInvalid())
+    const address = within(section).getByLabelText('Address')
+    await user.clear(address)
+    await user.type(address, 'http://localhost:9090/v1{Enter}')
+    await waitFor(() => expect(screen.getByLabelText('Model')).toBeValid())
+    await user.type(screen.getByLabelText('Model'), 'x')
+    expect(screen.getByLabelText('Model')).toBeValid()
+  })
+
+  it('sends a refused value again on Enter, not when its field is left', async () => {
+    let sent = 0
+    const { user } = renderApp(
+      'default',
+      '#/settings',
+      http.patch(url('/engines/openai'), () => {
+        sent++
+        return HttpResponse.json({ detail: 'disk full' }, { status: 503 })
+      }),
+    )
+    const section = await card('llm.example.test')
+    for (const label of ['Context size (tokens)', 'Model']) {
+      sent = 0
+      const field = within(section).getByLabelText(label)
+      await user.clear(field)
+      await user.type(field, '8192{Enter}')
+      await waitFor(() => expect(field).toBeInvalid())
+      await user.click(within(section).getByRole('button', { name: 'Test' }))
+      expect(await within(section).findByText('Not tested: something above is not saved.')).toBeInTheDocument()
+      expect(sent).toBe(1)
+      await user.type(field, '{Enter}')
+      await waitFor(() => expect(sent).toBe(2))
+      await waitFor(() => expect(field).toBeInvalid())
+    }
   })
 
   it.each([

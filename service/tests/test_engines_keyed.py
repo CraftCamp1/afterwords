@@ -855,7 +855,7 @@ def test_api_keeps_a_key_only_for_the_address_it_was_given_for(deps, fake_keyrin
         assert response.status_code == 200 and response.json()["key_set"] is True
 
 
-def test_api_status_is_about_one_address(deps, fake_keyring, monkeypatch):
+def test_api_answers_for_the_address_the_key_was_saved_for(deps, fake_keyring, monkeypatch):
     with client_for(deps) as client:
 
         def moved(url):
@@ -867,6 +867,11 @@ def test_api_status_is_about_one_address(deps, fake_keyring, monkeypatch):
         monkeypatch.setattr(engine_status, "local_server_reachable", moved)
         response = client.put("/engines/openai/key", json={"key": KEY, "base_url": LOCAL})
         assert (response.json()["base_url"], response.json()["key_set"]) == (LOCAL, True)
+
+        # The list names the address in use when it answers, or it would put the old one back on the screen.
+        deps.settings.openai_base_url = LOCAL
+        listed = {e["name"]: e for e in client.get("/engines").json()}
+        assert listed["openai"]["base_url"] == HOSTED
 
 
 def test_api_does_not_save_a_key_while_its_address_changes(deps, fake_keyring, monkeypatch):
