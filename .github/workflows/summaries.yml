@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: summaries-${{ github.ref }}-${{ inputs.apart }}
+  group: summaries-${{ github.ref }}-${{ inputs.model }}-${{ inputs.apart }}
   cancel-in-progress: true
 
 env:

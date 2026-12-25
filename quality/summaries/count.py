@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from meetingnotes import decisions, store
-from meetingnotes.core.action_items import match_key
+from meetingnotes.core.action_items import is_action_heading, match_key
 
 from meetings import AMI, APART, HERE, INVENTED, Known, Meeting, add_to_app, all_in
 
@@ -27,12 +27,17 @@ _WORDS = {
     "de": "und nicht von wurde ist auf zu der die das",
 }
 _AND = re.compile(r"\s*(?:,|/|&|\+|\b(?:and|og|och|und)\b)\s*", re.IGNORECASE)
+# Between the parts of "task - owner - deadline", and the deadlines that can only be read in one way.
+_SEPARATOR = re.compile(r"\s+[-–—|]\s+")
+_ISO_DAY = re.compile(r"\b20\d\d-\d\d-\d\d\b")
 _ME = frozenset("me i meg jeg eg mig jag ich mich".split())
 
 # The numbers of a run kept beside its answers.
 SAVED = "counts.json"
 RIGHT, WRONG, MISSING = "right", "wrong", "missing"
 FOUND, IN_TEXT, GONE = "found", "in the text only", "not there"
+# Where the model's own line has the owner or the deadline, besides WRONG and MISSING.
+IN_PLACE, ELSEWHERE = "in its place", "elsewhere in the line"
 
 
 @dataclass(frozen=True)
@@ -53,9 +58,11 @@ class Verdict:
     state: str
     owner: str | None = None
     due: str | None = None
-    # Whether the model's own lines name the owner and the deadline, whatever the app made of them.
-    owner_in_line: bool | None = None
-    due_in_line: bool | None = None
+    # What the model's own line says, whatever the app made of it.
+    owner_by_model: str | None = None
+    due_by_model: str | None = None
+    # Whether there is a deadline to find.
+    dated: bool = False
 
 
 @dataclass
@@ -93,8 +100,17 @@ def what_the_app_shows(meeting: Meeting, body: str) -> tuple[list[Item], list[It
         conn.close()
     return (
         [Item(text, line_of(text, body)) for text in found],
-        [Item(t.task, line_of(t.task, body), t.owner, t.due_date) for t in tasks],
+        [Item(t.task, line_of(t.task, from_action_items(body)), t.owner, t.due_date) for t in tasks],
     )
+
+
+def from_action_items(body: str) -> str:
+    """The summary from its action items on, since a decision can have the same words."""
+    lines = body.splitlines()
+    starts = (
+        i for i, t in enumerate(lines) if t.startswith("#") and is_action_heading(t.strip("# ").lower())
+    )
+    return "\n".join(lines[next(starts, 0) :])
 
 
 def line_of(text: str, body: str) -> str:
@@ -110,7 +126,9 @@ def judge_owner(entry: Known, items: list[Item]) -> str:
     return RIGHT if given else MISSING
 
 
-def judge_due(entry: Known, items: list[Item]) -> str:
+def judge_due(entry: Known, items: list[Item]) -> str | None:
+    """None where nobody gave a deadline and the app shows none."""
+
     def fits(day: str | None) -> bool:
         return any(
             (first is None) == (day is None) and (day is None or str(first) <= day <= str(last))
@@ -119,31 +137,73 @@ def judge_due(entry: Known, items: list[Item]) -> str:
 
     if any(item.due and not fits(item.due) for item in items):
         return WRONG
-    return RIGHT if any(fits(item.due) for item in items) else MISSING
+    if not entry.dated:
+        return None
+    return RIGHT if any(item.due for item in items) else MISSING
 
 
-def judge(entry: Known, items: list[Item], body: str) -> Verdict:
+def named_in(text: str, people_there: frozenset[str]) -> frozenset[str]:
+    words = {"me" if w in _ME - {"i"} else w for w in re.findall(r"\w+", text.casefold())}
+    return frozenset(name for name in people_there if set(re.findall(r"\w+", name)) <= words)
+
+
+def parts_of(line: str) -> list[str]:
+    return _SEPARATOR.split(line.strip().strip("|").strip().lstrip("*-+ "))
+
+
+def owner_by_model(entry: Known, line: str, people_there: frozenset[str]) -> str:
+    wanted = frozenset(name.casefold() for name in entry.owner or ())
+    parts = parts_of(line)
+    place = "" if len(parts) < 2 else parts[-2] if len(parts) > 2 else parts[1]
+    given = named_in(place, people_there)
+    if given == wanted:
+        return IN_PLACE
+    if wanted <= named_in(line, people_there):
+        return ELSEWHERE
+    return WRONG if given or people(parts[0]) <= people_there else MISSING
+
+
+def due_by_model(entry: Known, line: str) -> str | None:
+    parts = parts_of(line)
+    given = parts[-1] if len(parts) > 1 else ""
+    if entry.due_named_in(given):
+        return IN_PLACE if entry.dated else None
+    if _ISO_DAY.search(given):
+        return WRONG
+    if not entry.dated:
+        return None
+    return ELSEWHERE if entry.due_named_in(line) else MISSING
+
+
+def worst(states: list[str | None]) -> str | None:
+    """One state for a task that is on more than one line: a wrong one counts, then the best."""
+    return next((s for s in (WRONG, IN_PLACE, ELSEWHERE, MISSING) if s in states), None)
+
+
+def judge(entry: Known, items: list[Item], body: str, people_there: frozenset[str]) -> Verdict:
     mine = [item for item in items if entry.fits(item.text)]
     if not mine:
         there = any(entry.fits(line) for line in body.splitlines())
         return Verdict(entry.what, IN_TEXT if there else GONE)
-    lines = " ".join(item.line for item in mine)
-    named = {name for name in entry.owner or () if re.search(rf"\b{re.escape(name)}\b", lines, re.IGNORECASE)}
     return Verdict(
         entry.what,
         FOUND,
         owner=judge_owner(entry, mine) if entry.owner else None,
         due=judge_due(entry, mine) if entry.due else None,
-        owner_in_line=named == entry.owner if entry.owner else None,
-        due_in_line=entry.due_named_in(lines) or judge_due(entry, mine) == RIGHT if entry.due else None,
+        owner_by_model=worst([owner_by_model(entry, item.line, people_there) for item in mine])
+        if entry.owner
+        else None,
+        due_by_model=worst([due_by_model(entry, item.line) for item in mine]) if entry.due else None,
+        dated=entry.dated,
     )
 
 
 def count(meeting: Meeting, body: str) -> Count:
     shown_decisions, shown_tasks = what_the_app_shows(meeting, body)
+    people_there = frozenset(who.casefold() for who, _ in meeting.lines)
     result = Count(
-        decisions=[judge(entry, shown_decisions, body) for entry in meeting.decisions],
-        tasks=[judge(entry, shown_tasks, body) for entry in meeting.tasks],
+        decisions=[judge(entry, shown_decisions, body, people_there) for entry in meeting.decisions],
+        tasks=[judge(entry, shown_tasks, body, people_there) for entry in meeting.tasks],
         right_language=language_of(body) in meeting.languages,
     )
     for kind, items, here, other in (
@@ -152,7 +212,8 @@ def count(meeting: Meeting, body: str) -> Count:
     ):
         for item in items:
             taken_for = [f"= {k.what}" for k in here if k.fits(item.text)]
-            traps = [k.what for k in meeting.traps if k.fits(item.text)]
+            # With the owner, since a trap can be who does it.
+            traps = [k.what for k in meeting.traps if k.fits(f"{item.text} {item.owner or ''}")]
             result.traps += traps
             taken_for += [f"TRAP: {what}" for what in traps]
             if not taken_for:
@@ -195,7 +256,7 @@ def ticks_kept(meeting: Meeting, first: str, second: str) -> tuple[int, int]:
 
 
 def share(part: int, whole: int) -> str:
-    return f"{part} of {whole}"
+    return f"{part} of {whole}" if whole else "-"
 
 
 def totals(counts: list[Count]) -> dict[str, str]:
@@ -203,21 +264,25 @@ def totals(counts: list[Count]) -> dict[str, str]:
     decided = [v for c in counts for v in c.decisions]
     tasks = [v for c in counts for v in c.tasks]
     owners = [v for v in tasks if v.owner]
-    dues = [v for v in tasks if v.due]
+    dues = [v for v in tasks if v.dated and v.due]
     known = decided + tasks
     return {
         "Decisions found": share(sum(v.state == FOUND for v in decided), len(decided)),
         "Tasks found": share(sum(v.state == FOUND for v in tasks), len(tasks)),
-        "Not in its list, but in the text": str(sum(v.state == IN_TEXT for v in known)),
+        "Not in its list, but a word of it in the text": str(sum(v.state == IN_TEXT for v in known)),
         "Items not on the list": str(sum(len(c.unlisted) for c in counts)),
         "Items in the other list": str(sum(len(c.misplaced) for c in counts)),
         "Fell for a trap": str(sum(len(c.traps) for c in counts)),
         "Owner right in the app": share(sum(v.owner == RIGHT for v in owners), len(owners)),
         "Owner wrong in the app": str(sum(v.owner == WRONG for v in owners)),
-        "Owner named by the model": share(sum(bool(v.owner_in_line) for v in owners), len(owners)),
+        "Owner in its place in the model's line": str(sum(v.owner_by_model == IN_PLACE for v in owners)),
+        "Owner elsewhere in the model's line": str(sum(v.owner_by_model == ELSEWHERE for v in owners)),
+        "Owner wrong in the model's line": str(sum(v.owner_by_model == WRONG for v in owners)),
         "Deadline right in the app": share(sum(v.due == RIGHT for v in dues), len(dues)),
-        "Deadline wrong in the app": str(sum(v.due == WRONG for v in dues)),
-        "Deadline named by the model": share(sum(bool(v.due_in_line) for v in dues), len(dues)),
+        "Deadline wrong in the app": str(sum(v.due == WRONG for v in tasks)),
+        "Deadline in its place in the model's line": str(sum(v.due_by_model == IN_PLACE for v in dues)),
+        "Deadline elsewhere in the model's line": str(sum(v.due_by_model == ELSEWHERE for v in dues)),
+        "Deadline wrong in the model's line": str(sum(v.due_by_model == WRONG for v in tasks)),
         "In the meeting's language": share(sum(c.right_language for c in counts), len(counts)),
     }
 
@@ -323,8 +388,14 @@ def print_details(run: Path, name: str, counted: Count) -> None:
     for verdict in counted.decisions + counted.tasks:
         if verdict.state != FOUND:
             print(f"- missed ({verdict.state}): {verdict.what}")
-        elif {verdict.owner, verdict.due} - {RIGHT, None}:
-            print(f"- {verdict.what}: owner {verdict.owner}, deadline {verdict.due}")
+        for name, shown, by_model in (
+            ("owner", verdict.owner, verdict.owner_by_model),
+            ("deadline", verdict.due, verdict.due_by_model),
+        ):
+            if {shown, by_model} - {RIGHT, IN_PLACE, None}:
+                print(
+                    f"- {verdict.what}: {name} {shown or 'not asked for'} in the app, {by_model} by the model"
+                )
     print("- language: " + ("right" if counted.right_language else "WRONG"))
 
 

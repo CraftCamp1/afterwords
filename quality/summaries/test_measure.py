@@ -48,3 +48,5 @@ def test_the_model_gets_a_fixed_seed_under_a_name_of_its_own():
     assert made[0]["parameters"] == {"seed": 1}
     with pytest.raises(SystemExit, match="ollama pull large:70b"):
         prepare_model(client, "large:70b", 1)
+    with pytest.raises(SystemExit, match="does not run on this computer"):
+        prepare_model(client, "large:480b-cloud", 1)

@@ -33,11 +33,13 @@ _DAY_IN_PATTERN = re.compile(r"<(\d{4}-\d{2}-\d{2})>")
 
 
 def day_pattern(day: date) -> str:
-    """Finds a day however it is written: 2027-02-15, 15. februar, February 15th, 15.02."""
+    """Finds a day however it is written, with its own year or none: 2027-02-15, 15. februar, February 15th,
+    15.02."""
     d, m = day.day, _MONTHS[day.month - 1]
     return (
-        rf"(?:{day.isoformat()}|\b{d}(?:st|nd|rd|th|\.)?\s+(?:of\s+)?(?:{m})|\b(?:{m})\s+(?:the\s+)?{d}\b"
-        rf"|\b(?:{m})\s+(?:the\s+)?{d}(?:st|nd|rd|th)|\b0?{d}\.0?{day.month}\b)"
+        rf"(?:{day.isoformat()}|(?:\b{d}(?:st|nd|rd|th|\.)?\s+(?:of\s+)?(?:{m})\b"
+        rf"|\b(?:{m})\s+(?:the\s+)?{d}(?:st|nd|rd|th|\b)|\b0?{d}\.0?{day.month}\b)"
+        rf"(?![,.]?\s*(?!{day.year})20\d\d\b))"
     )
 
 
@@ -64,6 +66,11 @@ class Known:
 
     def fits(self, text: str) -> bool:
         return all(p.search(text) for p in self.match) and not (self.unless and self.unless.search(text))
+
+    @property
+    def dated(self) -> bool:
+        """Whether a good summary gives a deadline."""
+        return bool(self.due) and all(first for first, _ in self.due)
 
     def due_named_in(self, text: str) -> bool:
         """Whether the text gives the deadline, in any words."""

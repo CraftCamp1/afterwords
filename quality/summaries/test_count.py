@@ -3,7 +3,21 @@ from pathlib import Path
 
 import pytest
 
-from count import FOUND, GONE, IN_TEXT, MISSING, RIGHT, WRONG, count, language_of, people, ticks_kept
+from count import (
+    ELSEWHERE,
+    FOUND,
+    GONE,
+    IN_PLACE,
+    IN_TEXT,
+    MISSING,
+    RIGHT,
+    WRONG,
+    count,
+    language_of,
+    people,
+    ticks_kept,
+    totals,
+)
 from meetings import INVENTED, read
 
 BOOKING = read(INVENTED / "no-booking.json")
@@ -38,24 +52,51 @@ def test_a_good_summary_has_everything_and_no_trap():
     assert by_name(counted, "Lars renews").due == RIGHT
 
 
-def test_no_deadline_is_right_where_none_was_said():
-    assert by_name(count(BOOKING, GOOD), "me checks").due == RIGHT
+def test_a_task_without_a_deadline_is_not_counted_as_a_right_one():
+    assert by_name(count(BOOKING, GOOD), "me checks").due is None
+    assert totals([count(BOOKING, GOOD)])["Deadline right in the app"].endswith(" of 4")
+    made_up = GOOD.replace("- me - ikke oppgitt", "- me - 2027-01-08")
+    assert by_name(count(BOOKING, made_up), "me checks").due == WRONG
+    assert totals([count(BOOKING, made_up)])["Deadline wrong in the app"] == "1"
 
 
 def test_wrong_owner_and_deadline():
     body = GOOD.replace("- Lars - neste uke", "- Tor - 2027-02-13")
     renews = by_name(count(BOOKING, body), "Lars renews")
     assert (renews.owner, renews.due) == (WRONG, WRONG)
-    assert (renews.owner_in_line, renews.due_in_line) == (False, False)
+    assert (renews.owner_by_model, renews.due_by_model) == (WRONG, WRONG)
 
 
-def test_what_the_model_named_counts_also_when_the_app_does_not_read_it():
-    body = GOOD.replace(
-        "- Fornye sertifikatet - Lars - neste uke", "- Lars skal fornye sertifikatet neste uke"
-    )
+@pytest.mark.parametrize(
+    ("line", "owner", "due"),
+    [
+        ("Fornye sertifikatet - Lars - neste uke", IN_PLACE, IN_PLACE),
+        ("Fornye sertifikatet – ansvarlig: Lars – frist: 2026-12-22", IN_PLACE, IN_PLACE),
+        ("Lars - Fornye sertifikatet på testserveren neste uke, før det går ut - ikke oppgitt", ELSEWHERE, ELSEWHERE),
+        ("Lars skal fornye sertifikatet neste uke", ELSEWHERE, ELSEWHERE),
+        ("Fornye sertifikatet - ikke oppgitt - ikke oppgitt", MISSING, MISSING),
+        ("Tor - Fornye sertifikatet på testserveren, før det går ut - ikke oppgitt", WRONG, MISSING),
+        ("Fornye sertifikatet neste uke - Lars - 2025-12-22", IN_PLACE, WRONG),
+    ],
+)
+def test_where_the_models_line_has_the_owner_and_the_deadline(line, owner, due):
+    body = GOOD.replace("Fornye sertifikatet - Lars - neste uke", line)
     renews = by_name(count(BOOKING, body), "Lars renews")
-    assert (renews.owner, renews.due) == (MISSING, MISSING)
-    assert (renews.owner_in_line, renews.due_in_line) == (True, True)
+    assert (renews.owner_by_model, renews.due_by_model) == (owner, due)
+
+
+def test_a_decision_with_the_same_words_does_not_stand_in_for_the_action_items_line():
+    body = GOOD.replace(
+        "- Vi starter med Kartverket.", "- Vi starter med Kartverket.\n- Lars: Fornye sertifikatet"
+    )
+    body = body.replace("- Fornye sertifikatet - Lars - neste uke", "- Fornye sertifikatet - ? - ?")
+    assert by_name(count(BOOKING, body), "Lars renews").owner_by_model == MISSING
+
+
+def test_a_trap_can_be_who_does_it():
+    office = read(INVENTED / "en-office.json")
+    counted = count(office, "# Action items\n- Measure the rooms - Aisha - Wednesday")
+    assert counted.traps == ["Aisha measures the rooms"]
 
 
 def test_missed_or_only_in_the_text():

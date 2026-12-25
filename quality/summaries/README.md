@@ -61,11 +61,13 @@ you believe a number: the summary may be right and the pattern too narrow, or AM
 | Number | Means |
 | --- | --- |
 | Decisions found, Tasks found | The app shows it in the right list |
-| Not in its list, but in the text | The summary mentions it, but it is not an item in the app |
-| Items not on the list | Made up, or true and not among the known answers |
+| Not in its list, but a word of it in the text | A line somewhere in the summary has its words. Read it to know whether it says so |
+| Items not on the list | Made up, or true and not among the known answers. An item with right words and a wrong person is not here but under "Owner wrong" |
 | Items in the other list | A decision shown as an action item, or the other way round |
-| Owner right, Deadline right in the app | What the person sees. Only counted for tasks that were found |
-| Owner named, Deadline named by the model | The model's own line has it. When this is higher than the row above, the app lost it |
+| Owner right, Deadline right in the app | What the person sees. Only for tasks that were found, and deadlines only for tasks that have one |
+| In its place in the model's line | The model wrote "task - owner - deadline", as it is asked to. What is missing in the app then, the app lost |
+| Elsewhere in the model's line | It stands in the task or first in the line: the model did not follow the form. The app can still learn to read it |
+| Wrong in the app, in the model's line | Another person, or another day |
 | In the meeting's language | From a few common words |
 
 A small local model makes other mistakes than Claude, which the app recommends. These numbers show whether the app

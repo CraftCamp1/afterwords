@@ -10,33 +10,37 @@ meetings once more with another seed, as **Redo summary** does.
 
 | | Invented (9) | Redo (9) | AMI (7) |
 | --- | --- | --- | --- |
-| Decisions found | 25 of 29 | 26 of 29 | 9 of 38 |
+| Decisions found | 24 of 29 | 26 of 29 | 9 of 38 |
 | Tasks found | 38 of 44 | 37 of 44 | 10 of 27 |
-| Not in its list, but in the text | 10 | 7 | 31 |
-| Items not on the list | 0 | 0 | 18 |
+| Not in its list, but a word of it in the text | 11 | 7 | 31 |
+| Items not on the list | 1 | 0 | 18 |
 | Items in the other list | 16 | 20 | 3 |
 | Fell for a trap | 0 of 36 | 1 of 36 | |
 | Owner right in the app | 29 of 38 | 26 of 37 | |
-| Owner named by the model | 37 of 38 | 36 of 37 | |
-| Deadline right in the app | 21 of 38 | 22 of 37 | |
-| Deadline named by the model | 37 of 38 | 34 of 37 | |
+| Owner in its place, elsewhere, wrong in the model's line | 33, 4, 0 | 31, 5, 1 | |
+| Deadline right in the app | 15 of 32 | 15 of 30 | |
+| Deadline in its place, elsewhere, wrong in the model's line | 26, 6, 0 | 24, 1, 2 | |
 | Owner or deadline wrong in the app | 0 | 0 | |
 | In the meeting's language | 3 of 9 | 3 of 9 | 7 of 7 |
 | Ticks kept after Redo summary | 6 of 34 | | |
 | Minutes for each | 6 | 4 | 52 |
+| Tokens in, out for each | 1,760, 600 | 1,760, 660 | 11,160, 3,490 |
 
 **The language is wrong (#228).** Each meeting that is only in Norwegian, German, Swedish or Danish got an
 English summary. The two English ones and the one that mixes Norwegian and English were right.
 
-**The app loses what the model wrote (#219).** The model named nearly every owner and deadline. The app showed
-three of four owners and little more than half of the deadlines. The rest are two people who share a task, "before
-Christmas", "tonight", "week 2", and the owner written first. It never showed a wrong one.
+**The app loses owners and deadlines (#219).** It showed three of four owners and half of the deadlines, and
+never a wrong one. Of the 17 deadlines missing in the first run, the model had written 11 where they belong
+("before Christmas", "tonight", "week 2"), and 6 inside the task with "not stated" after it. Of the 9 missing
+owners, 4 were two people who share a task, 4 stood first in the line, and one the model did not know. In Redo
+the model also gave one task to the wrong person, and two deadlines in the wrong year: 2026-01-08 for a meeting in
+December 2026.
 
 **Redo summary loses the ticks (#222).** 28 of 34 ticked action items came back as new ones, because the model
 words them in another way each time.
 
-**Long meetings are thin.** In the AMI meetings most of what people noted is in the text under Topics, but not
-in the lists. Many of AMI's decisions are facts from the start of the project, such as the price, so read these
+**Long meetings are thin.** In the AMI meetings a quarter of the decisions and a third of the tasks that people
+noted are in the lists. How much of the rest the text says was not read by hand. Many of AMI's decisions are facts from the start of the project, such as the price, so read these
 numbers against another run and not as a mark. In one meeting the model found no action items and wrote that in a
 sentence, which the app shows as an action item (#246).
 
@@ -44,13 +48,13 @@ sentence, which the app shows as an action item (#246).
 right list too.
 
 **Not seen here:** what #217 mended, German, Swedish and Danish headings, because the model wrote those summaries
-in English. The code before it counts the same in these answers.
+in English. The code before it reads these answers the same.
 
 **How sure it is.** The same code and the same seed gave other words in 5 of the 9 meetings in another run, since
 GitHub's machines differ, and one more or fewer found in most rows. Every item of two runs was read by hand. In the
 first the count was wrong for 6 of 160 items of the invented meetings and 6 of 32 of AMI, and the patterns were
-mended. In the answers that were new in the next run it was wrong for 1 of 85 and 5 of 30, mended too. So trust
-the invented meetings more.
+mended. In the answers that were new in the next run it was wrong for 1 of 85 and 5 of 30, mended too. A review
+then found one decision in the wrong year that had counted as right. So trust the invented meetings more.
 
 **Temperature 0 was tried first**, to get the same answer each time. One long meeting then ended without a summary
 ("did not shorten the text"), with answers of 3,700 tokens. With the model's own temperature it went well.

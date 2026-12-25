@@ -5,7 +5,7 @@
   uv run python summaries/measure.py --name redo --seed 2         again, as Redo summary does
 
 Needs Ollama, running and with the model. Each answer is saved in summaries/out/<name>/ as soon as it is
-there, and is not asked for again. Nothing is sent to another computer."""
+there, and is not asked for again: use a new name after a change. Nothing is sent to another computer."""
 
 import argparse
 import json
@@ -32,6 +32,9 @@ def prepare_model(client: httpx.Client, model: str, seed: int) -> str:
     """Makes the model known under a name of its own, with a fixed seed, so that a run can be repeated. The
     rest stays as the model comes, as in the app: at temperature 0, qwen3:14b wrote far too much in long
     meetings. Gives the fingerprint of the model."""
+    # Ollama passes these on to a service on the internet, and the name of our own would hide it.
+    if model.lower().endswith((":cloud", "-cloud")):
+        raise SystemExit(f"{model} does not run on this computer.")
     models = client.get("/api/tags").raise_for_status().json()["models"]
     digest = next((m["digest"] for m in models if m["name"] == model), None)
     if digest is None:
@@ -96,6 +99,10 @@ def main() -> None:
     }  # fmt: skip
     for name in names:
         if (out / f"{name}.md").is_file():
+            before = json.loads((out / f"{name}.json").read_text(encoding="utf-8"))
+            if how.items() - before.items():
+                parser.error(f"{out} has answers from another model or seed. Choose another --name")
+            print(f"{name}: kept the answer that is there", flush=True)
             continue
         try:
             body, spent = summarize(found[name], engine, settings)
