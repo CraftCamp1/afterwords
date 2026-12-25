@@ -706,17 +706,18 @@ that; these are marked `due_approximate`. A slashed date that could be read two 
 text such as `next month`, gets no date.
 
 When a summary is redone, its items are matched to the stored ones (`core/same_items.py`): first
-those from the very same line under the same label, then those whose line or task text is the same
-(case, marks of punctuation and spacing aside), if possible with the same owner and deadline, or the
-same owner, or the same deadline. The label over a line without an owner counts as its owner here,
-and so do words in the owner's place that the app is not sure of. When a task text is there more
-than once, their order decides, as long as there are as many as before. When nothing tells which one
-it is, an item that is done or edited is matched to none of them, since a tick on the wrong task is
-worse than one too few. A matched item keeps its tick and takes the new task, owner and deadline. An
-item that is gone is removed when it was open and kept with `in_summary: false` when it was done.
-Items added by hand, and items whose task, owner or deadline was edited, are never changed or removed
-by a redo; an edited one still matches its old task, so it is not added twice. Moving a meeting to
-another start time reads the relative deadlines again.
+those from the very same line under the same label, and then those with the same task text (case,
+marks of punctuation and spacing aside). Among several of these the ones that have the most in
+common go together: the owner or the label, which count most, the deadline, the rest of the line,
+and the place among them when there are as many as before. An owner that the app is not sure of
+counts too, and what neither of them says does not. When two are as likely, an item that is done or
+edited is matched to none of them, since a tick on the wrong task is worse than one too few. One
+that is no longer in the summary comes back when its task does, but among others with that task only
+if the owner or the label is the same too. A matched item keeps its tick and takes the new task,
+owner and deadline. An item that is gone is removed when it was open and kept with `in_summary:
+false` when it was done. Items added by hand, and items whose task, owner or deadline was edited,
+are never changed or removed by a redo; an edited one still matches its old task, so it is not added
+twice. Moving a meeting to another start time reads the relative deadlines again.
 
 Items are filled in when a summary is stored. Meetings summarized before this existed, or whose
 filling-in failed, are filled in by a background thread the service starts, one short transaction

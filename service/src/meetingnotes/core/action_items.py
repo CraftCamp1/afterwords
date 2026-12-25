@@ -122,8 +122,8 @@ class ExtractedItem:
     # over it, if any, a line break, and the line without its bullet. A row has its table's head before it.
     line: int = field(default=-1, compare=False)
     read_from: str = field(default="", compare=False)
-    # What stands where the owner should, when it is not sure that it is one.
-    unsure: str | None = field(default=None, compare=False)
+    # What the line itself has as its owner, sure or not, whatever the label over it.
+    named: str | None = field(default=None, compare=False)
 
     @property
     def first_part(self) -> str:
@@ -284,7 +284,9 @@ def _section_items(
             due = parse_due(read.due, day)
             read_from = f"{label or ''}\n{text}"
             items.append(
-                ExtractedItem(read.task, read.owner, read.due, due, line.index, read_from, read.unsure)
+                ExtractedItem(
+                    read.task, read.owner, read.due, due, line.index, read_from, read.owner or read.unsure
+                )
             )
             if read.said:
                 said.add(line.index)
@@ -478,9 +480,9 @@ def _table_item(
         return None
     owner = sure_owner(fields.get("owner", ""), people)
     due_text = _present(fields.get("due", ""))
-    unsure = None if owner else _present(fields.get("owner", ""))
     due = parse_due(due_text, day)
-    return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, due, unsure=unsure)
+    named = owner or _present(fields.get("owner", ""))
+    return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, due, named=named)
 
 
 def is_none_line(text: str) -> bool:
