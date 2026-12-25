@@ -18,7 +18,7 @@ from meetingnotes import decisions, store
 from meetingnotes.core.action_items import is_action_heading, is_none_line, match_key, parse_due
 from meetingnotes.core.code_match import plain_text
 
-from meetings import AMI, APART, HERE, INVENTED, Known, Meeting, add_to_app, all_in
+from meetings import AMI, APART, HERE, INVENTED, LONG, Known, Meeting, add_to_app, all_in
 
 # Words that one of the languages has and the others write in another way or seldom.
 _WORDS = {
@@ -32,6 +32,8 @@ _AND = re.compile(r"\s*(?:,|/|&|\+|\b(?:and|og|och|und)\b)\s*", re.IGNORECASE)
 # Between the parts of "task - owner - deadline", and the deadlines that can only be read in one way.
 _SEPARATOR = re.compile(r"\s+[-–—|]\s+")
 _ISO_DAY = re.compile(r"\b20\d\d-\d\d-\d\d\b")
+# The day that a deadline is counted back from: "four weeks before 2027-04-22".
+_COUNTED_FROM = re.compile(r"\b(?:weeks?|uker?) (?:before|før)\b[^\d(,;:=]*20\d\d-\d\d-\d\d\b")
 _LABEL = re.compile(r"^[^\W\d]+:\s*")
 _NOTE = re.compile(r"\s*\([^)]*\)$")
 _WORDS_IN_A_NAME = 3
@@ -179,7 +181,7 @@ def due_by_model(entry: Known, line: str, day: date, people_there: frozenset[str
     alone = len(rest) == 1 and people(first) <= people_there
     place = rest[-1] if rest and not alone else ""
     read = parse_due(place, day).date
-    if any(not day_fits(entry, written) for written in _ISO_DAY.findall(place)):
+    if any(not day_fits(entry, written) for written in _ISO_DAY.findall(_COUNTED_FROM.sub("", place))):
         return WRONG
     if entry.due_named_in(place) or (read and day_fits(entry, read.isoformat())):
         return IN_PLACE if entry.dated else None
@@ -316,7 +318,7 @@ def table(columns: dict[str, dict[str, str]]) -> str:
 def known_meetings() -> dict[str, tuple[str, Meeting]]:
     return {
         meeting.name: (group, meeting)
-        for group, folder in (("invented", INVENTED), ("kept apart", APART), ("AMI", AMI))
+        for group, folder in (("invented", INVENTED), ("long", LONG), ("kept apart", APART), ("AMI", AMI))
         for meeting in all_in(folder)
     }
 
