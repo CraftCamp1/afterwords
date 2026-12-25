@@ -388,7 +388,7 @@ def test_the_update_prompt_holds_the_draft_and_every_disagreement(cdeps, engine)
     assert len(re.findall(r"^- ", user.split("<choices>")[1], re.MULTILINE)) == 6
     assert user.count('Choice: "') == 2 and user.count("Choice: none") == 1
     assert user.count("Mark it") == 1 and user.count("Add no mark") == 1
-    assert engine.output_tokens[-1] == compare.COMPARE_OUTPUT_TOKENS
+    assert engine.rooms[-1] == compare.ANSWER_ROOM and engine.output_tokens[-1] is None
     latest = store_latest(cdeps, meeting_id)
     assert "HAND-EDIT by the owner" in latest.body_markdown
 
@@ -581,7 +581,7 @@ def test_the_update_needs_room_for_the_draft(cdeps, engine):
     conn = cdeps.connect()
     store.set_choices(conn, comparison_id, {1: 1})
     conn.close()
-    engine.max_input_chars = compare.COMPARE_OUTPUT_TOKENS + 100
+    engine.max_input_chars = compare.MIN_ANSWER_ROOM + 100
     calls = len(engine.calls)
     apply(cdeps, meeting_id, comparison_id)
     run_jobs(cdeps)
