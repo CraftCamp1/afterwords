@@ -652,15 +652,15 @@ task when the last two parts are an owner and a deadline. `not stated`, `ikke op
 count as missing. The other shapes are `task (Owner: x, Deadline: y)`, `task - deadline`, and these,
 which need someone the app knows: a participant of any meeting, `me` or `Speaker 1`. They are `Kari -
 Send the list - Friday`, `Send the list - Kari`, `Send the list (Kari, Friday)`, `Kari: send the
-list` and `Kari sends the list`, the last only with a word from `does_pattern` after the name. A
-line of any other shape is all task: nothing is guessed. An owner is a name, several (`Ola og Kari`,
+list` and `Kari sends the list`, the last only with a word from `does_pattern` after the name; these
+two may end with ` - Friday` too. A line of any other shape is all task: nothing is guessed. An owner is a name, several (`Ola og Kari`,
 `Ola/Kari`, each of them in `owners`) or a team (`designteamet`); an unsure one (`Kari?`, `Ola or
 Kari`) or anything else is left out.
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). Such a
-label becomes the owner of the items under it when none of them names another and the label is an
-owner as above and not a generic word (`Other`, `Annet`) or a time (`Next week`); otherwise it is left
+label becomes the owner of the items under it, also of `Kari gets the list` under `Ola`, when none of
+them names another between dashes and the label is an owner as above and not a generic word (`Other`, `Annet`) or a time (`Next week`); otherwise it is left
 out, and never made a task.
 
 The deadline is kept as written. It becomes a date only when that is clear: an ISO date, a day and

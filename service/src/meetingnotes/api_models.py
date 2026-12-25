@@ -1904,7 +1904,8 @@ class ActionItem(BaseModel):
         description="The day due_text names, when that is clear; null for text such as \"soon\" or 3/4"
     )
     due_approximate: bool = Field(
-        description="due_date was worked out from the meeting's day (\"Friday\", \"next week\")"
+        description="due_date was worked out from the meeting's day (\"Friday\", \"next week\"), or is not"
+        " all that due_text says (\"10 January at 12\")"
     )
     done: bool
     done_at: datetime | None

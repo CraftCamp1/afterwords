@@ -2424,7 +2424,7 @@ export interface components {
             due_date: string | null;
             /**
              * Due Approximate
-             * @description due_date was worked out from the meeting's day ("Friday", "next week")
+             * @description due_date was worked out from the meeting's day ("Friday", "next week"), or is not all that due_text says ("10 January at 12")
              */
             due_approximate: boolean;
             /** Done */

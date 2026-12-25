@@ -25,6 +25,8 @@ MAX_FIELD_CHARS = 100
 # An owner or a deadline is a few words; a longer part means the dashes were part of the task.
 MAX_OWNER_WORDS = 6
 MAX_DUE_WORDS = 8
+# In "Kari - Send the offer - next month", where the last part may also be more about the task.
+MAX_SHORT_DUE_WORDS = 3
 # A deadline without a year this long before the meeting is next year's ("by 10 January" in December).
 PAST_DAYS_FOR_NEXT_YEAR = 31
 # A sub-heading over a group of items is taken as their owner only when it is this short.
@@ -191,12 +193,14 @@ def _section_items(
         group = items[group_start:]
         owner = _label_owner(label)
         # "Kari gets the list" under the label "Ola" is Ola's; "Send the list - Kari - Friday" is not.
-        named = {item.owner for item in group if item.owner and item.line not in said}
-        if not group or owner is None or named - {owner}:
+        named = [item.owner for item in group if item.owner and item.line not in said]
+        if not group or owner is None or not all(_same_person(name, owner) for name in named):
             # The label says something the items do not: show the section as it is.
             return False
-        items[group_start:] = [replace(item, owner=owner) for item in group]
-        return True
+        # The label may be a topic, such as "Budget": someone the app knows comes before that.
+        kept = set() if _is_known(owner, people) else said
+        items[group_start:] = [item if item.line in kept else replace(item, owner=owner) for item in group]
+        return not any(item.line in kept for item in group)
 
     for line in lines:
         raw = line.text
@@ -269,6 +273,12 @@ def _section_items(
     return items, clean and (bool(items) or said_none)
 
 
+def _same_person(one: str, other: str) -> bool:
+    """The same name, or the first name of it."""
+    one, other = sorted((one.casefold(), other.casefold()), key=len)
+    return other == one or other.startswith(f"{one} ")
+
+
 def _label_text(raw: str) -> str:
     text = plain_text(_LABEL_HASHES.sub("", raw.strip())).strip().rstrip(":").strip()
     return _LABEL_NUMBER.sub("", text)
@@ -301,10 +311,12 @@ def _table_item(cells: list[str], columns: list[str], day: date) -> tuple[Extrac
     owner = sure_owner(fields.get("owner", ""))
     due_text = _present(fields.get("due", ""))
     others = [cell for name, cell in zip(columns, cells, strict=True) if not name]
+    if others and not columns[0] and not re.search(r"[^\W\d]", others[0]):
+        # The number of the row says nothing.
+        others = others[1:]
     all_kept = (
         (owner is not None or _present(fields.get("owner", "")) is None)
-        # The number of the row says nothing.
-        and not any(_present(cell) and re.search(r"[^\W\d]", cell) for cell in others)
+        and not any(_present(cell) for cell in others)
         and len(task) <= MAX_TASK_CHARS
     )
     return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, parse_due(due_text, day)), all_kept
@@ -352,7 +364,12 @@ def _read_line(text: str, people: frozenset[str], version: int) -> _Line:
     elif version < _MORE_SHAPES:
         line = _in_order(*parts) if len(parts) == 3 else None
     else:
-        line = _bracketed(plain, people) or _dashed(plain, parts, people) or _starts_with_owner(plain, people)
+        line = _bracketed(plain, people) or _dashed(plain, parts, people)
+        if line is None:
+            line = _starts_with_owner(plain, people, sentence=len(parts) == 1)
+        elif not line.owner and line.all_kept and (first := _starts_with_owner(line.task, people)):
+            # "Kari sends the offer - Friday".
+            line = replace(first, due=line.due)
     return line or _Line(
         _clip(plain, MAX_TASK_CHARS), all_kept=len(plain) <= MAX_TASK_CHARS, sentence=len(parts) == 1
     )
@@ -403,7 +420,8 @@ def _dashed(plain: str, parts: list[str], people: frozenset[str]) -> _Line | Non
     before_last = plain[: dashes[-1].start()]
     closed = _is_clear_day(last) or _is_missing(last)
     if starts and not _is_known(middle, people) and not _is_missing(middle):
-        # "Kari - Send the offer - Friday", and "Kari - Send the offer - only to Berg".
+        # "Kari - Send the offer - next month", and "Kari - Send the offer - when Berg has seen it".
+        closed = closed or (len(parts) == 3 and len(last.split()) <= MAX_SHORT_DUE_WORDS)
         rest = (before_last if closed else plain)[dashes[0].end() :]
         return _in_order(rest, first, last if closed else "")
     if len(parts) == 3:
@@ -420,7 +438,7 @@ def _dashed(plain: str, parts: list[str], people: frozenset[str]) -> _Line | Non
     return None
 
 
-def _starts_with_owner(plain: str, people: frozenset[str]) -> _Line | None:
+def _starts_with_owner(plain: str, people: frozenset[str], sentence: bool = False) -> _Line | None:
     """ "Kari sends the offer" and "Kari: send the offer" are Kari's; the first stays as it is."""
     match = _start(people).match(plain)
     if not match:
@@ -428,7 +446,7 @@ def _starts_with_owner(plain: str, people: frozenset[str]) -> _Line | None:
     task = plain[match.end() :].strip() if match["colon"] else plain
     all_kept = len(task) <= MAX_TASK_CHARS
     owner = match["owner"] or match["said"]
-    return _Line(_clip(task, MAX_TASK_CHARS), owner, None, all_kept, sentence=True, said=not match["colon"])
+    return _Line(_clip(task, MAX_TASK_CHARS), owner, None, all_kept, sentence, said=not match["colon"])
 
 
 @lru_cache(maxsize=64)
@@ -439,7 +457,7 @@ def _start(people: frozenset[str]) -> re.Pattern:
     speaker = rf"(?i:{pattern('speaker_pattern')})"
     # Only before a word that says what someone does: "Mark the tickets" and "Kari or Ola sends it" name
     # nobody. "I" is another word in Danish, so "me" goes with the words of its own language.
-    does = rf"(?=\s+(?:%s)\b(?!\s+(?:{pattern('unsure_pattern')})\b))"
+    does = rf"(?=\s+(?:%s)\b(?!['’]|\s+(?:{pattern('unsure_pattern')})\b))"
     me = "|".join(rf"(?i:{w.me_pattern}){does % w.does_pattern}" for w in LANGUAGES if w.me_pattern)
     return re.compile(
         rf"(?P<owner>{several}|(?i:{pattern('me_pattern')})|{speaker})(?P<colon>\s*:(?=\s+\S))"

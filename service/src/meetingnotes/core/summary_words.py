@@ -109,10 +109,11 @@ ENGLISH = Words(
     team_pattern=r"every(?:one|body)|all(?: of us)?|(?:the )?(?:\w+ )?(?:team|group|department)",
     not_team_pattern="by|for|per|in|to|with|from|each|(?:target|age|user) group",
     does_pattern=(
-        "will|shall|should|must|to|can|is to|needs? to|has to|have to|(?:is|am) going to|sends?|takes?|"
-        "makes?|writes?|books?|checks?|calls?|contacts?|finds?|follows? up|sets? up|prepares?|creates?|"
-        "updates?|reviews?|shares?|orders?|asks?|talks?|looks?|gets?|organi[sz]es?|arranges?|schedules?|investigates?|"
-        "clarifies|coordinates?|presents?|tests?|fixes|delivers?"
+        # "I to uker" and "I test" are Norwegian.
+        r"will|shall|should|must|(?<!\bI )to|can|is to|needs? to|has to|have to|(?:is|am) going to|sends?|"
+        "takes?|makes?|writes?|books?|checks?|calls?|contacts?|finds?|follows? up|sets? up|prepares?|"
+        "creates?|updates?|reviews?|shares?|orders?|asks?|talks?|looks?|gets?|organi[sz]es?|arranges?|"
+        r"schedules?|investigates?|clarifies|coordinates?|presents?|(?<!\bI )tests?|fixes|delivers?"
     ),
     group="""other | others | general | misc | miscellaneous | various | rest | everything else | all |
         everyone | team""",
