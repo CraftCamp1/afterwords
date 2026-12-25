@@ -37,7 +37,8 @@ jobs:
       # The cheap model and the meetings that say the most come first, since the run can stop at its limit.
       - name: Write the summaries
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          # The key can have either name in the environment.
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY || secrets.OPEN_AI_TEST }}
         run: |
           measure() { uv run --frozen python ../quality/summaries/measure.py "$@" --stop-at 2; }
           mapfile -t invented < <(basename -s .json ../quality/summaries/meetings/*.json)

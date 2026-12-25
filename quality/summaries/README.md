@@ -95,7 +95,7 @@ Before the first run, somebody who may change the repository's settings does thi
 4. On GitHub, open **Settings > Environments > New environment** and call it `open-ai-test`. Turn on **Required
    reviewers** and add yourself. Leave **Prevent self-review** off. Choose **Save protection rules**.
 5. Under **Deployment branches and tags**, choose **Selected branches and tags** and add `dev`.
-6. Under **Environment secrets**, add `OPENAI_API_KEY` with the key.
+6. Under **Environment secrets**, add `OPENAI_API_KEY` with the key. `OPEN_AI_TEST` works too.
 
 The run waits on its page until you choose **Review deployments > Approve and deploy**. Do that in a browser: the
 GitHub app for iPhone does not show the button. Afterwards, delete the key at OpenAI and the secret on GitHub.
