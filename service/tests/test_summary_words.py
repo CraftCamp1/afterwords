@@ -118,6 +118,14 @@ def test_the_person_who_recorded_is_named_in_each_language():
     assert [names.person(name) for name in ("Lena", "Jag", "Mig")] == ["Lena", "Jag", "Mig"]
 
 
+@pytest.mark.parametrize("line", [
+    "Eg skal sende TASK-A", "Eg tek TASK-A", "Jeg må sende TASK-A", "I will send TASK-A",
+])
+def test_the_person_who_recorded_says_what_they_do(line):
+    (item,) = extract(f"## Tiltak\n- {line} - fredag", DAY).items
+    assert (item.task, item.owner, item.due_text) == (line, line.split()[0], "fredag")
+
+
 @pytest.mark.parametrize("words", LANGUAGES, ids=("en", "no", "sv", "da", "de", "nn", "later"))
 def test_every_heading_of_a_language_is_known_as_what_it_is(words):
     for kind in ("action", "decision", "question", "topic", "other"):
