@@ -2,7 +2,7 @@ name: Test summaries with OpenAI
 
 # The same as "Test summaries with Claude", with two models of OpenAI (quality/summaries/README.md). It costs money, so
 # it is only started by hand, and waits until Mia approves the run: the key is a secret of the environment
-# "openai-test", which asks for that. It stops by itself before 2 dollars, both models together. Only the invented and
+# "open-ai-test", which asks for that. It stops by itself before 2 dollars, both models together. Only the invented and
 # the public meetings of this repository are sent.
 on:
   workflow_dispatch:
@@ -20,7 +20,7 @@ jobs:
   measure:
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    environment: openai-test
+    environment: open-ai-test
     defaults:
       run:
         working-directory: service

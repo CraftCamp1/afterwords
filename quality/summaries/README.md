@@ -92,7 +92,7 @@ Before the first run, somebody who may change the repository's settings does thi
 2. Make a project there for this alone. In its settings, under **Limits**, set the monthly spend limit to 2 dollars and
    turn on **Enforce a hard limit**. OpenAI can go a little over it.
 3. In that project, make a secret key with the permission **All**. OpenAI shows it only once.
-4. On GitHub, open **Settings > Environments > New environment** and call it `openai-test`. Turn on **Required
+4. On GitHub, open **Settings > Environments > New environment** and call it `open-ai-test`. Turn on **Required
    reviewers** and add yourself. Leave **Prevent self-review** off. Choose **Save protection rules**.
 5. Under **Deployment branches and tags**, choose **Selected branches and tags** and add `dev`.
 6. Under **Environment secrets**, add `OPENAI_API_KEY` with the key.
