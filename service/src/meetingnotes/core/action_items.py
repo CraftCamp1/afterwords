@@ -119,7 +119,7 @@ class ExtractedItem:
     due_text: str | None
     due: Due
     # The line of the summary it was read from, by its number, and as read_again takes it: the group label
-    # over it, if any, a line break, and the line without its bullet.
+    # over it, if any, a line break, and the line without its bullet. A row has its table's head before it.
     line: int = field(default=-1, compare=False)
     read_from: str = field(default="", compare=False)
 
@@ -180,7 +180,8 @@ def extract(
 
 
 def read_again(read_from: str, day: date, people: frozenset[str]) -> ExtractedItem | None:
-    """How the line of an item is read now. None for one of a table, where the columns say what is what."""
+    """How the line of an item is read now, without the other lines of its group: a label that is no owner
+    because another line names someone is one here. None for a table row, which reads the same always."""
     label, _, text = read_from.partition("\n")
     if _TABLE_ROW.match(text):
         return None
@@ -211,6 +212,7 @@ def _section_items(
     items: list[ExtractedItem] = []
     # The open table's columns; empty for a table without a task column, which holds no items.
     columns: list[str] = []
+    head = ""
     in_table = False
     indent: int | None = None
     # The group label above the items since it, and where they start in items.
@@ -226,7 +228,7 @@ def _section_items(
             return
         # "Kari gets the list" under the label "Ola" is Ola's; "Send the list - Kari - Friday" is not.
         others = {item.line for item in group if item.owner and not _is_first_name(item.owner, owner)}
-        known = _is_known(owner, people)
+        known = is_known(owner, people)
         # The label may be a topic, such as "Budget", and is one when a line under it names someone else. The
         # items that nobody is named for are still theirs when it is someone the app knows.
         if others - said and not known:
@@ -251,9 +253,10 @@ def _section_items(
                 continue
             cells = _cells(row.group(1))
             if not was_table:
-                columns = _columns(cells, version)
+                columns, head = _columns(cells, version), raw.strip()
             elif columns and (item := _table_item(cells, columns, day, people)):
-                items.append(replace(item, line=line.index, read_from=f"{label or ''}\n{raw.strip()}"))
+                read_from = f"{label or ''}\n{head}\n{raw.strip()}"
+                items.append(replace(item, line=line.index, read_from=read_from))
             continue
         bullet = BULLET.match(raw)
         if bullet:
@@ -553,7 +556,7 @@ def _bracketed(plain: str, people: frozenset[str]) -> _Line | None:
     if not bracket or len(parts) != 2 or ")" in inside[:-1] or _SEPARATOR.search(task):
         return None
     owner, due = parts
-    if not _is_known(owner, people) and not _OWNER_LABEL.match(owner):
+    if not is_known(owner, people) and not _OWNER_LABEL.match(owner):
         return _in_order(task, "", due, people) if _is_missing(owner) and _is_clear_day(due) else None
     return _in_order(task, owner, due, people) if _is_clear_day(due) or _is_missing(due) else None
 
@@ -567,7 +570,7 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
     if len(parts) == 1:
         return None
     first, last = parts[0], parts[-1]
-    starts = _is_known(first, people)
+    starts = is_known(first, people)
     names_first = all(_is_name(name) for name in _AND.split(first))
     if len(parts) == 2:
         if _is_owner(last, people):
@@ -579,9 +582,9 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
     middle = _OWNER_LABEL.sub("", parts[-2])
     before_last = plain[: dashes[-1].start()]
     closed = _is_clear_day(last) or _is_missing(last)
-    if starts and not _is_known(middle, people) and not _is_missing(middle):
+    if starts and not is_known(middle, people) and not _is_missing(middle):
         # "Kari - Send the offer - next month", and "Kari - Send the offer - when Berg has seen it".
-        short = len(last.split()) <= MAX_SHORT_DUE_WORDS and not _is_known(last, people)
+        short = len(last.split()) <= MAX_SHORT_DUE_WORDS and not is_known(last, people)
         closed = closed or (len(parts) == 3 and short)
         rest = (before_last if closed else plain)[dashes[0].end() :]
         return _in_order(rest, first, last if closed else "", people)
@@ -605,7 +608,7 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
             return _in_order(before_last, "", last, people) if closed else None
         return _in_order(*parts, people)
     if (
-        _is_known(middle, people)
+        is_known(middle, people)
         or _OWNER_LABEL.match(parts[-2])
         or (closed and (sure_owner(middle, people) or _is_missing(middle)))
     ):
@@ -625,10 +628,10 @@ def _between_parts(plain: str, people: frozenset[str]) -> list[re.Match[str]]:
         in_owner_place = len(dashes) == 2 and len(found) == 1 and _is_clear_day(after)
         if in_owner_place:
             first = plain[: found[0].start()]
-            in_owner_place = not _is_known(first, people) and not _is_name(first)
+            in_owner_place = not is_known(first, people) and not _is_name(first)
         # "Budget - Team 2 - 12 January", but not "Gather team 2 - 12 January".
         is_team = found and _TEAM.fullmatch(part) and _is_clear_day(_SEPARATOR.split(after, maxsplit=1)[0])
-        if is_team and not _is_known(plain[: found[0].start()], people):
+        if is_team and not is_known(plain[: found[0].start()], people):
             found.append(dash)
         elif not _is_span(part, after, people, in_owner_place):
             found.append(dash)
@@ -696,14 +699,14 @@ def _start(people: frozenset[str]) -> re.Pattern:
     )
 
 
-def _is_known(value: str, people: frozenset[str]) -> bool:
+def is_known(value: str, people: frozenset[str]) -> bool:
     """Whether the value is surely who: people of the meetings, or labels a transcript line starts with."""
     value = value.strip()
     return value in people or all(n in people or _SPEAKER_LABEL.fullmatch(n) for n in _AND.split(value))
 
 
 def _is_owner(value: str, people: frozenset[str]) -> bool:
-    return bool(_OWNER_LABEL.match(value)) or _is_known(value, people)
+    return bool(_OWNER_LABEL.match(value)) or is_known(value, people)
 
 
 def _is_missing(value: str) -> bool:

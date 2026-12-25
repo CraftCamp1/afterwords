@@ -10,9 +10,11 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import UTC, date, datetime
+from operator import itemgetter
 
 from meetingnotes.core import action_items, compare, summary_words
 from meetingnotes.core.code_index import Symbol
+from meetingnotes.core.code_match import plain_text
 from meetingnotes.core.prompts import (
     DEFAULT_SUMMARY_TEMPLATE,
     DEFAULT_TEMPLATES,
@@ -2427,9 +2429,9 @@ def _paired(
     names: SpeakerNames,
 ) -> list[sqlite3.Row | None]:
     """For each item of a summary the row that has it already, if any: the one that was read from the same
-    line, or else one with the same task, if possible also with the same owner and deadline. How a line is
-    read depends on who the app knows, and people get a name, or another one, after a summary. So the rows
-    are compared by how their lines are read now."""
+    line, if possible under the same label, or else one with the same task, if possible also with the same
+    owner and deadline, or one of the two. How a line is read depends on who the app knows, and people get a
+    name, or another one, after a summary. So the rows are compared by how their lines are read now."""
     pairs: list[sqlite3.Row | None] = [None] * len(items)
     left = {row["id"]: row for row in rows}
 
@@ -2444,20 +2446,29 @@ def _paired(
     def said(key: str, owner: str | None, due_text: str | None) -> tuple[str, str, str]:
         return names.key(key), names.person(owner or ""), names.in_text(due_text or "")
 
+    def words(read_from: str) -> str:
+        return names.key(action_items.match_key(plain_text(read_from.partition("\n")[2])))
+
     pair({row_id: row["read_from"] for row_id, row in left.items()}, [item.read_from for item in items])
+    # The line under another label. The earlier versions of the app kept no line, but often took the whole of
+    # it as the task.
+    by_words = {
+        row_id: words(row["read_from"]) if row["read_from"] else names.key(row["match_key"])
+        for row_id, row in left.items()
+    }
+    pair(by_words, [words(item.read_from) for item in items])
     if not left or all(pairs):
         return pairs
     by_row = {}
     for row_id, row in left.items():
-        # Null when an earlier version of the app took it.
         now = action_items.read_again(row["read_from"], day, people) if row["read_from"] else None
         by_row[row_id] = (
             said(action_items.match_key(now.task), now.owner, now.due_text) if now
             else said(row["match_key"], row["owner"], row["due_text"])
         )
     by_item = [said(action_items.match_key(item.task), item.owner, item.due_text) for item in items]
-    for parts in (3, 2, 1):
-        pair({row_id: said[:parts] for row_id, said in by_row.items()}, [said[:parts] for said in by_item])
+    for parts in (itemgetter(0, 1, 2), itemgetter(0, 1), itemgetter(0, 2), itemgetter(0)):
+        pair({row_id: parts(said) for row_id, said in by_row.items()}, [parts(said) for said in by_item])
     return pairs
 
 
@@ -2632,7 +2643,8 @@ def _update_found(
         # The first versions took Monday for the owner in "Cover the desk - Monday - Friday".
         span = action_items.match_key(f"{before} {due_before}")
         if before and not (due_before and span in action_items.match_key(item.task)):
-            if owner not in people and action_items.says_all(before, item.task, None, None):
+            is_unsure = owner != before and not (owner and action_items.is_known(owner, people))
+            if is_unsure and action_items.says_all(before, item.task, None, None):
                 # "Kari (Sales) - Send it", when Kari (Sales) got another name since: it was read right.
                 return
             if owner is None or item.task.startswith(owner):

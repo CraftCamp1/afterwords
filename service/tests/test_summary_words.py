@@ -690,17 +690,69 @@ def test_a_tick_and_an_owner_stay_when_someone_gets_another_name(tmp_path, monke
 
 def test_a_line_that_was_read_wrongly_is_put_right_once_the_app_knows_the_person(tmp_path, monkeypatch):
     conn = connect(make_deps(tmp_path, monkeypatch).db_path)
-    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
-    for knows_kari, expected in ((False, ("Kari", "Testing", False)), (True, ("Testing", "Kari", True))):
-        if knows_kari:
-            store.add_speaker(conn, meeting.id, "Kari")
-        store.add_summary(
-            conn, meeting.id, engine="e", model="m", template_id=None,
-            body_markdown="## Action items\n- Kari - Testing - Friday",
+    for owner, people in (("Kari", ["Kari"]), ("Lars og Ola", ["Lars", "Ola"])):
+        meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+        for names, expected in (([], (owner, "Testing", False)), (people, ("Testing", owner, True))):
+            for name in names:
+                store.add_speaker(conn, meeting.id, name)
+            store.add_summary(
+                conn, meeting.id, engine="e", model="m", template_id=None,
+                body_markdown=f"## Action items\n- {owner} - Testing - Friday",
+            )
+            (item,) = items(conn, meeting.id)
+            assert (item.task, item.owner, item.done) == expected
+            store.update_action_item(conn, meeting.id, item.id, done=True)
+    conn.close()
+
+
+def test_an_older_item_with_the_whole_line_as_its_task_keeps_its_tick(tmp_path, monkeypatch):
+    # The app can't tell which of the first two was deleted, so it did not read this meeting again.
+    first = "## Action items\n- Lars - Call Berg - not stated\n- Lars - Order chairs - not stated\n"
+    for again in ("edit", "redo"):
+        conn = connect(make_deps(tmp_path / again, monkeypatch).db_path)
+        meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+        store.add_speaker(conn, meeting.id, "Lars")
+        body = f"{first}- [Send TASK-A](https://example.com/a) - Friday\n- Send TASK-B - Friday"
+        summary = read_by_0_3_1(
+            conn, meeting.id, body,
+            ("Lars", None, None, 0), ("Send TASK-A - Friday", None, None, 1),
+            ("Send TASK-B - Friday", None, None, 0),
         )
-        (item,) = items(conn, meeting.id)
-        assert (item.task, item.owner, item.done) == expected
-        store.update_action_item(conn, meeting.id, item.id, done=True)
+        changed = next(i for i in items(conn, meeting.id) if "TASK-B" in i.task)
+        store.update_action_item(conn, meeting.id, changed.id, task="Send all of TASK-B")
+        assert store.backfill_action_items(conn) == 0
+        if again == "edit":
+            store.rewrite_summary(conn, summary, f"Intro.\n\n{body}")
+        else:
+            store.add_summary(conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body)
+        assert [
+            (i.task, i.due_text, i.done, i.in_summary) for i in items(conn, meeting.id) if "TASK" in i.task
+        ] == [("Send all of TASK-B", None, False, True), ("Send TASK-A", "Friday", True, True)]
+        conn.close()
+
+
+def test_the_head_of_a_table_is_part_of_its_lines(tmp_path, monkeypatch):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    table = "## Action items\n| Task | {} |\n|---|---|\n| Send TASK-A | Kari |"
+    summary = store.add_summary(
+        conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=table.format("Owner")
+    )
+    assert [(i.task, i.owner) for i in items(conn, meeting.id)] == [("Send TASK-A", "Kari")]
+    store.rewrite_summary(conn, summary, table.format("Asked by"))
+    assert [(i.task, i.owner) for i in items(conn, meeting.id)] == [("Send TASK-A", None)]
+    conn.close()
+
+
+def test_an_older_item_gets_its_deadline_under_a_name_that_is_not_known(tmp_path, monkeypatch):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    line = "Kari skal sende TASK-A - fredag"
+    read_by_0_3_1(conn, meeting.id, f"## Tiltak\n### Kari\n- {line}", (line, "Kari", None, 0))
+    assert store.backfill_action_items(conn) == 1
+    assert [(i.task, i.owner, i.due_text) for i in items(conn, meeting.id)] == [
+        ("Kari skal sende TASK-A", "Kari", "fredag")
+    ]
     conn.close()
 
 
@@ -714,6 +766,9 @@ def test_a_line_that_was_read_wrongly_is_put_right_once_the_app_knows_the_person
      ("Send the offer - to the new customer", "Kari", None)),
     # Two lines that only differ in the day.
     ("Send the report - Kari - Friday", "Send the report - Kari - Monday", "Send the report - Kari - Monday",
+     ("Send the report", "Kari", "Monday")),
+    # And here an owner came to the one that is left.
+    ("Send the report - Friday", "Send the report - Monday", "Send the report - Kari - Monday",
      ("Send the report", "Kari", "Monday")),
 ])
 def test_a_tick_does_not_land_on_another_task(
