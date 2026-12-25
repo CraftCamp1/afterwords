@@ -143,6 +143,7 @@ def test_an_empty_answer_misses_everything():
         ("en", "The team will move to the new office and the desks stay."),
         ("no", "Det ble bestemt at vi ikke skal flytte, og Lars er ansvarlig."),
         ("no", "Det vart bestemt at vi ikkje skal flytte, og Olav er ansvarleg."),
+        ("no", "Vi sender ikke brevet. James foreslo at Ingvild oversetter det, og at kundene ringer."),
         ("da", "Det blev besluttet, at vi ikke skal flytte, og prisen er sat op af butikken."),
         ("sv", "Det blev bestämt att vi inte ska flytta, och Elin är ansvarig."),
         ("de", "Es wurde beschlossen, dass die Bäckerei nicht umzieht und der Preis steigt."),
