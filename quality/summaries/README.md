@@ -86,14 +86,15 @@ the same sum, so do one at a time.
 
 Before the first run, somebody who may change the repository's settings does this once:
 
-1. At OpenAI, make a project for this alone. In its settings, under **Limits**, set the monthly spend limit to 2 dollars
-   and turn on **Enforce a hard limit**. OpenAI can go a little over it. An account without credit has to add some
-   first, 5 dollars at the least.
-2. In that project, make a secret key with the permission **All**. OpenAI shows it only once.
-3. On GitHub, open **Settings > Environments > New environment** and call it `openai-test`. Turn on **Required
+1. At OpenAI, an account without credit has to add some first, under **Billing**. The least is 5 dollars, also when
+   the run costs less.
+2. Make a project there for this alone. In its settings, under **Limits**, set the monthly spend limit to 2 dollars and
+   turn on **Enforce a hard limit**. OpenAI can go a little over it.
+3. In that project, make a secret key with the permission **All**. OpenAI shows it only once.
+4. On GitHub, open **Settings > Environments > New environment** and call it `openai-test`. Turn on **Required
    reviewers** and add yourself. Leave **Prevent self-review** off. Choose **Save protection rules**.
-4. Under **Deployment branches and tags**, choose **Selected branches and tags** and add `dev`.
-5. Under **Environment secrets**, add `OPENAI_API_KEY` with the key.
+5. Under **Deployment branches and tags**, choose **Selected branches and tags** and add `dev`.
+6. Under **Environment secrets**, add `OPENAI_API_KEY` with the key.
 
 The run waits on its page until you choose **Review deployments > Approve and deploy**. Do that in a browser: the
 GitHub app for iPhone does not show the button. Afterwards, delete the key at OpenAI and the secret on GitHub.
