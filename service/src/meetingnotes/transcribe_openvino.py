@@ -61,7 +61,7 @@ HOTWORD_TOKENS = 150
 WORD_TIME_REFUSALS = 3
 # Whisper's own threshold for text that is one phrase repeated in a loop.
 MAX_COMPRESSION_RATIO = 2.4
-# An ordinary word that is put last in the word list to see whether listed words were really said.
+# An ordinary word that joins the word list to see whether listed words were really said.
 EXTRA_WORD = "umbrella"
 # A window longer than the model's 30 s is decoded in passes; each moves on at its last full segment,
 # about 25 s of meeting speech. The streamer is called once per pass, without timestamps.
@@ -358,12 +358,12 @@ class OpenVinoTranscriber:
         self, lines: list[str], audio: np.ndarray, kwargs: dict[str, Any], passes: "PassCounter | None"
     ) -> bool:
         """Whether somebody said these lines of only listed words. For sound the model cannot make out, such
-        as talk under loud music, it answers with the list or its last word. With another word at the end it
-        then answers something else, while a word that was said stays."""
-        more = kwargs | {"hotwords": f"{kwargs['hotwords']}, {EXTRA_WORD}"}
-        again = self._generate(audio, more, passes)
-        heard = {word for c in again.chunks or [] for word in words_in(c.text)}
-        return all(heard.issuperset(words_in(line)) for line in lines)
+        as talk under loud music, it answers with the list or a piece of it. With the list turned around and
+        another word at the end, that answer changes, while words that were said stay."""
+        turned = ", ".join([*kwargs["hotwords"].split(", ")[::-1], EXTRA_WORD])
+        again = self._generate(audio, kwargs | {"hotwords": turned}, passes)
+        listed = [c.text for c in again.chunks or [] if only_listed_words(c.text, turned)]
+        return words_in(" ".join(listed)) == words_in(" ".join(lines))
 
     def _hotwords(self, words: list[str]) -> str | None:
         words = unique_words(words)

@@ -36,7 +36,7 @@ RATE = 16_000
 
 
 LIST = "API, KPI, Kari Nordmann"
-MORE = f"{LIST}, umbrella"
+TURNED = "Kari Nordmann, KPI, API, umbrella"
 
 
 def chunk(start, end, text):
@@ -820,14 +820,16 @@ def test_a_window_stuck_in_a_loop_with_hotwords_is_redone_without_them(wav):
 @pytest.mark.parametrize(
     ("answers", "written", "lists"),
     [
-        # Talk under loud music: another word at the end of the list gives another answer.
-        (["API, KPI", "The", "Okay, is everybody ready?"], ["Okay, is everybody ready?"], [LIST, MORE, None]),
-        (["KPI", "umbrella"], [], [LIST, MORE, None]),
+        # Talk under loud music: with the list turned around the answer is another one.
+        (["API, KPI", "The", "Okay, are you ready?"], ["Okay, are you ready?"], [LIST, TURNED, None]),
+        (["KPI", "umbrella"], [], [LIST, TURNED, None]),
+        (["API, KPI", "Kari Nordmann, KPI, API, umbrella", "So."], ["So."], [LIST, TURNED, None]),
+        (["API", "Kari Nordmann, KPI, API"], [], [LIST, TURNED, None]),
         # One of the two was said.
-        (["Kari Nordmann, KPI", "Kari Nordmann?", "Kari Nordman?"], ["Kari Nordman?"], [LIST, MORE, None]),
+        (["Kari Nordmann, KPI", "Kari Nordmann?", "Kari Nordman?"], ["Kari Nordman?"], [LIST, TURNED, None]),
         # Really said alone.
-        (["KPI.", " kpi"], ["KPI."], [LIST, MORE]),
-        (["Kari Nordmann?", "Kari. Nordmann!"], ["Kari Nordmann?"], [LIST, MORE]),
+        (["KPI.", " kpi"], ["KPI."], [LIST, TURNED]),
+        (["Kari Nordmann?", "Kari. Nordmann!"], ["Kari Nordmann?"], [LIST, TURNED]),
         # Not only listed words, so there is nothing to check.
         (["The API is slow."], ["The API is slow."], [LIST]),
         (["..."], ["..."], [LIST]),
@@ -840,6 +842,15 @@ def test_a_line_of_only_listed_words_stays_when_it_was_said(wav, answers, writte
 
     assert [s.text for s in result.segments] == written
     assert [kwargs.get("hotwords") for _, kwargs in pipeline.calls] == lists
+
+
+def test_a_listed_word_said_between_other_lines_is_checked_by_itself(wav):
+    said = [chunk(0, 1, "Which one?"), chunk(1, 2, "The API."), chunk(2, 3, "KPI.")]
+    heard_again = [chunk(0, 2, "Which one, the API?"), chunk(2, 3, "KPI")]
+    pipeline = FakePipeline(chunks=[said, heard_again])
+    result = make(Factory(pipeline)).transcribe(wav(), "mic", language="en", hotwords=LIST.split(", "))
+
+    assert [s.text for s in result.segments] == ["Which one?", "The API.", "KPI."]
 
 
 def test_live_text_of_only_listed_words_is_checked_too():
