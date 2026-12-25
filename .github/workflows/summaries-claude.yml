@@ -42,9 +42,11 @@ jobs:
           measure() { uv run --frozen --extra claude-api python ../quality/summaries/measure.py "$@" --claude --stop-at 2; }
           mapfile -t invented < <(basename -s .json ../quality/summaries/meetings/*.json)
           mapfile -t ami < <(basename -s .json ../quality/summaries/data/*.json)
-          measure "${invented[@]}" --name first
-          measure "${invented[@]}" --name redo
-          measure "${ami[@]}" --name first
+          # A meeting that failed makes the job red, but does not hold up the others.
+          measure "${invented[@]}" --name first || failed=1
+          measure "${invented[@]}" --name redo || failed=1
+          measure "${ami[@]}" --name first || failed=1
+          exit "${failed:-0}"
       # The whole answers, for who can't download the files of a run.
       - run: tail -v -n +1 out/*.json out/*/*
         if: always()
@@ -61,3 +63,4 @@ jobs:
           uv run --frozen --extra claude-api python ../quality/summaries/count.py out/first --redo out/redo --details > counted.md
           cat counted.md
           sed -n '/^| |/,$p' counted.md >> "$GITHUB_STEP_SUMMARY"
+          echo "Dollars for the whole run, at most: $(cat ../quality/summaries/out/dollars.json)" >> "$GITHUB_STEP_SUMMARY"

@@ -62,12 +62,14 @@ you believe a number: the summary may be right and the pattern too narrow, or AM
 This costs money, so Mia decides each time. **Actions > Test summaries with Claude > Run workflow** waits until
 Mia approves the run on its page. The key is the secret `CLAUDE_API_KEY` of the environment `claude-test`
 (**Settings > Environments**), which has Mia as required reviewer and allows only the branch `dev`. Make a key
-for this alone, in a workspace with a spend limit of its own, and delete it afterwards.
+for this alone, in a workspace with a spend limit of 2 dollars, and delete it afterwards.
 
-`measure.py --claude` sends the meetings of this folder to the Claude API through the app's own engine, and stops
-before 2 dollars. `--stop-at` sets another sum. Before each request it adds the most that the answer can cost, about
-65 cents, so it can stop at less than 1.40. The sum is in `out/dollars.json`, and later runs on the same computer
-go on from it. It is counted from the price list, so the service's own page has the last word.
+`measure.py --claude` sends the invented and the AMI meetings to the Claude API through the app's own engine, and
+stops before 2 dollars. `--stop-at` sets another sum. Before each request it adds the most that the answer can
+cost, about 70 cents, so it can stop at 1.30. Unlike the app it sends no request twice, and asks no other model
+when Claude refuses. A request that failed counts as 70 cents. The sum is in `out/dollars.json`, and later runs on
+the same computer go on from it. On GitHub each run starts from nothing. It is counted from the price list, so the
+service's own page has the last word.
 
 ## What the numbers mean
 

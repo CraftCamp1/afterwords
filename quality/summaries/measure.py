@@ -33,6 +33,8 @@ from meetings import AMI, APART, HERE, INVENTED, Meeting, add_to_app, all_in
 OUT = HERE / "out"
 MEASURED = "afterwords-measure"
 KEY = "CLAUDE_API_KEY"
+# A workspace can be set to stay in the US, which costs a tenth more.
+IN_THE_US = 1.1
 
 
 class ClaudeWithALimit(claude_api.ClaudeApiEngine):
@@ -40,10 +42,13 @@ class ClaudeWithALimit(claude_api.ClaudeApiEngine):
 
     Each request is first written down at the most it can cost, and at what it did cost when the answer is
     there. One that failed keeps the most, since nobody knows. The file outlives the program, so that a
-    second run goes on from the same sum."""
+    second run goes on from the same sum. Unlike in the app, a request is not sent again after a fault, nor
+    to another model after a refusal: that could cost more than was written down."""
 
     def __init__(self, api_key: str, stop_at: float, spent_file: Path, *, http_client=None) -> None:
-        super().__init__(claude_api.DEFAULT_MODEL, api_key, http_client=http_client)
+        super().__init__(
+            claude_api.DEFAULT_MODEL, api_key, max_retries=0, fallback=False, http_client=http_client
+        )
         self.stop_at = stop_at
         self.spent_file = spent_file
 
@@ -59,7 +64,7 @@ class ClaudeWithALimit(claude_api.ClaudeApiEngine):
         before = self.spent
         # No text has more tokens than bytes.
         most = Tokens(self.model, len((system + user).encode()), claude_api.MAX_TOKENS)
-        dearest = before + cost(CLAUDE_PRICES, [most])
+        dearest = before + cost(CLAUDE_PRICES, [most]) * IN_THE_US
         if dearest > self.stop_at:
             # Not an EngineError: the app goes on without a title or judged decisions after one of those.
             raise SystemExit(f"Stopped at {before:.2f} dollars: one more answer could cost too much.")
@@ -108,7 +113,7 @@ def summarize(meeting: Meeting, engine: SummaryEngine, settings: Settings) -> tu
             pipeline.summarize(context, meeting_id, lambda share: None)
             seconds = round(time.monotonic() - began)
             used = conn.execute(
-                "SELECT COUNT(*), SUM(input_tokens), SUM(output_tokens), SUM(cost_usd) FROM engine_usage"
+                "SELECT COUNT(*), SUM(input_tokens), SUM(output_tokens), TOTAL(cost_usd) FROM engine_usage"
             ).fetchone()
             body = store.latest_summary(conn, meeting_id).body_markdown
         finally:
@@ -118,8 +123,9 @@ def summarize(meeting: Meeting, engine: SummaryEngine, settings: Settings) -> tu
 
 
 def is_the_models_fault(exc: Exception) -> bool:
-    """Whether there is no summary because of what the model wrote: far too much, or nothing."""
-    return isinstance(exc, SummarizeError | AnswerCutOff) or "empty answer" in str(exc)
+    """Whether there is no summary because of what the model wrote: far too much, nothing, or a refusal."""
+    said_no = "empty answer" in str(exc) or "declined to answer" in str(exc)
+    return isinstance(exc, SummarizeError | AnswerCutOff) or said_no
 
 
 def is_there(out: Path, name: str, how: dict) -> bool:
@@ -177,6 +183,10 @@ def main() -> None:
         parser.error(f"no such meeting: {', '.join(unknown)}")
 
     if args.claude:
+        # The folder for AMI is not in git, so something else could lie there.
+        public = json.loads((HERE / "ami.json").read_text(encoding="utf-8"))
+        if others := [name for name in names if (AMI / f"{name}.json").exists() and name not in public]:
+            parser.error(f"not a public meeting, so not sent: {', '.join(others)}")
         settings = Settings()
         engine, how = with_claude(args.stop_at)
     else:
@@ -199,9 +209,6 @@ def main() -> None:
                 (out / f"{name}.json").unlink(missing_ok=True)
                 stopped.append(f"{name}: {exc}")
                 print(stopped[-1], flush=True)
-                if args.claude:
-                    # Nobody knows what it cost, and the next one may go the same way.
-                    break
                 continue
             # The app would have no summary either, so it counts as one that misses everything.
             body, facts = "", how | {"error": str(exc)}
@@ -209,6 +216,8 @@ def main() -> None:
         if body:
             (out / f"{name}.md").write_text(body + "\n", encoding="utf-8")
         print(f"{name}: {facts.get('spent', facts.get('error'))}", flush=True)
+    if args.claude:
+        print(f"All runs with Claude on this computer: {engine.spent:.2f} dollars", flush=True)
     if stopped:
         raise SystemExit("Not measured:\n" + "\n".join(stopped))
 
