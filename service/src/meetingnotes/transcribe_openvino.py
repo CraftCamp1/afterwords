@@ -66,6 +66,12 @@ MAX_COMPRESSION_RATIO = 2.4
 EXTRA_WORD = "umbrella"
 # How far the times of a line can be off: the model often rounds them to whole seconds and more.
 LINE_TIME_OFF_S = 5.0
+# Shorter sound is not looked at: a made-up line stands for seconds of talk, and for next to nothing the
+# model makes up a line without the list too.
+SHORTEST_STRETCH_S = 0.5
+# Each check is one or two more passes of the model, and Stop waits for them. After so many in one window
+# the lines stay as they are.
+MAX_CHECKS = 5
 # A window longer than the model's 30 s is decoded in passes; each moves on at its last full segment,
 # about 25 s of meeting speech. The streamer is called once per pass, without timestamps.
 PASS_ADVANCE_S = 25.0
@@ -380,18 +386,25 @@ class OpenVinoTranscriber:
         turned = ", ".join([*hotwords.split(", ")[::-1], EXTRA_WORD])
         runs = [list(run) for _, run in groupby(lines, lambda line: only_listed_words(line.text, hotwords))]
         kept: list[RawSegment] = []
+        checks = 0
         for at, run in enumerate(runs):
-            if only_listed_words(run[0].text, hotwords):
-                # Up to the lines around it, since talk that was lost has no line.
-                start = min(runs[at - 1][-1].end, run[0].start) if at else window[0]
-                end = max(runs[at + 1][0].start, run[-1].end) if at + 1 < len(runs) else window[1]
-                near = wider((start, end), window)
+            before = runs[at - 1][-1] if at else None
+            after = runs[at + 1][0] if at + 1 < len(runs) else None
+            # From the line before to the line after, since talk that was lost has no line.
+            start = min(before.end, run[0].start) if before else window[0]
+            end = after.start if after else window[1]
+            if (
+                only_listed_words(run[0].text, hotwords)
+                and end - start >= SHORTEST_STRETCH_S
+                and checks < MAX_CHECKS
+            ):
+                checks += 1
+                near = max(start - LINE_TIME_OFF_S, window[0]), min(end + LINE_TIME_OFF_S, window[1])
                 again = self._lines(audio, near, kwargs | {"hotwords": turned}, at_position)
-                alone = len(runs) == 1
-                if all_words(again) != all_words(run) and (alone or not is_said_again(run, again, turned)):
+                around = before.text if before else "", after.text if after else ""
+                if not is_said_again(all_words(run), again, turned, *around):
                     self._warn_once("listed", "openvino wrote listed words that nobody said, written again")
-                    plain = without_words(kwargs)
-                    run = self._lines(audio, (start, end), plain, at_position) if end > start else []
+                    run = self._lines(audio, (start, end), without_words(kwargs), at_position)
             kept += run
         return kept
 
@@ -659,22 +672,21 @@ def only_listed_words(line: str, hotwords: str) -> bool:
     return bool(said) and set(said) <= set(words_in(hotwords))
 
 
-def is_said_again(lines: list[RawSegment], again: list[RawSegment], hotwords: str) -> bool:
-    """Whether the words of the lines, in their order, are lines of only listed words in the other answer
-    too, or stand in a line with other words, which can be from the talk next to them."""
-    said = all_words(lines)
+def is_said_again(
+    said: list[str], again: list[RawSegment], hotwords: str, before: str, after: str
+) -> bool:
+    """Whether the other answer has these words too: as lines of only listed words, or in one line with the
+    end of the line before them or the start of the line after them."""
+    last, first = words_in(before)[-1:], words_in(after)[:1]
+    joined = ([[*last, *said]] if last else []) + ([[*said, *first]] if first else [])
     for listed, run in groupby(again, lambda line: only_listed_words(line.text, hotwords)):
         words = all_words(list(run))
         if words == said:
             return True
         made_up = listed or EXTRA_WORD in words
-        if not made_up and any(words[at : at + len(said)] == said for at in range(len(words))):
+        if not made_up and any(words[at : at + len(j)] == j for j in joined for at in range(len(words))):
             return True
     return False
-
-
-def wider(stretch: Region, window: Region) -> Region:
-    return max(stretch[0] - LINE_TIME_OFF_S, window[0]), min(stretch[1] + LINE_TIME_OFF_S, window[1])
 
 
 def silero_regions(audio: np.ndarray) -> list[Region]:
