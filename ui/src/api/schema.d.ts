@@ -2402,8 +2402,13 @@ export interface components {
              */
             owner: string | null;
             /**
+             * Owners
+             * @description Everyone in owner, each alone: "Kari og Ola" is two
+             */
+            owners: string[];
+            /**
              * Owner Is Participant
-             * @description The owner is someone named among the meeting's participants. Always sent
+             * @description The owners are named among the meeting's participants. Always sent
              * @default false
              */
             owner_is_participant: boolean;

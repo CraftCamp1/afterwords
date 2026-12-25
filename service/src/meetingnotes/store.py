@@ -2313,9 +2313,13 @@ _ACTION_ITEM_SELECT = (
 def _action_item(row: sqlite3.Row, names: SpeakerNames, people: set[str]) -> ActionItem:
     data = {k: row[k] for k in row.keys() if k != "match_key"}
     data["task"] = names.in_text(data["task"])
+    if data["source"] == "summary" and not data["edited"]:
+        # Kept from an older summary and an app that took anything for an owner.
+        data["owner"] = action_items.sure_owner(data["owner"] or "")
     if data["owner"] is not None:
-        data["owner"] = names.person(data["owner"])
-        data["owner_is_participant"] = data["owner"].strip().casefold() in people
+        data["owner"] = action_items.each_person(data["owner"], names.person)
+        data["owners"] = [names.person(name) for name in action_items.people_in(row["owner"])]
+        data["owner_is_participant"] = all(name.strip().casefold() in people for name in data["owners"])
     for flag in ("due_approximate", "done", "edited", "in_summary"):
         data[flag] = bool(data[flag])
     return ActionItem(**data)
@@ -2348,7 +2352,8 @@ def sync_action_items(
     longer in the summary. Items added or edited by hand are never changed. With only_latest, nothing
     is done (False) when a newer summary came meanwhile, or another run took these items already."""
     meeting = get_meeting(conn, meeting_id)
-    found = action_items.extract(body_markdown, action_items.meeting_date(meeting.started_at)).items
+    day = action_items.meeting_date(meeting.started_at)
+    found = action_items.extract(body_markdown, day, _line_starts(conn)).items
     now = now_iso()
     with transaction(conn):
         if only_latest:
@@ -2431,14 +2436,15 @@ def _insert_found(
     )
 
 
-def add_unread_action_items(
+def reread_action_items(
     conn: sqlite3.Connection, meeting_id: int, summary_id: int, body_markdown: str
 ) -> bool:
-    """Take the items that an earlier version of the words did not find, from a summary that was read with
-    it. Nothing else changes: an item it did find and that is gone was deleted by the person, and a task
-    they wrote themselves is not added again. False when it is done already, or when a newer summary was
-    read meanwhile."""
+    """Go through a summary that was read by an earlier version of the app once more: take the items it did
+    not find, and the owners and deadlines it could not keep. An item that it did find and that is gone was
+    deleted by the person, so it stays away; nothing they wrote, changed or ticked is touched. False when it
+    is done already, or when a newer summary was read meanwhile."""
     day = action_items.meeting_date(get_meeting(conn, meeting_id).started_at)
+    people = _line_starts(conn)
     now = now_iso()
     with transaction(conn):
         run = conn.execute(
@@ -2447,29 +2453,60 @@ def add_unread_action_items(
         if run is None or run["summary_id"] != summary_id or run["words"] >= summary_words.VERSION:
             return False
         names = speaker_names(conn, meeting_id)
+        key_of = lambda task: names.key(action_items.match_key(task))  # noqa: E731
         rows = conn.execute(
-            "SELECT id, position, task, match_key, source FROM action_items WHERE meeting_id = ?",
-            (meeting_id,),
+            "SELECT * FROM action_items WHERE meeting_id = ? ORDER BY position, id", (meeting_id,)
         ).fetchall()
-        known = {names.key(row["match_key"] or action_items.match_key(row["task"])): row for row in rows}
+        waiting: dict[str, list[sqlite3.Row]] = {}
+        for row in rows:
+            key = names.key(row["match_key"]) or key_of(row["task"])
+            waiting.setdefault(key, []).append(row)
         position = max((row["position"] for row in rows), default=-1) + 1
-        for item in action_items.extract(body_markdown, day, read_with=run["words"]).items:
-            row = known.get(names.key(action_items.match_key(item.task)))
-            if row is None:
+        items = action_items.extract(body_markdown, day, people).items
+        earlier = action_items.extract(body_markdown, day, version=run["words"]).items
+        before = {item.line: key_of(item.task) for item in earlier}
+        # The same task on a line that was read and on one that was not is one task.
+        read = {key_of(item.task) for item in items if item.line in before}
+        for item in items:
+            same = waiting.get(before.get(item.line) or key_of(item.task))
+            row = same.pop(0) if same else None
+            if row is not None and row["source"] == "summary":
+                _update_found(conn, row, summary_id, item, now)
+            elif row is None and item.line not in before and key_of(item.task) not in read:
                 _insert_found(conn, meeting_id, summary_id, position, item, now)
                 position += 1
-            elif row["source"] == "summary":
-                # Kept from an earlier summary, and in this one after all.
-                conn.execute(
-                    "UPDATE action_items SET summary_id = ?, in_summary = 1 WHERE id = ?",
-                    (summary_id, row["id"]),
-                )
         conn.execute(
             "UPDATE action_item_runs SET words = ? WHERE meeting_id = ?", (summary_words.VERSION, meeting_id)
         )
         # What the summary shows depends on it, also when no item was added.
         conn.execute("UPDATE revision SET value = value + 1 WHERE id = 1")
     return True
+
+
+def _update_found(
+    conn: sqlite3.Connection, row: sqlite3.Row, summary_id: int, item: action_items.ExtractedItem, now: str
+) -> None:
+    """Give an item what the app reads from its line now. One that the person changed keeps its texts."""
+    conn.execute(
+        "UPDATE action_items SET match_key = ?, summary_id = ?, in_summary = 1 WHERE id = ?",
+        (action_items.match_key(item.task), summary_id, row["id"]),
+    )
+    texts = (item.task, item.owner, item.due_text, item.due.date.isoformat() if item.due.date else None,
+             int(item.due.approximate))
+    if row["edited"] or texts == tuple(
+        row[column] for column in ("task", "owner", "due_text", "due_date", "due_approximate")
+    ):
+        return
+    conn.execute(
+        "UPDATE action_items SET task = ?, owner = ?, due_text = ?, due_date = ?, due_approximate = ?,"
+        " updated_at = ? WHERE id = ?",
+        (*texts, now, row["id"]),
+    )
+
+
+def _line_starts(conn: sqlite3.Connection) -> frozenset[str]:
+    """What an action item of someone the app knows can start with."""
+    return action_items.name_starts(person.name for person in list_people(conn))
 
 
 def action_items_taken_from(conn: sqlite3.Connection, meeting_id: int) -> int | None:
@@ -2501,7 +2538,7 @@ def backfill_action_items(conn: sqlite3.Connection, stop: threading.Event | None
         summary = row["meeting_id"], row["id"], row["body_markdown"]
         try:
             if row["read"]:
-                taken = add_unread_action_items(conn, *summary)
+                taken = reread_action_items(conn, *summary)
             else:
                 taken = sync_action_items(conn, *summary, True)
             if taken is not False:
@@ -2524,7 +2561,8 @@ def list_action_items(
     include_archived: bool = True,
 ) -> list[ActionItem]:
     """Open items first, by due date (none last), then done ones, latest ticked first. due_from is
-    inclusive, due_before exclusive, both YYYY-MM-DD; owner matches the whole name, any case.
+    inclusive, due_before exclusive, both YYYY-MM-DD; owner matches a whole name, any case,
+    also of one of several owners.
     Without include_archived, open items of archived meetings are left out (done ones stay)."""
     where: list[str] = []
     args: list = []
@@ -2555,7 +2593,7 @@ def list_action_items(
     if owner is None:
         return items
     wanted = owner.strip().casefold()
-    return [i for i in items if (i.owner or "").strip().casefold() == wanted]
+    return [i for i in items if wanted in {name.strip().casefold() for name in (*i.owners, i.owner or "")}]
 
 
 def get_action_item(conn: sqlite3.Connection, meeting_id: int, item_id: int) -> ActionItem:

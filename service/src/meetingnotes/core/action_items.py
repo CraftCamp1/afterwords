@@ -1,14 +1,23 @@
 """Action items from a meeting summary, without an engine: the action items section's lines split into
-task, owner and due as the template asks ("task - owner - deadline"). Nothing is guessed: a line that
-does not split cleanly is all task. The words it goes by are in summary_words.py, for every language."""
+task, owner and due as the template asks ("task - owner - deadline"), or as small models write it. Nothing
+is guessed: a line that does not split cleanly is all task. The words it goes by are in summary_words.py,
+for every language."""
 import re
 import unicodedata
 from calendar import monthrange
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 
-from meetingnotes.core.code_match import BULLET, is_known_section, plain_text, section_kind, summary_lines
+from meetingnotes.core.code_match import (
+    BULLET,
+    is_known_section,
+    plain_text,
+    section_kind,
+    summary_lines,
+    without_note,
+)
 from meetingnotes.core.summary_words import VERSION, every, numbered, pattern
 
 MAX_TASK_CHARS = 500
@@ -51,9 +60,18 @@ _LABEL_NUMBER = re.compile(r"^\d+[.)]\s*")
 _NOT_AN_OWNER = re.compile(rf"[.,;!?]|^(?:{pattern('not_owner_pattern')})\b", re.IGNORECASE)
 _GENERIC_LABELS = frozenset(every("group"))
 _MARKS = re.compile(r"[*_`~\[\]()\"“”«»]")
-_UNCLEAR = re.compile(rf"[(?/]|\b(?:{pattern('unsure_pattern')})\b", re.IGNORECASE)
+_UNCLEAR = re.compile(rf"[(?]|\b(?:{pattern('unsure_pattern')})\b", re.IGNORECASE)
 _SPEAKER_LABEL = re.compile(rf"{pattern('me_pattern')}|{pattern('speaker_pattern')}", re.IGNORECASE)
+_TEAM = re.compile(pattern("team_pattern"), re.IGNORECASE)
+_BRACKET_SEPARATOR = re.compile(r"\s+[-–—|]\s+|\s*[,;]\s*")
+_AND = re.compile(rf"\s*[,/]\s*|\s+[&+]\s+|\s+(?:{pattern('and_pattern')})\s+", re.IGNORECASE)
+# What a name may have in small letters: "Dr. van der Berg".
+_NAME_PARTICLES = frozenset("af al av bin da de del den der di dos du el la le ten ter van von zu".split())
 MISSING = frozenset({*every("missing"), "-", "--", "—", "–", "?"})
+# The first version of the words from which a line is read in more shapes than "task - owner - deadline".
+_MORE_SHAPES = 3
+# A day that says nothing, to find out whether a text names a date at all.
+_ANY_DAY = date(2000, 1, 3)
 _NONE_LINE = re.compile(rf"^(?:{_any('none')})(?:\s+(?:{_any('none_rest')})){{0,4}}$")
 _TABLE_HEADERS = {
     name: column
@@ -98,20 +116,12 @@ def match_key(task: str) -> str:
     return " ".join(re.findall(r"\w+", text))
 
 
-def extract(summary_markdown: str, day: date, read_with: int = 0) -> Extraction:
-    """The items of every action items section. With read_with, only those that an earlier run, which went
-    by that version of the words, did not find: neither their line nor the same task on another one."""
-    found = _read(summary_markdown, day, VERSION)
-    if read_with:
-        before = {item.line for item in _read(summary_markdown, day, read_with).items}
-        tasks = {match_key(item.task) for item in found.items if item.line in before}
-        # Leaves out what was found before, and the same task when it is on a new line too.
-        found = replace(found, items=[item for item in found.items if match_key(item.task) not in tasks])
-    return found
-
-
-def _read(summary_markdown: str, day: date, version: int) -> Extraction:
-    """What the action items sections give with that version of the words."""
+def extract(
+    summary_markdown: str, day: date, people: frozenset[str] = frozenset(), version: int = VERSION
+) -> Extraction:
+    """The items of every action items section. A line that starts with one of the people (as name_starts
+    gives them) is theirs. With an earlier version, the lines and tasks are those that a run which went by
+    that version of the words found; their owners and deadlines are not."""
     items: list[ExtractedItem] = []
     whole: list[tuple[int, int]] = []
     lines = summary_lines(summary_markdown, version)
@@ -124,7 +134,7 @@ def _read(summary_markdown: str, day: date, version: int) -> Extraction:
         end = i + 1
         while end < len(lines) and not _ends_section(lines[end], line.level, version):
             end += 1
-        found, clean = _section_items(lines[i + 1 : end], day, version)
+        found, clean = _section_items(lines[i + 1 : end], day, people, version)
         items.extend(found)
         if clean:
             whole.append((line.index, lines[end - 1].index + 1))
@@ -132,19 +142,9 @@ def _read(summary_markdown: str, day: date, version: int) -> Extraction:
     return Extraction(items, whole)
 
 
-def _without_note(text: str) -> str:
-    """The text without a note in brackets at its end: "Friday (tentative)" is "Friday"."""
-    end = text.rstrip()
-    if not end.endswith(")"):
-        return text
-    # From the first "(" after the ")" before, found without a regex, which is slow on many "(".
-    start = end.find("(", end.rfind(")", 0, -1) + 1)
-    return text if start == -1 else end[:start].rstrip()
-
-
 def is_action_heading(name: str, version: int = VERSION) -> bool:
     """An action items heading, also with a note in brackets: "Action items (task - owner - deadline)"."""
-    return "action" in (section_kind(name, version), section_kind(_without_note(name).strip(), version))
+    return "action" in (section_kind(name, version), section_kind(without_note(name).strip(), version))
 
 
 def _ends_section(line, level: int, version: int) -> bool:
@@ -166,7 +166,9 @@ def whole_sections(summary_markdown: str) -> list[tuple[int, int]]:
     return extract(summary_markdown, date.today()).whole_sections
 
 
-def _section_items(lines, day: date, version: int) -> tuple[list[ExtractedItem], bool]:
+def _section_items(
+    lines, day: date, people: frozenset[str], version: int
+) -> tuple[list[ExtractedItem], bool]:
     items: list[ExtractedItem] = []
     clean = True
     said_none = False
@@ -215,9 +217,10 @@ def _section_items(lines, day: date, version: int) -> tuple[list[ExtractedItem],
                     columns = []
                 clean = clean and bool(columns)
             elif columns:
-                item = _table_item(cells, columns, day)
+                item, all_kept = _table_item(cells, columns, day)
                 if item:
                     items.append(replace(item, line=line.index))
+                    clean = clean and all_kept
                 elif any(cells):
                     # A task cell is only dropped when it says none; a row without one is not an item.
                     if cells[columns.index("task")]:
@@ -240,13 +243,16 @@ def _section_items(lines, day: date, version: int) -> tuple[list[ExtractedItem],
         if is_none_line(text):
             said_none = True
             continue
-        task, owner, due_text = split_line(text, version)
-        if not bullet and (owner is None and due_text is None) and not _SEPARATOR.search(text):
+        if _is_sample(text) and version >= _MORE_SHAPES:
+            continue
+        read = _read_line(text, people, version)
+        if not bullet and read.sentence:
             # A plain sentence such as "These were agreed:" is not an item.
             clean = False
             continue
-        if task:
-            items.append(ExtractedItem(task, owner, due_text, parse_due(due_text, day), line.index))
+        if read.task:
+            items.append(ExtractedItem(read.task, read.owner, read.due, parse_due(read.due, day), line.index))
+            clean = clean and read.all_kept
         else:
             clean = False
     clean = close_group() and clean
@@ -268,22 +274,26 @@ def _label_owner(label: str) -> str | None:
     simple = _simple(label)
     if simple in _GENERIC_LABELS or simple in MISSING or _NOT_AN_OWNER.search(label):
         return None
-    if parse_due(label, date(2000, 1, 3)).date is not None or _WEEKDAY_ONLY.match(simple):
+    if parse_due(label, _ANY_DAY).date is not None or _WEEKDAY_ONLY.match(simple):
         return None
-    return label
+    return sure_owner(label)
 
 
-def _table_item(cells: list[str], columns: list[str], day: date) -> ExtractedItem | None:
+def _table_item(cells: list[str], columns: list[str], day: date) -> tuple[ExtractedItem | None, bool]:
+    """The row's item, and whether it says all that the row does."""
     if len(cells) != len(columns):
         text = " | ".join(c for c in cells if c)
-        return ExtractedItem(_clip(text, MAX_TASK_CHARS), None, None, Due(None)) if text else None
+        return ExtractedItem(_clip(text, MAX_TASK_CHARS), None, None, Due(None)) if text else None, True
     fields = {name: cell for name, cell in zip(columns, cells, strict=True) if name}
     task = fields.get("task", "")
     if not task or is_none_line(task):
-        return None
-    owner = _owner(fields.get("owner", ""))
+        return None, True
+    owner = sure_owner(fields.get("owner", ""))
     due_text = _present(fields.get("due", ""))
-    return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, parse_due(due_text, day))
+    all_kept = (owner is not None or _present(fields.get("owner", "")) is None) and not any(
+        _present(cell) for name, cell in zip(columns, cells, strict=True) if not name
+    )
+    return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, parse_due(due_text, day)), all_kept
 
 
 def is_none_line(text: str) -> bool:
@@ -291,37 +301,179 @@ def is_none_line(text: str) -> bool:
     return simple in MISSING or bool(_NONE_LINE.match(simple))
 
 
-def split_line(text: str, version: int = VERSION) -> tuple[str, str | None, str | None]:
-    """(task, owner, due) from "task - owner - deadline", with "not stated" as missing. A line of any
-    other shape is all task."""
+@dataclass(frozen=True)
+class _Line:
+    task: str
+    owner: str | None = None
+    due: str | None = None
+    # False when the line says something that is in none of the three.
+    all_kept: bool = True
+    # Not in any of the shapes with an owner or a deadline.
+    sentence: bool = False
+
+
+def split_line(text: str, people: frozenset[str] = frozenset()) -> tuple[str, str | None, str | None]:
+    """(task, owner, due) of a line, with "not stated" as missing. A line of a shape that is not known is
+    all task."""
+    line = _read_line(text, people, VERSION)
+    return line.task, line.owner, line.due
+
+
+def name_starts(names: Iterable[str]) -> frozenset[str]:
+    """What a line about one of these people can start with: the whole name, and the first name."""
+    whole = {" ".join(name.split()) for name in names}
+    first = {name.split()[0] for name in whole if name}
+    return frozenset(n for n in whole | first if len(n) > 1 and n[0].isupper() and _is_name(n))
+
+
+def _read_line(text: str, people: frozenset[str], version: int) -> _Line:
     plain = plain_text(text).strip()
-    labelled = _labelled(version).match(plain)
-    if labelled:
-        parts = [labelled["task"], labelled["owner"], labelled["due"]]
+    parts = _SEPARATOR.split(plain)
+    if labelled := _labelled(version).match(plain):
+        line = _in_order(labelled["task"], labelled["owner"], labelled["due"])
+        if line and version < _MORE_SHAPES and len(parts) == 1 and not (line.owner or line.due):
+            line = replace(line, sentence=True)
+    elif version < _MORE_SHAPES:
+        line = _in_order(*parts) if len(parts) == 3 else None
     else:
-        parts = _SEPARATOR.split(plain)
+        line = _bracketed(plain, people) or _dashed(plain, parts, people) or _starts_with_owner(plain, people)
+    return line or _Line(_clip(plain, MAX_TASK_CHARS), sentence=len(parts) == 1)
+
+
+def _in_order(task: str, owner: str, due: str) -> _Line | None:
+    task = task.strip().rstrip(" :;,")
+    owner = _OWNER_LABEL.sub("", owner.strip())
+    due = _DUE_LABEL.sub("", due.strip()).rstrip(" .;")
+    if not task or len(owner.split()) > MAX_OWNER_WORDS or len(due.split()) > MAX_DUE_WORDS:
+        return None
+    name = sure_owner(owner)
+    all_kept = (name is not None or _present(owner) is None) and len(task) <= MAX_TASK_CHARS
+    return _Line(_clip(task, MAX_TASK_CHARS), name, _present(due), all_kept)
+
+
+def _bracketed(plain: str, people: frozenset[str]) -> _Line | None:
+    """ "Send the offer (Kari - Friday)" or "(Kari, Friday)": only when both are clear, since brackets hold
+    all kinds of things."""
+    task, bracket, inside = plain.rstrip(" .").rpartition("(")
+    parts = _BRACKET_SEPARATOR.split(inside[:-1].strip()) if inside.endswith(")") else []
+    if not bracket or len(parts) != 2 or ")" in inside[:-1]:
+        return None
+    owner, due = parts
+    clear = _names_a_day(due) and (sure_owner(owner) or _is_missing(owner))
+    return _in_order(task, owner, due) if clear or (_is_known(owner, people) and _is_missing(due)) else None
+
+
+def _dashed(plain: str, parts: list[str], people: frozenset[str]) -> _Line | None:
+    """The parts between dashes: "task - owner - deadline", also with the owner first, with more dashes in
+    the task, or with one of the two left out."""
+    first, last = parts[0], parts[-1]
+    if len(parts) == 1:
+        return None
+    owner_first = _is_known(first, people) and not _is_known(parts[-2] if len(parts) > 2 else last, people)
+    if len(parts) == 2:
+        if _OWNER_LABEL.match(last):
+            return _in_order(first, last, "")
+        if _DUE_LABEL.match(last) or _names_a_day(last) or _is_missing(last):
+            return _in_order(first, "", last)
+        if owner_first:
+            return _in_order(last, first, "")
+        return _in_order(first, last, "") if _is_known(last, people) else None
+    middle = parts[-2]
+    ends = list(_SEPARATOR.finditer(plain))
+    closed = _names_a_day(last) or _is_missing(last)
+    if owner_first and not _is_missing(middle):
+        # "Kari - Send the offer - Friday", and "Kari - Send the offer - only to Berg - Friday".
+        if len(parts) == 3 or closed:
+            return _in_order(plain[ends[0].end() : ends[-1].start()], first, last)
+        return _in_order(plain[ends[0].end() :], first, "")
     if len(parts) == 3:
-        task = parts[0].strip().rstrip(" :;,")
-        owner = _OWNER_LABEL.sub("", parts[1].strip())
-        due = _DUE_LABEL.sub("", parts[2].strip()).rstrip(" .;")
-        if task and len(owner.split()) <= MAX_OWNER_WORDS and len(due.split()) <= MAX_DUE_WORDS:
-            return _clip(task, MAX_TASK_CHARS), _owner(owner), _present(due)
-    return _clip(plain, MAX_TASK_CHARS), None, None
+        name = _OWNER_LABEL.sub("", middle)
+        if not _is_name(first) or sure_owner(name) or _is_missing(name) or _UNCLEAR.search(name):
+            return _in_order(*parts)
+        # "Jonas - Send the offer - Friday": Jonas may be a person or a topic, so both stay in the task.
+        return _in_order(plain[: ends[-1].start()], "", last) if closed else None
+    if sure_owner(_OWNER_LABEL.sub("", middle)) or _is_missing(middle):
+        return _in_order(plain[: ends[-2].start()], middle, last)
+    return None
 
 
-def _owner(value: str) -> str | None:
-    """An owner the summary was sure of, as a name alone: "Kari (unclear)", "probably Kari" or
-    "Kari took the lead" is no owner."""
-    owner = None if _UNCLEAR.search(value) else _present(value)
-    return owner if owner and _is_name(owner) else None
+def _starts_with_owner(plain: str, people: frozenset[str]) -> _Line | None:
+    """ "Kari sends the offer" and "Kari: send the offer" are Kari's; the sentence stays as it is."""
+    match = _start(people).match(plain)
+    task = plain[match.end() :].strip() if match and match["colon"] else plain
+    if not match or not task:
+        return None
+    owner = match["owner"] or match["name"] or match["label"]
+    return _Line(_clip(task, MAX_TASK_CHARS), owner, all_kept=len(task) <= MAX_TASK_CHARS, sentence=True)
+
+
+@lru_cache(maxsize=64)
+def _start(people: frozenset[str]) -> re.Pattern:
+    names = "|".join(re.escape(name) for name in sorted(people, key=len, reverse=True)) or r"(?!)"
+    # The last + stops the search from trying every way to read a long list of names.
+    several = rf"(?:{names})(?:(?:{_AND.pattern})(?:{names}))*+"
+    label = rf"(?i:{pattern('me_pattern')}|{pattern('speaker_pattern')})"
+    # After a name any verb will do, but not "Kari sitt kontor". A label needs a verb such as "will".
+    not_a_verb = f"{pattern('whose_pattern')}|{pattern('and_pattern')}"
+    return re.compile(
+        rf"(?P<owner>{several}|{label})(?P<colon>\s*:(?=\s))"
+        rf"|(?P<name>{several})(?=\s+(?!(?:{not_a_verb})\b)[^\W\d_A-ZÆØÅÄÖÜ])"
+        rf"|(?P<label>{label})(?=\s+(?:{pattern('will_pattern')})\b)"
+    )
+
+
+def _is_known(value: str, people: frozenset[str]) -> bool:
+    """Whether the value is surely who: people of the meetings, or labels a transcript line starts with."""
+    return all(name in people or _SPEAKER_LABEL.fullmatch(name) for name in _AND.split(value.strip()))
+
+
+def _is_missing(value: str) -> bool:
+    return bool(value.strip()) and _present(value) is None
+
+
+def _names_a_day(value: str) -> bool:
+    return parse_due(value, _ANY_DAY).date is not None
+
+
+def _is_sample(text: str) -> bool:
+    """The template's own "task - owner - deadline", which small models copy."""
+    names = [_simple(part).strip("<>") for part in _SEPARATOR.split(plain_text(text))]
+    return [_TABLE_HEADERS.get(name) for name in names] == ["task", "owner", "due"]
+
+
+def sure_owner(value: str) -> str | None:
+    """Who the summary was sure of, as names alone, one or more, or a team: "Kari (unclear)", "probably
+    Kari" or "Kari took the lead" is no owner."""
+    names = _AND.split(value.strip())
+    if any(_UNCLEAR.search(name) or not _is_person(name) for name in names):
+        return None
+    return _present(value)
+
+
+def people_in(owner: str) -> list[str]:
+    """The people of an owner, each alone: "Kari og Ola" is two."""
+    names = _AND.split(owner.strip())
+    return names if all(_is_person(name) for name in names) else [owner.strip()]
+
+
+def each_person(owner: str, name_of: Callable[[str], str]) -> str:
+    """The owner with each of its people under another name, and the words between them kept."""
+    if len(people_in(owner)) == 1:
+        return name_of(owner)
+    parts = re.split(f"({_AND.pattern})", owner, flags=re.IGNORECASE)
+    return "".join(part if i % 2 else name_of(part) for i, part in enumerate(parts))
+
+
+def _is_person(value: str) -> bool:
+    return bool(value) and (_is_name(value) or _TEAM.fullmatch(value) is not None)
 
 
 def _is_name(value: str) -> bool:
     """One to three capitalised words, or a label a transcript line starts with."""
     if _SPEAKER_LABEL.fullmatch(value):
         return True
-    words = value.split()
-    return len(words) <= 3 and all(
+    words = [w for w in value.split() if w not in _NAME_PARTICLES]
+    return 0 < len(words) <= 3 and all(
         w[0].isupper() and w.replace(".", "").replace("-", "").isalpha() for w in words
     )
 
@@ -365,6 +517,10 @@ _WEEK_UNITS = frozenset(every("week_unit"))
 _IN_SPAN = re.compile(
     rf"^(?:{_any('within')})?\s*(\d{{1,2}}|{'|'.join(_NUMBERS)})\s+({_any('day_unit')}|{_any('week_unit')})$"
 )
+_WEEK_NUMBER = re.compile(rf"^(?:{pattern('week_number_pattern')})\s*(\d{{1,2}})$")
+_END_OF = re.compile(rf"^(?:{pattern('end_of_pattern')})\s+({_MONTH})$")
+_BEFORE_CHRISTMAS = re.compile(rf"^(?:{pattern('before_christmas_pattern')})$")
+_TIME = re.compile(rf",?\s+(?:{pattern('time_pattern')})$")
 _NEXT_WEEK = re.compile(rf"^(?:{pattern('next_week_pattern')})$")
 _THIS_WEEK = re.compile(rf"^(?:{pattern('this_week_pattern')})$")
 _END_OF_MONTH = re.compile(rf"^(?:{pattern('end_of_month_pattern')})$")
@@ -381,7 +537,7 @@ def parse_due(text: str | None, day: date) -> Due:
     if not text:
         return Due(None)
     # "Friday (tentative)" is Friday.
-    value = whole = _simple(_without_note(text) or text)
+    value = whole = _simple(without_note(text) or text)
     while (stripped := _PREFIX.sub("", value)) != value:
         value = stripped
     value = _LEADING_WEEKDAY.sub("", value)
@@ -422,7 +578,33 @@ def parse_due(text: str | None, day: date) -> Due:
         count = int(match[1]) if match[1].isdigit() else _NUMBERS[match[1]]
         unit = 7 if match[2] in _WEEK_UNITS else 1
         return Due(day + timedelta(days=count * unit), approximate=True)
+    if match := _WEEK_NUMBER.match(value):
+        return Due(_soonest(day, lambda year: _friday(year, int(match[1]))), approximate=True)
+    if match := _END_OF.match(value):
+        month = _MONTHS[match[1]]
+        last = _soonest(day, lambda year: date(year, month, monthrange(year, month)[1]))
+        return Due(last, approximate=True)
+    if _BEFORE_CHRISTMAS.match(whole):
+        return Due(_soonest(day, lambda year: date(year, 12, 23), past_days=0), approximate=True)
+    # "Monday morning" and "Friday at 12" are Monday and Friday.
+    if (without_time := _TIME.sub("", value)) != value:
+        return parse_due(without_time, day)
     return Due(None)
+
+
+def _friday(year: int, week: int) -> date | None:
+    try:
+        return date.fromisocalendar(year, week, 5)
+    except ValueError:
+        return None
+
+
+def _soonest(
+    meeting: date, in_year: Callable[[int], date | None], past_days: int = PAST_DAYS_FOR_NEXT_YEAR
+) -> date | None:
+    """The day in the meeting's year, or in the next one when it was too long before the meeting."""
+    found = in_year(meeting.year)
+    return in_year(meeting.year + 1) if found and (meeting - found).days > past_days else found
 
 
 def _date(year: int, month: int, day: int) -> date | None:

@@ -1,16 +1,17 @@
 """Action items and decisions in summaries written in other languages than English and Norwegian."""
 
+from dataclasses import fields
 from datetime import date
 
 import pytest
 
 from fakes import make_deps
 from meetingnotes import store
-from meetingnotes.core.action_items import extract, is_none_line, parse_due
+from meetingnotes.core.action_items import extract, is_none_line, match_key, parse_due
 from meetingnotes.core.code_match import section_kind
 from meetingnotes.core.decisions import extract as decisions
 from meetingnotes.core.speaker_names import SpeakerNames
-from meetingnotes.core.summary_words import DANISH, GERMAN, LANGUAGES, SWEDISH, numbered
+from meetingnotes.core.summary_words import DANISH, GERMAN, LANGUAGES, LATER_HEADINGS, SWEDISH, numbered
 from meetingnotes.db.connection import connect
 from test_action_items import items
 from test_api import client_for
@@ -93,12 +94,14 @@ def test_the_person_who_recorded_is_named_in_each_language():
     assert [names.person(name) for name in ("Lena", "Jag", "Mig")] == ["Lena", "Jag", "Mig"]
 
 
-@pytest.mark.parametrize("words", LANGUAGES, ids=("en", "no", "sv", "da", "de"))
+@pytest.mark.parametrize("words", LANGUAGES, ids=("en", "no", "sv", "da", "de", "later"))
 def test_every_heading_of_a_language_is_known_as_what_it_is(words):
     for kind in ("action", "decision", "question", "topic", "other"):
         for name in words.listed(kind):
             assert section_kind(name) == (None if kind == "other" else kind), name
-    assert len(words.listed("months")) == 12 and len(words.listed("weekdays")) == 7
+    if words is not LATER_HEADINGS:
+        assert len(words.listed("months")) == 12 and len(words.listed("weekdays")) == 7
+        assert [f.name for f in fields(words) if not getattr(words, f.name)] in ([], ["ordinal_pattern"])
 
 
 def test_a_word_means_the_same_in_every_language_that_has_it():
@@ -274,7 +277,8 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
     add(4, "## Opgaver\n- Teste - Lene - fredag\n- Rydde - Lene - fredag\n")
     add_item(1, 4, "Teste", "manual", 0)
     # One section of each kind: what was deleted from the first stays away, and the ticked one is kept.
-    add(5, "## Next steps\n- Gone - me - Friday\n- Merket - me - Friday\n## Åtgärder\n- Ny - Lena - fredag\n")
+    earlier = "- Gone - me - Friday\n- Merket - Lena - not stated"
+    add(5, f"## Next steps\n{earlier}\n## Åtgärder\n- Ny - Lena - fredag\n")
     add_item(2, 5, "Merket", "summary", 1)
     # A ticked one from an earlier summary, that this one has too.
     add(6, "## Uppgifter\n- Testa - Lena - fredag\n")
@@ -333,6 +337,54 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
     conn.close()
 
 
+def test_an_older_meeting_gets_the_owners_and_deadlines_that_were_lost(tmp_path, monkeypatch):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(
+        conn, title="Sync", space="work", engine="claude_api", started_at="2026-12-03T12:00:00+00:00"
+    )
+    store.add_speaker(conn, meeting.id, "Lars")
+    body = (
+        "## Action items\n- Send it - Ola og Kari - uke 51\n- Lars - Call Berg - not stated\n"
+        "- Check it - in the test room - Kari - Friday\n- Pay it - Ola og Kari - Friday\n"
+        "- task - owner - deadline\n"
+    )
+    # What 0.3.1 made of it.
+    summary = store.add_summary(
+        conn, meeting.id, engine="e", model="m", template_id=None, body_markdown="## Summary\nNothing.\n"
+    )
+    conn.execute("UPDATE summaries SET body_markdown = ? WHERE id = ?", (body, summary.id))
+    conn.execute("UPDATE action_item_runs SET words = 1")
+    for position, (task, due, done, edited) in enumerate((
+        ("Send it", "uke 51", 1, 0), ("Lars", None, 0, 0),
+        ("Check it - in the test room - Kari - Friday", None, 0, 0), ("Pay all of it", "Friday", 0, 1),
+        ("task", "deadline", 0, 0),
+    )):
+        conn.execute(
+            "INSERT INTO action_items (meeting_id, position, task, due_text, done, edited, source,"
+            " summary_id, match_key, in_summary, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, 'summary', ?, ?, 1, 't', 't')",
+            (meeting.id, position, task, due, done, edited, summary.id,
+             "pay it" if edited else match_key(task)),
+        )
+    assert store.backfill_action_items(conn) == 1
+    columns = "task, owner, due_text, due_date, done, updated_at = 't'"
+    rows = [tuple(r) for r in conn.execute(f"SELECT {columns} FROM action_items ORDER BY position")]
+    assert rows == [
+        ("Send it", "Ola og Kari", "uke 51", "2026-12-18", 1, 0),
+        ("Call Berg", "Lars", None, None, 0, 0),
+        ("Check it - in the test room", "Kari", "Friday", "2026-12-04", 0, 0),
+        # Changed by the person, so it stays.
+        ("Pay all of it", None, "Friday", None, 0, 1),
+        # Nothing is taken away by itself.
+        ("task", None, "deadline", None, 0, 1),
+    ]
+    # Writing the summary again finds the same items, also the one that was changed.
+    store.add_summary(conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body)
+    tasks = [r[0] for r in conn.execute("SELECT task FROM action_items ORDER BY position")]
+    assert tasks == ["Send it", "Call Berg", "Check it - in the test room", "Pay all of it"]
+    conn.close()
+
+
 def test_a_section_stays_shown_until_its_items_are_in_the_list(tmp_path, monkeypatch):
     conn = connect(make_deps(tmp_path, monkeypatch).db_path)
     meeting = store.create_notes_meeting(
@@ -346,9 +398,9 @@ def test_a_section_stays_shown_until_its_items_are_in_the_list(tmp_path, monkeyp
     conn.execute("UPDATE action_item_runs SET words = 1")
     assert store.action_items_taken_from(conn, meeting.id) is None
     # Another summary than the one that was read is not this one's work.
-    assert not store.add_unread_action_items(conn, meeting.id, summary.id + 1, body)
-    assert store.add_unread_action_items(conn, meeting.id, summary.id, body)
-    assert not store.add_unread_action_items(conn, meeting.id, summary.id, body)
+    assert not store.reread_action_items(conn, meeting.id, summary.id + 1, body)
+    assert store.reread_action_items(conn, meeting.id, summary.id, body)
+    assert not store.reread_action_items(conn, meeting.id, summary.id, body)
     assert store.action_items_taken_from(conn, meeting.id) == summary.id
     assert len(items(conn, meeting.id)) == 1
     conn.close()

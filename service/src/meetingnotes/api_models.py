@@ -1895,8 +1895,9 @@ class ActionItem(BaseModel):
     owner: str | None = Field(
         description="As written, with a speaker's name in place of its label; null when not stated"
     )
+    owners: list[str] = Field(description="Everyone in owner, each alone: \"Kari og Ola\" is two")
     owner_is_participant: bool = Field(
-        default=False, description="The owner is someone named among the meeting's participants. Always sent"
+        default=False, description="The owners are named among the meeting's participants. Always sent"
     )
     due_text: str | None = Field(description="The deadline as written; null when not stated")
     due_date: date | None = Field(

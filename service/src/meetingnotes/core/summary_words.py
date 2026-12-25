@@ -7,7 +7,10 @@ word must not mean something else in another language here. To add a language:
 - add its words here and to LANGUAGES, with the next version. Summaries that were read with an earlier
   version are then looked through once more, for what it did not find;
 - the interface has the few words it needs in missingSections (features/settings/MeetingTypesSettings.tsx)
-  and in LABEL and UNNAMED (lib/actionItems.ts)."""
+  and in UNNAMED (lib/actionItems.ts).
+
+A heading for a language that is here already goes in LATER_HEADINGS, or in a new one like it when that
+version has been released."""
 
 from dataclasses import dataclass
 
@@ -17,53 +20,66 @@ class Words:
     """Lists are written with | between the words, in lower case. A field that ends in _pattern is a
     regular expression."""
 
-    # Which version of these words the language came with (see VERSION).
+    # Which version these words came with (see VERSION).
     version: int
     # Section names.
-    action: str
-    decision: str
-    question: str
-    topic: str
-    other: str
+    action: str = ""
+    decision: str = ""
+    question: str = ""
+    topic: str = ""
+    other: str = ""
     # "(Owner: Kari, Deadline: Friday)" and the columns of a table.
-    owner_label: str
-    due_label: str
-    task_column: str
-    owner_column: str
-    due_column: str
+    owner_label: str = ""
+    due_label: str = ""
+    task_column: str = ""
+    owner_column: str = ""
+    due_column: str = ""
     # What stands in place of an owner or a deadline that nobody gave.
-    missing: str
+    missing: str = ""
     # "No action items were agreed": the first word, and those that may follow it.
-    none: str
-    none_rest: str
+    none: str = ""
+    none_rest: str = ""
     # Words that make an owner unsure.
-    unsure_pattern: str
+    unsure_pattern: str = ""
+    # Between two owners, and a group of people as the owner.
+    and_pattern: str = ""
+    team_pattern: str = ""
+    # After a name it says whose something is: "Kari sitt kontor" is not something Kari does.
+    whose_pattern: str = ""
+    # After "me" and "Speaker 1": "I will send it".
+    will_pattern: str = ""
     # Group labels that are nobody: "Other", and the first word of a time or a reason.
-    group: str
-    not_owner_pattern: str
+    group: str = ""
+    not_owner_pattern: str = ""
     # Who a transcript line starts with: the person who recorded, "others" or "Speaker 1". What is a first
     # name too, such as "Jag", only means the person who recorded in small letters.
-    me_pattern: str
-    speaker_pattern: str
+    me_pattern: str = ""
+    speaker_pattern: str = ""
     # January to December, and Monday to Sunday, with the short forms of each after a space.
-    months: str
-    weekdays: str
+    months: str = ""
+    weekdays: str = ""
     # Before a deadline: "by Friday".
-    before: str
-    ordinal_pattern: str
+    before: str = ""
+    ordinal_pattern: str = ""
     # "next Friday" may be either Friday; "this Friday" and "the coming Friday" are the first one.
-    next_pattern: str
-    this_pattern: str
-    today: str
-    tomorrow: str
-    day_after_tomorrow: str
-    within: str
-    numbers: str
-    day_unit: str
-    week_unit: str
-    next_week_pattern: str
-    this_week_pattern: str
-    end_of_month_pattern: str
+    next_pattern: str = ""
+    this_pattern: str = ""
+    today: str = ""
+    tomorrow: str = ""
+    day_after_tomorrow: str = ""
+    within: str = ""
+    numbers: str = ""
+    day_unit: str = ""
+    week_unit: str = ""
+    # "week 2", and the part of a day after a day: "Monday morning", "Friday at 12".
+    week_number_pattern: str = ""
+    time_pattern: str = ""
+    next_week_pattern: str = ""
+    this_week_pattern: str = ""
+    end_of_month_pattern: str = ""
+    # Before the name of a month: "end of January".
+    end_of_pattern: str = ""
+    before_christmas_pattern: str = ""
 
     def listed(self, field: str) -> tuple[str, ...]:
         words = (" ".join(word.split()) for word in getattr(self, field).split("|"))
@@ -89,6 +105,10 @@ ENGLISH = Words(
     none_rest="""action items | action item | actions | tasks | follow-ups | follow-up | next steps |
         were agreed | agreed | stated | mentioned | identified | was | were""",
     unsure_pattern="probably|maybe|possibly|likely|unclear|unsure|suggested|tbd|not|or",
+    and_pattern="and",
+    team_pattern=r"every(?:one|body)|all(?: of us)?|(?:the )?(?:\w+ )?(?:team|group|department)",
+    whose_pattern="is|was",
+    will_pattern="will|shall|should|must|to|can|is to|needs? to|has to|have to|(?:is|am) going to",
     group="""other | others | general | misc | miscellaneous | various | rest | everything else | all |
         everyone | team""",
     not_owner_pattern="before|after|by|until|from|for|when|during|this|next",
@@ -98,20 +118,28 @@ ENGLISH = Words(
         september sep sept | october oct | november nov | december dec""",
     weekdays="""monday mon | tuesday tue tues | wednesday wed | thursday thu thur thurs | friday fri |
         saturday sat | sunday sun""",
-    before="by | before | on | due | until | till | no later than | the",
+    before="by | before | on | due | until | till | no later than | during | the",
     ordinal_pattern="st|nd|rd|th",
     next_pattern="next",
     this_pattern="this|coming",
-    today="today",
+    today="""today | tonight | end of day | end of the day | eod | this morning | this afternoon |
+        this evening""",
     tomorrow="tomorrow",
     day_after_tomorrow="the day after tomorrow",
     within="in | within",
     numbers="a one | two | three | four",
     day_unit="day | days",
     week_unit="week | weeks",
+    week_number_pattern="week",
+    time_pattern=(
+        r"(?:at |by )?(?:noon|\d{1,2}:\d{2}|\d{1,2}(?:[:.]\d{2})? ?[ap]m)|at \d{1,2}|night|"
+        r"(?:in the )?(?:morning|afternoon|evening)|(?:before |after )?lunch"
+    ),
     next_week_pattern=r"(?:(?:the\s+)?end of\s+)?next week",
-    this_week_pattern=r"this week|(?:the\s+)?end of (?:the |this )?week|the weekend",
+    this_week_pattern=r"this week|(?:the\s+)?end of (?:the |this )?week|the weekend|week",
     end_of_month_pattern=r"(?:the\s+)?end of (?:the |this )?month",
+    end_of_pattern=r"(?:the )?end of",
+    before_christmas_pattern="before (?:christmas|xmas)",
 )
 
 NORWEGIAN = Words(
@@ -133,6 +161,12 @@ NORWEGIAN = Words(
     none_rest="""tiltak | aksjonspunkter | oppgaver | handlingspunkter | oppfølgingspunkter | gjøremål |
         ble avtalt | avtalt | nevnt | oppgitt | identifisert | ble""",
     unsure_pattern=r"trolig|kanskje|muligens|antagelig|usikker|uklart|foresl\S*|ikke|eller",
+    and_pattern="og",
+    team_pattern=(
+        r"alle(?: sammen)?|(?:hele )?(?:\w+ )?\w*(?:team|teamet|teama|gruppen|gruppa|avdelingen|avdelinga)"
+    ),
+    whose_pattern=r"sin|sitt|sine|si|er|var",
+    will_pattern="skal|må|bør|vil|kan|tar|sender|skulle|får",
     group="annet | andre | generelt | diverse | øvrig | øvrige | resten | alle | felles | teamet",
     not_owner_pattern="før|etter|innen|til|fra|når|under|denne|neste",
     me_pattern="meg|jeg",
@@ -141,22 +175,29 @@ NORWEGIAN = Words(
         november | desember des""",
     weekdays="""mandag man | tirsdag tir | onsdag ons | torsdag tor tors | fredag fre | lørdag lør |
         søndag søn""",
-    before="innen | før | på | til | senest | seinast | den",
+    before="innen | før | på | til | senest | seinast | i løpet av | den",
     ordinal_pattern="",
     next_pattern="neste",
     this_pattern="denne|kommende|førstkommende",
-    today="i dag | idag",
+    today="i dag | idag | dagen | i kveld | i formiddag | i ettermiddag",
     tomorrow="i morgen | imorgen",
     day_after_tomorrow="i overmorgen | overmorgen",
     within="om",
     numbers="en ett ei | to | tre | fire",
     day_unit="dag | dager",
     week_unit="uke | uker",
+    week_number_pattern="uke|veke",
+    time_pattern=(
+        r"(?:kl\.?|klokken|klokka) ?\d{1,2}(?:[:.]\d{2})?|\d{1,2}:\d{2}|tidlig|sent|morgen|formiddag|"
+        r"ettermiddag|kveld|(?:på |om )?(?:morgenen|formiddagen|ettermiddagen|kvelden)|(?:før |etter )?lunsj"
+    ),
     next_week_pattern=r"(?:slutten av\s+)?neste (?:uke|veke)",
     this_week_pattern=(
-        r"denne (?:uka|uken|veka)|slutten av (?:uka|uken|denne uka|denne uken)|helgen|ukeslutt"
+        r"denne (?:uka|uken|veka)|slutten av (?:uka|uken|denne uka|denne uken)|helgen|ukeslutt|uka|uken|veka"
     ),
     end_of_month_pattern=r"slutten av (?:måneden|denne måneden)|månedsslutt|utgangen av måneden",
+    end_of_pattern="slutten av|utgangen av",
+    before_christmas_pattern="(?:før|innen) jul(?:en|a)?",
 )
 
 SWEDISH = Words(
@@ -189,6 +230,10 @@ SWEDISH = Words(
         r"kanske|möjligen|möjligtvis|troligen|troligtvis|förmodligen|antagligen|oklart|oklar|osäkert|osäker|"
         r"föresl\S*|inte|eller"
     ),
+    and_pattern="och",
+    team_pattern=r"alla|(?:hela )?(?:\w+ )?\w*(?:team|teamet|gruppen|avdelningen)",
+    whose_pattern="är|var",
+    will_pattern="ska|skall|måste|bör|vill|kan|tar|skickar|får",
     group="""övrigt | övriga | annat | andra | allmänt | diverse | blandat | alla | resten | gemensamt |
         teamet | gruppen""",
     # "Till" is a first name too, so it only counts before a word in small letters or a number.
@@ -198,24 +243,31 @@ SWEDISH = Words(
     months="""januari | februari | mars | april | maj | juni | juli | augusti | september | oktober okt |
         november | december""",
     weekdays="måndag mån | tisdag tis | onsdag ons | torsdag tors | fredag fre | lördag lör | söndag sön",
-    before="senast | innan | före | till | på | den | fram till",
+    before="senast | innan | före | till | på | den | fram till | under",
     ordinal_pattern=":e|:a",
     next_pattern="nästa",
     this_pattern="denna|kommande",
-    today="i dag | idag",
+    today="i dag | idag | dagen | i kväll | ikväll | i eftermiddag | i förmiddag",
     tomorrow="i morgon | imorgon",
     day_after_tomorrow="i övermorgon | övermorgon",
     within="om | inom",
     numbers="en ett | två | tre | fyra",
     day_unit="dag | dagar",
     week_unit="vecka | veckor",
+    week_number_pattern="vecka|v\\.",
+    time_pattern=(
+        r"(?:kl\.?|klockan) ?\d{1,2}(?:[:.]\d{2})?|\d{1,2}:\d{2}|morgon|förmiddag|eftermiddag|kväll|"
+        r"(?:på )?(?:morgonen|förmiddagen|eftermiddagen|kvällen)|(?:före |efter )?lunch"
+    ),
     next_week_pattern=r"(?:i\s+)?(?:slutet av\s+|slutet på\s+)?nästa vecka",
     # Of "den här veckan", "den" is taken off as a word before the deadline.
     this_week_pattern=(
         r"denna vecka|här veckan|i veckan|(?:i\s+)?slutet (?:av|på) (?:veckan|denna vecka)|"
-        r"(?:i\s+)?helgen|veckans slut|veckoslutet"
+        r"(?:i\s+)?helgen|veckans slut|veckoslutet|veckan"
     ),
     end_of_month_pattern=r"(?:i\s+)?slutet (?:av|på) (?:månaden|denna månad)|månadens slut",
+    end_of_pattern="slutet (?:av|på)",
+    before_christmas_pattern="(?:före|innan) jul(?:en)?",
 )
 
 DANISH = Words(
@@ -245,6 +297,10 @@ DANISH = Words(
         r"måske|muligvis|formentlig|formodentlig|sandsynligvis|antageligt|uklart|usikkert|usikker|foresl\S*|"
         r"ikke|eller"
     ),
+    and_pattern="og",
+    team_pattern=r"alle|(?:hele )?(?:\w+ )?\w*(?:team|teamet|gruppen|afdelingen)",
+    whose_pattern="sin|sit|sine|er|var",
+    will_pattern="skal|må|bør|vil|kan|tager|sender|skulle|får",
     group="""andet | andre | øvrigt | øvrige | generelt | diverse | alle | resten | fælles | teamet |
         gruppen""",
     not_owner_pattern="før|efter|inden|til|fra|når|under|denne|næste",
@@ -253,23 +309,30 @@ DANISH = Words(
     months="""januar | februar | marts | april | maj | juni | juli | august | september | oktober okt |
         november | december""",
     weekdays="mandag man | tirsdag tirs | onsdag ons | torsdag tors | fredag fre | lørdag lør | søndag søn",
-    before="inden | senest | før | til | på | den",
+    before="inden | senest | før | til | på | den | i løbet af",
     ordinal_pattern="",
     next_pattern="næste",
     this_pattern="denne|kommende|førstkommende",
-    today="i dag | idag",
+    today="i dag | idag | dagen | i aften | i eftermiddag | i formiddag",
     tomorrow="i morgen | imorgen",
     day_after_tomorrow="i overmorgen | overmorgen",
     within="om | inden for",
     numbers="en et | to | tre | fire",
     day_unit="dag | dage",
     week_unit="uge | uger",
+    week_number_pattern="uge",
+    time_pattern=(
+        r"(?:kl\.?|klokken) ?\d{1,2}(?:[:.]\d{2})?|\d{1,2}:\d{2}|morgen|formiddag|eftermiddag|aften|"
+        r"(?:om )?(?:morgenen|formiddagen|eftermiddagen|aftenen)|(?:før |efter )?frokost"
+    ),
     next_week_pattern=r"(?:i\s+)?(?:slutningen af\s+|udgangen af\s+)?næste uge",
     this_week_pattern=(
         r"(?:i\s+)?denne uge|i ugen|(?:i\s+)?(?:slutningen|udgangen) af (?:ugen|denne uge)|ugens udgang|"
-        r"(?:i\s+)?weekenden"
+        r"(?:i\s+)?weekenden|ugen"
     ),
     end_of_month_pattern=r"(?:i\s+)?(?:slutningen|udgangen) af (?:måneden|denne måned)|månedens udgang",
+    end_of_pattern="(?:slutningen|udgangen) af",
+    before_christmas_pattern="(?:før|inden) jul(?:en)?",
 )
 
 GERMAN = Words(
@@ -305,6 +368,10 @@ GERMAN = Words(
         "vermutlich|vielleicht|möglicherweise|wahrscheinlich|eventuell|evtl|unklar|unsicher|vorgeschlagen|"
         "nicht|oder"
     ),
+    and_pattern="und",
+    team_pattern=r"alle|(?:das |unser )?(?:ganze )?(?:\w+ )?[\w-]*(?:team|gruppe|abteilung)",
+    whose_pattern="ist|war",
+    will_pattern="soll|sollte|wird|werde|muss|müsste|kann|darf|will",
     group="""andere | anderes | sonstige | sonstiges | weitere | weiteres | allgemein | allgemeines |
         verschiedenes | übrige | übriges | rest | alle | gemeinsam | team | das team""",
     not_owner_pattern="vor|nach|bis|für|wenn|während|diese[nrs]?|nächste[nrs]?|kommende[nrs]?",
@@ -313,11 +380,11 @@ GERMAN = Words(
     months="""januar jänner | februar | märz mrz | april | mai | juni | juli | august | september |
         oktober okt | november | dezember dez""",
     weekdays="montag | dienstag | mittwoch | donnerstag | freitag | samstag sonnabend | sonntag",
-    before="bis | zum | am | vor | spätestens | den | dem",
+    before="bis | zum | am | vor | spätestens | den | dem | im laufe",
     ordinal_pattern="",
     next_pattern="nächste[nrs]?",
     this_pattern="diese[nrs]?|kommende[nrs]?",
-    today="heute",
+    today="heute | des tages",
     # In Norwegian and Danish "morgen" alone is the morning, and a deadline is not written so.
     tomorrow="morgen",
     day_after_tomorrow="übermorgen",
@@ -325,12 +392,27 @@ GERMAN = Words(
     numbers="ein eine einem einer | zwei | drei | vier",
     day_unit="tag | tage | tagen",
     week_unit="woche | wochen",
+    week_number_pattern="kw|kalenderwoche|woche",
+    time_pattern=(
+        r"(?:um )?\d{1,2}(?:[:.]\d{2})? uhr|\d{1,2}:\d{2}|früh|morgen|vormittag|mittag|nachmittag|abend"
+    ),
     next_week_pattern=r"(?:ende\s+|in\s+)?(?:der\s+)?(?:nächste|kommende)[rn]? woche",
-    this_week_pattern=r"(?:in\s+)?dieser? woche|ende (?:der|dieser) woche|wochenende",
+    this_week_pattern=r"(?:in\s+)?dieser? woche|ende (?:der|dieser) woche|wochenende|der woche",
     end_of_month_pattern=r"ende (?:des|dieses|diesen) monats|monatsende",
+    end_of_pattern="ende(?: des)?",
+    before_christmas_pattern="vor weihnachten",
 )
 
-LANGUAGES = (ENGLISH, NORWEGIAN, SWEDISH, DANISH, GERMAN)
+# Headings that came after their language. They have a version of their own, since what an earlier version
+# found depends on the words it had.
+LATER_HEADINGS = Words(
+    version=3,
+    action="handlingspunkt | handlingsliste | neste skritt | aksjonspunkt",
+    decision="""key decisions | decision | decisions taken | avgjerder | beslutninger tatt |
+        viktige beslutninger | vedtatte beslutninger""",
+)
+
+LANGUAGES = (ENGLISH, NORWEGIAN, SWEDISH, DANISH, GERMAN, LATER_HEADINGS)
 VERSION = max(words.version for words in LANGUAGES)
 
 
