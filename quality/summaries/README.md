@@ -36,8 +36,8 @@ Write numbers the way the speech model does, "42 000" and not "førtito tusen".
 ## Run
 
 On GitHub: **Actions > Test summaries > Run workflow**, and choose the branch. It takes a few hours and costs
-nothing. The table is on the run's page, and the answers are in its files. A red job means that Ollama
-stopped: its meeting is left out of the numbers.
+nothing. The table is on the run's page, and the answers are in its files. A red job did not measure
+all its meetings, mostly because Ollama stopped. They are left out of the numbers, and the log says which.
 
 On your own PC, with [Ollama](https://ollama.com) running, in `quality/`:
 

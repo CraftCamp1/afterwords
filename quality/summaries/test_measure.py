@@ -8,7 +8,7 @@ from meetingnotes.engines import EngineError
 from meetingnotes.engines.ollama import OllamaEngine
 
 import measure
-from measure import MEASURED, is_there, prepare_model, summarize
+from measure import MEASURED, is_the_models_fault, is_there, prepare_model, summarize
 from meetings import INVENTED, read
 
 BOOKING = read(INVENTED / "no-booking.json")
@@ -34,6 +34,21 @@ def test_a_meeting_goes_through_the_apps_own_steps():
     assert "Thursday 2026-12-17" in transcript
     assert "Lars: Det kan jeg gjøre. Jeg sender dem en e-post i morgen." in transcript
     assert "Speaker 1" not in transcript
+
+
+def test_an_answer_the_model_spoiled_is_told_from_ollama_stopping():
+    def engine(**reply):
+        client = httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(**reply)))
+        return OllamaEngine("http://127.0.0.1:11434", MEASURED, client=client)
+
+    def fault(**reply):
+        with pytest.raises(EngineError) as raised:
+            engine(**reply).complete("system", "user")
+        return is_the_models_fault(raised.value)
+
+    assert fault(status_code=200, json={"message": {"content": ""}})
+    assert fault(status_code=200, json={"message": {"content": "- a"}, "done_reason": "length"})
+    assert not fault(status_code=500, json={"error": "unexpected EOF"})
 
 
 def test_the_model_gets_a_fixed_seed_under_a_name_of_its_own():
@@ -80,6 +95,8 @@ def test_a_meeting_where_ollama_stops_is_left_out(monkeypatch, tmp_path):
     monkeypatch.setattr(measure, "prepare_model", lambda *_: "abc")
     monkeypatch.setattr(measure, "summarize", written)
     monkeypatch.setattr("sys.argv", ["measure.py", "--name", "a", "no-booking", "en-office", "en-release"])
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "no-booking.json").write_text("{}", encoding="utf-8")
     with pytest.raises(SystemExit, match="no-booking: unexpected EOF"):
         measure.main()
     names = {path.name for path in (tmp_path / "a").iterdir()}

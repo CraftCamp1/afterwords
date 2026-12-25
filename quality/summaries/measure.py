@@ -18,7 +18,7 @@ import httpx
 from meetingnotes import pipeline, store
 from meetingnotes.config import Settings
 from meetingnotes.core.summarize import SummarizeError
-from meetingnotes.engines import EngineError
+from meetingnotes.engines import AnswerCutOff, EngineError
 from meetingnotes.engines.catalog import RECOMMENDED_OLLAMA
 from meetingnotes.engines.ollama import OllamaEngine
 
@@ -63,6 +63,11 @@ def summarize(meeting: Meeting, engine: OllamaEngine, settings: Settings) -> tup
         finally:
             conn.close()
     return body, {"seconds": seconds, "answers": used[0], "tokens_in": used[1], "tokens_out": used[2]}
+
+
+def is_the_models_fault(exc: Exception) -> bool:
+    """Whether there is no summary because of what the model wrote: far too much, or nothing."""
+    return isinstance(exc, SummarizeError | AnswerCutOff) or "empty answer" in str(exc)
 
 
 def is_there(out: Path, name: str, how: dict) -> bool:
@@ -115,14 +120,15 @@ def main() -> None:
         try:
             body, spent = summarize(found[name], engine, settings)
             facts = how | {"spent": spent}
-        except SummarizeError as exc:
+        except (EngineError, SummarizeError) as exc:
+            if not is_the_models_fault(exc):
+                # Ollama itself stopped. That says nothing about the summary, so nothing is kept.
+                (out / f"{name}.json").unlink(missing_ok=True)
+                stopped.append(f"{name}: {exc}")
+                print(stopped[-1], flush=True)
+                continue
             # The app would have no summary either, so it counts as one that misses everything.
             body, facts = "", how | {"error": str(exc)}
-        except EngineError as exc:
-            # Ollama itself stopped. That says nothing about the summary, so nothing is kept.
-            stopped.append(f"{name}: {exc}")
-            print(stopped[-1], flush=True)
-            continue
         (out / f"{name}.json").write_text(json.dumps(facts, indent=1) + "\n", encoding="utf-8")
         if body:
             (out / f"{name}.md").write_text(body + "\n", encoding="utf-8")
