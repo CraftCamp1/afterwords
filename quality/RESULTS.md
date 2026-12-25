@@ -33,31 +33,34 @@ English summary. The two English ones and the one that mixes Norwegian and Engli
 never a wrong one. Of the 17 deadlines missing in the first run, the model had written 11 where they belong
 ("before Christmas", "tonight", "week 2"), and 6 inside the task with "not stated" after it. Of the 9 missing
 owners, 4 were two people who share a task, 4 stood first in the line, and one the model did not know. In Redo
-the model also gave one task to the wrong person, and two deadlines in the wrong year: 2026-01-08 for a meeting in
-December 2026.
+the model also gave one task to the wrong person, and two deadlines in the wrong year: 2026-01-08 for a
+meeting in December 2026.
 
 **Redo summary loses the ticks (#222).** 28 of 34 ticked action items came back as new ones, because the model
 words them in another way each time.
 
-**Long meetings are thin.** In the AMI meetings a quarter of the decisions and a third of the tasks that people
-noted are in the lists. How much of the rest the text says was not read by hand. Many of AMI's decisions are facts from the start of the project, such as the price, so read these
-numbers against another run and not as a mark. In one meeting the model found no action items and wrote that in a
-sentence, which the app shows as an action item (#246).
+**Long meetings are thin.** In the AMI meetings a quarter of the decisions and a third of the tasks that
+people noted are in the lists. How much of the rest the text says was not read by hand. Many of AMI's
+decisions are facts from the start of the project, such as the price, so read these numbers against another
+run and not as a mark. In one meeting the model found no action items and wrote that in a sentence, which the
+app shows as an action item (#246).
 
 **Tasks are also listed as decisions.** That is most of "in the other list". Nearly all of them are in the
 right list too.
 
-**Not seen here:** what #217 mended, German, Swedish and Danish headings, because the model wrote those summaries
-in English. The code before it reads these answers the same.
+**Not seen here:** what #217 mended, German, Swedish and Danish headings, because the model wrote those
+summaries in English. The code before it reads these answers the same.
 
-**How sure it is.** The same code and the same seed gave other words in 5 of the 9 meetings in another run, since
-GitHub's machines differ, and one more or fewer found in most rows. Every item of two runs was read by hand. In the
-first the count was wrong for 6 of 160 items of the invented meetings and 6 of 32 of AMI, and the patterns were
-mended. In the answers that were new in the next run it was wrong for 1 of 85 and 5 of 30, mended too. A review
-then found one decision in the wrong year that had counted as right. So trust the invented meetings more.
+**How sure it is.** The same code and the same seed gave other words in 5 of the 9 meetings in another run,
+since GitHub's machines differ, and one more or fewer found in most rows. Every item of two runs was read by
+hand. In the first the count was wrong for 6 of 160 items of the invented meetings and 6 of 32 of AMI, and the
+patterns were mended. In the answers that were new in the next run it was wrong for 1 of 85 and 5 of 30,
+mended too. A review then found one decision in the wrong year that had counted as right. So trust the
+invented meetings more.
 
-**Temperature 0 was tried first**, to get the same answer each time. One long meeting then ended without a summary
-("did not shorten the text"), with answers of 3,700 tokens. With the model's own temperature it went well.
+**Temperature 0 was tried first**, to get the same answer each time. One long meeting then ended without a
+summary ("did not shorten the text"), with answers of 3,700 tokens. With the model's own temperature it went
+well.
 
 ## 2026-12-24, the call in the microphone
 

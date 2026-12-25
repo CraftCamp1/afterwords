@@ -72,7 +72,11 @@ def test_wrong_owner_and_deadline():
     [
         ("Fornye sertifikatet - Lars - neste uke", IN_PLACE, IN_PLACE),
         ("Fornye sertifikatet – ansvarlig: Lars – frist: 2026-12-22", IN_PLACE, IN_PLACE),
-        ("Lars - Fornye sertifikatet på testserveren neste uke, før det går ut - ikke oppgitt", ELSEWHERE, ELSEWHERE),
+        (
+            "Lars - Fornye sertifikatet på testserveren neste uke, før det går ut - ikke oppgitt",
+            ELSEWHERE,
+            ELSEWHERE,
+        ),
         ("Lars skal fornye sertifikatet neste uke", ELSEWHERE, ELSEWHERE),
         ("Fornye sertifikatet - ikke oppgitt - ikke oppgitt", MISSING, MISSING),
         ("Tor - Fornye sertifikatet på testserveren, før det går ut - ikke oppgitt", WRONG, MISSING),
