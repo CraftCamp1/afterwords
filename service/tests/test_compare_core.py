@@ -236,8 +236,8 @@ def test_the_room_for_the_answer_follows_the_notes():
                                      input_limit)
 
     big = takes(1_000_000)
-    assert request(100, big).room == compare.MIN_ANSWER_ROOM
-    assert request(3_000, big).room == 3_000
+    assert request(100, big).room == compare.ANSWER_ROOM
+    assert request(5_000, big).room == 5_000
     assert request(30_000, big, SEGMENTS).room == 30_000
 
     def context(tokens):
@@ -250,9 +250,27 @@ def test_the_room_for_the_answer_follows_the_notes():
     alone = request(9_000, context(fits - 1), SEGMENTS)
     assert alone.room == 9_000 and not alone.transcript_used
     # Longer ones are still tried with less room than they may need, and then refused.
-    assert request(15_000, context(15_000), SEGMENTS).room == compare.ENOUGH_ANSWER_ROOM
+    assert request(15_000, context(15_000), SEGMENTS).room == compare.ANSWER_ROOM
     with pytest.raises(CompareError, match="choose an engine that can read more"):
         request(20_000, context(15_000), SEGMENTS)
+
+
+def test_short_notes_get_the_usual_room_before_the_transcript_does():
+    """On Ollama's standard context a transcript can fit with half the room, and the answer be cut off."""
+    notes = compare.label_notes("x" * 2_000, [(4, "A", "y" * 2_000)])
+    template = "t" * 2_000
+
+    def takes_8192(room):
+        return (8192 - 512 - room) * 3
+
+    alone = compare.build_request(template, notes, [], takes_8192)
+    left = takes_8192(compare.ANSWER_ROOM) - len(alone.system) - len(alone.user)
+    segments = [Segment(0, 500, "z" * (left + 100), "mic", id=11)]
+    request = compare.build_request(template, notes, segments, takes_8192)
+    assert (request.transcript_used, request.room) == (False, compare.ANSWER_ROOM)
+    # Notes that only fit with less room are compared with less.
+    longer = compare.build_request(template + "t" * (left + 1), notes, segments, takes_8192)
+    assert (longer.transcript_used, longer.room) == (False, compare.MIN_ANSWER_ROOM)
 
 
 def test_material_cannot_close_or_open_a_block_of_the_request():

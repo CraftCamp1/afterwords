@@ -29,12 +29,15 @@ from meetingnotes.engines.httpcall import (
     status_text,
     wants_completion_tokens,
 )
-from meetingnotes.engines.ollama import MIN_NUM_CTX, input_chars, is_loopback_host
+from meetingnotes.engines.ollama import MIN_NUM_CTX, input_chars, is_loopback_host, tokens_left
 
 log = logging.getLogger(__name__)
 
 # Hosts whose models refuse max_tokens and want max_completion_tokens, learnt from a 400 this run.
 COMPLETION_TOKEN_HOSTS: set[str] = set()
+# How a service refuses a limit over what the model writes, the credit left or the tokens per minute.
+# OpenRouter has no provider (404) when none writes that much.
+REFUSES_THE_LIMIT = (400, 402, 404, 413, 422, 429)
 
 
 @dataclass(frozen=True)
@@ -123,19 +126,25 @@ class OpenAICompatibleEngine:
         if self._key is None and not self.is_local:
             raise EngineError(f"No API key is set for {self.provider}. Add it in settings.")
         size = len(system) + len(user)
-        limit = self.input_limit(room if max_output_tokens is None else max_output_tokens)
-        if size > limit:
-            raise EngineError(f"Input is {size} chars, over this engine's limit of {limit}")
+        fits = self.input_limit(room if max_output_tokens is None else max_output_tokens)
+        if size > fits:
+            raise EngineError(f"Input is {size} chars, over this engine's limit of {fits}")
         body: dict = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "stream": False,
         }
+        limit = max_output_tokens
+        if limit is None and room is not None:
+            # Named, since some services stop at about 1,000 tokens when no limit is given.
+            limit = tokens_left(self.context_tokens, size)
         started = time.monotonic()
-        response = self._ask(body, max_output_tokens)
-        if room is not None and max_output_tokens is None and self._stopped_before(room, response):
-            log.info("%s stopped before %d tokens; asking once more for that many", self.host, room)
+        response = self._ask(body, limit)
+        if room is not None and limit != room and response.status_code in REFUSES_THE_LIMIT:
+            log.info("%s refused with HTTP %d; retrying once with less", self.host, response.status_code)
             response = self._ask(body, room)
+        self._check_status(response)
+        report_usage(self.on_usage, lambda: self._usage(response))
         text = self._parse(response)
         log.info(
             "openai-compatible call to %s done: %d chars in, %d chars out, %.1f s",
@@ -154,22 +163,7 @@ class OpenAICompatibleEngine:
             COMPLETION_TOKEN_HOSTS.add(self.host)
             body["max_completion_tokens"] = body.pop("max_tokens")
             response = self._post(headers, body)
-        self._check_status(response)
-        report_usage(self.on_usage, lambda: self._usage(response))
         return response
-
-    def _stopped_before(self, room: int, response: httpx.Response) -> bool:
-        """Some services give a short answer unless they are asked for more. A server on this PC stops when
-        its context is full, so asking again would only take as long once more."""
-        try:
-            self._parse(response)
-        except AnswerCutOff:
-            used = self._usage(response).output_tokens
-            return not self.is_local and used is not None and used < room
-        except EngineError:
-            # The caller reads it again and says what is wrong.
-            pass
-        return False
 
     def models(self) -> list[ModelChoice]:
         """The models the service offers this key, as it lists them. Sends the key and nothing else."""

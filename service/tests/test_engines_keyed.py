@@ -191,6 +191,60 @@ def test_openai_without_a_model_fails_before_sending():
         openai(lambda r: pytest.fail("sent"), model=" ").complete("s", "u")
 
 
+def refuses_over(most, status, bodies):
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        if (bodies[-1].get("max_tokens") or bodies[-1]["max_completion_tokens"]) > most:
+            return httpx.Response(status, json={"error": {"message": "not that many"}})
+        return chat_reply("Whole")
+
+    return handler
+
+
+def test_openai_gives_an_answer_with_room_all_that_is_left_of_the_context():
+    bodies, told = [], []
+    engine = openai(refuses_over(32_768, 400, bodies), context_tokens=32_768)
+    engine.on_usage = told.append
+    assert engine.complete("s", "x" * 2999, room=2048) == "Whole"
+    assert [b["max_tokens"] for b in bodies] == [32_768 - 512 - 1000]
+    # Never less than the room.
+    engine.complete("s", "x" * (engine.input_limit(2048) - 1), room=2048)
+    assert bodies[-1]["max_tokens"] == 2048 and len(told) == 2
+
+
+@pytest.mark.parametrize("status", [400, 402, 404, 413, 422, 429])
+def test_openai_asks_for_the_room_alone_when_the_service_refuses_more(status):
+    """A refused request is not answered, so there is one answer to pay for."""
+    bodies, told = [], []
+    engine = openai(refuses_over(4096, status, bodies))
+    engine.on_usage = told.append
+    assert engine.complete("s", "u", room=4096) == "Whole"
+    # A 429 is tried again as it is first, since the minute may be over.
+    assert [b["max_tokens"] > 4096 for b in bodies] == [True] * (len(bodies) - 1) + [False]
+    assert bodies[-1]["max_tokens"] == 4096 and len(bodies) <= 3 and len(told) == 1
+
+
+@pytest.mark.parametrize(("status", "asked"), [(400, 2), (401, 1), (500, 1)])
+def test_openai_says_why_when_the_room_is_refused_too(status, asked):
+    bodies = []
+    with pytest.raises(EngineError, match=str(status)):
+        openai(refuses_over(0, status, bodies)).complete("s", "u", room=4096)
+    assert len(bodies) == asked
+
+
+def test_an_answer_that_was_cut_off_is_not_asked_for_again():
+    bodies = []
+    engine = openai(lambda r: bodies.append(r) or chat_reply("Half a", "length"))
+    with pytest.raises(AnswerCutOff):
+        engine.complete("s", "u", room=2048)
+    assert len(bodies) == 1
+
+
+def test_an_answer_cut_off_says_what_to_do():
+    with pytest.raises(AnswerCutOff, match="cut off. Choose a model or an engine with room"):
+        openai(lambda r: chat_reply("Half a", "length")).complete("s", "u", room=2048)
+
+
 def test_openai_input_limit_keeps_room_for_the_answer_and_refuses_more():
     engine = openai(lambda r: pytest.fail("sent"), context_tokens=8192)
     assert engine.input_limit() == (8192 - 2560) * 3
@@ -691,7 +745,8 @@ def test_redo_and_compare_run_with_the_openai_engine_like_the_others(deps, caplo
     assert store.latest_job(conn, meeting_id).state == "done"
     conn.close()
     assert asked == ["openai", "openai"]
-    assert all("max_tokens" not in body for body in bodies)
+    # The summary has no limit, and the comparison all that is left of the context.
+    assert "max_tokens" not in bodies[0] and bodies[1]["max_tokens"] > 20_000
     logged = "\n".join(r.getMessage() for r in caplog.records)
     assert KEY not in logged and OTHER not in logged and AUTHOR not in logged and SECRET_SUMMARY not in logged
 
@@ -1008,62 +1063,6 @@ def test_a_new_recording_fixes_the_destination_of_its_job(deps):
     assert job.destination == "https://api.anthropic.com:443"
 
 
-# Room for the answer
-
-
-def limited(bodies, *, own_limit, needs=3000, counts=True):
-    """A service that gives own_limit tokens unless it is asked for more, and a model that needs more."""
-
-    def handler(request):
-        body = json.loads(request.content)
-        bodies.append(body)
-        limit = body.get("max_tokens", own_limit)
-        cut = needs > limit
-        answer = chat_reply("Half a" if cut else "Whole", "length" if cut else "stop").json()
-        return httpx.Response(
-            200, json={**answer, "usage": {"prompt_tokens": 5, "completion_tokens": min(needs, limit)}}
-            if counts else answer,
-        )
-
-    return handler
-
-
-def test_openai_does_not_cap_an_answer_that_is_given_room():
-    bodies = []
-    assert openai(limited(bodies, own_limit=100_000)).complete("s", "u", room=2048) == "Whole"
-    assert len(bodies) == 1 and "max_tokens" not in bodies[0]
-
-
-def test_openai_asks_once_more_when_the_service_stops_before_the_room():
-    bodies, used = [], []
-    engine = openai(limited(bodies, own_limit=1024))
-    engine.on_usage = used.append
-    assert engine.complete("s", "u", room=4096) == "Whole"
-    assert [body.get("max_tokens") for body in bodies] == [None, 4096]
-    # Both answers are paid for.
-    assert [u.output_tokens for u in used] == [1024, 3000]
-
-
-@pytest.mark.parametrize(
-    ("url", "own_limit", "options", "counts"),
-    [
-        # The model had the room and needed more.
-        (HOSTED, 2048, {"room": 2048}, True),
-        # A server on this PC stops when its context is full.
-        (LOCAL, 1024, {"room": 2048}, True),
-        (HOSTED, 1024, {"room": 2048}, False),
-        (HOSTED, 1024, {}, True),
-        (HOSTED, 1024, {"room": 2048, "max_output_tokens": 500}, True),
-    ],
-)
-def test_openai_does_not_ask_twice_for_nothing(url, own_limit, options, counts):
-    bodies = []
-    engine = openai(limited(bodies, own_limit=own_limit, counts=counts), url=url)
-    with pytest.raises(AnswerCutOff, match="Choose a model or an engine with room"):
-        engine.complete("s", "u", **options)
-    assert len(bodies) == 1
-
-
 # max_tokens or max_completion_tokens
 
 
@@ -1099,6 +1098,13 @@ def test_a_service_that_wants_max_completion_tokens_gets_it_and_it_is_remembered
     assert len(bodies) == 1 and bodies[0]["max_completion_tokens"] == 100
     assert openai(handler, url=LOCAL).complete("s", "u", max_output_tokens=100) == "Done"
     assert "max_tokens" in bodies[1]
+
+
+def test_less_is_asked_for_in_the_word_the_service_wants(completion_hosts):
+    completion_hosts.add("llm.example.test")
+    bodies = []
+    assert openai(refuses_over(16_384, 400, bodies)).complete("s", "u", room=9000) == "Whole"
+    assert [b["max_completion_tokens"] for b in bodies] == [32_768 - 512 - 1, 9000]
 
 
 def test_another_400_is_not_retried_with_max_completion_tokens(completion_hosts):

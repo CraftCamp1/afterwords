@@ -1,1 +1,1 @@
-Comparing long notes, applying your choices to them, and long answers under Ask no longer stop with "cut off" when the model has the room. How long the answer can be now follows the length of the notes. When notes are too long for the engine, the message says what you can do.
+Comparing long notes, updating the combined notes with your choices, and long answers under Ask or Code no longer stop with "cut off" while the model still has room. When notes are too long for the engine, the message says what you can do.

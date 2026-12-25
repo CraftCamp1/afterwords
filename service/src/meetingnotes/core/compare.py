@@ -31,14 +31,16 @@ MAX_ITEMS = 200
 MAX_CLAIMS = 10
 MAX_REFS = 20
 RESULT_VERSION = 1
-# Tokens kept free for the answer: so many for each character it is written from, and at least the minimum.
-# A comparison says most of the notes twice, in its points and in the combined draft: an invented one of two
-# notes with 600 words each took 3,541. An update writes the draft once.
+# Tokens an answer needs for each character it is written from. A comparison says most of the notes twice, in
+# its points and in the combined draft: an invented one of two notes with 600 words each took 3,541. An update
+# writes the draft once.
 COMPARISON_TOKENS_PER_CHAR = 0.5
 UPDATE_TOKENS_PER_CHAR = 0.4
+# Kept free for any answer when the engine has it, and enough to try long notes, since many models say them in
+# fewer words.
+ANSWER_ROOM = 4096
+# The least, for short notes that would not fit otherwise.
 MIN_ANSWER_ROOM = 2048
-# With this much room long notes are tried and not refused, since many models say them in fewer words.
-ENOUGH_ANSWER_ROOM = 4096
 EDITED_SINCE_QUEUED = "The combined notes were edited after this run was started. Start a new comparison."
 
 # The parser depends on this, so it is added after the editable template and cannot be edited away.
@@ -143,16 +145,13 @@ def label_notes(own: str, others: Iterable[tuple[int, str, str]]) -> list[NoteIn
     return notes
 
 
-def _answer_room(chars: int, tokens_per_char: float) -> int:
-    return max(MIN_ANSWER_ROOM, ceil(tokens_per_char * chars))
-
-
-def _room_beside(what: str, size: int, wanted: int, input_limit: Callable[[int], int]) -> int:
-    """The tokens the engine has for the answer beside a request of size characters: those wanted, or
-    enough. CompareError when what was written is too long for that."""
+def _room_beside(what: str, size: int, needed: int, input_limit: Callable[[int], int]) -> int:
+    """The tokens the engine has for the answer beside a request of size characters: the usual room or those
+    needed, else what it can do with. CompareError when what was written is too long for that."""
+    wanted = max(needed, ANSWER_ROOM)
     if size <= input_limit(wanted):
         return wanted
-    room = min(wanted, ENOUGH_ANSWER_ROOM)
+    room = min(max(needed, MIN_ANSWER_ROOM), ANSWER_ROOM)
     limit = max(input_limit(room), 0)
     if size > limit:
         raise CompareError(
@@ -221,14 +220,15 @@ def build_request(
         raise CompareError("comparing needs at least two notes with text")
     system = system_prompt(template)
     transcript = transcript_lines(segments)
-    wanted = _answer_room(sum(len(n.text) for n in notes), COMPARISON_TOKENS_PER_CHAR)
+    needed = ceil(COMPARISON_TOKENS_PER_CHAR * sum(len(n.text) for n in notes))
+    room = max(needed, ANSWER_ROOM)
     if transcript:
         user = build_user_message(notes, transcript)
-        if len(system) + len(user) <= input_limit(wanted):
+        if len(system) + len(user) <= input_limit(room):
             ids = frozenset(s.id for s in segments if s.id is not None and s.text.strip())
-            return CompareRequest(system, user, tuple(notes), ids, wanted)
+            return CompareRequest(system, user, tuple(notes), ids, room)
     user = build_user_message(notes)
-    room = _room_beside("the notes", len(system) + len(user), wanted, input_limit)
+    room = _room_beside("the notes", len(system) + len(user), needed, input_limit)
     return CompareRequest(system, user, tuple(notes), frozenset(), room)
 
 
@@ -614,8 +614,8 @@ def build_choices_request(
     CompareError when it does not fit."""
     system = f"{template.rstrip()}\n\n{CHOICES_OUTPUT_FORMAT}"
     user = build_choices_message(draft, resolutions)
-    wanted = _answer_room(len(draft), UPDATE_TOKENS_PER_CHAR)
-    return system, user, _room_beside("the combined notes", len(system) + len(user), wanted, input_limit)
+    needed = ceil(UPDATE_TOKENS_PER_CHAR * len(draft))
+    return system, user, _room_beside("the combined notes", len(system) + len(user), needed, input_limit)
 
 
 _BLOCK_START = re.compile(r"\s*(?:#{1,6}\s|[-*+]\s|\d{1,9}[.)]\s|>|```|\|)")

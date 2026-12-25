@@ -1041,7 +1041,7 @@ def test_the_run_keeps_room_for_the_answer_and_drops_the_transcript_first(cdeps,
     jobqueue.compare_notes(conn, meeting_id)
     run_jobs(cdeps)
     room = engine.rooms[-1]
-    assert room == compare.MIN_ANSWER_ROOM and engine.output_tokens[-1] is None
+    assert room == compare.ANSWER_ROOM and engine.output_tokens[-1] is None
     system, user = engine.calls[-1]
     assert len(system) + len(user) <= engine.input_limit(room)
     assert json.loads(store.latest_comparison(conn, meeting_id).result_json)["transcript_used"] is True
@@ -1073,7 +1073,8 @@ def writes_it_all(system: str, user: str) -> str:
 
 @pytest.mark.parametrize("thinking", [0, 6_000])
 def test_long_notes_are_compared_when_the_service_has_the_room(cdeps, thinking):
-    """1,500 words each, and a model that can spend tokens on thinking before it writes."""
+    """1,500 words each, and a model that can spend tokens on thinking before it writes. The service stops
+    early unless it is asked for more, as some do."""
     bodies = []
 
     def answer(request):
@@ -1082,7 +1083,7 @@ def test_long_notes_are_compared_when_the_service_has_the_room(cdeps, thinking):
         system, user = (message["content"] for message in body["messages"])
         text = writes_it_all(system, user)
         needs, room = thinking + len(text) // 4, 32_768 - (len(system) + len(user)) // 4
-        cut = needs > min(room, body.get("max_tokens", room))
+        cut = needs > min(room, body.get("max_tokens", 1_024))
         choice = {"finish_reason": "length" if cut else "stop", "message": {"content": "" if cut else text}}
         return httpx.Response(200, json={"choices": [choice], "usage": {"completion_tokens": needs}})
 

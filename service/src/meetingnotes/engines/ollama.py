@@ -34,6 +34,11 @@ def input_chars(num_ctx: int, max_output_tokens: int | None = None) -> int:
     return max(num_ctx - reserved, 0) * CHARS_PER_TOKEN
 
 
+def tokens_left(num_ctx: int, size: int) -> int:
+    """What is left of the context for the answer to size characters, counted on the safe side."""
+    return num_ctx - TEMPLATE_TOKENS - ceil(size / CHARS_PER_TOKEN)
+
+
 def check_loopback_url(url: str) -> str:
     parts = urlsplit(url.strip())
     if parts.scheme not in ("http", "https"):
@@ -114,9 +119,8 @@ class OllamaEngine:
         if max_output_tokens is not None:
             options["num_predict"] = max_output_tokens
         elif room is not None:
-            # All that is left. Without it Ollama drops the start of the text when the context is full, and
-            # writes on.
-            options["num_predict"] = self.num_ctx - TEMPLATE_TOKENS - ceil(size / CHARS_PER_TOKEN)
+            # Without a limit Ollama drops the start of the text when the context is full, and writes on.
+            options["num_predict"] = tokens_left(self.num_ctx, size)
         body = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
