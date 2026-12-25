@@ -13606,7 +13606,7 @@
           "unchecked": {
             "type": "boolean",
             "title": "Unchecked",
-            "description": "In a long series: the engine has not compared it with every earlier decision"
+            "description": "In a long series: the engine has not compared it with every earlier decision, and there is no suggestion either"
           }
         },
         "type": "object",

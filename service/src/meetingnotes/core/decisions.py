@@ -1,10 +1,10 @@
 """Decisions as a meeting's text states them, and which earlier decision each may be about."""
 
 import re
-from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import zip_longest
+from os.path import commonprefix
 from typing import Literal
 
 from meetingnotes.core.action_items import is_none_line, match_key
@@ -36,8 +36,9 @@ class Suggestion:
 
 Judged = Literal["new", "same", "changed", "dropped"]
 MAX_JUDGED = 60
-# Words are compared by their start, so that an ending makes no difference.
-_WORD_START, _MIN_START = 5, 3
+# Words are the same with another ending: a start of so many letters in common, and little or nothing
+# after it unless the start is long.
+_WORD_START, _LONG_START, _ENDING = 3, 5, 3
 JUDGE_SYSTEM = """\
 You compare decisions from a new meeting with the decisions that stood before it.
 
@@ -84,34 +85,50 @@ def parse_judgement(reply: str, lines: int, standing: int) -> dict[int, tuple[Ju
 
 
 def _topics(text: str) -> set[str]:
-    """What the text is about: its words without the filler words, each by its start."""
-    return {word[:_WORD_START] for word in match_key(text).split() if word not in STOP_WORDS}
+    """What the text is about: its words without the filler words and the letters of "Anna's" and "don't"."""
+    words = match_key(text).split()
+    return {word for word in words if word not in STOP_WORDS and (len(word) > 1 or word.isdigit())}
 
 
-def _among(mine: set[str], theirs: Iterable[str]) -> set[str]:
-    """Those of their words that are also mine, with or without an ending: "pris" and "prisen"."""
-    starts = tuple(word for word in mine if len(word) >= _MIN_START)
+def _same_word(one: str, other: str) -> bool:
+    """Whether they are the same but for an ending: "pris" and "prisen", "møtet" and "møter". Rather yes than
+    no, since a line then waits. Numbers and words of one or two letters have no ending."""
+    if one == other:
+        return True
+    shared, shorter = len(commonprefix([one, other])), min(len(one), len(other))
+    if shared < _WORD_START or not (one.isalpha() and other.isalpha()):
+        return False
+    return shared >= _LONG_START or shared == shorter or max(len(one), len(other)) - shared <= _ENDING
 
-    def known(word: str) -> bool:
-        if word in mine or word.startswith(starts):
-            return True
-        return len(word) >= _MIN_START and any(start.startswith(word) for start in starts)
 
-    return {word for word in theirs if known(word)}
+def _by_word(bodies: Sequence[str]) -> dict[str, dict[str, set[int]]]:
+    """Which decisions hold each word, under the word's first letters."""
+    held: dict[str, dict[str, set[int]]] = {}
+    for index, body in enumerate(bodies):
+        for word in _topics(body):
+            held.setdefault(word[:_WORD_START], {}).setdefault(word, set()).add(index)
+    return held
+
+
+def _holding(word: str, held: dict[str, dict[str, set[int]]]) -> set[int]:
+    alike = held.get(word[:_WORD_START], {})
+    return {index for other, indexes in alike.items() if _same_word(word, other) for index in indexes}
 
 
 def most_likely(lines: Sequence[str], standing: Sequence[str], most: int) -> set[int]:
     """Which of the standing decisions, given oldest first, the lines are most likely about, at most so
     many: those that share the rarest words with a line, each line in turn, and then the newest."""
-    topics = [_topics(body) for body in standing]
-    held = Counter(topic for theirs in topics for topic in theirs)
+    held = _by_word(standing)
 
     def ranked(line: str) -> list[int]:
-        shared = _among(_topics(line), held)
-        scores = {i: sum(1 / held[t] for t in shared & theirs) for i, theirs in enumerate(topics)}
-        return sorted((i for i in scores if scores[i]), key=lambda i: (scores[i], i), reverse=True)
+        scores: dict[int, float] = {}
+        for word in _topics(line):
+            holding = _holding(word, held)
+            for index in holding:
+                scores[index] = scores.get(index, 0) + 1 / len(holding)
+        return sorted(scores, key=lambda index: (scores[index], index), reverse=True)
 
-    turns = [i for turn in zip_longest(*map(ranked, lines)) for i in turn if i is not None]
+    turns = [index for turn in zip_longest(*map(ranked, lines)) for index in turn if index is not None]
     newest_first = reversed(range(len(standing)))
     return set(list(dict.fromkeys([*turns, *newest_first]))[:most])
 
@@ -121,8 +138,9 @@ def about_none(lines: Sequence[str], bodies: Sequence[str]) -> set[int]:
     say what it is about, so it is not among them."""
     if not bodies:
         return set(range(len(lines)))
-    held = set[str]().union(*map(_topics, bodies))
-    return {i for i, line in enumerate(lines) if (mine := _topics(line)) and not _among(mine, held)}
+    held = _by_word(bodies)
+    topics = [_topics(line) for line in lines]
+    return {i for i, mine in enumerate(topics) if mine and not any(_holding(word, held) for word in mine)}
 
 
 def extract(markdown: str) -> list[Candidate]:

@@ -611,10 +611,10 @@ rewording or another language is still recognised (migration 021 keeps the answe
 this PC only sees decisions whose every version came from a meeting that an engine outside this PC
 already summarised or compared; for the rest, and whenever the engine gave no usable answer, shared
 words decide as before. With more than 60 standing decisions the engine sees 60: the ones that share the
-rarest words with the lines, each line in turn, and then the newest. Filler words don't count, nor do
-endings. A line it calls new is then only taken as new when it shares no word with a decision that was
-left out; else it waits. In such a series `unchecked` is true for a waiting line that the engine has not
-compared with every earlier decision. A meeting put in a series after its summary gets the word matching until its
+rarest words with the lines, each line in turn, and then the newest. Filler words don't count, and
+a word with another ending is the same word. A line it calls new is then only taken as new when it shares no word with a decision that was
+left out; else it waits. In such a series `unchecked` is true for a waiting line without a suggestion
+that the engine has not compared with every earlier decision. A meeting put in a series after its summary gets the word matching until its
 summary is redone. Lines of a meeting without a series are listed too, and `GET /decisions/pending`
 lists the newest meetings with lines nobody answered. `GET /meetings/{id}/earlier` lists the meetings held
 before one in its series, newest first, with how many such lines the newest 30 have. `POST /series/{id}/decisions` adds a decision by

@@ -595,15 +595,21 @@ def test_the_decisions_the_lines_are_most_likely_about_come_first_and_then_the_n
 
 
 def test_a_line_is_about_none_of_the_decisions_only_when_no_word_is_shared():
-    left_out = ["Prisen er 400 kroner", "Vi bestiller nye busser", "We will not do this"]
+    left_out = ["Prisen er 400 kroner", "Møter holdes på mandag", "The buses are blue", "Anna's plan stays"]
+    left_out += ["We will not do this", "Tilbudet gjelder til 2027"]
 
     def about_none(line):
         return text.about_none([line], left_out) == {0}
 
     assert about_none("Kaffen er gratis") and about_none("The room is painted")
-    # The same word with another ending, or a filler word only.
-    assert not about_none("Ny pris: 500 euro") and not about_none("The bus is late")
-    assert not about_none("We will not do this") and not about_none("400 it is")
+    # The same word with another ending, also the other way round.
+    for line in ("Ny pris: 500 euro", "Møtet flyttes til tirsdag", "The bus is late", "Tilbud sendes"):
+        assert not about_none(line), line
+    # Numbers and the letters after an apostrophe are no words with an ending.
+    assert not about_none("400 it is") and about_none("4000 it is") and about_none("Kaffe i 2026")
+    assert about_none("Kari's laptop")
+    # Only filler words.
+    assert not about_none("We will not do this") and not about_none("We will do it")
     assert text.about_none(["We will do it", "Coffee"], []) == {0, 1}
 
 
@@ -684,7 +690,7 @@ def test_an_old_decision_that_was_changed_lately_is_among_the_newest(deps):
 
 
 def test_a_meeting_put_in_a_long_series_later_was_never_compared(deps):
-    """Then the engine was not asked at all, and the tab must not blame the number of decisions."""
+    """The engine was not asked, but shared words can still give a suggestion."""
     with client_for(deps) as client:
         conn = deps.connect()
         try:

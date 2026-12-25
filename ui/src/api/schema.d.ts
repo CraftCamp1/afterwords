@@ -3757,7 +3757,7 @@ export interface components {
             outcome: ("recorded" | "same" | "ignored") | null;
             /**
              * Unchecked
-             * @description In a long series: the engine has not compared it with every earlier decision
+             * @description In a long series: the engine has not compared it with every earlier decision, and there is no suggestion either
              */
             unchecked: boolean;
         };
