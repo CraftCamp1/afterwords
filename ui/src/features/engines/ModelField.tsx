@@ -41,6 +41,16 @@ export function ModelField({ status, error, onClear, onSave }: Props) {
   // Enter and the blur after it would otherwise send the same value twice.
   const sending = useRef(false)
 
+  // An address can be saved after the person came here: the open list and what is being typed stay. The rest
+  // belongs to the old service. The new one, which gets the key, is only asked for its models when the list is open.
+  const [address, setAddress] = useState(status.base_url)
+  if (address !== status.base_url) {
+    setAddress(status.base_url)
+    if (!open) setDraft(null)
+    setActive(-1)
+    setAsked(open)
+  }
+
   const wanted = (draft ?? '').trim().toLocaleLowerCase()
   const shown = wanted
     ? models.filter((m) => m.id.toLocaleLowerCase().includes(wanted) || m.name.toLocaleLowerCase().includes(wanted))
