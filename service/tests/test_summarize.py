@@ -273,3 +273,34 @@ def test_every_part_of_a_long_meeting_knows_the_date_and_fits():
     assert all(ABOUT in user for _, user in engine.calls)
     assert [user.endswith(CLOSING) for _, user in engine.calls] == [False] * (len(engine.calls) - 1) + [True]
     assert all(len(system) + len(user) <= engine.max_input_chars for system, user in engine.calls)
+
+
+def test_the_request_names_the_language_of_the_meeting_last():
+    for language, name in (("no", "Norwegian"), ("sv", "Swedish"), ("fi", 'the language with the code "fi"')):
+        for about in (ABOUT, ""):
+            engine = engine_with(10_000)
+            summarize(engine, TEMPLATE, segments(2), "my note", about, language)
+            ((system, user),) = engine.calls
+            assert system == TEMPLATE
+            request = user.split("</notes>")[1]
+            asked = f"\n\nThe meeting was held in {name}. Write everything in {name}, unless your instructions ask"
+            assert request.startswith(asked)
+            assert request.endswith(f"\n\n{CLOSING}")
+
+
+def test_without_a_known_language_the_request_says_nothing_about_it():
+    for language in (None, ""):
+        engine = engine_with(10_000)
+        summarize(engine, TEMPLATE, segments(2), "my note", ABOUT, language)
+        message = build_user_message(format_transcript(segments(2)), "my note", ABOUT)
+        assert engine.calls == [(TEMPLATE, f"{message}\n\n{CLOSING}")]
+
+
+def test_every_part_of_a_long_meeting_is_asked_for_in_its_language_and_fits():
+    engine = engine_with(2500, reply=lambda system, user: "p" if is_partial((system, user)) else "final")
+    assert summarize(engine, TEMPLATE, segments(60), "", ABOUT, "no") == "final"
+    *parts, last = [user for _, user in engine.calls]
+    assert len(parts) > 1
+    assert all(user.endswith("Write these partial notes in Norwegian.") for user in parts)
+    assert "unless your instructions ask for another language" in last and last.endswith(CLOSING)
+    assert all(len(system) + len(user) <= engine.max_input_chars for system, user in engine.calls)
