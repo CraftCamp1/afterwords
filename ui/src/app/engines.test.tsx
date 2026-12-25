@@ -431,6 +431,36 @@ describe('the steps and the models of a service', () => {
     await waitFor(() => expect(db.engines.openai.baseUrl).toBe('http://localhost:8080/v1'))
   })
 
+  it('gives another service nothing of the one that is still being saved', async () => {
+    const sent: unknown[] = []
+    const { user } = renderApp(
+      'firstrun',
+      '#/',
+      http.patch(url('/engines/openai'), async ({ request }) => {
+        sent.push(await request.clone().json())
+        if (sent.length === 1) await delay('infinite')
+      }),
+    )
+    await user.click(await screen.findByRole('radio', { name: OPENAI }))
+    await user.click(screen.getByRole('button', { name: /^LM Studio/ }))
+    await user.click(screen.getByRole('button', { name: 'Another service' }))
+    await user.type(screen.getByLabelText('Address'), 'http://localhost:8080/v1{Enter}')
+    await waitFor(() => expect(sent).toHaveLength(2))
+    expect(sent[1]).toEqual({ base_url: 'http://localhost:8080/v1', display_name: '', model: '' })
+  })
+
+  it('keeps the name that was given to another service when its address changes', async () => {
+    const { db, user } = renderApp('firstrun', '#/')
+    await user.click(await screen.findByRole('radio', { name: OPENAI }))
+    await user.click(screen.getByRole('button', { name: 'Another service' }))
+    await user.type(screen.getByLabelText('Address'), 'http://localhost:8080/v1{Enter}')
+    await waitFor(() => expect(db.engines.openai.baseUrl).toBe('http://localhost:8080/v1'))
+    await user.type(screen.getByLabelText('Display name'), 'The bakery{Enter}')
+    await waitFor(() => expect(db.engines.openai.name).toBe('The bakery'))
+    await user.type(screen.getByLabelText('Address'), '{Control>}a{/Control}http://localhost:9090/v1{Enter}')
+    await waitFor(() => expect(db.engines.openai).toMatchObject({ baseUrl: 'http://localhost:9090/v1', name: 'The bakery' }))
+  })
+
   it('knows a service by its address, also when a slash too much was typed', async () => {
     const { user } = renderApp('firstrun', '#/')
     await user.click(await screen.findByRole('radio', { name: OPENAI }))
