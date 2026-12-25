@@ -109,7 +109,9 @@ class ClaudeApiEngine:
             if info.lifecycle != "retired" and _takes_our_request(info.capabilities)
         ]
 
-    def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str:
+    def complete(
+        self, system: str, user: str, *, max_output_tokens: int | None = None, room: int | None = None
+    ) -> str:
         if self._key is None:
             raise EngineError("No Claude API key is set. Add it in settings.")
         size = len(system) + len(user)
@@ -233,7 +235,7 @@ def _answer(message: Any) -> str:
         shown = f", {category}" if isinstance(category, str) and _CATEGORY.match(category) else ""
         raise EngineError(f"Claude declined to answer this request (refusal{shown}).")
     if message.stop_reason == "max_tokens":
-        raise AnswerCutOff("Claude stopped at its answer length limit; the answer was cut off")
+        raise AnswerCutOff("Claude")
     parts = [block.text for block in message.content if getattr(block, "type", None) == "text"]
     text = "\n\n".join(p.strip() for p in parts if p.strip())
     if not text:
