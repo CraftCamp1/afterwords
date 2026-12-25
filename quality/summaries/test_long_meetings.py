@@ -127,6 +127,7 @@ TRAPS = {
         "Sende søknad om støtte til kommunen",
         "Veggen mot parkeringen males",
         "Kjøpe ny snøfreser til 22 000",
+        "Ali skal kontakte Solveig om valgkomiteen",
         "Hunder forbys i bakgården",
     ],
     "no-lager": [

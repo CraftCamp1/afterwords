@@ -98,9 +98,12 @@ only what the app makes of the answers is new.
 | Owner or deadline wrong in the app | 0 | 0 | 1 | 0 |
 | Ticks kept after Redo summary | 25 of 43, was 23 of 39 | | 7 of 35, was 7 of 34 | |
 
-**With Claude the app now shows what the summary says.** The one owner that is missing in each run is the person
-who recorded, written as "Jeg (møteopptaker)" or "Jeg («me»)" (#273). The one task that Redo misses stands in one
-line with another. Redo summary still loses ticks (#222).
+**With Claude the app now shows nearly all of what the summary says.** The one owner that is missing in each run is
+the person who recorded, written as "Jeg (møteopptaker)" or "Jeg («me»)" (#273). The one task that Redo misses
+stands in one line with another. Redo summary still loses ticks (#222).
+
+**The app reads more, so it also shows more of the model's own mistakes.** In the Redo of the first run of
+qwen3:14b, further down, one owner and two deadlines are now wrong in the app, where nothing was shown before.
 
 **Four longer meetings (#275).** The nine are almost too easy for Claude, so there are four more in English and
 Norwegian, three times as long, where people change their minds and hand tasks on. qwen3:14b wrote them on GitHub's
@@ -113,7 +116,7 @@ processors at 15b920e. They are read with the same code as above.
 | Not in its list, but a word of it in the text | 14 | 14 |
 | Items not on the list | 0 | 0 |
 | Items in the other list | 3 | 4 |
-| Fell for a trap, of 34 | 1 | 1 |
+| Fell for a trap, of 35 | 2 | 1 |
 | Owner right in the app | 19 of 24 | 20 of 22 |
 | Owner in its place, elsewhere, wrong in the model's line | 17, 4, 1 | 14, 6, 1 |
 | Deadline right in the app | 9 of 20 | 12 of 20 |
@@ -124,9 +127,10 @@ processors at 15b920e. They are read with the same code as above.
 | Minutes for each | 15 | 7 |
 | Tokens in, out for each | 4,580, 920 | 4,580, 870 |
 
-- **A task that is handed on goes wrong.** Each run gives one to the person who had it first: Gunnar for the snow
-  blower, Marcus for the call to the school. A walk that two people take together has only one of them, both times.
-- **Whole tasks are missing** that the nine meetings did not show, such as "I'll ring them on Friday".
+- **A task that is handed on can go to the wrong person**, 3 of 10 times: Gunnar for the snow blower and Ali for
+  asking Solveig in the first run, Marcus for the call to the school in Redo. These are the traps. A walk that two
+  people take together has only one of them, both times.
+- **Some tasks are nowhere in the summary**, such as Helen calling the first aid on Friday, in both runs.
 - **Some deadlines stand in their place, but the app can't read them**: "first half of May", "next Wednesday", "two
   weeks before 1 May".
 - Every item was read by hand. A wrong owner in a sentence, such as "Ali skal kontakte Solveig", counts as missing in

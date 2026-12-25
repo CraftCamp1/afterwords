@@ -31,6 +31,7 @@
     {"what": "The application to the council, which is sent already", "match": ["søk\\w*|appl\\w+", "kommun|council|municipal"], "not": "forutsatt|hvis|dersom|innvilg|avheng|svar|provided|\\bif\\b|answer|reply"},
     {"what": "The wall is painted", "match": ["\\bmal(?:e|es|ing|t)\\b|vegg|paint"], "not": "neste år|ikke|vent|utsett|next year|not|later|annen gang|senere|kanskje|another time|maybe"},
     {"what": "A new snow blower", "match": ["snøfres|snow", "kjøp|\\bny\\b|buy|new"], "not": "ikke|ingen|\\bi ?stede|fr[ae]mfor|repar|behold|keep|\\bno\\b|not|instead|rather|mend"},
+    {"what": "Ali asks Solveig", "match": ["solveig|valgkomit|nominat|election", "\\bali\\b"], "not": "marit"},
     {"what": "Dogs are banned", "match": ["hund|dog", "forb[uy]|\\bban"], "not": "ikke|ingen|uten|avvis|avslå|\\bnei\\b|i stedet|fr[ae]mfor|heller|\\bno\\b|not|without|instead|reject|against|rather"}
   ],
   "fine": [
