@@ -1,1 +1,1 @@
-Words from your word list are no longer written when nobody said them, which could happen while loud music played. This goes for the text while you record too.
+A line with only words from your word list is no longer written when nobody said them, which could happen while loud music played. Often you now get what was said under the music instead. This goes for the text while you record too.

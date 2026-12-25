@@ -69,8 +69,8 @@ LINE_TIME_OFF_S = 5.0
 # Shorter sound is not looked at: a made-up line stands for seconds of talk, and for next to nothing the
 # model makes up a line without the list too.
 SHORTEST_STRETCH_S = 0.5
-# Each check is one or two more passes of the model, and Stop waits for them. After so many in one window
-# the lines stay as they are.
+# Each check has the model hear lines that stand together once or twice more, and Stop waits for that. After
+# so many in one window the lines stay as they are.
 MAX_CHECKS = 5
 # A window longer than the model's 30 s is decoded in passes; each moves on at its last full segment,
 # about 25 s of meeting speech. The streamer is called once per pass, without timestamps.
