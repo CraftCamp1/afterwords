@@ -233,6 +233,61 @@ describe('Test', () => {
     expect(within(section).getByRole('button', { name: 'Test' })).toBeInTheDocument()
     expect(order).toEqual(failure ? ['saved'] : ['saved', 'tested'])
   })
+
+  it.each([
+    ['Context size (tokens)', '100', /At least 4096 tokens\./],
+    ['Context size (tokens)', 'many', /Enter a whole number of tokens\./],
+    ['Address', 'http://example.com/v1', /https/],
+  ])('does not test the old value while %s shows one that was refused', async (label, refused, reason) => {
+    const { user } = renderApp('default', '#/settings')
+    const section = await card('llm.example.test')
+    const field = within(section).getByLabelText<HTMLInputElement>(label)
+    const before = field.value
+    await user.clear(field)
+    await user.type(field, refused)
+    await user.tab()
+    await waitFor(() => expect(field).toHaveAccessibleDescription(reason))
+    await user.click(within(section).getByRole('button', { name: 'Test' }))
+    expect(await within(section).findByText('Not tested: something above is not saved.')).toBeInTheDocument()
+
+    await user.clear(field)
+    await user.type(field, before)
+    await user.click(within(section).getByRole('button', { name: 'Test' }))
+    expect(await within(section).findByText('Works (1.2 s).')).toBeInTheDocument()
+    expect(field).toBeValid()
+  })
+
+  it.each([
+    ['comes after a key that is being saved, and after its check', undefined, 'Works (1.2 s).'],
+    ['does not test the old key when the new one is not saved', { detail: 'store locked' }, 'Not tested: something above is not saved.'],
+  ])('%s', async (_, failure, shown) => {
+    const order: string[] = []
+    const { user } = renderApp(
+      'default',
+      '#/settings',
+      http.put(url('/engines/openai/key'), async () => {
+        await delay(100)
+        order.push('saved')
+        return failure && HttpResponse.json(failure, { status: 503 })
+      }),
+      http.get(url('/engines/openai/models'), async () => {
+        await delay(100)
+        order.push('checked')
+      }),
+      http.post(url('/engines/openai/test'), () => {
+        order.push('tested')
+      }),
+    )
+    const section = await card('llm.example.test')
+    await user.click(within(section).getByRole('button', { name: 'Replace' }))
+    await user.type(within(section).getByLabelText('New API key'), 'invented-key{Enter}')
+    await user.click(within(section).getByRole('button', { name: 'Test' }))
+    expect(await within(section).findByText(shown)).toBeInTheDocument()
+    // Long enough for a late check to take its place.
+    await delay(200)
+    expect(within(section).getByText(shown)).toBeInTheDocument()
+    expect(order).toEqual(failure ? ['saved'] : ['saved', 'checked', 'tested'])
+  })
 })
 
 describe('the general engine fields', () => {
@@ -447,6 +502,22 @@ describe('the steps and the models of a service', () => {
     await user.type(screen.getByLabelText('Address'), 'http://localhost:8080/v1{Enter}')
     await waitFor(() => expect(sent).toHaveLength(2))
     expect(sent[1]).toEqual({ base_url: 'http://localhost:8080/v1', display_name: '', model: '' })
+  })
+
+  it('leaves no error behind when the field it was about goes away', async () => {
+    const { user } = renderApp('firstrun', '#/')
+    await user.click(await screen.findByRole('radio', { name: OPENAI }))
+    await user.click(screen.getByRole('button', { name: 'Groq' }))
+    const address = await screen.findByLabelText('Address')
+    await waitFor(() => expect(address).toHaveValue('https://api.groq.com/openai/v1'))
+    await user.type(address, '{Control>}a{/Control}http://example.com/v1{Enter}')
+    await waitFor(() => expect(address).toBeInvalid())
+    await user.click(screen.getByRole('button', { name: 'Another service' }))
+    const again = screen.getByLabelText('Address')
+    expect(again).toHaveValue('https://api.groq.com/openai/v1')
+    expect(again).toBeValid()
+    await user.click(screen.getByRole('button', { name: 'Test' }))
+    expect(await screen.findByText(/^(Works|Did not work)/)).toBeInTheDocument()
   })
 
   describe('with a key', () => {

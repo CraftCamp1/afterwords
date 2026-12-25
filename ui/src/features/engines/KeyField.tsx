@@ -195,7 +195,10 @@ export function KeyField({ status, name, announce, onSave, onRemoved }: Props) {
           placeholder="Paste the key"
           autoComplete="off"
           spellCheck={false}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => {
+            setValue(e.target.value)
+            setError(null)
+          }}
         />
         <Button type="submit" size="sm" variant="primary" disabled={!value.trim() || busy || needsAddress}>
           {busy ? 'Saving…' : 'Save key'}
