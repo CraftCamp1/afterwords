@@ -832,9 +832,9 @@ def test_a_window_stuck_in_a_loop_with_hotwords_is_redone_without_them(wav):
         # Really said alone.
         (["KPI.", " kpi"], ["KPI."], [LIST, TURNED]),
         (["Kari Nordmann?", "Kari. Nordmann!"], ["Kari Nordmann?"], [LIST, TURNED]),
-        # Not only listed words, so there is nothing to check.
+        # Not only listed words, so there is nothing to check. Only dots are left out later (#255).
         (["The API is slow."], ["The API is slow."], [LIST]),
-        (["..."], ["..."], [LIST]),
+        (["..."], [], [LIST]),
     ],
 )
 def test_a_line_of_only_listed_words_stays_when_it_was_said(wav, answers, written, lists):
