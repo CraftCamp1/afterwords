@@ -89,8 +89,8 @@ is part of the items not on the list. The next meeting's date is another part, l
 
 **What was read by hand:** every item of Claude's first run, and what was missing or not on the list in the others.
 The count called three and two good Norwegian summaries of Claude Danish, since "at" was only on the Danish list,
-and took "the sister can't help" for a trap. Both are mended. The answers have the same limits as in the first run below: one to three more or fewer means nothing, and
-AMI's notes are not a mark.
+and took "the sister can't help" for a trap. Both are mended. The limits are the same as in the first run below: one
+to three more or fewer means nothing, and AMI's notes are not a mark.
 
 ## 2026-12-25, summaries of qwen3:14b
 
