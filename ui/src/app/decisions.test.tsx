@@ -147,6 +147,35 @@ describe('the decision log on a meeting', () => {
   })
 })
 
+describe('a line in a long series', () => {
+  it('says when the engine has not compared it with every earlier decision', async () => {
+    const { user } = renderApp('#/meetings/1', (db) => {
+      db.series.push({ id: 900, name: 'Release', kind: 'other' })
+      const meeting = db.meetings.find((m) => m.id === 1)
+      if (meeting) meeting.series_id = 900
+      for (let n = 1; n <= 61; n++) {
+        db.decisions.push({
+          id: 1000 + n,
+          series_id: 900,
+          number: n,
+          title: `Room ${String(n)} gets a lamp.`,
+          status: 'agreed',
+          versions: [
+            { id: 2000 + n, decision_id: 1000 + n, meeting_id: null, kind: 'agreed', text: `Room ${String(n)} gets a lamp.`, person: null, decided_on: '2026-11-20', number: n, series_id: 900 },
+          ],
+        })
+      }
+    })
+    await openTab(user, 'Decisions')
+    const line = await within(block()).findByRole('group', { name: EXPORT_LINE })
+    expect(within(line).getByText(/^The summary engine has not compared this with every earlier decision/)).toBeInTheDocument()
+    await user.click(within(line).getByRole('button', { name: 'Not a decision' }))
+    await within(block()).findByRole('button', { name: `Ask again about: ${EXPORT_LINE}` })
+    // The other found line still says it.
+    expect(within(block()).getAllByText(/^The summary engine has not compared this with every earlier decision/)).toHaveLength(1)
+  })
+})
+
 describe('the decision log page', () => {
   const withLog = (db: ReturnType<typeof createMockServer>['db']) => {
     db.series.push({ id: 900, name: 'Customer X', kind: 'other' }, { id: 910, name: 'Board', kind: 'other' })
