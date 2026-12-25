@@ -2054,6 +2054,9 @@ class FoundDecision(BaseModel):
         description="The standing decision this line most likely repeats or changes, by shared words"
     )
     outcome: Literal["recorded", "same", "ignored"] | None = Field(description="null until the person says")
+    unchecked: bool = Field(
+        description="It waits because it was not compared with every earlier decision of a long series"
+    )
 
 
 class MeetingDecisions(BaseModel):

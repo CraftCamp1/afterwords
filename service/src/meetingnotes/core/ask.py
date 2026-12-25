@@ -63,7 +63,7 @@ _INLINE_REFS = re.compile(r"[ \t]*[\[(]\s*#\d{1,18}(?:\s*[,;]\s*#?\d{1,18})*\s*[
 _FENCED = re.compile(r"\A```[A-Za-z]*[ \t]*\n(.*)\n[ \t]*```\Z", re.DOTALL)
 
 # Words that say nothing about what is asked, in English and Norwegian.
-_STOP_WORDS = frozenset(
+STOP_WORDS = frozenset(
     """
     a about after all also am an and any are as at be been before but by can could did do does done
     for from get got had has have he her him his how i if in into is it its me my no not of on or our
@@ -94,7 +94,7 @@ def search_terms(question: str) -> list[str]:
     """The question's words worth looking up in the transcript, in order, without filler words."""
     found: list[str] = []
     for word in words(question):
-        if word in _STOP_WORDS or (len(word) < 2 and not word.isdigit()) or word in found:
+        if word in STOP_WORDS or (len(word) < 2 and not word.isdigit()) or word in found:
             continue
         found.append(word)
     return found[:MAX_SEARCH_TERMS]

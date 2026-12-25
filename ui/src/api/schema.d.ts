@@ -3755,6 +3755,11 @@ export interface components {
              * @description null until the person says
              */
             outcome: ("recorded" | "same" | "ignored") | null;
+            /**
+             * Unchecked
+             * @description It waits because it was not compared with every earlier decision of a long series
+             */
+            unchecked: boolean;
         };
         /** Health */
         Health: {

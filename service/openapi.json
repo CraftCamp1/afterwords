@@ -13602,6 +13602,11 @@
             ],
             "title": "Outcome",
             "description": "null until the person says"
+          },
+          "unchecked": {
+            "type": "boolean",
+            "title": "Unchecked",
+            "description": "It waits because it was not compared with every earlier decision of a long series"
           }
         },
         "type": "object",
@@ -13609,7 +13614,8 @@
           "key",
           "text",
           "suggestion",
-          "outcome"
+          "outcome",
+          "unchecked"
         ],
         "title": "FoundDecision"
       },

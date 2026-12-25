@@ -1,10 +1,14 @@
 """Decisions as a meeting's text states them, and which earlier decision each may be about."""
 
 import re
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import zip_longest
 from typing import Literal
 
 from meetingnotes.core.action_items import is_none_line, match_key
+from meetingnotes.core.ask import STOP_WORDS
 from meetingnotes.core.code_match import BULLET, summary_lines
 
 Kind = Literal["agreed", "changed", "dropped"]
@@ -32,6 +36,8 @@ class Suggestion:
 
 Judged = Literal["new", "same", "changed", "dropped"]
 MAX_JUDGED = 60
+# Words are compared by their start, so that "budsjett" and "budsjettet" are the same word.
+_WORD_START = 5
 JUDGE_SYSTEM = """\
 You compare decisions from a new meeting with the decisions that stood before it.
 
@@ -75,6 +81,32 @@ def parse_judgement(reply: str, lines: int, standing: int) -> dict[int, tuple[Ju
         elif about is not None and 0 < int(about) <= standing:
             found[line] = (kind, int(about) - 1)  # type: ignore[assignment]
     return found
+
+
+def _topics(text: str) -> set[str]:
+    """What the text is about: its words without the filler words, each by its start."""
+    return {word[:_WORD_START] for word in match_key(text).split() if word not in STOP_WORDS}
+
+
+def most_likely(lines: Sequence[str], standing: Sequence[str], most: int) -> set[int]:
+    """Which of the standing decisions, given oldest first, the lines are most likely about, at most so
+    many: those that share the rarest words with a line, each line in turn, and then the newest."""
+    topics = [_topics(body) for body in standing]
+    held = Counter(topic for theirs in topics for topic in theirs)
+
+    def ranked(line: str) -> list[int]:
+        mine = _topics(line)
+        scores = {i: sum(1 / held[t] for t in mine & theirs) for i, theirs in enumerate(topics)}
+        return sorted((i for i in scores if scores[i]), key=lambda i: (scores[i], i), reverse=True)
+
+    turns = [i for turn in zip_longest(*map(ranked, lines)) for i in turn if i is not None]
+    newest_first = reversed(range(len(standing)))
+    return set(list(dict.fromkeys([*turns, *newest_first]))[:most])
+
+
+def may_be_about(line: str, body: str) -> bool:
+    """Whether they share a word that says something."""
+    return not _topics(line).isdisjoint(_topics(body))
 
 
 def extract(markdown: str) -> list[Candidate]:

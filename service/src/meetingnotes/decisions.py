@@ -67,6 +67,8 @@ class Found:
     text: str
     suggestion: text.Suggestion | None
     outcome: Outcome | None
+    # It waits because it was not compared with every earlier decision, and no suggestion says more.
+    unchecked: bool = False
 
 
 @dataclass(frozen=True)
@@ -265,6 +267,7 @@ def meeting_decisions(conn: sqlite3.Connection, meeting_id: int) -> MeetingDecis
     standing = _standing(conn, meeting)
     names = store.speaker_names(conn, meeting_id)
     judged = {names.key(k): v for k, v in _judgements(conn, meeting_id).items()}
+    many = len(standing) > text.MAX_JUDGED
     still = {decision_id for decision_id, _, _ in standing}
     pairs = [(decision_id, body) for decision_id, body, _ in standing]
 
@@ -278,11 +281,12 @@ def meeting_decisions(conn: sqlite3.Connection, meeting_id: int) -> MeetingDecis
             return text.Suggestion(about, kind)
         return text.suggest(c.text, pairs)
 
-    found = [
-        Found(c.key, c.text, suggestion(c), outcomes.get(c.key))
-        for c in lines
-    ]
-    return MeetingDecisions(meeting.series_id, found, recorded)
+    def found_line(c: text.Candidate) -> Found:
+        about, outcome = suggestion(c), outcomes.get(c.key)
+        unchecked = many and about is None and outcome is None and names.key(c.key) not in judged
+        return Found(c.key, c.text, about, outcome, unchecked)
+
+    return MeetingDecisions(meeting.series_id, [found_line(c) for c in lines], recorded)
 
 
 def _standing(conn: sqlite3.Connection, meeting: Meeting) -> list[tuple[int, str, list[Version]]]:
@@ -320,10 +324,23 @@ def _left_this_pc(conn: sqlite3.Connection, meeting_id: int) -> bool:
     )
 
 
+def _most_likely(
+    lines: list[str], standing: list[tuple[int, str, list[Version]]]
+) -> list[tuple[int, str, list[Version]]]:
+    """The standing decisions the engine is shown, by number: all of them when there are not too many."""
+    if len(standing) <= text.MAX_JUDGED:
+        return standing
+    by_age = sorted(standing, key=lambda s: (s[2][0].decided_on, s[2][0].id))
+    picked = text.most_likely(lines, [body for _, body, _ in by_age], text.MAX_JUDGED)
+    ids = {by_age[i][0] for i in picked}
+    return [s for s in standing if s[0] in ids]
+
+
 def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> int:
     """Asks the engine what each found line is against the standing decisions, and keeps the answers
     as suggestions. An engine outside this PC only sees decisions whose meetings already left this PC.
-    Returns how many lines got an answer."""
+    In a long series it sees the ones the lines are most likely about. Returns how many lines got an
+    answer."""
     meeting = store.get_meeting(conn, meeting_id)
     lines = _lines(conn, meeting_id)[: text.MAX_JUDGED]
     standing = _standing(conn, meeting)
@@ -331,7 +348,10 @@ def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> i
     def allowed(versions: list[Version]) -> bool:
         return all(v.meeting_id is not None and _left_this_pc(conn, v.meeting_id) for v in versions)
 
-    shown = [s for s in standing if engine.is_local or allowed(s[2])][: text.MAX_JUDGED]
+    may_see = [s for s in standing if engine.is_local or allowed(s[2])]
+    shown = _most_likely([c.text for c in lines], may_see)
+    shown_ids = {decision_id for decision_id, _, _ in shown}
+    left_out = [body for decision_id, body, _ in may_see if decision_id not in shown_ids]
     answers: dict[int, tuple[text.Judged, int | None]] = {}
     if lines and shown:
         user = text.judge_message([c.text for c in lines], [body for _, body, _ in shown])
@@ -343,13 +363,17 @@ def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> i
             max_output_tokens=None if fits else text.MAX_JUDGED * 12,
         )
         answers = text.parse_judgement(reply, len(lines), len(shown))
-    # "new" is only known when the engine saw every standing decision.
-    complete = len(shown) == len(standing)
+
+    def is_new(line: str) -> bool:
+        """Only known when the engine may see every standing decision, and none that was left out can be
+        what the line is about."""
+        return len(may_see) == len(standing) and not any(text.may_be_about(line, body) for body in left_out)
+
     conn.execute("BEGIN IMMEDIATE")
     try:
         conn.execute("DELETE FROM decision_judgements WHERE meeting_id = ?", (meeting_id,))
         for index, (kind, about) in answers.items():
-            if kind == "new" and not complete:
+            if kind == "new" and not is_new(lines[index].text):
                 continue
             conn.execute(
                 "INSERT INTO decision_judgements (meeting_id, match_key, kind, decision_id)"
