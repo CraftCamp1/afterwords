@@ -2805,12 +2805,18 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.put(url('/engines/:name/key'), async ({ params, request }) => {
       const name = engineName(params.name)
       if (name !== 'claude_api' && name !== 'openai') return problem(422, 'this engine does not use a key')
-      const body = (await request.json()) as { key: string }
+      const body = (await request.json()) as { key: string; base_url?: string }
       // The value is checked and dropped; the mock keeps only that one is set.
       if (!/^[\x21-\x7e]{8,500}$/.test(body.key.trim())) {
         return json({ detail: [{ loc: ['body', 'key'], msg: 'That does not look like an API key: 8 to 500 characters, no spaces.', type: 'value_error' }] }, 422)
       }
-      if (name === 'openai' && !db.engines.openai.baseUrl) return problem(409, "Set the service's address before its key.")
+      if (name === 'openai') {
+        const { baseUrl } = db.engines.openai
+        if (!body.base_url || !baseUrl) return problem(409, "Set the service's address before its key.")
+        if (!URL.canParse(body.base_url) || new URL(body.base_url).origin !== new URL(baseUrl).origin) {
+          return problem(409, "The service's address has changed or is not saved. Check it, and save the key again.")
+        }
+      }
       if (name === 'claude_api') db.engines.claudeApi.keySet = true
       else db.engines.openai.keySet = true
       return json(engineOf(name))

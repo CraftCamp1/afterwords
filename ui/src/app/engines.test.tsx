@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent, { type UserEvent } from '@testing-library/user-event'
 import type { QueryClient } from '@tanstack/react-query'
 import { delay, http, HttpResponse } from 'msw'
 import { resetClient } from '../api/client'
@@ -447,6 +447,78 @@ describe('the steps and the models of a service', () => {
     await user.type(screen.getByLabelText('Address'), 'http://localhost:8080/v1{Enter}')
     await waitFor(() => expect(sent).toHaveLength(2))
     expect(sent[1]).toEqual({ base_url: 'http://localhost:8080/v1', display_name: '', model: '' })
+  })
+
+  describe('with a key', () => {
+    const [FIRST, OWN] = ['http://localhost:9090/v1', 'http://localhost:8080/v1']
+    const KEY = 'invented-key'
+
+    it('saves it once the address on the screen is saved, and only for that one', async () => {
+      const { user, arrive, sent } = await startWithOwn()
+      await user.type(screen.getByLabelText('Address'), `{Control>}a{/Control}${OWN}`)
+      await user.type(screen.getByLabelText('API key'), `${KEY}{Enter}`)
+      // Long enough for the key to come first, if it did not wait.
+      await delay(100)
+      expect(sent).toEqual([OWN])
+      arrive()
+      expect(await screen.findByText('A key is saved.')).toBeVisible()
+      expect(sent).toEqual([OWN, { key: KEY, base_url: OWN }])
+    })
+
+    it.each([
+      [
+        'the address was refused',
+        async (user: UserEvent) =>
+          user.type(screen.getByLabelText('Address'), '{Control>}a{/Control}http://example.com/v1'),
+      ],
+      [
+        'another service came in between',
+        async (user: UserEvent) => {
+          await user.click(screen.getByRole('button', { name: /^LM Studio/ }))
+          await user.click(screen.getByRole('button', { name: 'Another service' }))
+        },
+      ],
+    ])('keeps it in its field when %s', async (_, change) => {
+      const { db, user, arrive } = await startWithOwn()
+      await change(user)
+      await user.type(screen.getByLabelText('API key'), `${KEY}{Enter}`)
+      arrive()
+      expect(await screen.findByText(/^The service's address has changed or is not saved\./)).toBeVisible()
+      expect(screen.getByLabelText('API key')).toHaveValue(KEY)
+      expect(db.engines.openai.keySet).toBe(false)
+      // Nothing is left behind: with an address that is saved it goes.
+      await user.type(screen.getByLabelText('Address'), `{Control>}a{/Control}${OWN}`)
+      await user.click(screen.getByRole('button', { name: 'Save key' }))
+      expect(await screen.findByText('A key is saved.')).toBeVisible()
+      expect(db.engines.openai).toMatchObject({ baseUrl: OWN, keySet: true })
+    })
+
+    /** With an own service stored; the answer to the next change waits for `arrive`. */
+    async function startWithOwn() {
+      let arrive: () => void = () => undefined
+      const held = new Promise<void>((resolve) => {
+        arrive = resolve
+      })
+      const sent: unknown[] = []
+      const { db, user } = renderApp(
+        'firstrun',
+        '#/',
+        http.patch(url('/engines/openai'), async ({ request }) => {
+          const { base_url } = (await request.clone().json()) as { base_url: string }
+          if (base_url === FIRST) return
+          sent.push(base_url)
+          await held
+        }),
+        http.put(url('/engines/openai/key'), async ({ request }) => {
+          sent.push(await request.clone().json())
+        }),
+      )
+      await user.click(await screen.findByRole('radio', { name: OPENAI }))
+      await user.click(screen.getByRole('button', { name: 'Another service' }))
+      await user.type(screen.getByLabelText('Address'), `${FIRST}{Enter}`)
+      await waitFor(() => expect(screen.getByLabelText('API key')).toBeEnabled())
+      return { db, user, arrive, sent }
+    }
   })
 
   it('keeps the name that was given to another service when its address changes', async () => {

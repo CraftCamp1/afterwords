@@ -1292,6 +1292,11 @@ KeyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 
 class EngineKey(Request):
     key: KeyText = Field(description="Write-only: kept in the credential store, never returned")
+    base_url: str | MISSING = Field(
+        default=MISSING,
+        max_length=300,
+        description="openai only, and required there: the address the key was given for",
+    )
 
     @field_validator("key")
     @classmethod

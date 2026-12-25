@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError, errorText } from '../../api/errors'
-import { removeEngineKey, saveEngineKey, storeEngine, type KeyEngineName } from '../../api/queries'
+import { keys, removeEngineKey, storeEngine, type KeyEngineName } from '../../api/queries'
 import type { EngineStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
@@ -18,8 +18,8 @@ interface Props {
   name: KeyEngineName
   /** Says it in the engine's live line; quiet when the text already shows next to the field. */
   announce: (text: string, failed?: boolean, quiet?: boolean) => void
-  /** A key was saved; the engine's status says where it belongs. */
-  onSaved: (status: EngineStatus) => void
+  /** Rejects when the key is not saved; it stays on screen then. */
+  onSave: (key: string) => Promise<unknown>
   onRemoved: () => void
 }
 
@@ -29,7 +29,7 @@ type Focus = 'input' | 'replace' | null
  * Write-only: the key lives in this input's state until it is sent, and is never read back. It is
  * sent with a plain request, not a mutation, so no cache ever holds it.
  */
-export function KeyField({ status, name, announce, onSaved, onRemoved }: Props) {
+export function KeyField({ status, name, announce, onSave, onRemoved }: Props) {
   const queryClient = useQueryClient()
   const id = useId()
   const [value, setValue] = useState('')
@@ -77,16 +77,16 @@ export function KeyField({ status, name, announce, onSaved, onRemoved }: Props) 
     setBusy(true)
     setError(null)
     try {
-      const next = await saveEngineKey(name, key)
+      await onSave(key)
       setValue('')
       setReplacing(false)
       focusNext.current = 'replace'
-      storeEngine(queryClient, next)
-      onSaved(next)
     } catch (e) {
       const text = e instanceof ApiError ? (e.fields.key ?? e.message) : errorText(e)
       setError(text)
       announce(`Key not saved: ${text}`, true, true)
+      // The service uses another address than the window shows.
+      if (e instanceof ApiError && e.status === 409) void queryClient.invalidateQueries({ queryKey: keys.engines })
     } finally {
       setBusy(false)
     }
@@ -204,6 +204,7 @@ export function KeyField({ status, name, announce, onSaved, onRemoved }: Props) 
           <Button
             size="sm"
             variant="ghost"
+            disabled={busy}
             onClick={() => {
               setReplacing(false)
               setValue('')

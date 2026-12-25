@@ -1,7 +1,17 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError, errorText } from '../../api/errors'
-import { engineModels, keys, testEngine, useSettings, useUpdateEngine, useUpdateSettings } from '../../api/queries'
+import {
+  engineModels,
+  keys,
+  saveEngineKey,
+  storeEngine,
+  testEngine,
+  useSettings,
+  useUpdateEngine,
+  useUpdateSettings,
+  type KeyEngineName,
+} from '../../api/queries'
 import type { EngineModel, EnginePatch, EngineStatus } from '../../api/types'
 import { Advanced } from '../../components/Advanced'
 import { Button } from '../../components/Button'
@@ -64,6 +74,7 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   const saving = useRef(false)
   // Saves that have not been answered yet; each says whether it worked.
   const saves = useRef(new Set<Promise<boolean>>())
+  const addressInput = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
 
   const settle = (field: FieldName, error: string | null) => {
@@ -88,6 +99,15 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
     saves.current.add(answer)
     void answer.then(() => saves.current.delete(answer))
     return answer
+  }
+
+  /** Waits for what is being saved, and for what is saved because of that. Says whether all of it worked. */
+  const allSaved = async () => {
+    let ok = true
+    while (saves.current.size > 0) {
+      if ((await Promise.all(saves.current)).includes(false)) ok = false
+    }
+    return ok
   }
 
   /** Saves one field, with what follows from it; an error shows at that field. */
@@ -148,6 +168,15 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
     return saveEngine('model', { model: name, ...(sized && { context_tokens: Math.max(tokens, MIN_CONTEXT_TOKENS) }) })
   }
 
+  /** The key is for the address on the screen now. The service refuses it when that one is not saved. */
+  const saveKey = async (name: KeyEngineName, key: string) => {
+    const shown = addressInput.current?.value ?? ''
+    await allSaved()
+    const saved = await saveEngineKey(name, key, shown)
+    storeEngine(queryClient, saved)
+    void checkKey(saved)
+  }
+
   /** Asks the service for its models: that costs nothing, and says whether it accepts the key. */
   const checkKey = async (saved: EngineStatus) => {
     announce('Key saved. Checking it…')
@@ -184,7 +213,7 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
     announce(waiting)
     try {
       // It tests what was just chosen, and a late "Saved." does not take the place of its result.
-      if ((await Promise.all(saves.current)).includes(false)) {
+      if (!(await allSaved())) {
         announce('Not tested: something above is not saved.', true)
         return
       }
@@ -214,15 +243,16 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
       onSave={saveModel}
     />
   )
-  const key = status.name === 'claude_api' || status.name === 'openai' ? (
+  const keyEngine = status.name === 'claude_api' || status.name === 'openai' ? status.name : null
+  const key = keyEngine && (
     <KeyField
       status={status}
-      name={status.name}
+      name={keyEngine}
       announce={announce}
-      onSaved={(saved) => void checkKey(saved)}
+      onSave={(typed) => saveKey(keyEngine, typed)}
       onRemoved={forgetModels}
     />
-  ) : null
+  )
   const service = choosing ?? (status.name === 'openai' ? findService(status) : undefined)
   const other = another || (!service && Boolean(status.base_url))
   const guide =
@@ -249,6 +279,7 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
       hint="Any address that answers like OpenAI; the service calls it the base URL. Plain http only on this PC."
       saved={status.base_url ?? ''}
       placeholder="https://"
+      input={addressInput}
       onSave={saveAddress}
     />
   )
@@ -367,13 +398,14 @@ interface FieldProps {
   error: string | null
   placeholder?: string
   inputMode?: 'numeric'
+  input?: RefObject<HTMLInputElement | null>
   /** Resolves true when saved; the typed text stays on screen when not. */
   onSave: (value: string) => Promise<boolean>
   onClear: () => void
 }
 
 /** Saved when left or on Enter; an error from the service shows under the field. */
-function EngineField({ label, hint, saved, error, placeholder, inputMode, onSave, onClear }: FieldProps) {
+function EngineField({ label, hint, saved, error, placeholder, inputMode, input, onSave, onClear }: FieldProps) {
   const [draft, setDraft] = useState<string | null>(null)
   // Enter and the blur after it would otherwise send the same value twice.
   const sending = useRef(false)
@@ -395,6 +427,7 @@ function EngineField({ label, hint, saved, error, placeholder, inputMode, onSave
       {(id, describedBy) => (
         <>
           <input
+            ref={input}
             id={id}
             className={controls.input}
             aria-describedby={cx(describedBy, error && `${id}-error`) || undefined}
