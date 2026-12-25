@@ -846,8 +846,9 @@ def test_the_summary_is_shown_when_a_table_says_more_than_the_items():
     assert extract("## Action items\n" + row.format("not stated"), DAY).whole_sections == [(0, 4)]
     # The number of the row is not missed, but other numbers are.
     assert extract("## Action items\n" + row.format("4"), DAY).whole_sections == []
-    row = "| # | Task | Owner |\n|---|---|---|\n| 1. | Send the budget | Kari |\n"
-    assert extract("## Action items\n" + row, DAY).whole_sections == [(0, 4)]
+    row = "| # | Task | Owner |\n|---|---|---|\n| {} | Send the budget | Kari |\n"
+    assert extract("## Action items\n" + row.format("1."), DAY).whole_sections == [(0, 4)]
+    assert extract("## Action items\n" + row.format("12.01"), DAY).whole_sections == []
 
 
 @pytest.mark.parametrize(
@@ -869,6 +870,7 @@ def test_the_summary_is_shown_when_a_table_says_more_than_the_items():
         ("Send the list (Kari, Friday)", ("Send the list", "Kari", "Friday")),
         ("Lars - Send the list - when it is ready", ("Send the list - when it is ready", "Lars", None)),
         ("Lars - Send the list - neste måned", ("Send the list", "Lars", "neste måned")),
+        ("Lars - Send the list - Kari", ("Send the list - Kari", "Lars", None)),
         ("Lars: send the list - Friday", ("send the list", "Lars", "Friday")),
         ("Lars sends the list - Friday", ("Lars sends the list", "Lars", "Friday")),
         ("Lars: send the list - not stated - Friday", ("send the list", "Lars", "Friday")),
@@ -887,7 +889,7 @@ def test_the_summary_is_shown_when_a_table_says_more_than_the_items():
         ("I skal sende listen", ("I skal sende listen", None, None)),
         # "In" in Norwegian.
         ("I to uker skal Kari sjekke det", ("I to uker skal Kari sjekke det", None, None)),
-        ("I test må innloggingen sjekkes", ("I test må innloggingen sjekkes", None, None)),
+        ("i test må innloggingen sjekkes", ("i test må innloggingen sjekkes", None, None)),
         ("Kari can't come, so move it", ("Kari can't come, so move it", None, None)),
         ("Others can join later", ("Others can join later", None, None)),
         # Not someone the app knows, not what Lars does, and not the person who recorded.
@@ -928,7 +930,13 @@ def test_a_label_over_the_items_is_the_owner_of_each_of_them():
     summary = "## Action items\n### Budget\n- Kari sends TASK-AX\n- Book TASK-AY\n"
     assert [i.owner for i in extract(summary, DAY, people).items] == ["Kari", "Budget"]
     assert whole_sections(summary, people) == []
-    # Here the label and the line say two different things.
+    # Here the label and the line say two different things, and nobody is lost.
+    for label, owner in (("Kari", "Kari og Lars"), ("Kari og Lars", "Kari"), ("Kari", "Kari Lie")):
+        for line in (f"Send TASK-AX - {owner} - Friday", f"{owner}: send TASK-AX"):
+            summary = f"## Action items\n### {label}\n- {line}\n- Book TASK-AY\n"
+            found = extract(summary, DAY, name_starts(["Kari Lie", "Lars"]))
+            assert [i.owner for i in found.items] == [owner, None], line
+            assert found.whole_sections == []
     summary = "## Action items\n### Lars\n- Send TASK-AX - Kari - Friday\n- Book TASK-AY\n"
     assert [i.owner for i in extract(summary, DAY, people).items] == ["Kari", None]
     assert whole_sections(summary, people) == []

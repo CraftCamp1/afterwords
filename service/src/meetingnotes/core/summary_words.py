@@ -110,10 +110,10 @@ ENGLISH = Words(
     not_team_pattern="by|for|per|in|to|with|from|each|(?:target|age|user) group",
     does_pattern=(
         # "I to uker" and "I test" are Norwegian.
-        r"will|shall|should|must|(?<!\bI )to|can|is to|needs? to|has to|have to|(?:is|am) going to|sends?|"
+        r"will|shall|should|must|(?<!\b[Ii] )to|can|is to|needs? to|has to|have to|(?:is|am) going to|sends?|"
         "takes?|makes?|writes?|books?|checks?|calls?|contacts?|finds?|follows? up|sets? up|prepares?|"
         "creates?|updates?|reviews?|shares?|orders?|asks?|talks?|looks?|gets?|organi[sz]es?|arranges?|"
-        r"schedules?|investigates?|clarifies|coordinates?|presents?|(?<!\bI )tests?|fixes|delivers?"
+        r"schedules?|investigates?|clarifies|coordinates?|presents?|(?<!\b[Ii] )tests?|fixes|delivers?"
     ),
     group="""other | others | general | misc | miscellaneous | various | rest | everything else | all |
         everyone | team""",

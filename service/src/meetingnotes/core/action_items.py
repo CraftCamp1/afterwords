@@ -193,14 +193,16 @@ def _section_items(
         group = items[group_start:]
         owner = _label_owner(label)
         # "Kari gets the list" under the label "Ola" is Ola's; "Send the list - Kari - Friday" is not.
-        named = [item.owner for item in group if item.owner and item.line not in said]
-        if not group or owner is None or not all(_same_person(name, owner) for name in named):
+        if not group or owner is None:
+            return False
+        others = {item.line for item in group if item.owner and not _is_first_name(item.owner, owner)}
+        if others - said:
             # The label says something the items do not: show the section as it is.
             return False
         # The label may be a topic, such as "Budget": someone the app knows comes before that.
-        kept = set() if _is_known(owner, people) else said
+        kept = set() if _is_known(owner, people) else others
         items[group_start:] = [item if item.line in kept else replace(item, owner=owner) for item in group]
-        return not any(item.line in kept for item in group)
+        return not kept
 
     for line in lines:
         raw = line.text
@@ -273,10 +275,10 @@ def _section_items(
     return items, clean and (bool(items) or said_none)
 
 
-def _same_person(one: str, other: str) -> bool:
-    """The same name, or the first name of it."""
-    one, other = sorted((one.casefold(), other.casefold()), key=len)
-    return other == one or other.startswith(f"{one} ")
+def _is_first_name(name: str, whole: str) -> bool:
+    """Whether the name is the whole one, or the first name of that one person."""
+    name, whole = name.casefold(), whole.casefold()
+    return name == whole or (whole.startswith(f"{name} ") and not _AND.search(whole))
 
 
 def _label_text(raw: str) -> str:
@@ -311,7 +313,7 @@ def _table_item(cells: list[str], columns: list[str], day: date) -> tuple[Extrac
     owner = sure_owner(fields.get("owner", ""))
     due_text = _present(fields.get("due", ""))
     others = [cell for name, cell in zip(columns, cells, strict=True) if not name]
-    if others and not columns[0] and not re.search(r"[^\W\d]", others[0]):
+    if others and not columns[0] and re.fullmatch(r"#?\d+[.)]?", others[0]):
         # The number of the row says nothing.
         others = others[1:]
     all_kept = (
@@ -421,7 +423,8 @@ def _dashed(plain: str, parts: list[str], people: frozenset[str]) -> _Line | Non
     closed = _is_clear_day(last) or _is_missing(last)
     if starts and not _is_known(middle, people) and not _is_missing(middle):
         # "Kari - Send the offer - next month", and "Kari - Send the offer - when Berg has seen it".
-        closed = closed or (len(parts) == 3 and len(last.split()) <= MAX_SHORT_DUE_WORDS)
+        short = len(last.split()) <= MAX_SHORT_DUE_WORDS and not _is_known(last, people)
+        closed = closed or (len(parts) == 3 and short)
         rest = (before_last if closed else plain)[dashes[0].end() :]
         return _in_order(rest, first, last if closed else "")
     if len(parts) == 3:

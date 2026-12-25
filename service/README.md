@@ -659,9 +659,10 @@ Kari`) or anything else is left out.
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). Such a
-label becomes the owner of the items under it, also of `Kari gets the list` under `Ola`, when none of
-them names another between dashes and the label is an owner as above and not a generic word (`Other`, `Annet`) or a time (`Next week`); otherwise it is left
-out, and never made a task.
+label becomes the owner of the items under it when it is an owner as above, not a generic word
+(`Other`, `Annet`) or a time (`Next week`), and none of the items is someone else's. `Kari gets the
+list` under `Ola` is Ola's when the app knows an Ola; under a topic such as `Budget` it is Kari's. A
+label is never made a task.
 
 The deadline is kept as written. It becomes a date only when that is clear: an ISO date, a day and
 month in any of the languages (a day already a month past at the meeting is next year's), `31.12`,
