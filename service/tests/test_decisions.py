@@ -7,6 +7,7 @@ from pathlib import Path
 from fakes import FakeEngine
 from meetingnotes import decisions, pipeline, store
 from meetingnotes.core import decisions as text
+from meetingnotes.models import Segment
 from test_api import client_for
 
 FIRST = """## Summary
@@ -646,15 +647,47 @@ def test_a_decision_from_two_meetings_is_only_seen_by_a_service_that_read_both(d
             decisions.judge(conn, second, engine)
             assert "Delivery" not in engine.users[0].split("</standing>")[0]
 
-            # A comparison sends the meeting as a summary does; an update with choices sends only its draft.
-            comparison = {"result_json": "{}", "draft_markdown": "Notes", **claude}
-            base = store.add_comparison(conn, between, **{**comparison, "destination": "this PC"})
-            store.add_comparison(conn, between, **comparison, updated_from_id=base.id)
+            store.add_summary(conn, between, body_markdown="Notes", **claude)
             decisions.judge(conn, second, engine)
-            assert "Delivery" not in engine.users[1].split("</standing>")[0]
-            store.add_comparison(conn, between, **comparison)
+            assert "Delivery by 23 December." in engine.users[1].split("</standing>")[0]
+        finally:
+            conn.close()
+
+
+def test_a_comparison_counts_as_read_when_the_whole_meeting_was_sent(deps):
+    with client_for(deps) as client:
+        first, second, _ = judged_log(client, deps)
+        conn = deps.connect()
+
+        def sees():
+            engine = Outside(reply="1: same 1")
             decisions.judge(conn, second, engine)
-            assert "Delivery by 23 December." in engine.users[2].split("</standing>")[0]
+            return len(engine.calls) == 1
+
+        def compare(with_transcript, **kwargs):
+            result = json.dumps({"transcript_used": with_transcript})
+            stored = {**sent_to(deps.settings, "claude_api"), **kwargs}
+            return store.add_comparison(conn, first, result_json=result, draft_markdown="Notes", **stored)
+
+        try:
+            store.replace_segments(conn, first, [Segment(0, 1000, "Delivery by 20 December.", "mic", "me")])
+            # The transcript was too long for the service, so it only got the notes.
+            compare(False)
+            assert not sees()
+            # An update with the person's choices sends the draft and nothing else.
+            on_this_pc = compare(True, destination="this PC")
+            compare(True, updated_from_id=on_this_pc.id)
+            assert not sees()
+            compare(True)
+            assert sees()
+
+            # Without a transcript the notes are all there is.
+            conn.execute("DELETE FROM comparisons")
+            assert not sees()
+            compare(False)
+            assert not sees()
+            store.replace_segments(conn, first, [])
+            assert sees()
         finally:
             conn.close()
 

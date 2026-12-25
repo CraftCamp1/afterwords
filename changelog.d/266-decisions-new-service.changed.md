@@ -1,1 +1,1 @@
-After you change to another summary service, the new one no longer gets earlier decisions from meetings that only the old one read. New decisions in such a series wait on the Decisions tab until you add them.
+After you change to another summary service, the new one no longer gets earlier decisions from meetings that only the old one read. In a series with decisions from before the change, new decisions wait on the Decisions tab until you add them.

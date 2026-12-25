@@ -313,14 +313,19 @@ def _judgements(conn: sqlite3.Connection, meeting_id: int) -> dict[str, tuple[te
 
 
 def _was_read_at(conn: sqlite3.Connection, meeting_id: int, host: str) -> bool:
-    """Whether the service at this host was sent the meeting, for a summary or a comparison. Updating a
-    comparison with the person's choices only sends the draft, so that does not count."""
-    rows = conn.execute(
-        "SELECT destination FROM summaries WHERE meeting_id = ?"
-        " UNION ALL SELECT destination FROM comparisons WHERE meeting_id = ? AND updated_from_id IS NULL",
-        (meeting_id, meeting_id),
+    """Whether the service at this host was sent the meeting. A summary always sends the transcript. A
+    comparison leaves out one that is too long, and an update with the person's choices sends only the
+    draft; for a meeting without a transcript the compared notes are the meeting."""
+    summaries = conn.execute("SELECT destination FROM summaries WHERE meeting_id = ?", (meeting_id,))
+    if any(went_to(r["destination"], host) for r in summaries):
+        return True
+    comparisons = conn.execute(
+        "SELECT destination, json_extract(result_json, '$.transcript_used') AS with_transcript"
+        " FROM comparisons WHERE meeting_id = ? AND updated_from_id IS NULL",
+        (meeting_id,),
     )
-    return any(went_to(r["destination"], host) for r in rows)
+    sent = [r["with_transcript"] for r in comparisons if went_to(r["destination"], host)]
+    return any(sent) or (bool(sent) and not store.has_transcript(conn, meeting_id))
 
 
 def _most_likely(
