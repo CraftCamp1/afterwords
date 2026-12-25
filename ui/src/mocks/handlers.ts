@@ -2703,7 +2703,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const tag = db.tags.find((t) => t.id === Number(params.id))
       if (!tag) return problem(404, `tag ${String(params.id)} not found`)
       const body = (await request.json()) as { name?: string; color?: string | null }
-      if (body.name !== undefined) tag.name = body.name.trim()
+      const name = body.name?.trim()
+      if (name !== undefined && db.tags.some((t) => t !== tag && t.name.toLowerCase() === name.toLowerCase())) {
+        return problem(409, 'a tag with that name exists already')
+      }
+      if (name !== undefined) tag.name = name
       if (body.color !== undefined) tag.color = body.color
       bump()
       return json(tagOut(tag))
