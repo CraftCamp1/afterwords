@@ -123,15 +123,21 @@ CASES = {
         "- Send the offer - Ida - Friday",
         0,
     ),
-    "someone else with the same day": (
-        "- Send the offer - Kari - Friday [x]\n- Send the offer - Lars - Friday",
-        "- Send the offer - Lars - Friday\n- Send the offer - Ida - Friday",
-        1,
+    "an owner that was corrected, with one more task": (
+        "- Send the offer - Kari - Friday [x]",
+        "- Send the offer - Ida - Friday [x]\n- Send the offer - Lars - Monday",
+        0,
     ),
-    "someone else, when nothing is the same": (
+    "an owner that was unsure, with one more task": (
+        "- Send the offer - probably Kari - Friday [x]",
         "- Send the offer - Kari - Friday [x]\n- Send the offer - Lars - Monday",
-        "- Send the offer - Lars - Wednesday\n- Send the offer - Ida - Monday",
-        1,
+        0,
+    ),
+    "the only task with its words among others that start like it": (
+        f"{TABLE}\n| Website - update the front page | Kari | Friday | [x]",
+        f"{TABLE}\n| Website - update the front page | Ida | Monday | [x]\n"
+        "| Website - order new pictures | Lars | Friday |",
+        0,
     ),
     "a line under another heading, in another place": (
         "- Send the offer - Lars - Monday\n### Kari\n- Send the offer - not stated - Friday [x]",
@@ -262,13 +268,17 @@ def test_an_item_that_was_gone_comes_back_with_its_person(conn):
     # The first line is the item that the person gave to Kari.
     ("- Send the offer - Kari - Friday\n- Send the offer - not stated - Monday",
      [("Kari", "Friday", True), (None, "Monday", True)]),
+    # The summary has the right owner now too.
+    ("- Send the offer - Kari - Friday\n- Send the offer - Lars - Monday",
+     [("Kari", "Friday", True), ("Lars", "Monday", True)]),
     # It could be either of them.
     ("- Send the offer - Ida - Monday\n- Send the offer - Lars - Tuesday",
      [("Ida", "Monday", True), ("Lars", "Tuesday", True), ("Kari", "Friday", False)]),
 ])
-def test_an_item_that_the_person_changed_goes_to_no_other_task(conn, after, wanted):
+@pytest.mark.parametrize("owner", ["not stated", "Ola"])
+def test_an_item_that_the_person_changed_goes_to_no_other_task(conn, owner, after, wanted):
     meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
-    write(conn, meeting.id, "- Send the offer - not stated - Friday")
+    write(conn, meeting.id, f"- Send the offer - {owner} - Friday")
     store.update_action_item(conn, meeting.id, items(conn, meeting.id)[0].id, owner="Kari")
     write(conn, meeting.id, after)
     assert [(i.owner, i.due_text, i.in_summary) for i in items(conn, meeting.id)] == wanted

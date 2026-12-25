@@ -70,9 +70,6 @@ class _Matching:
         # One that was gone from the summary counts as there when no other has its words.
         listed = {item.first_part for item in items if item.in_summary}
         self.listed = {i for i, item in enumerate(items) if item.in_summary or item.first_part not in listed}
-        self.stood = self._stayed()
-        before, now = (Counter(said.line for said in both) for both in (items, tasks))
-        self.single_lines = {line for line, many in before.items() if line and many == now[line] == 1}
 
     def pair_same(self, part: Callable[[Said], Hashable]) -> None:
         """Pair those that have this part in common."""
@@ -94,7 +91,8 @@ class _Matching:
 
     def pair_alike(self, also_gone: bool = False) -> None:
         """Pair those with the same words, the ones that have the most else in common first. One that was
-        gone while others with its words were there needs a name or the line in common."""
+        gone while others with its words were there needs a name in common, or the line when only one of the
+        two names someone."""
         with_words: defaultdict[str, set[int]] = defaultdict(set)
         for i in self.left if also_gone else self.left & self.listed:
             item = self.items[i]
@@ -110,11 +108,8 @@ class _Matching:
                     item = self.items[i]
                     names = _names_in_common(item, task)
                     is_line = item.line == task.line != ""
-                    # Many can have the same day, so it does not make a task of Kari's one of Ida's. A line
-                    # that is there once only got another label.
-                    is_another = item.is_touched and item.who and task.who and self.stood.get(t) != i
-                    is_another = is_another and not (is_line and item.line in self.single_lines)
-                    if not names and (is_another or not (i in self.listed or is_line)):
+                    is_another = bool(item.who and task.who) or not is_line
+                    if i not in self.listed and not names and is_another:
                         continue
                     details = (item.due == task.due != "") + is_line + (stayed.get(t) == i)
                     alike[names + _SAME_DETAIL * details].append((i, t))
