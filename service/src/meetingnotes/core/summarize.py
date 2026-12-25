@@ -1,8 +1,9 @@
 import re
 from datetime import date
 
-from meetingnotes.core.language import language_name, names_another_language
+from meetingnotes.core.language import language_name, names_another_language, normalize_language
 from meetingnotes.core.merge import format_transcript
+from meetingnotes.core.summary_words import CODES
 from meetingnotes.models import Segment
 from meetingnotes.ports import SummaryEngine
 
@@ -23,6 +24,8 @@ _HELD_IN = "The meeting was held in {language}."
 # one down there too. They then follow that and not the "unless", so it is left out when the instructions
 # name another language themselves.
 _WRITE_IN = " Write everything in {language}, unless your instructions ask for another language."
+# Decisions and action items are found by the names of their sections, which are known in some languages only.
+_KEEP_NAMES = " Keep the names of the sections as they are in your instructions."
 _WRITE_PART_IN = " Write these partial notes in {language}."
 
 # Replacing "<" with a same-length lookalike keeps the block intact without changing the
@@ -89,7 +92,9 @@ def _fits(engine: SummaryEngine, system: str, user: str) -> bool:
 def _final_closing(template: str, about: str, language: str | None) -> str:
     if not language:
         return f"\n\n{CLOSING}" if about else ""
-    request = _HELD_IN if names_another_language(template, language) else _HELD_IN + _WRITE_IN
+    request = _HELD_IN
+    if not names_another_language(template, language):
+        request += _WRITE_IN if normalize_language(language) in CODES else _WRITE_IN + _KEEP_NAMES
     return f"\n\n{request.format(language=language_name(language))}\n\n{CLOSING}"
 
 

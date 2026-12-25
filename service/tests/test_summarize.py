@@ -287,6 +287,8 @@ def test_the_request_names_the_language_of_the_meeting_last():
             request = user.split("</notes>")[1]
             assert request.startswith(f"\n\nThe meeting was held in {name}. Write everything in {name}, ")
             assert "unless your instructions ask for another language" in request
+            # Decisions and action items are found by names that are known in some languages only.
+            assert ("Keep the names of the sections" in request) == (language == "fi")
             assert request.endswith(f"\n\n{CLOSING}")
 
 
