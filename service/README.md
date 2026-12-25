@@ -615,10 +615,11 @@ heading in the meeting's latest summary (the combined notes for a meeting withou
 the person said about it so far and the standing decision it most likely repeats, changes or drops.
 The suggestion only pre-selects a choice. It comes from the summary's engine: right after a summary is
 written, the same engine is asked once what each found line is against the decisions that stood, so a
-rewording or another language is still recognised (migration 021 keeps the answers). An engine outside
-this PC only sees decisions whose every version came from a meeting that an engine outside this PC
-already summarised or compared; for the rest, and whenever the engine gave no usable answer, shared
-words decide as before. With more than 60 standing decisions the engine sees 60: the ones that share
+rewording or another language is still recognised (migration 021 keeps the answers). A service outside
+this PC only sees decisions whose every version came from a meeting that the same service already
+summarised or compared. Services are told apart by the host in `destination` of those summaries and
+comparisons; without one it is not known who read the meeting, and the decision is not sent. For the
+rest, and whenever the engine gave no usable answer, shared words decide as before. With more than 60 standing decisions the engine sees 60: the ones that share
 the rarest words with the lines, each line in turn, and then the newest. Filler words don't count,
 and a word with most other endings is the same word. A line it calls new is then only taken as new
 when it shares no word with a decision that was left out; else it waits. In such a series

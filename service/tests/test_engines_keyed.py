@@ -702,6 +702,16 @@ def test_destination_names_the_service_and_its_host():
     assert engine_status.is_local(Settings(openai_base_url=LOCAL), "openai") is True
 
 
+@pytest.mark.parametrize("name", ["", "Work LLM", "Old (api.old.test)"])
+def test_the_stored_destination_is_matched_with_the_engine_that_wrote_it(name):
+    settings = Settings(openai_base_url=HOSTED, openai_name=name)
+    hosts = {engine: get_engine(engine, settings).host for engine in ("openai", "claude_api")}
+    for engine, host in hosts.items():
+        stored = engine_status.destination(settings, engine)[0]
+        for other in [*hosts.values(), "example.test", "api.old.test"]:
+            assert engine_status.went_to(stored, other) is (other == host)
+
+
 def test_the_engine_test_sends_only_the_fixed_prompt(monkeypatch):
     calls = []
     fake = FakeEngine(reply="OK")

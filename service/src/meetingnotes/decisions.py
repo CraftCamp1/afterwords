@@ -9,6 +9,7 @@ from meetingnotes import meeting_types, store
 from meetingnotes.core import decisions as text
 from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.decisions import Kind
+from meetingnotes.engines.status import went_to
 from meetingnotes.models import Meeting
 from meetingnotes.ports import SummaryEngine
 
@@ -311,18 +312,15 @@ def _judgements(conn: sqlite3.Connection, meeting_id: int) -> dict[str, tuple[te
     return {r["match_key"]: (r["kind"], r["decision_id"]) for r in rows}
 
 
-def _left_this_pc(conn: sqlite3.Connection, meeting_id: int) -> bool:
-    """Whether a summary of the meeting was written by an engine outside this PC."""
+def _was_read_at(conn: sqlite3.Connection, meeting_id: int, host: str) -> bool:
+    """Whether the service at this host was sent the meeting, for a summary or a comparison. Updating a
+    comparison with the person's choices only sends the draft, so that does not count."""
     rows = conn.execute(
-        "SELECT engine, destination FROM summaries WHERE meeting_id = ?"
-        " UNION ALL SELECT engine, destination FROM comparisons WHERE meeting_id = ?",
+        "SELECT destination FROM summaries WHERE meeting_id = ?"
+        " UNION ALL SELECT destination FROM comparisons WHERE meeting_id = ? AND updated_from_id IS NULL",
         (meeting_id, meeting_id),
     )
-    return any(
-        r["engine"] == "claude_api"
-        or (r["engine"] == "openai" and not (r["destination"] or "").startswith("this PC"))
-        for r in rows
-    )
+    return any(went_to(r["destination"], host) for r in rows)
 
 
 def _most_likely(
@@ -339,16 +337,17 @@ def _most_likely(
 
 def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> int:
     """Asks the engine what each found line is against the standing decisions, and keeps the answers
-    as suggestions. An engine outside this PC only sees decisions whose meetings already left this PC.
-    In a long series it sees the ones the lines are most likely about. Returns how many lines got an
-    answer."""
+    as suggestions. A service outside this PC only sees decisions from meetings that the same service
+    already read. In a long series the engine sees the ones the lines are most likely about. Returns how
+    many lines got an answer."""
     meeting = store.get_meeting(conn, meeting_id)
     lines = _lines(conn, meeting_id)[: text.MAX_JUDGED]
     bodies = [c.text for c in lines]
     standing = _standing(conn, meeting)
 
     def allowed(versions: list[Version]) -> bool:
-        return all(v.meeting_id is not None and _left_this_pc(conn, v.meeting_id) for v in versions)
+        meetings = {v.meeting_id for v in versions}
+        return all(m is not None and _was_read_at(conn, m, engine.host) for m in meetings)
 
     may_see = [s for s in standing if engine.is_local or allowed(s[2])]
     shown = _most_likely(bodies, may_see)

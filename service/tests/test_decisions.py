@@ -1,10 +1,11 @@
+import dataclasses
 import json
 import logging
 import re
 from pathlib import Path
 
 from fakes import FakeEngine
-from meetingnotes import decisions, store
+from meetingnotes import decisions, pipeline, store
 from meetingnotes.core import decisions as text
 from test_api import client_for
 
@@ -545,10 +546,23 @@ def test_the_answer_is_only_capped_when_long_decisions_need_the_room(deps):
             conn.close()
 
 
-def test_an_engine_outside_this_pc_only_sees_decisions_from_meetings_it_already_read(deps):
-    class Outside(FakeEngine):
-        is_local = False
+class Outside(FakeEngine):
+    """A service outside this PC."""
 
+    is_local = False
+
+    def __init__(self, host="api.anthropic.com", **kwargs):
+        super().__init__(**kwargs)
+        self.host = host
+
+
+def sent_to(settings, engine="openai", **changes):
+    """What is stored with a summary that the service in these settings wrote."""
+    changed = dataclasses.replace(settings, **changes)
+    return {"engine": engine, "model": "m", "template_id": None, **pipeline.writer(changed, engine)}
+
+
+def test_a_service_outside_this_pc_only_sees_decisions_from_meetings_it_already_read(deps):
     with client_for(deps) as client:
         first, second, (delivery, weekly) = judged_log(client, deps)
         conn = deps.connect()
@@ -556,9 +570,7 @@ def test_an_engine_outside_this_pc_only_sees_decisions_from_meetings_it_already_
             engine = Outside(reply="1: changed 1")
             assert decisions.judge(conn, second, engine) == 0
             assert engine.calls == []
-            store.add_summary(
-                conn, first, engine="claude_api", model="m", template_id=None, body_markdown=FIRST
-            )
+            store.add_summary(conn, first, body_markdown=FIRST, **sent_to(deps.settings, "claude_api"))
             assert decisions.judge(conn, second, engine) == 1
             assert len(engine.calls) == 1
             assert suggestions(client, second)[0] == {"decision_id": delivery, "kind": "changed"}
@@ -570,6 +582,79 @@ def test_an_engine_outside_this_pc_only_sees_decisions_from_meetings_it_already_
             assert "Budget" not in engine.users[0]
             kinds = conn.execute("SELECT kind FROM decision_judgements WHERE meeting_id = ?", (second,))
             assert [r[0] for r in kinds] == ["changed"]
+        finally:
+            conn.close()
+
+
+def test_a_new_service_does_not_see_decisions_from_meetings_only_the_old_one_read(deps):
+    with client_for(deps) as client:
+        first, second, _ = judged_log(client, deps)
+        conn = deps.connect()
+
+        def sees(host):
+            engine = Outside(host, reply="1: changed 1\n3: new")
+            decisions.judge(conn, second, engine)
+            return len(engine.calls) == 1
+
+        try:
+            old = sent_to(deps.settings, openai_base_url="https://api.old.example/v1", openai_name="Old one")
+            store.add_summary(conn, first, body_markdown=FIRST, **old)
+            # Also after the person gives the service another name: only its address counts.
+            assert sees("api.old.example")
+            for other in ("api.new.example", "old.example", "api.anthropic.com"):
+                assert not sees(other)
+            assert decisions.log_found_if_new(conn, second) == 0
+
+            # Once the new service has read the meeting too, it sees what was decided there.
+            unnamed = sent_to(deps.settings, openai_base_url="https://api.new.example/v1", openai_name="")
+            store.add_summary(conn, first, body_markdown=FIRST, **unnamed)
+            assert sees("api.new.example") and sees("api.old.example")
+        finally:
+            conn.close()
+
+
+def test_a_decision_stays_here_when_it_is_not_known_which_service_read_its_meeting(deps):
+    with client_for(deps) as client:
+        first, second, _ = judged_log(client, deps)
+        conn = deps.connect()
+        try:
+            on_this_pc = sent_to(deps.settings, openai_base_url="http://127.0.0.1:1234/v1")
+            unknown = {**sent_to(deps.settings, "claude_api"), "destination": None}
+            for stored in (on_this_pc, unknown):
+                store.add_summary(conn, first, body_markdown=FIRST, **stored)
+            engine = Outside()
+            assert decisions.judge(conn, second, engine) == 0
+            assert engine.calls == []
+        finally:
+            conn.close()
+
+
+def test_a_decision_from_two_meetings_is_only_seen_by_a_service_that_read_both(deps):
+    with client_for(deps) as client:
+        first, second, (delivery, weekly) = judged_log(client, deps)
+        conn = deps.connect()
+        try:
+            series = store.get_meeting(conn, second).series_id
+            between = add_meeting(deps, None, "2026-11-27T09:00:00+00:00")
+            client.put(f"/meetings/{between}/series", json={"series_id": series})
+            body = {"kind": "changed", "text": "Delivery by 23 December.", "decision_id": delivery}
+            client.post(f"/meetings/{between}/decisions", json=body)
+            claude = sent_to(deps.settings, "claude_api")
+            store.add_summary(conn, first, body_markdown=FIRST, **claude)
+
+            engine = Outside(reply="1: same 1")
+            decisions.judge(conn, second, engine)
+            assert "Delivery" not in engine.users[0].split("</standing>")[0]
+
+            # A comparison sends the meeting as a summary does; an update with choices sends only its draft.
+            comparison = {"result_json": "{}", "draft_markdown": "Notes", **claude}
+            base = store.add_comparison(conn, between, **{**comparison, "destination": "this PC"})
+            store.add_comparison(conn, between, **comparison, updated_from_id=base.id)
+            decisions.judge(conn, second, engine)
+            assert "Delivery" not in engine.users[1].split("</standing>")[0]
+            store.add_comparison(conn, between, **comparison)
+            decisions.judge(conn, second, engine)
+            assert "Delivery by 23 December." in engine.users[2].split("</standing>")[0]
         finally:
             conn.close()
 
@@ -721,21 +806,20 @@ def test_a_shorter_series_is_shown_whole_and_in_order(deps):
 
 def test_a_long_series_shows_an_engine_outside_this_pc_no_more_than_before(deps):
     """The most likely decision was written by hand, so it stays here, and nothing is new for sure."""
-    class Outside(Reader):
+    class OutsideReader(Reader):
         is_local = False
+        host = "api.anthropic.com"
 
     with client_for(deps) as client:
         conn = deps.connect()
         try:
             meeting, ids = rooms_log(client, deps, conn, 70, ["Room 170 stays dark.", "Coffee is free."])
             sent = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00")
-            store.add_summary(
-                conn, sent, engine="claude_api", model="m", template_id=None, body_markdown=FIRST
-            )
+            store.add_summary(conn, sent, body_markdown=FIRST, **sent_to(deps.settings, "claude_api"))
             conn.execute(
                 "UPDATE decision_versions SET meeting_id = ? WHERE decision_id != ?", (sent, ids[-1])
             )
-            engine = Outside()
+            engine = OutsideReader()
             decisions.judge(conn, meeting, engine)
             shown = engine.users[0].split("</standing>")[0]
             assert "Room 170" not in shown and shown.count("gets a lamp") == text.MAX_JUDGED

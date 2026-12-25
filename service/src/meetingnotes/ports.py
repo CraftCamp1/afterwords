@@ -130,6 +130,8 @@ class SummaryEngine(Protocol):
     name: str
     model: str
     is_local: bool
+    # Where a service outside this PC gets the text; an engine on this PC need not have it.
+    host: str
     max_input_chars: int
     # Told what each answer used, also one that is then refused as cut off or empty: it is paid for too.
     on_usage: Callable[[CallUsage], None] | None
