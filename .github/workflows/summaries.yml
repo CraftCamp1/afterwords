@@ -14,9 +14,6 @@ on:
         description: Only the meetings kept apart, before a release
         type: boolean
         default: false
-  # TEMPORARY: it can't be started by hand before this file is on dev.
-  pull_request:
-    paths: [.github/workflows/summaries.yml]
 
 permissions:
   contents: read

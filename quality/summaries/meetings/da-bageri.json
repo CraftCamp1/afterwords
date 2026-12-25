@@ -8,7 +8,7 @@
   ],
   "tasks": [
     {"what": "Freja tells the newspaper, tomorrow", "match": ["avis|annonce|newspaper|\\bad\\b|advert"], "owner": ["Freja"], "due": ["2026-12-16"], "said": "i ?morgen|tomorrow"},
-    {"what": "Mikkel and Freja run the till in the first week", "match": ["kasse|register|cash"], "owner": ["Mikkel", "Freja"], "due": ["none", "2027-01-23..2027-01-30"]},
+    {"what": "Mikkel and Freja run the till in the first week", "match": ["kasse|register|cash|at the counter"], "owner": ["Mikkel", "Freja"], "due": ["none", "2027-01-23..2027-01-30"]},
     {"what": "Mikkel prints the price labels, Friday", "match": ["prisskilt|price (tag|label|sign)"], "owner": ["Mikkel"], "due": ["2026-12-18"], "said": "fredag|friday"},
     {"what": "me calls the electrician, before Christmas", "match": ["elektriker|electrician|lamper"], "owner": ["me"], "due": ["2026-12-20..2026-12-25"], "said": "før jul|inden jul|before christmas"}
   ],

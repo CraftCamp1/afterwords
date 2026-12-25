@@ -6,7 +6,7 @@
       "14": ["international|global|worldwide"],
       "15": ["12[.,]5|twelve"],
       "16": ["main|basic|simple|essential|master", "function|button|remote|channel|volume"],
-      "17": ["\\bspecial\\b|additional|separate|second|two remotes|extra|complex"]
+      "17": ["\\bspecial|additional|separate|second|two remotes|extra|complex"]
     },
     "tasks": {
       "7": ["television|\\btvs?\\b|only|solely|scope|universal|combin|clarif|find out"],
@@ -18,7 +18,7 @@
   },
   "TS3008a": {
     "decisions": {
-      "13": ["trendy|original|user.?friendly"],
+      "13": ["trendy.*(original|friendly)|original.*(trendy|friendly)|friendly.*(trendy|original)"],
       "14": ["25|twenty.?five"],
       "15": ["12[.,]5|twelve"],
       "16": ["(fifteen|fifty|15|50) ?(million|m\\b)"],
@@ -67,8 +67,8 @@
       "18": ["on.?/?.?off|channel|volume|record"]
     },
     "tasks": {
-      "11": ["general design|overall design|interface|functional|working design"],
-      "12": ["technical|function"],
+      "11": ["general design|overall design|interface|working design"],
+      "12": ["technical|functions? design|functional design"],
       "13": ["requirement"]
     }
   },
