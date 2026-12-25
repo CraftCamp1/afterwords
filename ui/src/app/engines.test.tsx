@@ -649,6 +649,18 @@ describe('the steps and the models of a service', () => {
       expect(db.engines.openai).toMatchObject({ baseUrl: OWN, keySet: true })
     })
 
+    it('asks again when it is saved for another address than the one known here', async () => {
+      const { db, user } = await startWithOwn(
+        http.put(url('/engines/openai/key'), () => {
+          db.engines.openai = { ...db.engines.openai, baseUrl: `${FIRST}/other`, keySet: true }
+          return HttpResponse.json(engineStatuses(db.settings, db.engines).find((e) => e.name === 'openai'))
+        }),
+      )
+      await user.type(screen.getByLabelText('API key'), `${KEY}{Enter}`)
+      expect(await screen.findByText('A key is saved.')).toBeVisible()
+      expect(screen.getByLabelText('Address')).toHaveValue(`${FIRST}/other`)
+    })
+
     /** With an own service stored; the answer to the next change waits for `arrive`. */
     async function startWithOwn(...overrides: Handlers) {
       let arrive: () => void = () => undefined
