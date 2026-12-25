@@ -54,7 +54,7 @@ _MARKS = re.compile(r"[*_`~\[\]()\"“”«»]")
 _UNCLEAR = re.compile(rf"[(?/]|\b(?:{pattern('unsure_pattern')})\b", re.IGNORECASE)
 _SPEAKER_LABEL = re.compile(rf"{pattern('me_pattern')}|{pattern('speaker_pattern')}", re.IGNORECASE)
 MISSING = frozenset({*every("missing"), "-", "--", "—", "–", "?"})
-_NONE_LINE = re.compile(rf"^(?:{_any('none')})(?:\s+(?:{_any('none_rest')})){{0,4}}$")
+_NONE_LINE = re.compile(rf"^(?:{_any('none')})(?:\s+(?:{_any('none_rest')})){{0,8}}$")
 _TABLE_HEADERS = {
     name: column
     for column in ("task", "owner", "due")

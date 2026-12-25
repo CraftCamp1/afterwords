@@ -104,11 +104,35 @@ def test_odd_headings_are_found(heading):
 
 
 def test_a_section_that_says_none_has_no_items_and_is_still_whole():
-    for line in ("None.", "- None", "Ingen.", "No action items were agreed.", "_Ingen aksjonspunkter_",
-                 "- Not stated"):
+    for line in (
+        "None.",
+        "- None",
+        "Ingen.",
+        "No action items were agreed.",
+        "No action items were explicitly assigned during the meeting.",
+        "No action items were assigned.",
+        "No specific action items were mentioned.",
+        "None were assigned.",
+        "Det ble ikke avtalt noen tiltak.",
+        "No decisions were explicitly made during the meeting.",
+        "Det ble ikke tatt noen beslutninger under møtet.",
+        "_Ingen aksjonspunkter_",
+        "- Not stated",
+    ):
         summary = f"## Action items\n{line}\n\n## Topics\nText."
         found = extract(summary, DAY)
         assert found.items == [] and found.whole_sections == [(0, 3)], line
+
+
+def test_a_real_task_beginning_with_no_or_ingen_is_kept():
+    for line in (
+        "No release without a test - Ola - Friday",
+        "Ingen utgivelse uten test - Ola - fredag",
+    ):
+        summary = f"## Action items\n- {line}\n"
+        assert [(i.task, i.owner) for i in extract(summary, DAY).items] == [
+            (line.split(" - ")[0], "Ola")
+        ]
 
 
 def test_an_empty_section_or_a_row_without_a_task_keeps_the_section_shown():

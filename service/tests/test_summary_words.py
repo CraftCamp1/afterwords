@@ -126,9 +126,15 @@ def test_words_for_nothing_are_no_owner_no_deadline_and_no_task(words):
     [
         "Keine.", "Nichts zu tun", "Keine weiteren Schritte", "Inget att göra", "Intet at gøre",
         "Keine Aufgaben", "Keine Aufgaben vereinbart.", "Es wurden keine Aufgaben vereinbart.",
-        "Es wurden keine Entscheidungen getroffen.", "Keine Beschlüsse gefasst", "Nicht angegeben",
+        "Es wurden keine konkreten Aufgaben während des Meetings zugewiesen.",
+        "Es wurden keine Entscheidungen getroffen.",
+        "Es wurden keine Entscheidungen im Meeting getroffen.", "Keine Beschlüsse gefasst", "Nicht angegeben",
         "Inga.", "Inga åtgärder", "Inga beslut fattades.", "Inga uppgifter bestämdes", "Ej angivet",
+        "Det avtalades inga åtgärder under mötet.", "Inga specifika åtgärder tilldelades under mötet.",
+        "Det fattades inga beslut under mötet.",
         "Ingen.", "Ingen opgaver", "Ingen handlingspunkter blev aftalt.", "Ingen beslutninger blev truffet",
+        "Der blev ikke aftalt nogen opgaver under mødet.",
+        "Der blev ikke truffet nogen beslutninger i mødet.",
         "Ikke angivet",
     ],
 )

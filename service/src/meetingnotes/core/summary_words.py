@@ -85,9 +85,13 @@ ENGLISH = Words(
     due_column="deadline | due | due date | when",
     missing="""not stated | not specified | not mentioned | not given | not set | not decided | unknown |
         unclear | unassigned | none | n/a | na | tbd | tba | not clear""",
-    none="none | no | nothing | not stated",
+    none="none | no | nothing | not stated | there were no | there are no",
     none_rest="""action items | action item | actions | tasks | follow-ups | follow-up | next steps |
-        were agreed | agreed | stated | mentioned | identified | was | were""",
+        decisions | decision | specific | explicit | explicitly | clear | concrete | formal | final |
+        further | additional | new | any | were agreed | agreed | assigned | stated | mentioned |
+        identified | made | decided | taken | reached | recorded | noted | discussed | found | was | were |
+        during the meeting | in the meeting | in this meeting | during this meeting | during the call |
+        in this call | today""",
     unsure_pattern="probably|maybe|possibly|likely|unclear|unsure|suggested|tbd|not|or",
     group="""other | others | general | misc | miscellaneous | various | rest | everything else | all |
         everyone | team""",
@@ -129,9 +133,12 @@ NORWEGIAN = Words(
     due_column="frist | tidsfrist | når",
     missing="""ikke oppgitt | ikke angitt | ikke nevnt | ikke spesifisert | ikke bestemt | ikke satt |
         ukjent | uklart | ingen | ikke avklart | ikke tydelig""",
-    none="ingen | ikke oppgitt",
+    none="ingen | ikke oppgitt | det ble ikke | det var ingen | det er ingen",
     none_rest="""tiltak | aksjonspunkter | oppgaver | handlingspunkter | oppfølgingspunkter | gjøremål |
-        ble avtalt | avtalt | nevnt | oppgitt | identifisert | ble""",
+        beslutninger | vedtak | avgjørelser | konklusjoner | noen | konkrete | spesifikke | eksplisitt |
+        tydelige | nye | ble avtalt | avtalt | tildelt | nevnt | oppgitt | identifisert | fattet | tatt |
+        besluttet | registrert | diskutert | funnet | ble | i møtet | under møtet | i dette møtet |
+        under samtalen | i dag""",
     unsure_pattern=r"trolig|kanskje|muligens|antagelig|usikker|uklart|foresl\S*|ikke|eller",
     group="annet | andre | generelt | diverse | øvrig | øvrige | resten | alle | felles | teamet",
     not_owner_pattern="før|etter|innen|til|fra|når|under|denne|neste",
@@ -181,10 +188,13 @@ SWEDISH = Words(
         ej uppgivet | ej nämnt | inte nämnt | ej specificerat | inte specificerat | ej bestämt |
         inte bestämt | ej fastställt | inte fastställt | ej satt | saknas | okänt | okänd | oklart |
         oklar | ingen | inget""",
-    none="inga | ingen | inget | ej angivet | inte angivet",
+    none="""inga | ingen | inget | ej angivet | inte angivet | det avtalades inga | det fattades inga |
+        det togs inga | det tilldelades inga | det finns inga | det var inga""",
     none_rest="""åtgärder | åtgärdspunkter | uppgifter | handlingspunkter | aktionspunkter | nästa steg |
-        beslut | överenskomna | bestämdes | beslutades | fattades | fattade | togs | avtalades | nämndes |
-        nämnda | identifierades | identifierade | angavs | angivna | att göra""",
+        beslut | specifika | konkreta | uttryckligen | tydliga | nya | överenskomna | bestämdes |
+        beslutades | fattades | fattade | togs | avtalades | tilldelades | tilldelade | nämndes | nämnda |
+        identifierades | identifierade | angavs | angivna | antecknades | diskuterades | att göra |
+        under mötet | i mötet | i detta möte | under samtalet | i dag""",
     unsure_pattern=(
         r"kanske|möjligen|möjligtvis|troligen|troligtvis|förmodligen|antagligen|oklart|oklar|osäkert|osäker|"
         r"föresl\S*|inte|eller"
@@ -237,10 +247,12 @@ DANISH = Words(
     due_column="deadline | frist | tidsfrist | forfaldsdato | senest | hvornår",
     missing="""ikke angivet | ikke oplyst | ikke nævnt | ikke specificeret | ikke bestemt | ikke aftalt |
         ikke fastsat | ikke fastlagt | ikke afklaret | mangler | ukendt | uklart | ingen | intet""",
-    none="ingen | intet | ikke angivet",
+    none="ingen | intet | ikke angivet | der blev ikke | der var ingen | der er ingen",
     none_rest="""handlingspunkter | handlinger | opgaver | aktionspunkter | tiltag | næste skridt |
-        beslutninger | aftalt | blev aftalt | blev truffet | truffet | nævnt | angivet | identificeret |
-        blev | at gøre""",
+        beslutninger | vedtagelser | nogen | nogle | specifikke | konkrete | udtrykkeligt | tydelige | nye |
+        aftalt | blev aftalt | blev truffet | truffet | tildelt | taget | nævnt | angivet | identificeret |
+        noteret | diskuteret | besluttet | blev | at gøre | under mødet | i mødet | i dette møde |
+        under samtalen | i dag""",
     unsure_pattern=(
         r"måske|muligvis|formentlig|formodentlig|sandsynligvis|antageligt|uklart|usikkert|usikker|foresl\S*|"
         r"ikke|eller"
@@ -299,8 +311,11 @@ GERMAN = Words(
     none="keine | es wurden keine | es gab keine | keiner | nichts | nicht angegeben",
     none_rest="""aufgaben | maßnahmen | massnahmen | aktionspunkte | aktionen | to-dos |
         nächsten schritte | nächste schritte | weiteren schritte | zu tun | entscheidungen | beschlüsse |
-        konkreten | offenen | vereinbart | beschlossen | festgelegt | getroffen | gefasst | genannt |
-        erwähnt | besprochen | wurden | wurde""",
+        konkreten | spezifischen | offenen | weiteren | explizit | ausdrücklich | vereinbart | beschlossen |
+        festgelegt | getroffen | gefasst | zugewiesen | genannt | erwähnt | besprochen | notiert |
+        dokumentiert | identifiziert | wurden | wurde | im meeting | während des meetings |
+        in diesem meeting | im treffen | während des treffens | in diesem treffen | im gespräch |
+        während des gesprächs | in der besprechung | während der besprechung | heute""",
     unsure_pattern=(
         "vermutlich|vielleicht|möglicherweise|wahrscheinlich|eventuell|evtl|unklar|unsicher|vorgeschlagen|"
         "nicht|oder"
