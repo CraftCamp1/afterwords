@@ -1350,7 +1350,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
           suggestion = { decision_id: d.id, kind: shared === mine.size && shared === theirs.size ? 'same' : 'changed' }
         }
       }
-      return { key, text, suggestion, outcome }
+      return { key, text, suggestion, outcome, unchecked: !outcome && !suggestion && standing.length > 60 }
     })
     return { series_id: m.series_id ?? null, found, recorded }
   }

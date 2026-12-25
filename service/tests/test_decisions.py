@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from pathlib import Path
 
 from fakes import FakeEngine
@@ -569,6 +570,178 @@ def test_an_engine_outside_this_pc_only_sees_decisions_from_meetings_it_already_
             assert "Budget" not in engine.users[0]
             kinds = conn.execute("SELECT kind FROM decision_judgements WHERE meeting_id = ?", (second,))
             assert [r[0] for r in kinds] == ["changed"]
+        finally:
+            conn.close()
+
+
+def test_the_decisions_the_lines_are_most_likely_about_come_first_and_then_the_newest():
+    standing = [
+        "Budsjettet er 40 000 kroner",
+        "The kitchen is painted blue",
+        "The report is sent in March",
+        "The report has two parts",
+        "Lunch is at noon",
+    ]
+    assert text.most_likely(["We raise the budsjett"], standing, 1) == {0}
+    # The rarest shared word counts most, and each line has its turn.
+    assert text.most_likely(["The report is sent in May"], standing, 1) == {2}
+    assert text.most_likely(["The report is sent in May", "A green kitchen"], standing, 2) == {1, 2}
+    # With as much in common the newer one comes first.
+    assert text.most_likely(["A report"], standing, 1) == {3}
+    # Filler words say nothing, so the newest fill what is left.
+    assert text.most_likely(["The parking is free"], standing, 2) == {3, 4}
+    assert text.most_likely([], standing, 2) == {3, 4}
+    assert text.most_likely(["The parking is free"], standing, 9) == {0, 1, 2, 3, 4}
+
+
+def test_a_line_is_about_none_of_the_decisions_only_when_no_word_is_shared():
+    left_out = ["Prisen er 400 kroner", "Møter holdes på mandag", "The buses are blue", "Anna's plan stays"]
+    left_out += ["We will not do this", "Tilbudet gjelder til 2027"]
+
+    def about_none(line):
+        return text.about_none([line], left_out) == {0}
+
+    assert about_none("Kaffen er gratis") and about_none("The room is painted")
+    # The same word with another ending, also the other way round.
+    for line in ("Ny pris: 500 euro", "Møtet flyttes til tirsdag", "The bus is late", "Planlegging nå"):
+        assert not about_none(line), line
+    # Numbers and the letters after an apostrophe are no words with an ending.
+    assert not about_none("400 it is") and about_none("4000 it is") and about_none("Kaffe i 2026")
+    assert about_none("Kari's laptop")
+    # Only filler words.
+    assert not about_none("We will not do this") and not about_none("We will do it")
+    assert text.about_none(["We will do it", "Coffee"], []) == {0, 1}
+
+
+class Reader(FakeEngine):
+    """Says of each line which shown decision is about the same room; the others are new."""
+
+    def complete(self, system, user, **limits):
+        super().complete(system, user, **limits)
+        standing, new = user.split("</standing>")
+        rooms = {body.split()[1]: n for n, body in re.findall(r"^(\d+): (Room .*)$", standing, re.M)}
+        lines = re.findall(r"^(\d+): (.*)$", new, re.M)
+        about = [(n, rooms.get(body.split()[1])) for n, body in lines]
+        return "\n".join(f"{n}: changed {room}" if room else f"{n}: new" for n, room in about)
+
+
+def rooms_log(client, deps, conn, count, lines):
+    """A series with one standing decision for each room from 101, and a later meeting with these lines."""
+    series = client.post("/series", json={"name": "Rooms"}).json()["id"]
+    ids = []
+    for i in range(count):
+        day, body = f"2026-{1 + i // 28:02}-{1 + i % 28:02}", f"Room {101 + i} gets a lamp."
+        ids.append(decisions.record_by_hand(conn, series, day, kind="agreed", body=body).decision_id)
+    notes = "## Decisions\n" + "".join(f"- {line}\n" for line in lines)
+    meeting = add_meeting(deps, notes, "2026-12-04T09:00:00+00:00")
+    client.put(f"/meetings/{meeting}/series", json={"series_id": series})
+    return meeting, ids
+
+
+def test_in_a_long_series_the_engine_sees_the_decisions_the_lines_are_about(deps):
+    lines = ["Room 165 stays dark.", "Room 103 gets two lamps.", "Coffee is free on Fridays."]
+    with client_for(deps) as client:
+        conn = deps.connect()
+        try:
+            meeting, ids = rooms_log(client, deps, conn, 65, lines)
+            engine = Reader()
+            assert decisions.judge(conn, meeting, engine) == 3
+            assert engine.users[0].split("</standing>")[0].count("gets a lamp") == text.MAX_JUDGED
+            assert decisions.log_found_if_new(conn, meeting) == 1
+            found = client.get(f"/meetings/{meeting}/decisions").json()["found"]
+            about = [f["suggestion"] and f["suggestion"]["decision_id"] for f in found]
+            assert about == [ids[64], ids[2], None]
+            assert [f["outcome"] for f in found] == [None, None, "recorded"]
+            assert not any(f["unchecked"] for f in found)
+        finally:
+            conn.close()
+
+
+def test_a_line_that_may_be_about_a_decision_left_out_waits_and_says_so(deps):
+    with client_for(deps) as client:
+        conn = deps.connect()
+        try:
+            meeting, _ = rooms_log(client, deps, conn, 65, ["Room 300 needs paint."])
+            decisions.judge(conn, meeting, Reader())
+            assert decisions.log_found_if_new(conn, meeting) == 0
+            (line,) = client.get(f"/meetings/{meeting}/decisions").json()["found"]
+            assert (line["suggestion"], line["outcome"], line["unchecked"]) == (None, None, True)
+            decisions.set_aside(conn, meeting, line["key"], "ignored")
+            (line,) = client.get(f"/meetings/{meeting}/decisions").json()["found"]
+            assert not line["unchecked"]
+        finally:
+            conn.close()
+
+
+def test_an_old_decision_that_was_changed_lately_is_among_the_newest(deps):
+    with client_for(deps) as client:
+        conn = deps.connect()
+        try:
+            meeting, ids = rooms_log(client, deps, conn, 65, ["Coffee is free on Fridays."])
+            series = store.get_meeting(conn, meeting).series_id
+            decisions.record_by_hand(
+                conn, series, "2026-11-01", kind="changed", body="Room 102 gets a door.", decision_id=ids[1]
+            )
+            engine = Reader()
+            decisions.judge(conn, meeting, engine)
+            assert "Room 102 gets a door" in engine.users[0] and "Room 103" not in engine.users[0]
+        finally:
+            conn.close()
+
+
+def test_a_meeting_put_in_a_long_series_later_was_never_compared(deps):
+    """The engine was not asked, but shared words can still give a suggestion."""
+    with client_for(deps) as client:
+        conn = deps.connect()
+        try:
+            lines = ["Coffee is free on Fridays.", "Room 102 gets a lamp"]
+            meeting, ids = rooms_log(client, deps, conn, 65, lines)
+            found = client.get(f"/meetings/{meeting}/decisions").json()["found"]
+            assert [f["unchecked"] for f in found] == [True, False]
+            assert found[1]["suggestion"] == {"decision_id": ids[1], "kind": "same"}
+        finally:
+            conn.close()
+
+
+def test_a_shorter_series_is_shown_whole_and_in_order(deps):
+    with client_for(deps) as client:
+        conn = deps.connect()
+        try:
+            meeting, _ = rooms_log(client, deps, conn, text.MAX_JUDGED, ["Room 300 needs paint."])
+            (line,) = client.get(f"/meetings/{meeting}/decisions").json()["found"]
+            assert not line["unchecked"]
+            engine = Reader()
+            decisions.judge(conn, meeting, engine)
+            rooms = [f"Room {101 + i} gets a lamp." for i in range(text.MAX_JUDGED)]
+            assert engine.users == [text.judge_message(["Room 300 needs paint."], rooms)]
+            assert decisions.log_found_if_new(conn, meeting) == 1
+        finally:
+            conn.close()
+
+
+def test_a_long_series_shows_an_engine_outside_this_pc_no_more_than_before(deps):
+    """The most likely decision was written by hand, so it stays here, and nothing is new for sure."""
+    class Outside(Reader):
+        is_local = False
+
+    with client_for(deps) as client:
+        conn = deps.connect()
+        try:
+            meeting, ids = rooms_log(client, deps, conn, 70, ["Room 170 stays dark.", "Coffee is free."])
+            sent = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00")
+            store.add_summary(
+                conn, sent, engine="claude_api", model="m", template_id=None, body_markdown=FIRST
+            )
+            conn.execute(
+                "UPDATE decision_versions SET meeting_id = ? WHERE decision_id != ?", (sent, ids[-1])
+            )
+            engine = Outside()
+            decisions.judge(conn, meeting, engine)
+            shown = engine.users[0].split("</standing>")[0]
+            assert "Room 170" not in shown and shown.count("gets a lamp") == text.MAX_JUDGED
+            assert decisions.log_found_if_new(conn, meeting) == 0
+            found = client.get(f"/meetings/{meeting}/decisions").json()["found"]
+            assert [f["unchecked"] for f in found] == [True, True]
         finally:
             conn.close()
 

@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager, closing
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
+from functools import partial
 from pathlib import Path
 from typing import IO, Annotated, Any, Protocol, TypeVar, cast
 from urllib.parse import urlsplit
@@ -1330,8 +1331,7 @@ def create_app(
         latest = store.latest_comparison(db, meeting_id)
         try:
             jobqueue.check_can_compare(db, meeting_id)
-            limit = engine_status.input_limit(deps.settings, name, compare_text.COMPARE_OUTPUT_TOKENS)
-            jobqueue.check_notes_fit(db, meeting_id, limit)
+            jobqueue.check_notes_fit(db, meeting_id, partial(engine_status.input_limit, deps.settings, name))
             reason = None
         except ValueError as exc:
             reason = str(exc)
@@ -1530,7 +1530,7 @@ def create_app(
         db = conn()
         name = body.engine or store.get_meeting(db, meeting_id).engine
         try:
-            limit = engine_status.input_limit(deps.settings, name, compare_text.COMPARE_OUTPUT_TOKENS)
+            limit = partial(engine_status.input_limit, deps.settings, name)
             _, template = store.get_template(db, "resolve")
             compare_text.build_choices_request(template, found.body_markdown, [], limit)
             job = jobqueue.apply_choices(db, meeting_id, found, body.engine, settings=deps.settings)

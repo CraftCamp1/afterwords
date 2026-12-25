@@ -54,8 +54,11 @@ The model is downloaded from Hugging Face on first use, the language is detected
 and the custom word list (`meetingnotes words`) helps with names and terms. Keep that list short: it shares
 the model's 448-token window with the text. The first 150 tokens are kept: about 75 ordinary English words,
 40 to 50 product names or acronyms, 25 Norwegian compound words or ids. A word list can make the model
-repeat a listed word in a loop; such a part is transcribed again without the list, and a list the model
-refuses is left out for the rest of that track. Both are logged.
+repeat a listed word in a loop, or answer with listed words that nobody said when the speech is drowned by
+music. So a line of only listed words is checked with the list turned around and one more word in it: words
+that were said stay, the others change. The sound up to the lines around it is then transcribed again without
+the list, and for a loop the whole part. A list the model refuses is left out for the rest of that track. All
+of this is logged.
 
 On loudspeakers, or with a headset that leaks, the microphone hears the others in the call too. Before
 voice detection and the speech model, `core/echo.py` takes out of `mic.wav` what `system.wav` left in it:
@@ -537,10 +540,15 @@ needs `after_edit: true` (`--new-version`), so an edit is never replaced silentl
 version stays as an earlier one. A draft changed after a run was queued (or during it) fails that
 run, and a failed run cannot be retried over such an edit (409): start a new comparison. A version
 says `notes_changed` when my note or an added note was added, changed or deleted since it was made. `compare-info` and `compare` say which engine runs and whether
-it is on this PC (Ollama) or sends the notes and transcript to the cloud (Claude); the engine is fixed
-when the run is queued. With Ollama the run keeps room in `ollama_num_ctx` for a 4096-token answer,
-so less input fits than for a summary; `compare-info` says when the notes are too long. Added notes
-cannot be signed "Me", "You" or "Myself"; the owner's note is marked as such in the prompt.
+it is on this PC (Ollama) or sends the notes and transcript to the cloud (Claude); the engine is
+fixed when the run is queued. The run keeps room for the answer in the engine's context size: half a
+token for each character of the notes, and at least 4,096 tokens. When that leaves no place for the
+transcript, the notes are compared without it, and when they don't fit then either, they are tried
+with less room, at most 4,096 tokens and at least 2,048. The answer may use what is left of the
+context (for an OpenAI-compatible service at most 32,768 tokens, or the room when that is more),
+since a model that thinks first spends the same tokens on it. When a service refuses that many it is
+asked for the room alone, and then for 4,096. `compare-info` says when the notes are too long. Added
+notes cannot be signed "Me", "You" or "Myself"; the owner's note is marked as such in the prompt.
 
 ### Choices on disagreements
 
@@ -610,8 +618,14 @@ written, the same engine is asked once what each found line is against the decis
 rewording or another language is still recognised (migration 021 keeps the answers). An engine outside
 this PC only sees decisions whose every version came from a meeting that an engine outside this PC
 already summarised or compared; for the rest, and whenever the engine gave no usable answer, shared
-words decide as before. A meeting put in a series after its summary gets the word matching until its
-summary is redone. Lines of a meeting without a series are listed too, and `GET /decisions/pending`
+words decide as before. With more than 60 standing decisions the engine sees 60: the ones that share
+the rarest words with the lines, each line in turn, and then the newest. Filler words don't count,
+and a word with most other endings is the same word. A line it calls new is then only taken as new
+when it shares no word with a decision that was left out; else it waits. In such a series
+`unchecked` is true for a waiting line that the engine has not compared with every earlier decision,
+when it has no suggestion and is not surely new. A meeting put in a series after its summary gets
+the word matching until its summary is redone. Lines of a meeting without a series are listed too,
+and `GET /decisions/pending`
 lists the newest meetings with lines nobody answered. `GET /meetings/{id}/earlier` lists the meetings held
 before one in its series, newest first, with how many such lines the newest 30 have. `POST /series/{id}/decisions` adds a decision by
 hand, with no meeting behind it. `POST /meetings/{id}/decisions` adds a version (a new decision, or

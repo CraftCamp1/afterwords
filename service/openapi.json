@@ -13602,6 +13602,11 @@
             ],
             "title": "Outcome",
             "description": "null until the person says"
+          },
+          "unchecked": {
+            "type": "boolean",
+            "title": "Unchecked",
+            "description": "In a long series: a waiting line that the engine has not compared with every earlier decision, without a suggestion and not surely new"
           }
         },
         "type": "object",
@@ -13609,7 +13614,8 @@
           "key",
           "text",
           "suggestion",
-          "outcome"
+          "outcome",
+          "unchecked"
         ],
         "title": "FoundDecision"
       },
