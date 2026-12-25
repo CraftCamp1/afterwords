@@ -25,6 +25,7 @@ pythonpath = ["."]
 
 [tool.ruff]
 line-length = 110
+src = [".", "summaries"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
