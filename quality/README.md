@@ -65,6 +65,21 @@ uv run python echo.py --every 8
 With `--slips` the two tracks also slip against each other twice, as when the recorder has set one of them to
 the clock again.
 
+## Words from the word list that nobody said
+
+When music drowns the talk, the model can answer with the word list itself. `music.py` puts invented music over
+the English samples and counts how often that is written, without and with the app's check of such lines. The
+words that were really said must stay. Put recordings of single words in `data/alone/`, named after the word:
+`--alone` counts how many are written, and `--between` does so with other talk before and after them. Those in
+the results are utterances of one word cut from the
+[AMI headsets](https://huggingface.co/datasets/edinburghcstr/ami).
+
+```
+uv run python music.py --louder 15
+uv run python music.py --alone
+uv run python music.py --between
+```
+
 ## Reasons
 
 | Reason | Means | Where to look |

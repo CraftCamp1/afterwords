@@ -3,6 +3,36 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-25, words from the word list that nobody said
+
+Measured with `music.py` (#110): three English meetings, 75 pieces of 12 seconds, under invented music 15
+decibels louder than the talk. The word list is "Kari Nordmann, RINF, KPI". The app checks a line of only listed
+words by asking once more with the list turned around and the word "umbrella" at its end.
+
+| | Without the check | In the app |
+| --- | --- | --- |
+| Pieces with a line of only listed words | 28 of 75 | 0 |
+| Words said between other talk that are written | 27 of 72 | 26 |
+| Words said alone that are written | 59 of 72 | 54 |
+
+**The talk comes back.** In 13 of the 28 pieces the app now writes the talk under the music, which was lost under
+the listed words. In the other 15 it writes a word or two, such as "so", "Thank you." or only dots (#255), and
+at least seven of those nobody said. The model writes them without a word list too.
+
+**Words that were said stay, nearly all.** Said alone, five of 59 are lost, four of them where the line without
+the check was partly made up too ("KPI, cause"). Without any list the model writes 47. Between other talk one
+is lost, and there and in two other places the talk around the word came back. Without any list the model writes
+34 of those, so the list costs more words there than the check does. Each number of that row is one too high,
+since "know" is also in the talk itself. The words are one-word utterances from the AMI headsets, many of them
+hard to hear.
+
+**What was tried first.** Asking again without the list lost words that were said ("done", "open"). The same list
+with only one more word at its end let 13 of the 28 pieces through. For a list of one word, which can't be turned
+around, that word at the end was enough in the 19 pieces tried.
+
+Voice detection stops most such sound before the model, and these pieces went past it, so 28 of 75 is not how
+often it happens in a meeting.
+
 ## 2026-12-25, summaries of qwen3:14b
 
 Measured with [`summaries/`](summaries/README.md) on GitHub's processors, `dev` at fc1f319. "Redo" is the same
