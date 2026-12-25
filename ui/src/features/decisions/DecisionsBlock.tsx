@@ -216,6 +216,11 @@ function FoundLine({ line, decisions, busy, onRecord, withAbout, onSetAside }: F
           Looks {LOOKS[line.suggestion?.kind ?? 'changed']} {decisionName(suggested)}
         </p>
       )}
+      {line.unchecked && (
+        <p className={styles.muted}>
+          The summary engine has not compared this with every earlier decision. Check that it is new before you add it.
+        </p>
+      )}
       <div className={styles.actions}>
         {withAbout && <About decisions={decisions} about={about} kind={kind} onChange={(a, k) => setChoice({ about: a, kind: k })} />}
         <Button size="sm" variant="primary" disabled={busy} onClick={() => onRecord({ kind, text: line.text, decision_id: about })}>
