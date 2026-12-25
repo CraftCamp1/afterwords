@@ -63,4 +63,4 @@ jobs:
           uv run --frozen --extra claude-api python ../quality/summaries/count.py out/first --redo out/redo --details > counted.md
           cat counted.md
           sed -n '/^| |/,$p' counted.md >> "$GITHUB_STEP_SUMMARY"
-          echo "Dollars for the whole run, at most: $(cat ../quality/summaries/out/dollars.json)" >> "$GITHUB_STEP_SUMMARY"
+          printf '\nDollars for the whole run, at most: %.2f\n' "$(cat ../quality/summaries/out/dollars.json)" >> "$GITHUB_STEP_SUMMARY"
