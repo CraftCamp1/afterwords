@@ -33,7 +33,7 @@ _AND = re.compile(r"\s*(?:,|/|&|\+|\b(?:and|og|och|und)\b)\s*", re.IGNORECASE)
 _SEPARATOR = re.compile(r"\s+[-–—|]\s+")
 _ISO_DAY = re.compile(r"\b20\d\d-\d\d-\d\d\b")
 # The day that a deadline is counted back from: "four weeks before 2027-04-22".
-_COUNTED_FROM = re.compile(r"\b(?:weeks?|uker?) (?:before|før)\b\D*20\d\d-\d\d-\d\d\b")
+_COUNTED_FROM = re.compile(r"\b(?:weeks?|uker?) (?:before|før)\b[^\d(,;:=]*20\d\d-\d\d-\d\d\b")
 _LABEL = re.compile(r"^[^\W\d]+:\s*")
 _NOTE = re.compile(r"\s*\([^)]*\)$")
 _WORDS_IN_A_NAME = 3

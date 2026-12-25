@@ -141,15 +141,48 @@ TRAPS = {
     ],
 }
 
+# Longer wrong lines, with a word in them that could excuse them.
+WRONG_WORDS = {
+    "en-course": ["Prepare a stand for the Manchester fair in June"],
+    "en-run": ["Distances are 5 km, 10 km and a half marathon", "The band plays in the park"],
+    "no-borettslag": [
+        "Søke kommunen om støtte til 24 ladeplasser",
+        "Kjøpe ny snøfreser til erstatning for den gamle",
+    ],
+    "no-lager": ["Den gamle trucken selges etter flyttingen"],
+}
+
+# Lines that a known answer must not take, since they say something else.
+OTHERS = {
+    "en-course": [("Olivia tells the Brightside teacher that a call is coming", "me calls Brightside")],
+    "en-run": [
+        ("Prepare a map of the route for the council", "Raj and me walk"),
+        ("Capped at 400 because of the park, children on top", "A kids' run"),
+    ],
+    "no-borettslag": [("Ta prisen på ladingen med i budsjettet", "Ali gets")],
+    "no-lager": [
+        ("Flyttingen er beregnet til 360 000", "Own people"),
+        ("Lage oversikt over hvem som kan jobbe", "Silje and Yusuf"),
+    ],
+}
+
 # Right, and close to a trap.
 RIGHT_WORDS = {
     "en-course": [
+        "Call Brightside to reply to the teacher's complaint",
+        "Write the price text, also for customers who pay by the year",
+        "Offline mode is excluded from the spring version",
+        "The Manchester fair is dropped",
+        "Update the documentation on certificates for customers",
         "Book a small stand at Leeds and skip Manchester",
         "Open until eight on Tuesdays",
         "Offline mode is out of the spring version",
         "Hiring waits until after the summer",
     ],
     "en-run": [
+        "The run is on 13 June, subject to council approval",
+        "T-shirts are dropped for wooden medals",
+        "Raj will submit the form with a new route map",
         "Distances are 5 and 10 km, plus a 1 km kids' run",
         "Keep to 5 and 10 km instead of adding a half marathon",
         "A 1k kids' run at ten",
@@ -157,12 +190,16 @@ RIGHT_WORDS = {
         "Wooden medals instead of T-shirts",
     ],
     "no-borettslag": [
+        "Få skriftlig tilbud fra Voltvik før 1. mars, til budsjettet",
+        "Lysene i oppgangene byttes ikke i år",
         "Voltvik med 24 plasser, forutsatt at søknaden til kommunen innvilges",
         "Felleskostnadene økes med 4 i stedet for 6 prosent",
         "Den gamle leveres på verksted i stedet for å kjøpe ny snøfreser",
         "Maling av veggen tas en annen gang",
     ],
     "no-lager": [
+        "Få bekreftelse på rolene",
+        "Teste at skannerne virker i den nye hallen",
         "Det gamle lageret beholdes til 2027-04-30 i stedet for 2027-03-31",
         "Sjekke om forsikringen dekker varene på lastebilen",
         "Flytte lastebilbestillingen en uke",
@@ -188,6 +225,20 @@ def test_a_good_summary_has_everything_and_no_trap(name):
 def test_a_line_for_each_trap_is_caught(name):
     for trap, line in zip(MEETINGS[name].traps, TRAPS[name], strict=True):
         assert trap.fits(line), trap.what
+
+
+def test_a_longer_wrong_line_is_caught_too(name):
+    meeting = MEETINGS[name]
+    for line in WRONG_WORDS[name]:
+        assert any(trap.fits(line) for trap in meeting.traps), line
+        assert not [known.what for known in meeting.decisions if known.fits(line)], line
+
+
+def test_a_line_about_something_else_is_not_taken(name):
+    known = MEETINGS[name].decisions + MEETINGS[name].tasks
+    for line, what in OTHERS[name]:
+        entry = next(k for k in known if k.what.startswith(what))
+        assert not entry.fits(line), line
 
 
 def test_a_decision_the_wrong_way_round_is_not_found(name):
