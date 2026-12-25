@@ -603,7 +603,7 @@ def test_a_line_is_about_none_of_the_decisions_only_when_no_word_is_shared():
 
     assert about_none("Kaffen er gratis") and about_none("The room is painted")
     # The same word with another ending, also the other way round.
-    for line in ("Ny pris: 500 euro", "Møtet flyttes til tirsdag", "The bus is late", "Tilbud sendes"):
+    for line in ("Ny pris: 500 euro", "Møtet flyttes til tirsdag", "The bus is late", "Planlegging nå"):
         assert not about_none(line), line
     # Numbers and the letters after an apostrophe are no words with an ending.
     assert not about_none("400 it is") and about_none("4000 it is") and about_none("Kaffe i 2026")
