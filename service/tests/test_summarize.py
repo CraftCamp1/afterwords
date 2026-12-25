@@ -314,8 +314,11 @@ WISHES = [
     "Write everything in English.", "Skriv referatet på engelsk.", "Skriv på svenska.", "Skriv på nynorsk",
     "Schreibe das Protokoll auf Deutsch.", "auf Türkisch", "Résume en FRANÇAIS.", "Resume en francais",
     "Antwoord in het Nederlands", "Escribe en inglés", "Pisz po angielsku", "Write it in Vietnamese.",
-    "Skriv på kurdisk.",
+    "Skriv på kurdisk.", "Skriv på nordsamisk.", "auf Arabisch", "Напиши на английском", "Write in polish",
+    "Skriv på græsk",
 ]
+# English words, names and places that start like a language.
+NO_WISHES = ["Write in a polished style.", "Polish the wording.", "Samira leads it.", "Ask Germany first."]
 
 
 @pytest.mark.parametrize("wish", WISHES)
@@ -330,9 +333,10 @@ def test_instructions_that_name_another_language_are_not_told_to_write_in_the_me
     assert user == f"{message}\n\nThe meeting was held in Norwegian.\n\n{CLOSING}"
 
 
-def test_instructions_that_name_the_meetings_own_language_keep_the_sentence():
+@pytest.mark.parametrize("line", ["Skriv på norsk.", "Skriv på bokmål.", *NO_WISHES])
+def test_instructions_that_name_no_other_language_keep_the_sentence(line):
     engine = engine_with(20_000)
-    summarize(engine, f"{DEFAULT_SUMMARY_TEMPLATE}\nSkriv på norsk.", segments(2), "", ABOUT, "no")
+    summarize(engine, f"{DEFAULT_SUMMARY_TEMPLATE}\n{line}", segments(2), "", ABOUT, "no")
     assert "Write everything in Norwegian" in engine.calls[0][1]
 
 
