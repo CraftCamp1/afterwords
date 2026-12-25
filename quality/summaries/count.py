@@ -16,6 +16,7 @@ from pathlib import Path
 
 from meetingnotes import decisions, store
 from meetingnotes.core.action_items import is_action_heading, is_none_line, match_key, parse_due
+from meetingnotes.core.code_match import plain_text
 
 from meetings import AMI, APART, HERE, INVENTED, Known, Meeting, add_to_app, all_in
 
@@ -32,6 +33,7 @@ _AND = re.compile(r"\s*(?:,|/|&|\+|\b(?:and|og|och|und)\b)\s*", re.IGNORECASE)
 _SEPARATOR = re.compile(r"\s+[-–—|]\s+")
 _ISO_DAY = re.compile(r"\b20\d\d-\d\d-\d\d\b")
 _LABEL = re.compile(r"^[^\W\d]+:\s*")
+_NOTE = re.compile(r"\s*\([^)]*\)$")
 _WORDS_IN_A_NAME = 3
 _ME = frozenset("me i meg jeg eg mig jag ich mich".split())
 
@@ -152,7 +154,7 @@ def named_in(text: str, people_there: frozenset[str]) -> frozenset[str]:
 
 def parts_of(line: str) -> list[str]:
     """The parts of "- task - owner: Ola - deadline: Friday.", without what stands around them."""
-    parts = _SEPARATOR.split(line.strip().strip("|").strip().lstrip("*-+ "))
+    parts = _SEPARATOR.split(plain_text(line).strip().strip("|").strip().lstrip("*-+ "))
     return parts[:1] + [_LABEL.sub("", part).strip(" .") for part in parts[1:]]
 
 
@@ -162,7 +164,7 @@ def owner_by_model(entry: Known, line: str, people_there: frozenset[str]) -> str
     if rest and people(first) <= people_there:
         # The owner comes first, and what follows is the task.
         return ELSEWHERE if people(first) == wanted else WRONG
-    place = rest[-2] if len(rest) > 1 else "".join(rest)
+    place = _NOTE.sub("", rest[-2] if len(rest) > 1 else "".join(rest))
     if place and not is_none_line(place):
         if people(place) <= people_there:
             return IN_PLACE if people(place) == wanted else WRONG
@@ -177,9 +179,11 @@ def due_by_model(entry: Known, line: str, day: date, people_there: frozenset[str
     alone = len(rest) == 1 and people(first) <= people_there
     place = rest[-1] if rest and not alone else ""
     read = parse_due(place, day).date
+    if any(not day_fits(entry, written) for written in _ISO_DAY.findall(place)):
+        return WRONG
     if entry.due_named_in(place) or (read and day_fits(entry, read.isoformat())):
         return IN_PLACE if entry.dated else None
-    if read or _ISO_DAY.search(place):
+    if read:
         return WRONG
     if not entry.dated:
         return None

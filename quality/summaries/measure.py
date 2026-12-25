@@ -113,11 +113,12 @@ def main() -> None:
             continue
         try:
             body, spent = summarize(found[name], engine, settings)
-            (out / f"{name}.md").write_text(body + "\n", encoding="utf-8")
             facts = how | {"spent": spent}
         except (EngineError, SummarizeError) as exc:
-            facts = how | {"error": str(exc)}
+            body, facts = "", how | {"error": str(exc)}
         (out / f"{name}.json").write_text(json.dumps(facts, indent=1) + "\n", encoding="utf-8")
+        if body:
+            (out / f"{name}.md").write_text(body + "\n", encoding="utf-8")
         print(f"{name}: {facts.get('spent', facts.get('error'))}", flush=True)
 
 

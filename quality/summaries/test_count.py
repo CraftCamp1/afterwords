@@ -90,6 +90,8 @@ def test_wrong_owner_and_deadline():
         ("Tor - Fornye sertifikatet på testserveren, som Lars sa - neste uke", WRONG, IN_PLACE),
         ("Fornye sertifikatet - neste uke", MISSING, IN_PLACE),
         ("Fornye sertifikatet neste uke - Lars", IN_PLACE, ELSEWHERE),
+        ("Fornye sertifikatet - **Ansvarlig:** Lars (usikkert) - *neste uke*", IN_PLACE, IN_PLACE),
+        ("Fornye sertifikatet - Lars - neste uke, 2025-12-22", IN_PLACE, WRONG),
     ],
 )
 def test_where_the_models_line_has_the_owner_and_the_deadline(line, owner, due):
