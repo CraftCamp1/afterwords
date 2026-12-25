@@ -3,6 +3,7 @@ import ipaddress
 import logging
 import time
 from collections.abc import Callable
+from math import ceil
 from urllib.parse import urlsplit
 
 import httpx
@@ -99,17 +100,23 @@ class OllamaEngine:
         items = data.get("models") if isinstance(data, dict) else None
         return catalog.from_ollama_tags(items if isinstance(items, list) else [])
 
-    def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str:
+    def complete(
+        self, system: str, user: str, *, max_output_tokens: int | None = None, room: int | None = None
+    ) -> str:
         if not self.model:
             raise EngineError("No Ollama model is chosen. Choose one in settings.")
         size = len(system) + len(user)
-        limit = self.input_limit(max_output_tokens)
+        limit = self.input_limit(room if max_output_tokens is None else max_output_tokens)
         if size > limit:
             # Ollama would silently cut the start of the prompt to fit num_ctx.
             raise EngineError(f"Input is {size} chars, over this engine's limit of {limit}")
         options: dict[str, int] = {"num_ctx": self.num_ctx}
         if max_output_tokens is not None:
             options["num_predict"] = max_output_tokens
+        elif room is not None:
+            # All that is left. Without it Ollama drops the start of the text when the context is full, and
+            # writes on.
+            options["num_predict"] = self.num_ctx - TEMPLATE_TOKENS - ceil(size / CHARS_PER_TOKEN)
         body = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -178,7 +185,7 @@ class OllamaEngine:
         if not isinstance(content, str) or not content.strip():
             raise EngineError("Ollama returned an empty answer")
         if data.get("done_reason") == "length":
-            raise AnswerCutOff("Ollama stopped at its answer length limit; the answer was cut off")
+            raise AnswerCutOff("Ollama")
         return content.strip()
 
 

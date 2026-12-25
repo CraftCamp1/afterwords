@@ -538,8 +538,10 @@ version stays as an earlier one. A draft changed after a run was queued (or duri
 run, and a failed run cannot be retried over such an edit (409): start a new comparison. A version
 says `notes_changed` when my note or an added note was added, changed or deleted since it was made. `compare-info` and `compare` say which engine runs and whether
 it is on this PC (Ollama) or sends the notes and transcript to the cloud (Claude); the engine is fixed
-when the run is queued. With Ollama the run keeps room in `ollama_num_ctx` for a 4096-token answer,
-so less input fits than for a summary; `compare-info` says when the notes are too long. Added notes
+when the run is queued. The run keeps room for the answer in the engine's context size: half a token for
+each character of the notes, and at least 2,048 tokens. When that leaves no place for the transcript, the
+notes are compared without it. The answer itself has no cap, since a model that thinks first spends the
+same tokens on it; `compare-info` says when the notes are too long. Added notes
 cannot be signed "Me", "You" or "Myself"; the owner's note is marked as such in the prompt.
 
 ### Choices on disagreements

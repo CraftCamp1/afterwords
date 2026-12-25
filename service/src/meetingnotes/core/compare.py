@@ -7,8 +7,9 @@ import hashlib
 import json
 import re
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from math import ceil
 
 from meetingnotes.core.merge import format_timestamp
 from meetingnotes.models import Segment
@@ -30,8 +31,14 @@ MAX_ITEMS = 200
 MAX_CLAIMS = 10
 MAX_REFS = 20
 RESULT_VERSION = 1
-# Room for the answer: the comparison and a full combined draft.
-COMPARE_OUTPUT_TOKENS = 4096
+# Tokens kept free for the answer: so many for each character it is written from, and at least the minimum.
+# A comparison says most of the notes twice, in its points and in the combined draft: an invented one of two
+# notes with 600 words each took 3,541. An update writes the draft once.
+COMPARISON_TOKENS_PER_CHAR = 0.5
+UPDATE_TOKENS_PER_CHAR = 0.4
+MIN_ANSWER_ROOM = 2048
+# With this much room long notes are tried and not refused, since many models say them in fewer words.
+ENOUGH_ANSWER_ROOM = 4096
 EDITED_SINCE_QUEUED = "The combined notes were edited after this run was started. Start a new comparison."
 
 # The parser depends on this, so it is added after the editable template and cannot be edited away.
@@ -136,6 +143,25 @@ def label_notes(own: str, others: Iterable[tuple[int, str, str]]) -> list[NoteIn
     return notes
 
 
+def _answer_room(chars: int, tokens_per_char: float) -> int:
+    return max(MIN_ANSWER_ROOM, ceil(tokens_per_char * chars))
+
+
+def _room_beside(what: str, size: int, wanted: int, input_limit: Callable[[int], int]) -> int:
+    """The tokens the engine has for the answer beside a request of size characters: those wanted, or
+    enough. CompareError when what was written is too long for that."""
+    if size <= input_limit(wanted):
+        return wanted
+    room = min(wanted, ENOUGH_ANSWER_ROOM)
+    limit = max(input_limit(room), 0)
+    if size > limit:
+        raise CompareError(
+            f"{what} are too long for this engine: {size} characters with the instructions, over this"
+            f" engine's limit of {limit}. Shorten them, or choose an engine that can read more at once."
+        )
+    return room
+
+
 def _neutralise(text: str) -> str:
     return _BLOCK_TAG.sub(_SAFE_LT, strip_invisible(text))
 
@@ -175,6 +201,8 @@ class CompareRequest:
     notes: tuple[NoteInput, ...]
     # The segment ids the model was shown; only these may be cited.
     segment_ids: frozenset[int]
+    # Tokens kept free for the answer.
+    room: int
 
     @property
     def transcript_used(self) -> bool:
@@ -182,26 +210,26 @@ class CompareRequest:
 
 
 def build_request(
-    template: str, notes: Sequence[NoteInput], segments: Sequence[Segment], max_input_chars: int
+    template: str,
+    notes: Sequence[NoteInput],
+    segments: Sequence[Segment],
+    input_limit: Callable[[int], int],
 ) -> CompareRequest:
-    """The request with the transcript when it fits the engine, else without it."""
+    """The request with the transcript when it fits the engine, else without it. input_limit says how many
+    characters the engine takes with room for an answer of so many tokens."""
     if len(notes) < 2:
         raise CompareError("comparing needs at least two notes with text")
     system = system_prompt(template)
     transcript = transcript_lines(segments)
+    wanted = _answer_room(sum(len(n.text) for n in notes), COMPARISON_TOKENS_PER_CHAR)
     if transcript:
         user = build_user_message(notes, transcript)
-        if len(system) + len(user) <= max_input_chars:
+        if len(system) + len(user) <= input_limit(wanted):
             ids = frozenset(s.id for s in segments if s.id is not None and s.text.strip())
-            return CompareRequest(system, user, tuple(notes), ids)
+            return CompareRequest(system, user, tuple(notes), ids, wanted)
     user = build_user_message(notes)
-    size = len(system) + len(user)
-    if size > max_input_chars:
-        raise CompareError(
-            f"the notes are too long for this engine: {size} characters with the instructions, over"
-            f" this engine's limit of {max(max_input_chars, 0)}"
-        )
-    return CompareRequest(system, user, tuple(notes), frozenset())
+    room = _room_beside("the notes", len(system) + len(user), wanted, input_limit)
+    return CompareRequest(system, user, tuple(notes), frozenset(), room)
 
 
 # Answer
@@ -580,18 +608,14 @@ def build_choices_message(draft: str, resolutions: Sequence[Resolution]) -> str:
 
 
 def build_choices_request(
-    template: str, draft: str, resolutions: Sequence[Resolution], max_input_chars: int
-) -> tuple[str, str]:
-    """(system, user) for updating the draft with the choices; CompareError when it does not fit."""
+    template: str, draft: str, resolutions: Sequence[Resolution], input_limit: Callable[[int], int]
+) -> tuple[str, str, int]:
+    """(system, user, tokens kept free for the answer) for updating the draft with the choices;
+    CompareError when it does not fit."""
     system = f"{template.rstrip()}\n\n{CHOICES_OUTPUT_FORMAT}"
     user = build_choices_message(draft, resolutions)
-    size = len(system) + len(user)
-    if size > max_input_chars:
-        raise CompareError(
-            f"the combined notes are too long for this engine: {size} characters with the instructions,"
-            f" over this engine's limit of {max(max_input_chars, 0)}"
-        )
-    return system, user
+    wanted = _answer_room(len(draft), UPDATE_TOKENS_PER_CHAR)
+    return system, user, _room_beside("the combined notes", len(system) + len(user), wanted, input_limit)
 
 
 _BLOCK_START = re.compile(r"\s*(?:#{1,6}\s|[-*+]\s|\d{1,9}[.)]\s|>|```|\|)")

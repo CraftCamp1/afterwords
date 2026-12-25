@@ -138,4 +138,9 @@ class SummaryEngine(Protocol):
         """The input that fits with room for an answer of max_output_tokens (None: the usual room)."""
         ...
 
-    def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str: ...
+    def complete(
+        self, system: str, user: str, *, max_output_tokens: int | None = None, room: int | None = None
+    ) -> str:
+        """The answer is stopped at max_output_tokens. With room it can be at least that many tokens, and
+        longer while the model can: one that thinks first spends the same tokens on it."""
+        ...

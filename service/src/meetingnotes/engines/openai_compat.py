@@ -115,13 +115,15 @@ class OpenAICompatibleEngine:
     def input_limit(self, max_output_tokens: int | None = None) -> int:
         return input_chars(self.context_tokens, max_output_tokens)
 
-    def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str:
+    def complete(
+        self, system: str, user: str, *, max_output_tokens: int | None = None, room: int | None = None
+    ) -> str:
         if not self.model:
             raise EngineError(f"No model is chosen for {self.provider}.")
         if self._key is None and not self.is_local:
             raise EngineError(f"No API key is set for {self.provider}. Add it in settings.")
         size = len(system) + len(user)
-        limit = self.input_limit(max_output_tokens)
+        limit = self.input_limit(room if max_output_tokens is None else max_output_tokens)
         if size > limit:
             raise EngineError(f"Input is {size} chars, over this engine's limit of {limit}")
         body: dict = {
@@ -129,11 +131,23 @@ class OpenAICompatibleEngine:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "stream": False,
         }
+        started = time.monotonic()
+        response = self._ask(body, max_output_tokens)
+        if room is not None and max_output_tokens is None and self._stopped_before(room, response):
+            log.info("%s stopped before %d tokens; asking once more for that many", self.host, room)
+            response = self._ask(body, room)
+        text = self._parse(response)
+        log.info(
+            "openai-compatible call to %s done: %d chars in, %d chars out, %.1f s",
+            self.host, size, len(text), time.monotonic() - started,
+        )
+        return text
+
+    def _ask(self, body: dict, max_output_tokens: int | None) -> httpx.Response:
+        headers = self._headers()
         if max_output_tokens is not None:
             field = "max_completion_tokens" if self.host in COMPLETION_TOKEN_HOSTS else "max_tokens"
-            body[field] = max_output_tokens
-        headers = self._headers()
-        started = time.monotonic()
+            body = {**body, field: max_output_tokens}
         response = self._post(headers, body)
         if response.status_code == 400 and "max_tokens" in body and wants_completion_tokens(response):
             log.info("%s wants max_completion_tokens; retrying once with it", self.host)
@@ -142,12 +156,20 @@ class OpenAICompatibleEngine:
             response = self._post(headers, body)
         self._check_status(response)
         report_usage(self.on_usage, lambda: self._usage(response))
-        text = self._parse(response)
-        log.info(
-            "openai-compatible call to %s done: %d chars in, %d chars out, %.1f s",
-            self.host, size, len(text), time.monotonic() - started,
-        )
-        return text
+        return response
+
+    def _stopped_before(self, room: int, response: httpx.Response) -> bool:
+        """Some services give a short answer unless they are asked for more. A server on this PC stops when
+        its context is full, so asking again would only take as long once more."""
+        try:
+            self._parse(response)
+        except AnswerCutOff:
+            used = self._usage(response).output_tokens
+            return not self.is_local and used is not None and used < room
+        except EngineError:
+            # The caller reads it again and says what is wrong.
+            pass
+        return False
 
     def models(self) -> list[ModelChoice]:
         """The models the service offers this key, as it lists them. Sends the key and nothing else."""
@@ -285,7 +307,7 @@ class OpenAICompatibleEngine:
             raise EngineError(f"{self.provider} sent an unexpected response")
         finish = choice.get("finish_reason")
         if finish == "length":
-            raise AnswerCutOff(f"{self.provider} stopped at its answer length limit; the answer was cut off")
+            raise AnswerCutOff(self.provider)
         if finish == "content_filter":
             raise EngineError(f"{self.provider} withheld the answer (content filter)")
         message = choice.get("message")

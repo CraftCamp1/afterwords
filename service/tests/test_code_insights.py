@@ -469,8 +469,10 @@ def test_a_too_small_engine_sends_fewer_snippets(cdeps, engine, repo):
         client.post(url, json={})
         run_jobs(cdeps)
         ((system, user),) = insight_calls(engine)
+        # A model that thinks first spends the answer's tokens on it, so there is no cap.
+        assert (engine.rooms[-1], engine.output_tokens[-1]) == (insights.ANSWER_ROOM, None)
         limit = len(system) + len(user) - 50
-        engine.max_input_chars = limit + insights.OUTPUT_TOKENS
+        engine.max_input_chars = limit + insights.ANSWER_ROOM
         client.post(url, json={})
         run_jobs(cdeps)
         (done, whole) = client.get(url).json()["versions"]

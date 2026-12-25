@@ -12,7 +12,6 @@ import pytest
 from fakes import SECRET_SPEECH, SECRET_SUMMARY, FakeEngine
 from meetingnotes import cli, jobqueue, secrets, store
 from meetingnotes.config import Settings
-from meetingnotes.core import compare
 from meetingnotes.core.prices import CLAUDE_PRICES
 from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, get_engine
 from meetingnotes.engines import claude_api as claude_api_module
@@ -195,9 +194,11 @@ def test_openai_without_a_model_fails_before_sending():
 def test_openai_input_limit_keeps_room_for_the_answer_and_refuses_more():
     engine = openai(lambda r: pytest.fail("sent"), context_tokens=8192)
     assert engine.input_limit() == (8192 - 2560) * 3
-    assert engine.input_limit(compare.COMPARE_OUTPUT_TOKENS) == (8192 - 512 - 4096) * 3
+    assert engine.input_limit(4096) == (8192 - 512 - 4096) * 3
     with pytest.raises(EngineError, match="over this engine's limit"):
         engine.complete("s", "u" * engine.input_limit(4096), max_output_tokens=4096)
+    with pytest.raises(EngineError, match="over this engine's limit"):
+        engine.complete("s", "u" * engine.input_limit(4096), room=4096)
     with pytest.raises(EngineConfigError):
         openai(lambda r: chat_reply(), context_tokens=1000)
 
@@ -690,7 +691,7 @@ def test_redo_and_compare_run_with_the_openai_engine_like_the_others(deps, caplo
     assert store.latest_job(conn, meeting_id).state == "done"
     conn.close()
     assert asked == ["openai", "openai"]
-    assert "max_tokens" not in bodies[0] and bodies[1]["max_tokens"] == compare.COMPARE_OUTPUT_TOKENS
+    assert all("max_tokens" not in body for body in bodies)
     logged = "\n".join(r.getMessage() for r in caplog.records)
     assert KEY not in logged and OTHER not in logged and AUTHOR not in logged and SECRET_SUMMARY not in logged
 
@@ -1005,6 +1006,62 @@ def test_a_new_recording_fixes_the_destination_of_its_job(deps):
     _, job = session.stop()
     conn.close()
     assert job.destination == "https://api.anthropic.com:443"
+
+
+# Room for the answer
+
+
+def limited(bodies, *, own_limit, needs=3000, counts=True):
+    """A service that gives own_limit tokens unless it is asked for more, and a model that needs more."""
+
+    def handler(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        limit = body.get("max_tokens", own_limit)
+        cut = needs > limit
+        answer = chat_reply("Half a" if cut else "Whole", "length" if cut else "stop").json()
+        return httpx.Response(
+            200, json={**answer, "usage": {"prompt_tokens": 5, "completion_tokens": min(needs, limit)}}
+            if counts else answer,
+        )
+
+    return handler
+
+
+def test_openai_does_not_cap_an_answer_that_is_given_room():
+    bodies = []
+    assert openai(limited(bodies, own_limit=100_000)).complete("s", "u", room=2048) == "Whole"
+    assert len(bodies) == 1 and "max_tokens" not in bodies[0]
+
+
+def test_openai_asks_once_more_when_the_service_stops_before_the_room():
+    bodies, used = [], []
+    engine = openai(limited(bodies, own_limit=1024))
+    engine.on_usage = used.append
+    assert engine.complete("s", "u", room=4096) == "Whole"
+    assert [body.get("max_tokens") for body in bodies] == [None, 4096]
+    # Both answers are paid for.
+    assert [u.output_tokens for u in used] == [1024, 3000]
+
+
+@pytest.mark.parametrize(
+    ("url", "own_limit", "options", "counts"),
+    [
+        # The model had the room and needed more.
+        (HOSTED, 2048, {"room": 2048}, True),
+        # A server on this PC stops when its context is full.
+        (LOCAL, 1024, {"room": 2048}, True),
+        (HOSTED, 1024, {"room": 2048}, False),
+        (HOSTED, 1024, {}, True),
+        (HOSTED, 1024, {"room": 2048, "max_output_tokens": 500}, True),
+    ],
+)
+def test_openai_does_not_ask_twice_for_nothing(url, own_limit, options, counts):
+    bodies = []
+    engine = openai(limited(bodies, own_limit=own_limit, counts=counts), url=url)
+    with pytest.raises(AnswerCutOff, match="Choose a model or an engine with room"):
+        engine.complete("s", "u", **options)
+    assert len(bodies) == 1
 
 
 # max_tokens or max_completion_tokens
