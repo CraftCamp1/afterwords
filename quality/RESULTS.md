@@ -128,8 +128,8 @@ processors at 15b920e. They are read with the same code as above.
 | Tokens in, out for each | 4,580, 920 | 4,580, 870 |
 
 - **A task that is handed on can go to the wrong person**, 3 of 10 times: Gunnar for the snow blower and Ali for
-  asking Solveig in the first run, Marcus for the call to the school in Redo. These are the traps. A walk that two
-  people take together has only one of them, both times.
+  asking Solveig in the first run, Marcus for the call to the school in Redo. These are the traps. Once the task is
+  missing, and 6 times it is right. A walk that two people take together has only one of them, both times.
 - **Some tasks are nowhere in the summary**, such as Helen calling the first aid on Friday, in both runs.
 - **Some deadlines stand in their place, but the app can't read them**: "first half of May", "next Wednesday", "two
   weeks before 1 May".

@@ -197,6 +197,8 @@ RIGHT_WORDS = {
         "Felleskostnadene økes med 4 i stedet for 6 prosent",
         "Den gamle leveres på verksted i stedet for å kjøpe ny snøfreser",
         "Maling av veggen tas en annen gang",
+        "Marit spør Solveig i stedet for Ali",
+        "Ali foreslo Solveig til valgkomiteen, hun skal spørres",
     ],
     "no-lager": [
         "Få bekreftelse på rolene",
