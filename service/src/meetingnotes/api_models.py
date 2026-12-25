@@ -309,10 +309,9 @@ class Summary(BaseModel):
     )
     action_item_lines: list["LineRange"] = Field(
         default_factory=list,
-        description="Lines of body_markdown (from 0, end exclusive) holding action item sections that"
-        " became action items whole, every line an item or a line saying there are none; the latest"
-        " version's items are shown on their own (listActionItems), so these lines can be left out. Empty"
-        " unless the meeting's items were taken from this very summary. Always sent",
+        description="Lines of body_markdown (from 0, end exclusive) holding action item sections of which"
+        " every word is on the meeting's action items (listActionItems), so the items can be shown in their"
+        " place. Empty unless the meeting's items were taken from this very summary. Always sent",
     )
 
 

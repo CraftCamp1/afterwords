@@ -697,13 +697,17 @@ it can't be told which of them was deleted, the meeting is left as it is, and it
 showing its own lines.
 
 A summary's `action_item_lines` names the lines (0-based, end exclusive, lines split on LF or CRLF)
-of each action item section that the list has in full, so the interface can show the items in place
-of that section. A section is not among them when a line of it did not become an item or says
-something that the item does not, such as an unsure owner, or when the person changed or deleted an
-item that never had all of the line's task. They are decided when the items are taken and stored
-with the run (`listed_lines`): someone who is named later can change how a line would be read, but
-not what is in the list. A summary that is edited gets new ones with its items, and there are none
-until that is done. Action items are not searched or exported on their own; the summary text they
+of each action item section that the list can stand in for, so the interface can show the items in
+place of that section. The rule is one: every word, number and sign on a section's lines is on an
+item of that line as the page shows it, and otherwise the section is shown, since a task that is
+there twice is better than one that is lost. An unsure owner, a note in the heading, `before 15
+January` (the page shows the day alone), a table column the app does not know, a link's address and
+an item that the person has changed or deleted all make it shown. Only layout marks, the place in a
+list, names of parts such as `Owner:` and what stands for a missing owner or deadline count for
+nothing. The lines are decided when the items are taken and stored with the run (`listed_lines`), so
+naming someone or changing or deleting an item afterwards does not bring the section back. They are
+decided anew when a summary is edited, redone or, after an update, read once more; then a section
+with an item that the person changed or deleted is shown. Until that is done there are none. Action items are not searched or exported on their own; the summary text they
 come from is. They are in the database, so backups hold them. Logs hold ids and counts only.
 
 ## Where in the code

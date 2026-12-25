@@ -256,6 +256,8 @@ function OwnerField({ item, people, onSave }: { item: ActionItem; people: readon
       wrapperClassName={styles.ownerCell}
       className={styles.owner}
       value={draft ?? saved}
+      // The field cuts long names off.
+      title={saved || undefined}
       people={people}
       typed={draft !== null}
       maxLength={MAX_FIELD_CHARS}

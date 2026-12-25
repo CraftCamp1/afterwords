@@ -2383,7 +2383,6 @@ def sync_action_items(
         for row in rows:
             waiting.setdefault(names.key(row["match_key"]), []).append(row)
         kept: set[int] = set()
-        listed: set[int] = set()
         for position, item in enumerate(found):
             key = action_items.match_key(item.task)
             same = waiting.get(names.key(key))
@@ -2391,11 +2390,8 @@ def sync_action_items(
             due_date = item.due.date.isoformat() if item.due.date else None
             if row is None:
                 _insert_found(conn, meeting_id, summary_id, position, item, now)
-                listed.add(item.line)
                 continue
             kept.add(row["id"])
-            if not row["edited"] or _says_all(row, item):
-                listed.add(item.line)
             if row["edited"]:
                 conn.execute(
                     "UPDATE action_items SET position = ?, summary_id = ?, in_summary = 1 WHERE id = ?",
@@ -2428,23 +2424,28 @@ def sync_action_items(
             " VALUES (?, ?, ?, ?, ?) ON CONFLICT (meeting_id) DO UPDATE SET summary_id = excluded.summary_id,"
             " extracted_at = excluded.extracted_at, words = excluded.words,"
             " listed_lines = excluded.listed_lines",
-            (meeting_id, summary_id, now, summary_words.VERSION, _listed_sections(read, listed)),
+            (meeting_id, summary_id, now, summary_words.VERSION,
+             json.dumps(_listed_sections(conn, meeting_id, read, names))),
         )
     return True
 
 
-def _says_all(row: sqlite3.Row, item: action_items.ExtractedItem) -> bool:
-    """Whether an item that the person changed still has an owner and a deadline where its line has them."""
-    return bool(row["owner"] or not item.owner) and bool(row["due_text"] or not item.due_text)
-
-
-def _listed_sections(read: action_items.Extraction, listed: set[int]) -> str:
-    """The sections that the list can stand in for, as action_item_runs has them: those that were read in
-    full, and whose every item is in the list."""
-    missing = [item.line for item in read.items if item.line not in listed]
-    return json.dumps(
-        [(start, end) for start, end in read.whole_sections if not any(start <= n < end for n in missing)]
-    )
+def _listed_sections(
+    conn: sqlite3.Connection, meeting_id: int, read: action_items.Extraction, names: SpeakerNames
+) -> list[tuple[int, int]]:
+    """The line ranges of the sections whose every word is on an item of the meeting as the page shows it."""
+    texts: dict[str, list[str]] = {}
+    for row in conn.execute("SELECT * FROM action_items WHERE meeting_id = ?", (meeting_id,)):
+        owner = row["owner"] or ""
+        if row["source"] == "summary" and not row["edited"]:
+            owner = action_items.sure_owner(owner)
+        due_date = date.fromisoformat(row["due_date"]) if row["due_date"] else None
+        due = action_items.Due(due_date, bool(row["due_approximate"]))
+        text = names.in_text(action_items.on_page(row["task"], owner, row["due_text"], due))
+        for key in {row["match_key"] or "", action_items.match_key(row["task"])}:
+            texts.setdefault(names.key(key), []).append(text)
+    pages = {item.line: texts.get(names.key(action_items.match_key(item.task)), []) for item in read.items}
+    return read.listed(pages, names.in_text)
 
 
 def listed_lines(conn: sqlite3.Connection, summary: Summary) -> list[tuple[int, int]]:
@@ -2480,10 +2481,9 @@ def reread_action_items(
 ) -> bool:
     """Go through a summary that was read by an earlier version of the app once more: take the items it did
     not find, and the owners and deadlines it could not keep. An item that it did find and that is gone was
-    deleted by the person, so it stays away; nothing they wrote, changed or ticked is touched. The summary
-    keeps showing its own lines when the person never saw the whole task in the list. False when it is done
-    already, when a newer summary was read meanwhile, or when it can't be told which of two items the person
-    deleted."""
+    deleted by the person, so it stays away; nothing they wrote, changed or ticked is touched. False when it
+    is done already, when a newer summary was read meanwhile, or when it can't be told which of two items the
+    person deleted."""
     day = action_items.meeting_date(get_meeting(conn, meeting_id).started_at)
     people = _line_starts(conn)
     now = now_iso()
@@ -2504,62 +2504,40 @@ def reread_action_items(
                 key = names.key(row["match_key"] or action_items.match_key(row["task"]))
                 stored.setdefault(key, []).append(row)
         read = action_items.extract(body_markdown, day, people)
-        items = read.items
-        now_read = {item.line: item for item in items}
+        now_read = {item.line: item for item in read.items}
         earlier: dict[str, list[action_items.ExtractedItem]] = {}
         for item in action_items.extract(body_markdown, day, version=run["words"]).items:
             earlier.setdefault(key_of(item.task), []).append(item)
-        before = {item.line: key for key, found in earlier.items() for item in found}
-        # Where the list had the whole task: of "Kari - Call Berg - Friday" the first versions kept "Kari".
-        seen = {i.line for i in items if i.line in before and _has(before[i.line], key_of(i.task))}
-        listed: set[int] = set()
         updates: list[tuple[sqlite3.Row, action_items.ExtractedItem]] = []
         for key, found in earlier.items():
             pairs = _rows_of_lines(stored.pop(key, []), found, now_read)
             if pairs is None:
                 return False
             updates += [(row, now_read[line]) for row, line in pairs if line in now_read]
-            # The others were deleted. That stands for those who saw the task.
-            listed |= seen & ({item.line for item in found} - {line for _, line in pairs})
         # The same task on a line that was read and on one that was not is one task, and so is one that the
         # person typed in.
-        known = {key_of(item.task) for item in items if item.line in before}
+        before = {item.line for found in earlier.values() for item in found}
+        known = {key_of(item.task) for item in read.items if item.line in before}
         known |= {key_of(row["task"]) for row in rows if row["source"] == "manual" or row["edited"]}
-        new = [item for item in items if item.line not in before and key_of(item.task) not in known]
         position = max((row["position"] for row in rows), default=-1) + 1
-        for item in new:
+        for item in read.items:
+            if item.line in before or key_of(item.task) in known:
+                continue
             # One that is ticked, from a summary before this one.
             if same := stored.get(key_of(item.task)):
                 updates.append((same.pop(0), item))
                 continue
             _insert_found(conn, meeting_id, summary_id, position, item, now)
-            listed.add(item.line)
             position += 1
         for row, item in updates:
-            whole = item.line not in before or item.line in seen or key_of(row["task"]) == key_of(item.task)
-            if row["edited"] and not whole:
-                continue
             _update_found(conn, row, summary_id, item, now)
-            if not row["edited"] or _says_all(row, item):
-                listed.add(item.line)
-        # Those left out above are in the list from another line, or were typed in.
-        stored_now = {
-            (key_of(row["task"]), row["owner"], row["due_text"])
-            for row in conn.execute("SELECT * FROM action_items WHERE meeting_id = ?", (meeting_id,))
-        }
-        listed |= {i.line for i in items if (key_of(i.task), i.owner, i.due_text) in stored_now}
         conn.execute(
             "UPDATE action_item_runs SET words = ?, listed_lines = ? WHERE meeting_id = ?",
-            (summary_words.VERSION, _listed_sections(read, listed), meeting_id),
+            (summary_words.VERSION, json.dumps(_listed_sections(conn, meeting_id, read, names)), meeting_id),
         )
         # What the summary shows depends on it, also when no item was added.
         conn.execute("UPDATE revision SET value = value + 1 WHERE id = 1")
     return True
-
-
-def _has(key: str, part: str) -> bool:
-    """Whether a match_key has all the words of another in it, as they stand there."""
-    return f" {part} " in f" {key} "
 
 
 def _rows_of_lines(

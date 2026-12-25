@@ -58,13 +58,15 @@ class Words:
     # January to December, and Monday to Sunday, with the short forms of each after a space.
     months: str = ""
     weekdays: str = ""
-    # Before a deadline: "by Friday".
+    # Before a deadline: words that say no more than the day does ("by Friday"), and others.
+    by: str = ""
     before: str = ""
     ordinal_pattern: str = ""
     # "next Friday" may be either Friday; "this Friday" and "the coming Friday" are the first one.
     next_pattern: str = ""
     this_pattern: str = ""
     today: str = ""
+    part_of_today: str = ""
     tomorrow: str = ""
     day_after_tomorrow: str = ""
     within: str = ""
@@ -80,6 +82,8 @@ class Words:
     # Before the name of a month: "end of January".
     end_of_pattern: str = ""
     before_christmas_pattern: str = ""
+    # What starts with a capital letter after a number that is not its place in a list: "2. Quartal".
+    period_pattern: str = ""
 
     def listed(self, field: str) -> tuple[str, ...]:
         words = (" ".join(word.split()) for word in getattr(self, field).split("|"))
@@ -124,12 +128,13 @@ ENGLISH = Words(
         september sep sept | october oct | november nov | december dec""",
     weekdays="""monday mon | tuesday tue tues | wednesday wed | thursday thu thur thurs | friday fri |
         saturday sat | sunday sun""",
-    before="by | before | on | due | until | till | no later than | during | the",
+    by="by | on | due | until | till | no later than | the",
+    before="before | during",
     ordinal_pattern="st|nd|rd|th",
     next_pattern="next",
     this_pattern="this|coming",
-    today="""today | tonight | end of day | end of the day | eod | this morning | this afternoon |
-        this evening""",
+    today="today | end of day | end of the day | eod",
+    part_of_today="tonight | this morning | this afternoon | this evening",
     tomorrow="tomorrow",
     day_after_tomorrow="the day after tomorrow",
     within="in | within",
@@ -185,11 +190,13 @@ NORWEGIAN = Words(
         november | desember des""",
     weekdays="""mandag man | tirsdag tir | onsdag ons | torsdag tor tors | fredag fre | lørdag lør |
         søndag søn""",
-    before="innen | før | på | til | senest | seinast | i løpet av | den",
+    by="innen | på | til | senest | seinast | den",
+    before="før | i løpet av",
     ordinal_pattern="",
     next_pattern="neste",
     this_pattern="denne|kommende|førstkommende",
-    today="i dag | idag | i løpet av dagen | i kveld | i formiddag | i ettermiddag",
+    today="i dag | idag | i løpet av dagen",
+    part_of_today="i kveld | i formiddag | i ettermiddag",
     tomorrow="i morgen | imorgen",
     day_after_tomorrow="i overmorgen | overmorgen",
     within="om",
@@ -201,7 +208,7 @@ NORWEGIAN = Words(
         r"(?:kl\.?|klokken|klokka) ?\d{1,2}(?:[:.]\d{2})?|\d{1,2}:\d{2}|tidlig|sent|morgen|formiddag|"
         r"ettermiddag|kveld|(?:på |om )?(?:morgenen|formiddagen|ettermiddagen|kvelden)|(?:før |etter )?lunsj"
     ),
-    next_week_pattern=r"(?:slutten av\s+)?neste (?:uke|veke)",
+    next_week_pattern=r"(?:slutten av\s+)?neste (?:uke|veke)|til (?:uka|uken|veka)",
     this_week_pattern=(
         r"denne (?:uka|uken|veka)|slutten av (?:uka|uken|denne uka|denne uken)|helgen|ukeslutt|uka|uken|veka"
     ),
@@ -257,11 +264,13 @@ SWEDISH = Words(
     months="""januari | februari | mars | april | maj | juni | juli | augusti | september | oktober okt |
         november | december""",
     weekdays="måndag mån | tisdag tis | onsdag ons | torsdag tors | fredag fre | lördag lör | söndag sön",
-    before="senast | innan | före | till | på | den | fram till | under",
+    by="senast | till | på | den | fram till",
+    before="innan | före | under",
     ordinal_pattern=":e|:a",
     next_pattern="nästa",
     this_pattern="denna|kommande",
-    today="i dag | idag | under dagen | i kväll | ikväll | i eftermiddag | i förmiddag",
+    today="i dag | idag | under dagen",
+    part_of_today="i kväll | ikväll | i eftermiddag | i förmiddag",
     tomorrow="i morgon | imorgon",
     day_after_tomorrow="i övermorgon | övermorgon",
     within="om | inom",
@@ -273,7 +282,7 @@ SWEDISH = Words(
         r"(?:kl\.?|klockan) ?\d{1,2}(?:[:.]\d{2})?|\d{1,2}:\d{2}|morgon|förmiddag|eftermiddag|kväll|"
         r"(?:på )?(?:morgonen|förmiddagen|eftermiddagen|kvällen)|(?:före |efter )?lunch"
     ),
-    next_week_pattern=r"(?:i\s+)?(?:slutet av\s+|slutet på\s+)?nästa vecka",
+    next_week_pattern=r"(?:i\s+)?(?:slutet av\s+|slutet på\s+)?nästa vecka|till veckan",
     # Of "den här veckan", "den" is taken off as a word before the deadline.
     this_week_pattern=(
         r"denna vecka|här veckan|i veckan|(?:i\s+)?slutet (?:av|på) (?:veckan|denna vecka)|"
@@ -327,11 +336,13 @@ DANISH = Words(
     months="""januar | februar | marts | april | maj | juni | juli | august | september | oktober okt |
         november | december""",
     weekdays="mandag man | tirsdag tirs | onsdag ons | torsdag tors | fredag fre | lørdag lør | søndag søn",
-    before="inden | senest | før | til | på | den | i løbet af",
+    by="senest | til | på | den",
+    before="inden | før | i løbet af",
     ordinal_pattern="",
     next_pattern="næste",
     this_pattern="denne|kommende|førstkommende",
-    today="i dag | idag | i løbet af dagen | i aften | i eftermiddag | i formiddag",
+    today="i dag | idag | i løbet af dagen",
+    part_of_today="i aften | i eftermiddag | i formiddag",
     tomorrow="i morgen | imorgen",
     day_after_tomorrow="i overmorgen | overmorgen",
     within="om | inden for",
@@ -343,7 +354,7 @@ DANISH = Words(
         r"(?:kl\.?|klokken) ?\d{1,2}(?:[:.]\d{2})?|\d{1,2}:\d{2}|morgen|formiddag|eftermiddag|aften|"
         r"(?:om )?(?:morgenen|formiddagen|eftermiddagen|aftenen)|(?:før |efter )?frokost"
     ),
-    next_week_pattern=r"(?:i\s+)?(?:slutningen af\s+|udgangen af\s+)?næste uge",
+    next_week_pattern=r"(?:i\s+)?(?:slutningen af\s+|udgangen af\s+)?næste uge|til ugen",
     this_week_pattern=(
         r"(?:i\s+)?denne uge|i ugen|(?:i\s+)?(?:slutningen|udgangen) af (?:ugen|denne uge)|ugens udgang|"
         r"(?:i\s+)?weekenden|ugen"
@@ -404,7 +415,8 @@ GERMAN = Words(
     months="""januar jänner | februar | märz mrz | april | mai | juni | juli | august | september |
         oktober okt | november | dezember dez""",
     weekdays="montag | dienstag | mittwoch | donnerstag | freitag | samstag sonnabend | sonntag",
-    before="bis | zum | am | vor | spätestens | den | dem | im laufe",
+    by="bis | zum | am | spätestens | den | dem",
+    before="vor | im laufe",
     ordinal_pattern="",
     next_pattern="nächste[nrs]?",
     this_pattern="diese[nrs]?|kommende[nrs]?",
@@ -425,6 +437,7 @@ GERMAN = Words(
     end_of_month_pattern=r"ende (?:des|dieses|diesen) monats|monatsende",
     end_of_pattern="ende(?: des)?",
     before_christmas_pattern="(?:vor|bis) weihnachten",
+    period_pattern="Quartal|Halbjahr|Woche|Monat",
 )
 
 # Headings that came after their language. They have a version of their own, since what an earlier version

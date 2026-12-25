@@ -13,7 +13,7 @@ from meetingnotes.core.decisions import extract as decisions
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.summary_words import DANISH, GERMAN, LANGUAGES, LATER_HEADINGS, SWEDISH, numbered
 from meetingnotes.db.connection import connect
-from test_action_items import items
+from test_action_items import items, left_out
 from test_api import client_for
 from test_compare import database_at
 
@@ -82,7 +82,7 @@ def test_action_items_and_decisions_are_found_with_owner_and_deadline(language):
     assert found.items[3].due_text is None
     # Only the action items: the open questions after them are not tasks, and the list can stand in.
     lines = summary.splitlines()
-    ((start, end),) = found.whole_sections
+    ((start, end),) = left_out(found)
     assert end - start == 6 and lines[end].startswith("## ")
     assert [d.text for d in decisions(summary)] == [lines[4].removeprefix("- ")]
 
@@ -101,7 +101,8 @@ def test_every_heading_of_a_language_is_known_as_what_it_is(words):
             assert section_kind(name) == (None if kind == "other" else kind), name
     if words is not LATER_HEADINGS:
         assert len(words.listed("months")) == 12 and len(words.listed("weekdays")) == 7
-        assert [f.name for f in fields(words) if not getattr(words, f.name)] in ([], ["ordinal_pattern"])
+        empty = {f.name for f in fields(words) if not getattr(words, f.name)}
+        assert empty <= {"ordinal_pattern", "part_of_today", "period_pattern"}
 
 
 def test_a_word_means_the_same_in_every_language_that_has_it():
@@ -328,7 +329,7 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
         7: {("Neu", "summary", False)},
         8: {("Send it", "summary", False), ("Testen", "summary", False)},
     }
-    assert [n for n, section in sections.items() if not section["action_item_lines"]] == [4]
+    assert [n for n, section in sections.items() if not section["action_item_lines"]] == [4, 7]
 
     conn = connect(deps.db_path)
     rows = {row["id"]: tuple(row) for row in conn.execute("SELECT * FROM action_items")}
@@ -510,6 +511,46 @@ def test_the_section_stays_away_when_an_item_is_changed_or_deleted(tmp_path, mon
     conn.close()
 
 
+@pytest.mark.parametrize("change, line, is_listed", [
+    ({"due_text": "2026-12-22"}, "Send it - Ola - 10 January", False),
+    ({"owner": "Nora"}, "Send it - Lars - Friday", False),
+    ({"task": "Send the offer"}, "Send it - Lars - Friday", False),
+    ({"owner": "Ola"}, "Send it - Ola - Friday", True),
+    ({"done": True}, "Send it - Lars - Friday", True),
+])
+def test_a_changed_item_stands_in_only_for_what_it_says(tmp_path, monkeypatch, change, line, is_listed):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    body = "## Action items\n- Send it - Lars - Friday"
+    redo = {"engine": "e", "model": "m", "template_id": None}
+    first = store.add_summary(conn, meeting.id, body_markdown=body, **redo)
+    (item,) = items(conn, meeting.id)
+    store.update_action_item(conn, meeting.id, item.id, **change)
+    (changed,) = items(conn, meeting.id)
+    assert listed(conn, meeting.id) == body.split("\n")
+    body = f"## Action items\n- {line}"
+    store.rewrite_summary(conn, first, body)
+    for _ in ("edited", "redone"):
+        (now,) = items(conn, meeting.id)
+        assert (now.task, now.owner, now.due_text) == (changed.task, changed.owner, changed.due_text)
+        assert listed(conn, meeting.id) == (body.split("\n") if is_listed else [])
+        store.add_summary(conn, meeting.id, body_markdown=body, **redo)
+    conn.close()
+
+
+def test_an_older_summary_whose_tasks_were_never_taken_is_shown(tmp_path, monkeypatch):
+    # 0.3.1 kept the run when it could not save the items of a summary that was edited.
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    read_by_0_3_1(
+        conn, meeting.id, "## Action items\n- Send it - Lars - Monday", ("Call Berg", "Kari", "Friday", 0)
+    )
+    assert store.backfill_action_items(conn) == 1
+    assert [i.task for i in items(conn, meeting.id)] == ["Call Berg"]
+    assert listed(conn, meeting.id) == []
+    conn.close()
+
+
 def test_a_changed_summary_gets_new_lines_or_none(tmp_path, monkeypatch):
     conn = connect(make_deps(tmp_path, monkeypatch).db_path)
     meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
@@ -540,8 +581,8 @@ def test_an_older_meeting_shows_a_task_that_the_person_never_saw_in_the_list(tmp
         (part, ("Lars", None, "Friday", 0), "delete", [], False),
         (part, ("Lars", None, "Friday", 0), "Ask Lars", [("Ask Lars", None)], False),
         (whole, (whole, None, None, 0), None, [("Send the budget - to Berg", "Lars")], True),
-        # Someone who deleted the whole task has seen it.
-        (whole, (whole, None, None, 0), "delete", [], True),
+        # It can't be told whether this one was seen in full, so it is shown once more.
+        (whole, (whole, None, None, 0), "delete", [], False),
     )):
         conn = connect(make_deps(tmp_path / str(number), monkeypatch).db_path)
         meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
@@ -576,8 +617,8 @@ def test_an_older_meeting_gets_a_line_that_was_not_an_item_then(tmp_path, monkey
     conn.close()
 
 
-def test_an_older_changed_item_stands_for_its_line_only_when_it_says_as_much(tmp_path, monkeypatch):
-    for number, (due, shown) in enumerate(((None, True), ("Monday", False))):
+def test_an_older_changed_item_does_not_stand_for_its_line(tmp_path, monkeypatch):
+    for number, due in enumerate((None, "Monday")):
         conn = connect(make_deps(tmp_path / str(number), monkeypatch).db_path)
         meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
         body = "## Action items\n- Send it - Lars - Friday"
@@ -588,5 +629,5 @@ def test_an_older_changed_item_stands_for_its_line_only_when_it_says_as_much(tmp
         assert [(i.task, i.owner, i.due_text) for i in items(conn, meeting.id)] == [
             ("Send all of it", "Lars", due)
         ]
-        assert (listed(conn, meeting.id) == []) == shown
+        assert listed(conn, meeting.id) == []
         conn.close()

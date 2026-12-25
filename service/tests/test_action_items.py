@@ -9,11 +9,13 @@ from fakes import FakeEngine, make_deps
 from meetingnotes import store
 from meetingnotes.core.action_items import (
     Due,
+    Extraction,
     each_person,
     extract,
     is_none_line,
     match_key,
     name_starts,
+    on_page,
     parse_due,
     people_in,
     split_line,
@@ -50,6 +52,11 @@ def tasks(markdown: str, day: date = DAY) -> list[tuple]:
 # Parsing the section
 
 
+def left_out(read: Extraction) -> list[tuple[int, int]]:
+    """The sections that the summary leaves out while the list has the items as they were read."""
+    return read.listed({i.line: [on_page(i.task, i.owner, i.due_text, i.due)] for i in read.items})
+
+
 def test_items_come_from_the_action_items_section_only_split_as_the_template_asks():
     assert tasks(ENGLISH) == [
         ("Write the TASK-A release notes", "me", "Friday"),
@@ -61,7 +68,7 @@ def test_items_come_from_the_action_items_section_only_split_as_the_template_ask
 
 def test_the_whole_section_is_known_so_the_summary_can_leave_it_out():
     lines = ENGLISH.splitlines()
-    ((start, end),) = extract(ENGLISH, DAY).whole_sections
+    ((start, end),) = left_out(extract(ENGLISH, DAY))
     assert lines[start] == "## 3. Action items"
     assert lines[end] == "## Open questions"
 
@@ -110,7 +117,7 @@ def test_a_section_that_says_none_has_no_items_and_is_still_whole():
                  "- Not stated"):
         summary = f"## Action items\n{line}\n\n## Topics\nText."
         found = extract(summary, DAY)
-        assert found.items == [] and found.whole_sections == [(0, 3)], line
+        assert found.items == [] and left_out(found) == [(0, 3)], line
 
 
 def test_an_empty_section_or_a_row_without_a_task_keeps_the_section_shown():
@@ -118,7 +125,7 @@ def test_an_empty_section_or_a_row_without_a_task_keeps_the_section_shown():
         "## Action items\n### Speaker 1\n- Do TASK-Z - me - Friday\n",
         "## Action items\n| Task | Owner |\n|---|---|\n| | me |\n",
     ):
-        assert extract(summary, DAY).whole_sections == [], summary
+        assert left_out(extract(summary, DAY)) == [], summary
 
 
 @pytest.mark.parametrize(
@@ -145,7 +152,7 @@ def test_items_grouped_under_owner_headings_take_the_heading_as_owner(summary):
         ("Speaker 2", "Do TASK-AG", None),
     ]
     # The open questions after it are not items, and the items can stand in for the section.
-    assert found.whole_sections == [(0, summary.splitlines().index("") + 1)]
+    assert left_out(found) == [(0, summary.splitlines().index("") + 1)]
 
 
 @pytest.mark.parametrize(
@@ -157,14 +164,14 @@ def test_a_group_label_that_is_not_a_name_is_no_owner_and_never_a_task(label):
     summary = f"## Action items\n{label}\n- Do TASK-AH\n- Do TASK-AI - me - Friday\n"
     found = extract(summary, DAY)
     assert [(i.task, i.owner) for i in found.items] == [("Do TASK-AH", None), ("Do TASK-AI", "me")]
-    assert found.whole_sections == []
+    assert left_out(found) == []
 
 
 def test_a_label_over_items_with_owners_of_their_own_is_a_topic_not_an_owner():
     summary = "## Neste steg\n### Frontend\n- Do TASK-AJ - Speaker 1 - fredag\n- Do TASK-AK\n"
     found = extract(summary, DAY)
     assert [(i.task, i.owner) for i in found.items] == [("Do TASK-AJ", "Speaker 1"), ("Do TASK-AK", None)]
-    assert found.whole_sections == []
+    assert left_out(found) == []
 
 
 def test_a_heading_as_high_as_the_section_or_a_known_section_ends_it():
@@ -179,14 +186,14 @@ def test_a_heading_as_high_as_the_section_or_a_known_section_ends_it():
 
 def test_no_section_no_items():
     found = extract("## Summary\nWe talked.\n\n## Topics\n- Budget - me - Friday\n", DAY)
-    assert found.items == [] and found.whole_sections == []
+    assert found.items == [] and left_out(found) == []
 
 
 def test_text_that_is_not_an_item_keeps_the_section_shown():
     summary = "## Action items\nThese were agreed:\n- Do TASK-I - me - Friday\n  - with care\n"
     found = extract(summary, DAY)
     assert [i.task for i in found.items] == ["Do TASK-I"]
-    assert found.whole_sections == []
+    assert left_out(found) == []
 
 
 def test_plain_lines_in_the_template_shape_are_items():
@@ -196,7 +203,7 @@ def test_plain_lines_in_the_template_shape_are_items():
 def test_a_code_fence_is_never_read_as_items():
     summary = "## Action items\n```\n- Do TASK-K - me - Friday\n```\n"
     found = extract(summary, DAY)
-    assert found.items == [] and found.whole_sections == []
+    assert found.items == [] and left_out(found) == []
 
 
 def test_a_table_with_task_owner_and_deadline_columns():
@@ -212,7 +219,7 @@ def test_a_table_with_task_owner_and_deadline_columns():
 def test_two_action_sections_are_both_read():
     summary = "## Action items\n- Do TASK-N - me - Friday\n\n## Next steps\n- Do TASK-O - me - Monday\n"
     assert [t for t, _, _ in tasks(summary)] == ["Do TASK-N", "Do TASK-O"]
-    assert extract(summary, DAY).whole_sections == [(0, 3), (3, 5)]
+    assert left_out(extract(summary, DAY)) == [(0, 3), (3, 5)]
 
 
 @pytest.mark.parametrize(
@@ -320,6 +327,10 @@ def test_none_lines():
         ("i kveld", date(2026, 12, 3), False),
         ("i løpet av dagen", date(2026, 12, 3), False),
         ("i løpet av uka", date(2026, 12, 4), True),
+        # The week after, as it is said.
+        ("til uka", date(2026, 12, 11), True),
+        ("till veckan", date(2026, 12, 11), True),
+        ("til ugen", date(2026, 12, 11), True),
         ("during the week", date(2026, 12, 4), True),
         ("im Laufe der Woche", date(2026, 12, 4), True),
         ("i løpet av neste uke", date(2026, 12, 11), True),
@@ -759,9 +770,9 @@ def test_a_summary_with_text_beside_the_items_is_shown_whole(tmp_path, monkeypat
 
 def test_lines_are_only_left_out_when_the_interface_counts_them_the_same_way():
     summary = "## Action items\n- Do TASK-X - me - Friday\n"
-    assert extract(summary, DAY).whole_sections == [(0, 2)]
-    assert extract(summary.replace("\n", "\r\n"), DAY).whole_sections == [(0, 2)]
-    assert extract("Intro\u2028text\n" + summary, DAY).whole_sections == []
+    assert left_out(extract(summary, DAY)) == [(0, 2)]
+    assert left_out(extract(summary.replace("\n", "\r\n"), DAY)) == [(0, 2)]
+    assert left_out(extract("Intro\u2028text\n" + summary, DAY)) == []
 
 
 def test_a_table_without_a_task_column_is_not_items_and_keeps_the_section_shown():
@@ -774,7 +785,7 @@ def test_a_table_without_a_task_column_is_not_items_and_keeps_the_section_shown(
 """
     found = extract(summary, DAY)
     assert [i.task for i in found.items] == ["Try TASK-Y at 1024 pixels"]
-    assert found.whole_sections == []
+    assert left_out(found) == []
 
 
 def test_an_unsure_owner_is_no_owner():
@@ -818,7 +829,7 @@ def test_shared_owners_and_teams_are_kept(owner, each):
     (item,) = found.items
     assert (item.task, item.owner, item.due.date) == ("Send the budget", owner, date(2026, 12, 4))
     assert people_in(owner) == each
-    assert found.whole_sections == [(0, 2)]
+    assert left_out(found) == [(0, 2)]
 
 
 @pytest.mark.parametrize(
@@ -830,36 +841,89 @@ def test_the_summary_is_shown_when_an_owner_could_not_be_kept(owner):
     for line in (f"- Send the budget - {owner} - fredag", row):
         found = extract(f"## Action items\n{line}\n", DAY)
         assert [(i.task, i.owner) for i in found.items] == [("Send the budget", None)]
-        assert found.whole_sections == []
+        assert left_out(found) == []
 
 
 def test_the_summary_is_shown_when_a_line_is_longer_than_an_item():
     long = "Do TASK-AW " + "very " * 100 + "well"
     for line in (long, f"{long} - Kari - Friday"):
         found = extract(f"## Action items\n- {line}\n", DAY)
-        assert len(found.items) == 1 and found.whole_sections == []
+        assert len(found.items) == 1 and left_out(found) == []
 
 
 def test_the_summary_is_shown_when_a_table_says_more_than_the_items():
-    row = "| Task | Owner | Status |\n|---|---|---|\n| Send the budget | Kari | {} |\n"
-    assert extract("## Action items\n" + row.format("Waits for Berg"), DAY).whole_sections == []
-    assert extract("## Action items\n" + row.format("not stated"), DAY).whole_sections == [(0, 4)]
+    row = "| Task | Owner | {} |\n|---|---|---|\n| Send the budget | Kari | {} |\n"
+    assert left_out(extract("## Action items\n" + row.format("Status", "Waits for Berg"), DAY)) == []
+    assert left_out(extract("## Action items\n" + row.format("Deadline", "not stated"), DAY)) == [(0, 4)]
     # The number of the row is not missed, but other numbers are.
-    assert extract("## Action items\n" + row.format("4"), DAY).whole_sections == []
+    assert left_out(extract("## Action items\n" + row.format("Status", "4"), DAY)) == []
     row = "| # | Task | Owner |\n|---|---|---|\n| {} | Send the budget | Kari |\n"
-    assert extract("## Action items\n" + row.format("1."), DAY).whole_sections == [(0, 4)]
-    assert extract("## Action items\n" + row.format("12.01"), DAY).whole_sections == []
+    assert left_out(extract("## Action items\n" + row.format("1."), DAY)) == [(0, 4)]
+    assert left_out(extract("## Action items\n" + row.format("12.01"), DAY)) == []
     # Under the wrong heads the task is not where it is looked for. "None" alone says that there are none.
     head = "## Action items\n| # | Task | Owner |\n|---|---|---|\n"
-    assert extract(head + "| Send the budget | not stated | Friday |", DAY).whole_sections == []
-    assert extract(head + "| - | None | - |", DAY).whole_sections == [(0, 4)]
+    assert left_out(extract(head + "| Send the budget | not stated | Friday |", DAY)) == []
+    assert left_out(extract(head + "| - | None | - |", DAY)) == [(0, 4)]
     # Nothing of a table without heads is an item, and of two heads for the same only the last is.
     summary = "## Action items\n- Call Berg - Kari - Friday\n|---|---|\n| Send the budget | Kari |"
-    assert extract(summary, DAY).whole_sections == []
+    assert left_out(extract(summary, DAY)) == []
     row = "## Action items\n| Action | Task |\n|---|---|\n| {} | Send the budget |"
     for cell, whole in (("Call Berg", []), ("-", [(0, 4)])):
         found = extract(row.format(cell), DAY)
-        assert [i.task for i in found.items] == ["Send the budget"] and found.whole_sections == whole
+        assert [i.task for i in found.items] == ["Send the budget"] and left_out(found) == whole
+
+
+@pytest.mark.parametrize("section, is_left_out", [
+    ("## Action items\n- Send it - Kari - Friday\n- Pay it - Ola - 15 January", True),
+    # The heading says more than its name.
+    ("## 3. Action items (task - owner - deadline)\n- Send it - Kari", True),
+    ("## Oppgaver (frist fredag)\n- Send it - Kari - not stated", False),
+    ("## Action items (all due 18 December)\n- Send it - Kari - not stated", False),
+    # A label is on every item under it, or it is shown.
+    ("## Action items\n### 1. Kari\n- Send it\n### 2. Not stated\n- Pay it", True),
+    ("## Action items\n### Owner: Kari\n1. Send it\n2. Pay it\n### Ola\n3. Call Berg", True),
+    ("## Action items\n### Kari\n### Ola\n- Send it", False),
+    ("## Action items\n### Kari (3)\n- Send it", False),
+    ("## Action items\n### Budget 2027\n- Send it - Kari - Friday", False),
+    ("## Aufgaben\n### 15. Januar\n- Angebot schicken", False),
+    # A number that is the place in a list says nothing, and any other does.
+    ("## Action items\n1. Send it - Kari\n2. Pay it - Ola\n1. Call Berg - Kari", True),
+    ("## Action items\n2. Send it - Kari - Friday", False),
+    ("## Oppgaver\n10. januar - Kari sender tilbudet", False),
+    ("## Oppgaver\n1. utkast til planen - Kari - fredag", False),
+    ("## Aufgaben\n1. Quartal planen - Kari - Freitag", False),
+    ("## Aufgaben\n1. Januar planen - Kari - Freitag", False),
+    # Tables: the number of the row, other columns, and heads that the app does not know.
+    ("## Aufgaben\n| Nr. | Aufgabe | Wer |\n|---|---|---|\n| 1 | Angebot schicken | Kari |", True),
+    ("## Aufgaben\n| KW | Aufgabe | Wer |\n|---|---|---|\n| 51 | Angebot schicken | Kari |", False),
+    ("## Action items\n|  | Task | Owner |\n|---|---|---|\n| Urgent | Send it | Kari |", False),
+    ("## Action items\n| Task | Owner | Week 2 |\n|---|---|---|\n| Send it | Kari | - |", False),
+    ("## Action items\n| Task | Owner |\n|---|---|\n| No tasks | - |", True),
+    ("## Action items\n| Task | Owner |\n|---|---|\n| Send it | " + "Kari Berg, " * 10 + "Ola Lie |", False),
+    # What the page does not show of an owner or a line.
+    ("## Action items\n- Send it - Kari (unclear) - Friday", False),
+    ("## Action items\n- [ ] Send it - Kari - Friday", True),
+    ("## Action items\n- [x] Send it - Kari - Friday", False),
+    ("## Action items\n- [Send it](https://example.com/7) - Kari - Friday", False),
+    ("## Action items\n- Send it - Kari - Friday\n  - Ask Berg first", False),
+    ("## Action items\n- Send " + "very " * 100 + "long texts - Kari - Friday", False),
+    # Dates that are shown as the day alone.
+    ("## Action items\n- Send it - Kari - by Friday 18 December", True),
+    ("## Action items\n- Send it - Kari - Monday 18 December", False),
+    ("## Action items\n- Send it - Kari - before 18 December", False),
+    ("## Action items\n- Send it - Kari - 18 December (draft by 10 December)", False),
+    ("## Action items\n- Send it - Kari - 2027-01-08 (unclear)", False),
+    ("## Action items\n- Send it - Kari - ~~18 December~~", False),
+    ("## Action items\n- Send it - Kari - tomorrow", True),
+    ("## Action items\n- Send it - Kari - tonight", False),
+    # These are shown in their own words.
+    ("## Action items\n- Send it - Kari - Friday (tentative)", True),
+    ("## Action items\n- Send it - Kari - 18 December at 12", True),
+])
+def test_a_section_is_left_out_only_when_the_page_says_all_that_it_does(section, is_left_out):
+    read = extract(section, DAY, frozenset({"Kari", "Ola"}))
+    assert read.items or "No tasks" in section
+    assert left_out(read) == ([(0, len(section.splitlines()))] if is_left_out else [])
 
 
 @pytest.mark.parametrize(
@@ -934,25 +998,25 @@ def test_a_label_over_the_items_is_the_owner_of_each_of_them():
         summary = "## Action items\n" + lines.format(label)
         found = extract(summary, DAY, people)
         assert [i.owner for i in found.items] == [label, label]
-        assert extract(summary, DAY, people).whole_sections == [(0, 4)]
+        assert left_out(extract(summary, DAY, people)) == [(0, 4)]
     # The label has the whole name, or is a topic.
     summary = "## Action items\n### Kari Lie\n- Kari: send TASK-AX\n- Book TASK-AY\n"
     assert [i.owner for i in extract(summary, DAY, people).items] == ["Kari Lie", "Kari Lie"]
     summary = "## Action items\n### Budget\n- Kari sends TASK-AX\n- Book TASK-AY\n"
     assert [i.owner for i in extract(summary, DAY, people).items] == ["Kari", "Budget"]
-    assert extract(summary, DAY, people).whole_sections == []
+    assert left_out(extract(summary, DAY, people)) == []
     # Here the label and the line say two different things, and nobody is lost.
     for label, owner in (("Kari", "Kari og Lars"), ("Kari og Lars", "Kari"), ("Kari", "Kari Lie")):
         for line in (f"Send TASK-AX - {owner} - Friday", f"{owner}: send TASK-AX"):
             summary = f"## Action items\n### {label}\n- {line}\n- Book TASK-AY\n"
             found = extract(summary, DAY, name_starts(["Kari Lie", "Lars"]))
             assert [i.owner for i in found.items] == [owner, None], line
-            assert found.whole_sections == []
+            assert left_out(found) == []
     summary = "## Action items\n### Lars\n- Send TASK-AX - Kari - Friday\n- Book TASK-AY\n"
     assert [i.owner for i in extract(summary, DAY, people).items] == ["Kari", None]
-    assert extract(summary, DAY, people).whole_sections == []
+    assert left_out(extract(summary, DAY, people)) == []
     summary = "## Action items\n### Lars\n- Kari: send TASK-AX\n- Book TASK-AY\n"
-    assert extract(summary, DAY, people).whole_sections == []
+    assert left_out(extract(summary, DAY, people)) == []
 
 
 def test_shared_owners_are_named_and_found_one_by_one(deps):
@@ -1018,4 +1082,4 @@ def test_the_line_of_the_template_is_not_an_action_item():
                  "oppgave - ansvarlig - frist"):
         found = extract(f"## Action items\n- {line}\n- Do TASK-AP - me - Friday\n", DAY)
         assert [i.task for i in found.items] == ["Do TASK-AP"], line
-        assert found.whole_sections == [(0, 3)]
+        assert left_out(found) == [(0, 3)]
