@@ -12,7 +12,7 @@ from meetingnotes.core.decisions import extract as decisions
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.summary_words import DANISH, GERMAN, LANGUAGES, SWEDISH, numbered
 from meetingnotes.db.connection import connect
-from test_action_items import items, wait_for_items
+from test_action_items import items
 from test_api import client_for
 from test_compare import database_at
 
@@ -124,7 +124,8 @@ def test_words_for_nothing_are_no_owner_no_deadline_and_no_task(words):
 @pytest.mark.parametrize(
     "line",
     [
-        "Keine.", "Keine Aufgaben", "Keine Aufgaben vereinbart.", "Es wurden keine Aufgaben vereinbart.",
+        "Keine.", "Nichts zu tun", "Keine weiteren Schritte", "Inget att göra", "Intet at gøre",
+        "Keine Aufgaben", "Keine Aufgaben vereinbart.", "Es wurden keine Aufgaben vereinbart.",
         "Es wurden keine Entscheidungen getroffen.", "Keine Beschlüsse gefasst", "Nicht angegeben",
         "Inga.", "Inga åtgärder", "Inga beslut fattades.", "Inga uppgifter bestämdes", "Ej angivet",
         "Ingen.", "Ingen opgaver", "Ingen handlingspunkter blev aftalt.", "Ingen beslutninger blev truffet",
@@ -135,6 +136,10 @@ def test_a_line_that_says_there_are_none_gives_none(line):
     assert is_none_line(line)
     assert extract(f"## Aufgaben\n- {line}\n", DAY).items == []
     assert decisions(f"## Beslut\n- {line}\n") == []
+
+
+def test_a_topic_about_a_sales_campaign_is_not_a_list_of_tasks():
+    assert extract("## Themen\n### Aktionen\n- Der Rabatt läuft bis Ostern.\n", DAY).items == []
 
 
 def test_a_task_that_starts_like_none_is_still_a_task():
@@ -162,6 +167,7 @@ def test_a_task_that_starts_like_none_is_still_a_task():
         ("bis Ende nächster Woche", date(2026, 12, 11), True),
         ("in zwei Wochen", date(2026, 12, 17), True),
         ("innerhalb von 3 Tagen", date(2026, 12, 6), True),
+        ("innerhalb einer Woche", date(2026, 12, 10), True),
         ("bis Ende des Monats", date(2026, 12, 31), True),
         ("den 26:e januari", date(2027, 1, 26), False),
         ("fredag den 8 januari", date(2027, 1, 8), False),
@@ -270,37 +276,54 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
     # One section of each kind: what was deleted from the first stays away, and the ticked one is kept.
     add(5, "## Next steps\n- Gone - me - Friday\n- Merket - me - Friday\n## Åtgärder\n- Ny - Lena - fredag\n")
     add_item(2, 5, "Merket", "summary", 1)
-    # Everything in these was found, and then deleted by the person.
-    known = [" ".join(name.split()) for name in KNOWN_BEFORE.split("|")]
+    # A ticked one from an earlier summary, that this one has too.
+    add(6, "## Uppgifter\n- Testa - Lena - fredag\n")
+    add_item(3, 6, "Testa", "summary", 1)
+    old.execute("UPDATE action_items SET in_summary = 0 WHERE id = 3")
+    # The bullet was read and then deleted, the table was not read.
+    table = "| Aufgabe | Wer |\n|---|---|\n| Neu | Lena |\n"
+    add(7, f"## Action items\n### Aufgaben\n- Weg - Lena - Freitag\n\n{table}")
+    # Everything in these was found, and then deleted by the person. Names that were not known before were
+    # labels over a part of the section, or lines of it.
+    known = [f"## {' '.join(name.split()).capitalize()}" for name in KNOWN_BEFORE.split("|")]
+    known += [
+        "## Action items\n### Aufgaben", "## Oppgaver\n### Handlinger", "## Action items\n**To-do**",
+        "**Action items**\nTo-do:", "# Follow up\n## Zusammenfassung\nText.\n## Aufgaben",
+    ]
+    deleted = "- Testen (Verantwortlich: Lena, Frist: Freitag)\n- Planen - Lena - Freitag\n"
     for meeting_id, heading in enumerate(known, start=10):
-        add(meeting_id, f"## {heading.capitalize()}\n- Testen - Lena - Freitag\n")
+        add(meeting_id, f"{heading}\n{deleted}")
     before = {row[0]: tuple(row) for row in old.execute("SELECT * FROM action_items")}
     old.close()
 
     conn = connect(deps.db_path)
     assert conn.execute("PRAGMA user_version").fetchone()[0] == 34
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert store.backfill_action_items(conn) == 7 + len(known)
+    assert store.backfill_action_items(conn) == 0
     conn.close()
 
     with client_for(deps) as client:
         found = {}
-        for item in wait_for_items(client, 8):
+        for item in client.get("/action-items").json():
             found.setdefault(item["meeting_id"], set()).add((item["task"], item["source"], item["done"]))
         # The interface leaves a section out of the summary only when its items are in the list.
-        sections = {n: client.get(f"/meetings/{n}").json()["summary"] for n in range(1, 6)}
+        sections = {n: client.get(f"/meetings/{n}").json()["summary"] for n in range(1, 8)}
     assert found == {
         1: {("Testen", "summary", False), ("Follow-up planen", "summary", False)},
         2: {("Testen", "summary", False)},
         3: {("Testen", "summary", False)},
         4: {("Teste", "manual", False), ("Rydde", "summary", False)},
         5: {("Merket", "summary", True), ("Ny", "summary", False)},
+        6: {("Testa", "summary", True)},
+        7: {("Neu", "summary", False)},
     }
     assert all(section["action_item_lines"] for section in sections.values())
 
     conn = connect(deps.db_path)
     rows = {row["id"]: tuple(row) for row in conn.execute("SELECT * FROM action_items")}
-    assert {key: rows[key] for key in before} == before
-    assert store.backfill_action_items(conn) == 0
+    assert conn.execute("SELECT in_summary FROM action_items WHERE id = 3").fetchone()[0] == 1
+    assert {key: rows[key] for key in before if key != 3} == {key: before[key] for key in before if key != 3}
     conn.close()
 
 

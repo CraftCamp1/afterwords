@@ -4,11 +4,12 @@ does not split cleanly is all task. The words it goes by are in summary_words.py
 import re
 import unicodedata
 from calendar import monthrange
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 
 from meetingnotes.core.code_match import BULLET, is_known_section, plain_text, section_kind, summary_lines
-from meetingnotes.core.summary_words import every, numbered, pattern
+from meetingnotes.core.summary_words import VERSION, every, numbered, pattern
 
 MAX_TASK_CHARS = 500
 MAX_FIELD_CHARS = 100
@@ -21,19 +22,24 @@ PAST_DAYS_FOR_NEXT_YEAR = 31
 MAX_LABEL_WORDS = 4
 MAX_LABEL_CHARS = 40
 
-def _any(field: str) -> str:
-    return "|".join(re.escape(word) for word in every(field))
+
+def _any(field: str, version: int = VERSION) -> str:
+    return "|".join(re.escape(word) for word in every(field, version))
 
 
-_OWNER_WORDS, _DUE_WORDS = _any("owner_label"), _any("due_label")
+@lru_cache
+def _labelled(version: int) -> re.Pattern:
+    """A task with its owner and deadline in brackets: "Send the offer (owner: Kari, deadline: Friday)"."""
+    return re.compile(
+        rf"^(?P<task>.+?)\s*\(\s*(?:{_any('owner_label', version)})\s*:\s*(?P<owner>[^,;()]+?)\s*[,;]\s*"
+        rf"(?:{_any('due_label', version)})\s*:\s*(?P<due>[^()]+?)\s*\)\s*\.?$",
+        re.IGNORECASE,
+    )
+
+
 _SEPARATOR = re.compile(r"\s+[-–—|]\s+")
-_LABELLED = re.compile(
-    rf"^(?P<task>.+?)\s*\(\s*(?:{_OWNER_WORDS})\s*:\s*(?P<owner>[^,;()]+?)\s*[,;]\s*"
-    rf"(?:{_DUE_WORDS})\s*:\s*(?P<due>[^()]+?)\s*\)\s*\.?$",
-    re.IGNORECASE,
-)
-_OWNER_LABEL = re.compile(rf"^(?:{_OWNER_WORDS})\s*:\s*", re.IGNORECASE)
-_DUE_LABEL = re.compile(rf"^(?:{_DUE_WORDS})\s*:\s*", re.IGNORECASE)
+_OWNER_LABEL = re.compile(rf"^(?:{_any('owner_label')})\s*:\s*", re.IGNORECASE)
+_DUE_LABEL = re.compile(rf"^(?:{_any('due_label')})\s*:\s*", re.IGNORECASE)
 _TABLE_ROW = re.compile(r"^\s*\|(.*)\|\s*$")
 _TABLE_RULE = re.compile(r"^[\s|:-]+$")
 _OTHER_BREAKS = re.compile(r"\r(?!\n)|[\v\f\x1c-\x1e\x85\u2028\u2029]")
@@ -67,6 +73,8 @@ class ExtractedItem:
     owner: str | None
     due_text: str | None
     due: Due
+    # The line of the summary it was read from.
+    line: int = field(default=-1, compare=False)
 
 
 @dataclass(frozen=True)
@@ -89,49 +97,35 @@ def match_key(task: str) -> str:
 
 
 def extract(summary_markdown: str, day: date, read_with: int = 0) -> Extraction:
-    """The items of every action items section. With read_with, only of the sections that an earlier run,
-    which went by that version of the words, did not know."""
+    """The items of every action items section. With read_with, only those from lines that an earlier run,
+    which went by that version of the words, made no item of."""
+    found = _read(summary_markdown, day, VERSION)
+    if read_with:
+        before = {item.line for item in _read(summary_markdown, day, read_with).items}
+        found = replace(found, items=[item for item in found.items if item.line not in before])
+    return found
+
+
+def _read(summary_markdown: str, day: date, version: int) -> Extraction:
+    """What the action items sections give with that version of the words."""
     items: list[ExtractedItem] = []
     whole: list[tuple[int, int]] = []
-    lines = summary_lines(summary_markdown)
+    lines = summary_lines(summary_markdown, version)
     i = 0
     while i < len(lines):
         line = lines[i]
-        if line.heading is None or line.level is None or not is_action_heading(line.heading):
+        if line.heading is None or line.level is None or not is_action_heading(line.heading, version):
             i += 1
             continue
         end = i + 1
-        while end < len(lines) and not _ends_section(lines[end], line.level):
+        while end < len(lines) and not _ends_section(lines[end], line.level, version):
             end += 1
-        section = lines[i + 1 : end]
-        i = end
-        if read_with and _was_known(line.heading, section, read_with):
-            continue
-        found, clean = _section_items(section, day)
+        found, clean = _section_items(lines[i + 1 : end], day, version)
         items.extend(found)
         if clean:
-            whole.append((line.index, (section[-1] if section else line).index + 1))
+            whole.append((line.index, lines[end - 1].index + 1))
+        i = end
     return Extraction(items, whole)
-
-
-def _was_known(heading: str, section, version: int) -> bool:
-    """Whether the words of a version were enough to read a section: its name, and its table's task column."""
-    names, columns = every("action", version), every("task_column", version)
-    if heading not in names and _without_note(heading).strip() not in names:
-        return False
-    in_table = False
-    for line in section:
-        row = _TABLE_ROW.match(line.text)
-        if row and not in_table:
-            named = [cell for cell in _cells(row) if _TABLE_HEADERS.get(cell.lower().rstrip(":")) == "task"]
-            if named and not any(cell.lower().rstrip(":") in columns for cell in named):
-                return False
-        in_table = bool(row)
-    return True
-
-
-def _cells(row: re.Match) -> list[str]:
-    return [plain_text(cell).strip() for cell in row.group(1).split("|")]
 
 
 def _without_note(text: str) -> str:
@@ -144,16 +138,20 @@ def _without_note(text: str) -> str:
     return text if start == -1 else end[:start].rstrip()
 
 
-def is_action_heading(name: str) -> bool:
+def is_action_heading(name: str, version: int) -> bool:
     """An action items heading, also with a note in brackets: "Action items (task - owner - deadline)"."""
-    return section_kind(name) == "action" or section_kind(_without_note(name).strip()) == "action"
+    return "action" in (section_kind(name, version), section_kind(_without_note(name).strip(), version))
 
 
-def _ends_section(line, level: int) -> bool:
+def _ends_section(line, level: int, version: int) -> bool:
     # Sub-headings group the items (often by owner); a heading as high, or a known section, ends it.
     if line.heading is None or line.level is None:
         return False
-    return line.level <= level or is_known_section(line.heading) or is_action_heading(line.heading)
+    return (
+        line.level <= level
+        or is_known_section(line.heading, version)
+        or is_action_heading(line.heading, version)
+    )
 
 
 def whole_sections(summary_markdown: str) -> list[tuple[int, int]]:
@@ -164,7 +162,7 @@ def whole_sections(summary_markdown: str) -> list[tuple[int, int]]:
     return extract(summary_markdown, date.today()).whole_sections
 
 
-def _section_items(lines, day: date) -> tuple[list[ExtractedItem], bool]:
+def _section_items(lines, day: date, version: int) -> tuple[list[ExtractedItem], bool]:
     items: list[ExtractedItem] = []
     clean = True
     said_none = False
@@ -205,15 +203,17 @@ def _section_items(lines, day: date) -> tuple[list[ExtractedItem], bool]:
         if row:
             if _TABLE_RULE.match(row.group(1)):
                 continue
-            cells = _cells(row)
+            cells = [plain_text(c).strip() for c in row.group(1).split("|")]
             if not was_table:
-                named = [_TABLE_HEADERS.get(c.lower().rstrip(":")) for c in cells]
-                columns = [n or "" for n in named] if "task" in named else []
+                names = [c.lower().rstrip(":") for c in cells]
+                columns = [_TABLE_HEADERS.get(n, "") for n in names]
+                if not any(n in every("task_column", version) for n in names):
+                    columns = []
                 clean = clean and bool(columns)
             elif columns:
                 item = _table_item(cells, columns, day)
                 if item:
-                    items.append(item)
+                    items.append(replace(item, line=line.index))
                 elif any(cells):
                     # A task cell is only dropped when it says none; a row without one is not an item.
                     if cells[columns.index("task")]:
@@ -236,13 +236,13 @@ def _section_items(lines, day: date) -> tuple[list[ExtractedItem], bool]:
         if is_none_line(text):
             said_none = True
             continue
-        task, owner, due_text = split_line(text)
+        task, owner, due_text = split_line(text, version)
         if not bullet and (owner is None and due_text is None) and not _SEPARATOR.search(text):
             # A plain sentence such as "These were agreed:" is not an item.
             clean = False
             continue
         if task:
-            items.append(ExtractedItem(task, owner, due_text, parse_due(due_text, day)))
+            items.append(ExtractedItem(task, owner, due_text, parse_due(due_text, day), line.index))
         else:
             clean = False
     clean = close_group() and clean
@@ -287,11 +287,11 @@ def is_none_line(text: str) -> bool:
     return simple in MISSING or bool(_NONE_LINE.match(simple))
 
 
-def split_line(text: str) -> tuple[str, str | None, str | None]:
+def split_line(text: str, version: int = VERSION) -> tuple[str, str | None, str | None]:
     """(task, owner, due) from "task - owner - deadline", with "not stated" as missing. A line of any
     other shape is all task."""
     plain = plain_text(text).strip()
-    labelled = _LABELLED.match(plain)
+    labelled = _labelled(version).match(plain)
     if labelled:
         parts = [labelled["task"], labelled["owner"], labelled["due"]]
     else:

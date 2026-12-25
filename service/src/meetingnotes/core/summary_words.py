@@ -163,9 +163,10 @@ SWEDISH = Words(
     version=2,
     action="""åtgärder | åtgärd | åtgärdspunkter | åtgärdspunkt | åtgärdslista | uppgifter | uppgift |
         arbetsuppgifter | att göra | att-göra | att göra-lista | att-göra-lista | handlingspunkter |
-        aktionspunkter | aktioner | åtaganden | nästa steg | åtgärdsplan | uppföljning |
+        aktionspunkter | aktioner | åtaganden | nästa steg | åtgärdsplan | åtgärdsplaner | uppföljning |
         uppföljningspunkter""",
-    decision="beslut | beslutspunkter | fattade beslut | tagna beslut | beslut som fattades",
+    decision="""beslut | beslutspunkter | fattade beslut | tagna beslut | beslut som fattades |
+        beslut som fattats""",
     question="öppna frågor | frågor | obesvarade frågor | olösta frågor | oklara frågor",
     topic="""ämnen | teman | diskussion | diskussionspunkter | huvudpunkter | viktiga punkter |
         diskuterade ämnen""",
@@ -183,7 +184,7 @@ SWEDISH = Words(
     none="inga | ingen | inget | ej angivet | inte angivet",
     none_rest="""åtgärder | åtgärdspunkter | uppgifter | handlingspunkter | aktionspunkter | nästa steg |
         beslut | överenskomna | bestämdes | beslutades | fattades | fattade | togs | avtalades | nämndes |
-        nämnda | identifierades | identifierade | angavs | angivna""",
+        nämnda | identifierades | identifierade | angavs | angivna | att göra""",
     unsure_pattern=(
         r"kanske|möjligen|möjligtvis|troligen|troligtvis|förmodligen|antagligen|oklart|oklar|osäkert|osäker|"
         r"föresl\S*|inte|eller"
@@ -222,8 +223,10 @@ DANISH = Words(
     action="""handlingspunkter | handlingspunkt | handlinger | opgaver | opgave | opgaveliste |
         aktionspunkter | aktionspunkt | aktioner | tiltag | gøremål | næste skridt | næste trin |
         handlingsliste | aktionsplan | opfølgning | opfølgningspunkter""",
-    decision="beslutninger | beslutning | trufne beslutninger | afgørelser | vedtagelser | konklusioner",
-    question="åbne spørgsmål | spørgsmål | uafklarede spørgsmål | ubesvarede spørgsmål | uafklaret",
+    decision="""beslutninger | beslutning | trufne beslutninger | beslutningspunkter | afgørelser |
+        vedtagelser | konklusioner""",
+    question="""åbne spørgsmål | spørgsmål | uafklarede spørgsmål | ubesvarede spørgsmål | uafklaret |
+        åbne punkter""",
     topic="""emner | temaer | diskussion | diskussionspunkter | hovedpunkter | drøftede emner |
         diskuterede emner""",
     other="resumé | opsummering | sammenfatning | sammendrag | overblik | deltagere | deltakere",
@@ -237,7 +240,7 @@ DANISH = Words(
     none="ingen | intet | ikke angivet",
     none_rest="""handlingspunkter | handlinger | opgaver | aktionspunkter | tiltag | næste skridt |
         beslutninger | aftalt | blev aftalt | blev truffet | truffet | nævnt | angivet | identificeret |
-        blev""",
+        blev | at gøre""",
     unsure_pattern=(
         r"måske|muligvis|formentlig|formodentlig|sandsynligvis|antageligt|uklart|usikkert|usikker|foresl\S*|"
         r"ikke|eller"
@@ -272,10 +275,10 @@ DANISH = Words(
 GERMAN = Words(
     version=2,
     action="""aufgaben | aufgabe | aufgabenliste | offene aufgaben | maßnahmen | massnahmen | maßnahme |
-        aktionspunkte | aktionspunkt | aktionen | aktion | aufgaben und maßnahmen |
-        maßnahmen und aufgaben | maßnahmenplan | aktionsplan | handlungsplan | handlungspunkte |
-        handlungsbedarf | handlungsschritte | arbeitsaufträge | to-do | to-do-liste | todo-liste |
-        nächste schritte | weiteres vorgehen""",
+        aktionspunkte | aktionspunkt | aufgaben und maßnahmen | maßnahmen und aufgaben | maßnahmenplan |
+        aktionsplan | handlungsplan | handlungspunkte | handlungsbedarf | handlungsschritte |
+        arbeitsaufträge | to-do | to-do's | to-do-liste | todo-liste | nächste schritte |
+        weiteres vorgehen""",
     decision="""entscheidungen | entscheidung | getroffene entscheidungen | beschlüsse | beschluss |
         festlegungen | vereinbarungen""",
     question="""offene fragen | fragen | offene punkte | offene themen | ungeklärte fragen |
@@ -295,9 +298,9 @@ GERMAN = Words(
         unbekannt | unklar | offen | noch offen | keine | keiner | keines | niemand""",
     none="keine | es wurden keine | es gab keine | keiner | nichts | nicht angegeben",
     none_rest="""aufgaben | maßnahmen | massnahmen | aktionspunkte | aktionen | to-dos |
-        nächsten schritte | nächste schritte | entscheidungen | beschlüsse | konkreten | offenen |
-        vereinbart | beschlossen | festgelegt | getroffen | gefasst | genannt | erwähnt | besprochen |
-        wurden | wurde""",
+        nächsten schritte | nächste schritte | weiteren schritte | zu tun | entscheidungen | beschlüsse |
+        konkreten | offenen | vereinbart | beschlossen | festgelegt | getroffen | gefasst | genannt | erwähnt |
+        besprochen | wurden | wurde""",
     unsure_pattern=(
         "vermutlich|vielleicht|möglicherweise|wahrscheinlich|eventuell|evtl|unklar|unsicher|vorgeschlagen|"
         "nicht|oder"
@@ -318,7 +321,7 @@ GERMAN = Words(
     # In Norwegian and Danish "morgen" alone is the morning, and a deadline is not written so.
     tomorrow="morgen",
     day_after_tomorrow="übermorgen",
-    within="in | innerhalb von | binnen",
+    within="in | innerhalb von | innerhalb | binnen",
     numbers="ein eine einem einer | zwei | drei | vier",
     day_unit="tag | tage | tagen",
     week_unit="woche | wochen",

@@ -5,11 +5,12 @@ import math
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Literal
 
 from meetingnotes.core.code_index import LANGUAGES, Symbol, identifier_words
 from meetingnotes.core.markdown_links import replace_links
-from meetingnotes.core.summary_words import every
+from meetingnotes.core.summary_words import VERSION, every
 
 TopicKind = Literal["action", "decision", "question", "topic", "identifier", "file", "term"]
 
@@ -52,9 +53,14 @@ class Topic:
 # Topic extraction
 
 
-_SECTIONS: dict[str, TopicKind | None] = {name: None for name in every("other")}
-for _kind in ("action", "decision", "question", "topic"):
-    _SECTIONS.update(dict.fromkeys(every(_kind), _kind))
+@lru_cache
+def _sections(version: int) -> dict[str, TopicKind | None]:
+    """Section names and their kinds, as that version of the words knew them."""
+    names: dict[str, TopicKind | None] = dict.fromkeys(every("other", version))
+    for kind in ("action", "decision", "question", "topic"):
+        names.update(dict.fromkeys(every(kind, version), kind))
+    return names
+
 
 _HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$")
 _BOLD_LINE = re.compile(r"^\s*(?:\d+[.)]\s*)?\*\*([^*]{1,60})\*\*\s*:?\s*$")
@@ -175,7 +181,7 @@ class SummaryLine:
     level: int | None = None
 
 
-def summary_lines(summary_markdown: str) -> list[SummaryLine]:
+def summary_lines(summary_markdown: str, version: int = VERSION) -> list[SummaryLine]:
     """Every line of a summary with the section it belongs to. Text before the first heading is a topic."""
     lines: list[SummaryLine] = []
     section: TopicKind | None = "topic"
@@ -188,30 +194,30 @@ def summary_lines(summary_markdown: str) -> list[SummaryLine]:
         if in_fence:
             lines.append(SummaryLine(index, raw, section, fenced=True))
             continue
-        found = _section_name(raw) if raw.strip() else None
+        found = _section_name(raw, version) if raw.strip() else None
         heading, level = found if found else (None, None)
         if heading is not None:
-            section = _SECTIONS.get(heading, "topic")
+            section = section_kind(heading, version)
         lines.append(SummaryLine(index, raw, section, heading, level=level))
     return lines
 
 
-def section_kind(name: str) -> TopicKind | None:
+def section_kind(name: str, version: int = VERSION) -> TopicKind | None:
     """The kind of a known section name; "topic" for any other heading."""
-    return _SECTIONS.get(name, "topic")
+    return _sections(version).get(name, "topic")
 
 
-def is_known_section(name: str) -> bool:
-    return name in _SECTIONS
+def is_known_section(name: str, version: int = VERSION) -> bool:
+    return name in _sections(version)
 
 
-def _section_name(line: str) -> tuple[str, int] | None:
+def _section_name(line: str, version: int) -> tuple[str, int] | None:
     for pattern in (_HEADING, _BOLD_LINE, _PLAIN_HEADING):
         match = pattern.match(line)
         if match:
             name = re.sub(r"[*_:#`]", "", match.group(1))
             name = re.sub(r"^\d+[.)]\s*", "", name).strip().lower()
-            if pattern is _PLAIN_HEADING and name not in _SECTIONS:
+            if pattern is _PLAIN_HEADING and not is_known_section(name, version):
                 return None
             text = line.lstrip()
             level = len(text) - len(text.lstrip("#")) if pattern is _HEADING else PSEUDO_LEVEL
