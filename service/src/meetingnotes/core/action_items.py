@@ -122,6 +122,13 @@ class ExtractedItem:
     # over it, if any, a line break, and the line without its bullet. A row has its table's head before it.
     line: int = field(default=-1, compare=False)
     read_from: str = field(default="", compare=False)
+    # What stands where the owner should, when it is not sure that it is one.
+    unsure: str | None = field(default=None, compare=False)
+
+    @property
+    def first_part(self) -> str:
+        """The task up to its first dash, when it has one."""
+        return _DASH.split(self.task)[0]
 
 
 @dataclass(frozen=True)
@@ -181,13 +188,12 @@ def extract(
 
 def read_again(read_from: str, day: date, people: frozenset[str]) -> ExtractedItem | None:
     """How the line of an item is read now, without the other lines of its group: a label that is no owner
-    because another line names someone is one here. None for the row of a table, whose cells say what they
-    are."""
+    because another line names someone is one here."""
     label, _, text = read_from.partition("\n")
-    if "\n" in text or _TABLE_ROW.match(text):
-        return None
     heading = f"### {label}\n" if label else ""
-    items = extract(f"## Action items\n{heading}- {text}", day, people).items
+    # A table's head and one row of it, or a line.
+    lines = text if "\n" in text else f"- {text}"
+    items = extract(f"## Action items\n{heading}{lines}", day, people).items
     return items[0] if len(items) == 1 else None
 
 
@@ -277,7 +283,9 @@ def _section_items(
         if read.task and (bullet or not read.sentence):
             due = parse_due(read.due, day)
             read_from = f"{label or ''}\n{text}"
-            items.append(ExtractedItem(read.task, read.owner, read.due, due, line.index, read_from))
+            items.append(
+                ExtractedItem(read.task, read.owner, read.due, due, line.index, read_from, read.unsure)
+            )
             if read.said:
                 said.add(line.index)
     close_group()
@@ -470,7 +478,9 @@ def _table_item(
         return None
     owner = sure_owner(fields.get("owner", ""), people)
     due_text = _present(fields.get("due", ""))
-    return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, parse_due(due_text, day))
+    unsure = None if owner else _present(fields.get("owner", ""))
+    due = parse_due(due_text, day)
+    return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, due, unsure=unsure)
 
 
 def is_none_line(text: str) -> bool:
@@ -483,8 +493,8 @@ class _Line:
     task: str
     owner: str | None = None
     due: str | None = None
-    # Someone is named, but it is not sure that they are the owner.
-    unsure: bool = False
+    # What stands where the owner should, when it is not sure that it is one.
+    unsure: str | None = None
     # Not in any of the shapes with an owner or a deadline.
     sentence: bool = False
     # The owner is only what the sentence starts with.
@@ -545,7 +555,7 @@ def _in_order(
     if not task or len(owner.split()) > MAX_OWNER_WORDS or len(due.split()) > MAX_DUE_WORDS:
         return None
     name = sure_owner(owner, people)
-    unsure = name is None and _present(owner) is not None
+    unsure = None if name else _present(owner)
     return _Line(_clip(task, MAX_TASK_CHARS), name, _present(due), unsure)
 
 
@@ -602,7 +612,7 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
         elif is_day and len(parts) == 3 and not names_first and not _is_clear_day(last):
             # "Send the offer - Friday - Urgent": who or what comes last is not known.
             line = _in_order(first, "", middle, people)
-            return replace(line, unsure=not _is_missing(last)) if line else None
+            return replace(line, unsure=_present(last)) if line else None
     if len(parts) == 3:
         if names_first and not is_owner:
             # "Jonas - Send the offer - Friday": Jonas may be a person or a topic, so both stay in the task.

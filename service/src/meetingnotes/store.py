@@ -10,9 +10,8 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import UTC, date, datetime
-from operator import itemgetter
 
-from meetingnotes.core import action_items, compare, summary_words
+from meetingnotes.core import action_items, compare, same_items, summary_words
 from meetingnotes.core.code_index import Symbol
 from meetingnotes.core.code_match import plain_text
 from meetingnotes.core.prompts import (
@@ -21,6 +20,7 @@ from meetingnotes.core.prompts import (
     EARLIER_SUMMARY_DEFAULTS,
     STANDUP_TYPE,
 )
+from meetingnotes.core.same_items import Said
 from meetingnotes.core.speaker_names import SpeakerNames, labels_in
 from meetingnotes.core.speakers import SPEAKER_PREFIX
 from meetingnotes.models import (
@@ -2428,51 +2428,42 @@ def _paired(
     people: frozenset[str],
     names: SpeakerNames,
 ) -> list[sqlite3.Row | None]:
-    """For each item of a summary the row that has it already, if any: the one that was read from the same
-    line, if possible under the same label, or else one with the same task, if possible also with the same
-    owner and deadline, or one of the two. How a line is read depends on who the app knows, and people get a
-    name, or another one, after a summary. So the rows are compared by how their lines are read now."""
-    pairs: list[sqlite3.Row | None] = [None] * len(items)
-    left = {row["id"]: row for row in rows}
+    """For each item of a summary the row that has it already, if any. How a line is read depends on who the
+    app knows, and people get a name, or another one, after a summary. So the rows are compared by how their
+    lines are read now."""
 
-    def pair(of_rows: Mapping[int, object], of_items: list[object]) -> None:
-        waiting: dict[object, list[int]] = {}
-        for row_id in left:
-            waiting.setdefault(of_rows[row_id], []).append(row_id)
-        for i, wanted in enumerate(of_items):
-            if pairs[i] is None and (same := waiting.get(wanted)):
-                pairs[i] = left.pop(same.pop(0))
+    def said(key: str, first: str, owner: str | None, due_text: str | None, line: str) -> dict[str, str]:
+        return {
+            "line": names.key(line),
+            "task": names.key(key),
+            "first_part": names.key(first),
+            "owner": names.person(owner or ""),
+            "due": names.in_text(due_text or ""),
+        }
 
-    pair({row_id: row["read_from"] for row_id, row in left.items()}, [item.read_from for item in items])
-    if not left or all(pairs):
-        return pairs
+    def of_item(item: action_items.ExtractedItem, read_from: str) -> dict[str, str]:
+        label, _, line = read_from.partition("\n")
+        key = action_items.match_key
+        # Whether a label is an owner depends on the other lines of its group.
+        owner = item.unsure or item.owner or label
+        return said(key(item.task), key(item.first_part), owner, item.due_text, key(plain_text(line)))
 
-    def said(key: str, owner: str | None, due_text: str | None, line: str) -> tuple[str, str, str, str]:
-        return names.key(key), names.person(owner or ""), names.in_text(due_text or ""), names.key(line)
-
-    def words(read_from: str) -> str:
-        return action_items.match_key(plain_text(read_from.partition("\n")[2]))
-
-    def of_item(item: action_items.ExtractedItem, read_from: str) -> tuple[str, str, str, str]:
-        return said(action_items.match_key(item.task), item.owner, item.due_text, words(read_from))
-
-    of_rows = {}
-    for row_id, row in left.items():
+    def of_row(row: sqlite3.Row) -> dict[str, str]:
         read_from = row["read_from"]
-        now = action_items.read_again(read_from, day, people) if read_from else None
+        if read_from and (item := action_items.read_again(read_from, day, people)):
+            return of_item(item, read_from)
         # The earlier versions of the app kept no line, but often took the whole of it as the task.
-        whole = words(read_from) if read_from else row["match_key"]
-        of_rows[row_id] = (
-            of_item(now, read_from) if now else said(row["match_key"], row["owner"], row["due_text"], whole)
-        )
-    of_items = [of_item(item, item.read_from) for item in items]
-    task, owner, due, line = range(4)
-    for parts in (
-        (line, owner, due), (task, owner, due), (line, owner), (task, owner), (task, due), (line,), (task,)
-    ):
-        alike = itemgetter(*parts)
-        pair({row_id: alike(row) for row_id, row in of_rows.items()}, [alike(item) for item in of_items])
-    return pairs
+        key = row["match_key"]
+        return said(key, key, row["owner"], row["due_text"], key)
+
+    before = [
+        Said(row["read_from"], **of_row(row), done=bool(row["done"]), edited=bool(row["edited"]),
+             in_summary=bool(row["in_summary"]))
+        for row in rows
+    ]
+    now = [Said(item.read_from, **of_item(item, item.read_from)) for item in items]
+    found = same_items.pairs(before, now)
+    return [None if i is None else rows[i] for i in found]
 
 
 def _listed_sections(

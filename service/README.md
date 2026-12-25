@@ -705,14 +705,18 @@ of month` and `end of January` the last day, `before Christmas` 23 December and 
 that; these are marked `due_approximate`. A slashed date that could be read two ways, or any other
 text such as `next month`, gets no date.
 
-When a summary is redone, its items are matched to the stored ones: first by the line they were read
-from, if possible under the same label, and then by their task text (case, marks of punctuation and
-spacing aside), if possible with the same owner and deadline, or one of the two, in order. A matched
-item keeps its tick and takes the new task, owner and deadline. An item that is gone is removed when
-it was open and kept with `in_summary: false` when it was done. Items added by hand, and items whose
-task, owner or deadline was edited, are never changed or removed by a redo; an edited one still
-matches its old task, so it is not added twice. Moving a meeting to another start time reads the
-relative deadlines again.
+When a summary is redone, its items are matched to the stored ones (`core/same_items.py`): first
+those from the very same line under the same label, then those whose line or task text is the same
+(case, marks of punctuation and spacing aside), if possible with the same owner and deadline, or the
+same owner, or the same deadline. The label over a line without an owner counts as its owner here,
+and so do words in the owner's place that the app is not sure of. When a task text is there more
+than once, their order decides, as long as there are as many as before. When nothing tells which one
+it is, an item that is done or edited is matched to none of them, since a tick on the wrong task is
+worse than one too few. A matched item keeps its tick and takes the new task, owner and deadline. An
+item that is gone is removed when it was open and kept with `in_summary: false` when it was done.
+Items added by hand, and items whose task, owner or deadline was edited, are never changed or removed
+by a redo; an edited one still matches its old task, so it is not added twice. Moving a meeting to
+another start time reads the relative deadlines again.
 
 Items are filled in when a summary is stored. Meetings summarized before this existed, or whose
 filling-in failed, are filled in by a background thread the service starts, one short transaction
@@ -721,8 +725,8 @@ per meeting, so the start does not wait for it and the lists fill in through the
 newer summary is never overwritten by an older one).
 
 How a line is read depends on who the app knows, and people get a name, or another one, after a
-summary. So each item remembers its line (`read_from`), and the task texts are compared as those
-lines are read now. A line that is there again, after a redo or an edit, keeps what its item said,
+summary. So each item remembers its line (`read_from`), and the items are compared as those lines are
+read now. A line that is there again, after a redo or an edit, keeps what its item said,
 also an owner from the label over a group that another line has made a topic since. The item only
 takes what the app reads better now, such as the owner once the person has a name.
 
