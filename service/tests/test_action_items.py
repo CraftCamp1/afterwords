@@ -225,16 +225,30 @@ def test_two_action_sections_are_both_read():
         ("Do it | me | Friday", ("Do it", "me", "Friday")),
         ("Do it - me", ("Do it", "me", None)),
         ("Do it - Friday", ("Do it", None, "Friday")),
-        ("Do it - not stated", ("Do it", None, None)),
+        ("Do it - deadline: week 2", ("Do it", None, "week 2")),
+        ("Find the cause of the TASK-D fault - unknown",
+         ("Find the cause of the TASK-D fault - unknown", None, None)),
+        ("Raise it to version - 1.2", ("Raise it to version - 1.2", None, None)),
+        ("Plan the trial - two weeks", ("Plan the trial - two weeks", None, None)),
+        ("Do it - Tor", ("Do it - Tor", None, None)),
         ("Do it - Berlin", ("Do it - Berlin", None, None)),
         ("Do it (me - 2026-12-10)", ("Do it", "me", "2026-12-10")),
-        ("Do it (Kari, Friday).", ("Do it", "Kari", "Friday")),
+        ("Do it (owner: Kari, Friday).", ("Do it", "Kari", "Friday")),
+        ("Do it (Kari, Friday)", ("Do it (Kari, Friday)", None, None)),
+        ("Do it (Friday, 11 December)", ("Do it (Friday, 11 December)", None, None)),
+        ("Do it (Monday - Friday)", ("Do it (Monday - Friday)", None, None)),
+        ("Do it (Oslo, 14 January)", ("Do it (Oslo, 14 January)", None, None)),
+        ("Do it - Kari - next week (Friday, 11 December)",
+         ("Do it", "Kari", "next week (Friday, 11 December)")),
         ("Do it (not stated - Friday)", ("Do it", None, "Friday")),
         ("Do it (Berlin, Oslo)", ("Do it (Berlin, Oslo)", None, None)),
         ("Do it (both - soon)", ("Do it (both - soon)", None, None)),
         ("Do it - staging only - Kari - Friday", ("Do it - staging only", "Kari", "Friday")),
         ("Do it – staging — only - not stated - Friday", ("Do it – staging — only", None, "Friday")),
         ("Do it - then this - and that - soon", ("Do it - then this - and that - soon", None, None)),
+        ("Do it - mobile - Safari - only on version 17",
+         ("Do it - mobile - Safari - only on version 17", None, None)),
+        ("Do it - mobile - owner: Kari - after the trial", ("Do it - mobile", "Kari", "after the trial")),
         ("Do it", ("Do it", None, None)),
         ("Do it - the whole team and everyone else who joined late - Friday",
          ("Do it - the whole team and everyone else who joined late - Friday", None, None)),
@@ -283,6 +297,8 @@ def test_none_lines():
         ("in two weeks", date(2026, 12, 17), True),
         ("om 3 dager", date(2026, 12, 6), True),
         ("uke 2", date(2027, 1, 15), True),
+        ("i uke 2", date(2027, 1, 15), True),
+        ("uke 53", date(2027, 1, 1), True),
         ("week 50", date(2026, 12, 11), True),
         ("KW 51", date(2026, 12, 18), True),
         ("v. 2", date(2027, 1, 15), True),
@@ -290,21 +306,26 @@ def test_none_lines():
         ("end of January", date(2027, 1, 31), True),
         ("innen utgangen av februar", date(2027, 2, 28), True),
         ("Ende Dezember", date(2026, 12, 31), True),
+        ("i slutet av januari", date(2027, 1, 31), True),
+        ("i slutningen af januar", date(2027, 1, 31), True),
         ("mandag morgen", date(2026, 12, 7), True),
         ("fredag kl 12", date(2026, 12, 4), True),
         ("Friday at 12", date(2026, 12, 4), True),
         ("Monday, before lunch", date(2026, 12, 7), True),
-        ("5 December 3 pm", date(2026, 12, 5), False),
+        # Not all that was said, so the words are shown.
+        ("5 December 3 pm", date(2026, 12, 5), True),
         ("Freitag um 14 Uhr", date(2026, 12, 4), True),
-        ("i morgen tidlig", date(2026, 12, 4), False),
+        ("i morgen tidlig", date(2026, 12, 4), True),
         ("tonight", date(2026, 12, 3), False),
         ("i kveld", date(2026, 12, 3), False),
+        ("i løpet av dagen", date(2026, 12, 3), False),
         ("i løpet av uka", date(2026, 12, 4), True),
         ("during the week", date(2026, 12, 4), True),
         ("im Laufe der Woche", date(2026, 12, 4), True),
         ("i løpet av neste uke", date(2026, 12, 11), True),
         ("før jul", date(2026, 12, 23), True),
         ("before Christmas", date(2026, 12, 23), True),
+        ("bis Weihnachten", date(2026, 12, 23), True),
     ],
 )
 def test_due_dates_that_are_clear(text, day, approximate):
@@ -316,12 +337,12 @@ def test_due_dates_that_are_clear(text, day, approximate):
     "text",
     [
         "soon", "ASAP", "3/4", "5/12", "31 February", "next month", "neste måned", "uke 60", "morning",
-        "kl 12", "Friday 12", "Q1", "Friday if possible", "1.520",
+        "kl 12", "after lunch", "Friday 12", "Q1", "på dagen", "Friday if possible", "1.520",
         "10.122026", "next Friday", "neste torsdag", "Next Monday (tentative)", "", None,
     ],
 )
 def test_due_text_without_a_clear_day_gets_no_date(text):
-    assert parse_due(text, DAY).date is None
+    assert parse_due(text, DAY) == Due(None)
 
 
 def test_weekdays_count_from_the_meetings_own_day():
@@ -766,11 +787,14 @@ def test_an_unsure_owner_is_no_owner():
 def test_an_owner_is_a_name_alone():
     assert split_line("Send the list - Kari took the lead - Friday")[1] is None
     assert split_line("Send the list - Kari, with Ola - Friday")[1] is None
-    assert split_line("Send the list - the chair - Friday")[1] is None
+    for nobody in ("the chair", "by group", "målgruppen", "Zielgruppe", "Friday", "av Kari", "den Kunden"):
+        assert split_line(f"Send the list - {nobody} - Friday")[1] is None, nobody
     assert split_line("Send the list - Kari Nordmann - Friday")[1] == "Kari Nordmann"
     assert split_line("Send the list - Speaker 2 - Friday")[1] == "Speaker 2"
     assert split_line("Send the list - me - Friday")[1] == "me"
     assert split_line("Send the list - J.R. Hansen - Friday")[1] == "J.R. Hansen"
+    assert split_line("Send the list - Sean O'Brien - Friday")[1] == "Sean O'Brien"
+    assert split_line("Send the list - Tor - Friday")[1] == "Tor"
     assert split_line("Send the list - Dr. van der Berg - Friday")[1] == "Dr. van der Berg"
 
 
@@ -809,10 +833,19 @@ def test_the_summary_is_shown_when_an_owner_could_not_be_kept(owner):
         assert found.whole_sections == []
 
 
+def test_the_summary_is_shown_when_a_line_is_longer_than_an_item():
+    long = "Do TASK-AW " + "very " * 100 + "well"
+    for line in (long, f"{long} - Kari - Friday"):
+        found = extract(f"## Action items\n- {line}\n", DAY)
+        assert len(found.items) == 1 and found.whole_sections == []
+
+
 def test_the_summary_is_shown_when_a_table_says_more_than_the_items():
     row = "| Task | Owner | Status |\n|---|---|---|\n| Send the budget | Kari | {} |\n"
     assert extract("## Action items\n" + row.format("Waits for Berg"), DAY).whole_sections == []
     assert extract("## Action items\n" + row.format("not stated"), DAY).whole_sections == [(0, 4)]
+    # The number of the row is not missed.
+    assert extract("## Action items\n" + row.format("1."), DAY).whole_sections == [(0, 4)]
 
 
 @pytest.mark.parametrize(
@@ -830,6 +863,21 @@ def test_the_summary_is_shown_when_a_table_says_more_than_the_items():
         ("**Lars:** send the list", ("send the list", "Lars", None)),
         ("I will send the list", ("I will send the list", "I", None)),
         ("Speaker 2 to send the list", ("Speaker 2 to send the list", "Speaker 2", None)),
+        ("Send the list (Kari - Friday)", ("Send the list", "Kari", "Friday")),
+        ("Send the list (Kari, Friday)", ("Send the list", "Kari", "Friday")),
+        ("Lars - Send the list - when it is ready", ("Send the list - when it is ready", "Lars", None)),
+        ("Send the list - mobile - Kari - when it is ready",
+         ("Send the list - mobile", "Kari", "when it is ready")),
+        ("Lars - Friday", ("Lars - Friday", None, None)),
+        ("Mark skal sende listen", ("Mark skal sende listen", "Mark", None)),
+        # Not sure, a word that is a name too, and "I" for "you" in Danish.
+        ("Kari or Lars sends the list", ("Kari or Lars sends the list", None, None)),
+        ("Kari eller Lars sender listen", ("Kari eller Lars sender listen", None, None)),
+        ("Kari probably books the room", ("Kari probably books the room", None, None)),
+        ("Kari skal ikke sende listen", ("Kari skal ikke sende listen", None, None)),
+        ("Mark the old tickets as done", ("Mark the old tickets as done", None, None)),
+        ("I skal sende listen", ("I skal sende listen", None, None)),
+        ("Others can join later", ("Others can join later", None, None)),
         # Not someone the app knows, not what Lars does, and not the person who recorded.
         ("Budget - Send the list - Friday", ("Budget - Send the list", None, "Friday")),
         ("Jonas - Send the list - soon", ("Jonas - Send the list - soon", None, None)),
@@ -842,7 +890,24 @@ def test_the_summary_is_shown_when_a_table_says_more_than_the_items():
     ],
 )
 def test_a_line_that_starts_with_someone_the_app_knows_is_theirs(line, expected):
-    assert split_line(line, name_starts(["Lars Berg", "Kari", "me"])) == expected
+    assert split_line(line, name_starts(["Lars Berg", "Kari", "Mark Lie", "me"])) == expected
+
+
+def test_a_label_over_the_items_is_the_owner_of_each_of_them():
+    people = name_starts(["Kari", "Lars"])
+    lines = "### {}\n- Kari skal sende TASK-AX\n- Book TASK-AY\n"
+    for label in ("Kari", "Lars"):
+        # What Kari gets on the list of Lars is still for Lars to do.
+        summary = "## Action items\n" + lines.format(label)
+        found = extract(summary, DAY, people)
+        assert [i.owner for i in found.items] == [label, label]
+        assert whole_sections(summary, people) == [(0, 4)]
+    # Here the label and the line say two different things.
+    summary = "## Action items\n### Lars\n- Send TASK-AX - Kari - Friday\n- Book TASK-AY\n"
+    assert [i.owner for i in extract(summary, DAY, people).items] == ["Kari", None]
+    assert whole_sections(summary, people) == []
+    summary = "## Action items\n### Lars\n- Kari: send TASK-AX\n- Book TASK-AY\n"
+    assert whole_sections(summary, people) == []
 
 
 def test_shared_owners_are_named_and_found_one_by_one(deps):
@@ -880,7 +945,11 @@ def test_shared_owners_are_named_and_found_one_by_one(deps):
         # What a person types is kept as it is, and is still each of them.
         (item,) = client.get("/action-items", params={"owner": "the design team"}).json()
         path = f"/meetings/{meeting.id}/action-items/{item['id']}"
-        for typed, owners in (("Kari og Ola", ["Kari", "Ola"]), ("whoever has time", ["whoever has time"])):
+        for typed, owners in (
+            ("Kari og Ola", ["Kari", "Ola"]),
+            ("nora, Kari", ["nora", "Kari"]),
+            ("whoever has time", ["whoever has time"]),
+        ):
             changed = client.patch(path, json={"owner": typed}).json()
             assert (changed["owner"], changed["owners"]) == (typed, owners)
 
@@ -889,6 +958,8 @@ def test_each_of_several_owners_gets_their_name():
     names = {"Speaker 1": "kari", "me": "Nora"}.get
     assert each_person("me og Speaker 1", lambda n: names(n, n)) == "Nora og kari"
     assert each_person("me", lambda n: names(n, n)) == "Nora"
+    # Someone who had two labels is named once.
+    assert each_person("Speaker 1, Ola and Kari", lambda n: names(n, n)) == "kari, Ola"
 
 
 def test_a_very_long_list_of_names_does_not_hold_up_the_app():

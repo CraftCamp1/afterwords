@@ -265,7 +265,7 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
             " match_key, in_summary, created_at, updated_at)"
             " VALUES (?, ?, 0, ?, 'Lena', ?, ?, ?, ?, ?, ?, ?)",
             (item_id, meeting_id, task, done, source, meeting_id if source == "summary" else None,
-             task.lower() if source == "summary" else "", int(source == "summary"), DAY.isoformat(),
+             task.lower() if source == "summary" else None, int(source == "summary"), DAY.isoformat(),
              DAY.isoformat()),
         )
 
@@ -383,6 +383,60 @@ def test_an_older_meeting_gets_the_owners_and_deadlines_that_were_lost(tmp_path,
     tasks = [r[0] for r in conn.execute("SELECT task FROM action_items ORDER BY position")]
     assert tasks == ["Send it", "Call Berg", "Check it - in the test room", "Pay all of it"]
     conn.close()
+
+
+def read_by_0_3_1(conn, meeting_id, body, *rows):
+    """A summary with the items that 0.3.1 took from it: task, owner, deadline and done of each."""
+    summary = store.add_summary(
+        conn, meeting_id, engine="e", model="m", template_id=None, body_markdown="## Summary\nNothing.\n"
+    )
+    conn.execute("UPDATE summaries SET body_markdown = ? WHERE id = ?", (body, summary.id))
+    conn.execute("UPDATE action_item_runs SET words = 1")
+    for position, (task, owner, due, done) in enumerate(rows):
+        conn.execute(
+            "INSERT INTO action_items (meeting_id, position, task, owner, due_text, done, source, summary_id,"
+            " match_key, in_summary, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, 'summary', ?, ?, 1, 't', 't')",
+            (meeting_id, position, task, owner, due, done, summary.id, match_key(task)),
+        )
+    return summary
+
+
+def test_an_older_meeting_with_a_named_speaker_and_an_item_typed_in(tmp_path, monkeypatch, caplog):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    store.add_speaker(conn, meeting.id, "Kari")
+    body = "## Action items\n### Kari\n- Kari skal sende TASK-A\n- Book TASK-B\n"
+    rows = ("Kari skal sende TASK-A", "Kari", None, 0), ("Book TASK-B", "Kari", None, 1)
+    read_by_0_3_1(conn, meeting.id, body, *rows)
+    store.add_action_item(conn, meeting.id, task="Call TASK-C", owner=None, due_text=None)
+    assert store.backfill_action_items(conn) == 1 and not caplog.records
+    assert {(i.task, i.owner, i.done, i.source) for i in items(conn, meeting.id)} == {
+        ("Kari skal sende TASK-A", "Kari", False, "summary"),
+        ("Book TASK-B", "Kari", True, "summary"),
+        ("Call TASK-C", None, False, "manual"),
+    }
+    conn.close()
+
+
+def test_a_deleted_item_is_told_from_the_others_or_nothing_is_changed(tmp_path, monkeypatch):
+    # 0.3.1 kept only "Lars" of each of these lines.
+    body = "## Action items\n- Lars - Call TASK-A - not stated\n- Lars - Send TASK-B - {}\n"
+    for due, stored, expected, taken in (
+        # The first was deleted and the second ticked.
+        ("Friday", ("Lars", None, "Friday", 1), ("Send TASK-B", "Lars", "Friday", True), True),
+        # One of them was deleted, but either could be: the summary goes on showing its own lines.
+        ("not stated", ("Lars", None, None, 1), ("Lars", None, None, True), False),
+    ):
+        deps = make_deps(tmp_path / due, monkeypatch)
+        conn = connect(deps.db_path)
+        meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+        store.add_speaker(conn, meeting.id, "Lars")
+        read_by_0_3_1(conn, meeting.id, body.format(due), stored)
+        assert store.backfill_action_items(conn) == int(taken)
+        assert [(i.task, i.owner, i.due_text, i.done) for i in items(conn, meeting.id)] == [expected]
+        assert (store.action_items_taken_from(conn, meeting.id) is not None) == taken
+        conn.close()
 
 
 def test_a_section_stays_shown_until_its_items_are_in_the_list(tmp_path, monkeypatch):

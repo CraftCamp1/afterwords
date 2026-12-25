@@ -648,25 +648,26 @@ or table row with a task column is one item; a line such as `None` or `Ingen` me
 and the template's own `task - owner - deadline` is left out.
 
 A line is split as `task - owner - deadline` (also with `–`, `—` or `|`), with more dashes in the
-task when the last two parts are an owner and a deadline. It may leave out the owner or the
-deadline, or put them in brackets: `task (Owner: x, Deadline: y)`, `task (x - y)`. `not stated`,
-`ikke oppgitt` and empty count as missing. A line that starts with someone is theirs (`Kari - Send
-the list - Friday`, `Kari: send the list`, `Kari sends the list`) when the person is named as a
-participant of any meeting, or is `me` or `Speaker 1`; a line that ends with a name alone needs the
-same. A line of any other shape is all task: nothing is guessed. An owner is a name, several (`Ola
-og Kari`, `Ola/Kari`, each of them in `owners`) or a team (`designteamet`); an unsure one (`Kari?`,
-`Ola or Kari`) or anything else is left out.
+task when the last two parts are an owner and a deadline. `not stated`, `ikke oppgitt` and empty
+count as missing. The other shapes are `task (Owner: x, Deadline: y)`, `task - deadline`, and these,
+which need someone the app knows: a participant of any meeting, `me` or `Speaker 1`. They are `Kari -
+Send the list - Friday`, `Send the list - Kari`, `Send the list (Kari, Friday)`, `Kari: send the
+list` and `Kari sends the list`, the last only with a word from `does_pattern` after the name. A
+line of any other shape is all task: nothing is guessed. An owner is a name, several (`Ola og Kari`,
+`Ola/Kari`, each of them in `owners`) or a team (`designteamet`); an unsure one (`Kari?`, `Ola or
+Kari`) or anything else is left out.
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). Such a
-label becomes the owner of the items under it when none of them names one and the label is an owner
-as above and not a generic word (`Other`, `Annet`) or a time (`Next week`); otherwise it is left
+label becomes the owner of the items under it when none of them names another and the label is an
+owner as above and not a generic word (`Other`, `Annet`) or a time (`Next week`); otherwise it is left
 out, and never made a task.
 
 The deadline is kept as written. It becomes a date only when that is clear: an ISO date, a day and
 month in any of the languages (a day already a month past at the meeting is next year's), `31.12`,
 `today`, `tonight` or `i morgen`. A note in brackets or a time of day is left aside (`Friday
-(tentative)` and `Friday at 12` are Friday). A weekday is the first one after the meeting's day;
+(tentative)` and `Friday at 12` are Friday). The interface shows the words themselves when the date
+is worked out from them, or is not all that was said. A weekday is the first one after the meeting's day;
 `next Friday` or `neste fredag` could mean either Friday, so it gets no date. `next week` is the
 Friday of the week after, `this week` that week's Friday, `week 2` the Friday of that week, `end of
 month` and `end of January` the last day, `before Christmas` 23 December and `in 3 days` just that;
@@ -690,7 +691,9 @@ The run also says which version of the words it went by. When the app reads more
 summary is read once more at the next start, both as that version did and as the app does now. An
 item that the earlier reading did not have is added. One that it had gets the task, owner and
 deadline that the app reads now, unless the person changed it; when it is gone, the person deleted
-it, and it stays away. Nothing is removed, and ticks stay.
+it, and it stays away. Nothing is removed, and ticks stay. When several lines gave the same task and
+it can't be told which of them was deleted, the meeting is left as it is, and its summary goes on
+showing its own lines.
 
 A summary's `action_item_lines` names the lines (0-based, end exclusive, lines split on LF or CRLF)
 of each action item section that became items in full, so the interface can show the items in place

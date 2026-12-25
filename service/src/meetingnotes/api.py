@@ -395,7 +395,7 @@ def _settings(settings: Settings, conn: sqlite3.Connection) -> m.SettingsOut:
 def _summary(conn: sqlite3.Connection, summary: models.Summary) -> m.Summary:
     # Only when the items were taken from this very summary can they stand in for its section.
     taken = store.action_items_taken_from(conn, summary.meeting_id) == summary.id
-    lines = action_items.whole_sections(summary.body_markdown) if taken else []
+    lines = action_items.whole_sections(summary.body_markdown, store.line_starts(conn)) if taken else []
     return m.Summary.model_validate(
         asdict(summary)
         | {

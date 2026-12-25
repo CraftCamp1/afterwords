@@ -285,16 +285,16 @@ interface DateProps {
   onSave: (day: string | null) => Promise<unknown>
 }
 
-/** The day, chosen in the system's calendar. Words such as "next week" are not shown as a day. */
+/** The day, chosen in the system's calendar, or what was said in the meeting, such as "next week". */
 function DateField({ item, done, today, onSave }: DateProps) {
   const date = setDate(item)
   const hint = dueHint(item)
   const overdue = isOverdue({ ...item, done }, today)
 
   return (
-    <span className={cx(styles.date, !date && styles.dateEmpty)}>
+    <span className={cx(styles.date, !date && styles.dateEmpty)} title={hint ?? undefined}>
       {overdue && <span className={styles.warmDot} aria-hidden="true" />}
-      <span aria-hidden="true">{date ? formatDay(date) : 'Set date'}</span>
+      <span aria-hidden="true">{date ? formatDay(date) : (hint ?? 'Set date')}</span>
       <input
         type="date"
         className={styles.dateInput}

@@ -87,7 +87,8 @@ export function SinceLastTime({ meeting, startOpen }: Props) {
             {shown.map((item) => {
               // A "Thursday" or a "Speaker 1" from another meeting says nothing here.
               const due = setDate(item)
-              const owner = isUnnamedVoice(ownerOf(item)) ? '' : ownerOf(item)
+              const named = item.owners.filter((o) => !isUnnamedVoice(o))
+              const owner = named.length === item.owners.length ? ownerOf(item) : named.join(', ')
               return (
                 <li key={item.id} className={styles.item}>
                   <input
