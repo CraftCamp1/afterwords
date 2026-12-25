@@ -175,10 +175,13 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
 
   /** The key is for the address on the screen now. The service refuses it when that one is not saved. */
   const saveKey = (name: KeyEngineName, key: string) => {
-    const shown = addressInput.current?.value ?? ''
+    const shown = addressInput.current?.value
     const sent = allSaved([saves.current]).then(() => saveEngineKey(name, key, shown))
     const checked = sent.then(
       async (saved) => {
+        const now = queryClient.getQueryData<EngineStatus[]>(keys.engines)?.find((e) => e.name === name)
+        // Nothing to show or check when another service was chosen while this one answered.
+        if (now?.base_url !== saved.base_url) return true
         storeEngine(queryClient, saved)
         await checkKey(saved)
         return true
@@ -404,13 +407,15 @@ interface FieldProps {
 /** Saved when left or on Enter; an error from the service shows under the field. */
 function EngineField({ label, hint, saved, placeholder, inputMode, input, onSave }: FieldProps) {
   const [draft, setDraft] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [refused, setRefused] = useState<string | null>(null)
+  // It is about what was typed, and a saved value never has one.
+  const error = draft === null || draft.trim() === saved.trim() ? null : refused
   // Enter and the blur after it would otherwise send the same value twice.
   const sending = useRef(false)
   const commit = async () => {
     if (draft === null || sending.current) return
     const value = draft.trim()
-    setError(null)
+    setRefused(null)
     if (value === saved.trim()) {
       setDraft(null)
       return
@@ -418,7 +423,7 @@ function EngineField({ label, hint, saved, placeholder, inputMode, input, onSave
     sending.current = true
     const problem = await onSave(value)
     sending.current = false
-    setError(problem)
+    setRefused(problem)
     if (problem === null) setDraft(null)
   }
   return (
@@ -437,7 +442,11 @@ function EngineField({ label, hint, saved, placeholder, inputMode, input, onSave
             maxLength={300}
             spellCheck={false}
             autoComplete="off"
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setDraft(e.target.value)
+              // Now, not when the field is left: a click on a button below misses when the button moves up.
+              setRefused(null)
+            }}
             onBlur={() => void commit()}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {

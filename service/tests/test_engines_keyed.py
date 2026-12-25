@@ -846,12 +846,27 @@ def test_api_keeps_a_key_only_for_the_address_it_was_given_for(deps, fake_keyrin
         for other in (HOSTED, "http://localhost:4321/v1", "ftp://x", ""):
             response = client.put("/engines/openai/key", json={"key": KEY, "base_url": other})
             assert response.status_code == 409 and KEY not in response.text
+            assert "has changed or is not saved" in response.json()["detail"]
         response = client.put("/engines/openai/key", json={"key": KEY})
         assert response.status_code == 422 and KEY not in response.text
         assert fake_keyring == {}
         # Another path of the same service, and a slash too much.
         response = client.put("/engines/openai/key", json={"key": KEY, "base_url": LOCAL + "/"})
         assert response.status_code == 200 and response.json()["key_set"] is True
+
+
+def test_api_status_is_about_one_address(deps, fake_keyring, monkeypatch):
+    with client_for(deps) as client:
+
+        def moved(url):
+            deps.settings.openai_base_url = HOSTED
+            return True
+
+        monkeypatch.setattr(engine_status, "local_server_reachable", lambda url: True)
+        client.patch("/engines/openai", json={"base_url": LOCAL, "model": "m"})
+        monkeypatch.setattr(engine_status, "local_server_reachable", moved)
+        response = client.put("/engines/openai/key", json={"key": KEY, "base_url": LOCAL})
+        assert (response.json()["base_url"], response.json()["key_set"]) == (LOCAL, True)
 
 
 def test_api_does_not_save_a_key_while_its_address_changes(deps, fake_keyring, monkeypatch):

@@ -34,8 +34,8 @@ export function ModelField({ status, onSave }: Props) {
   const failed = query.data?.reason ?? (query.error ? errorText(query.error) : null)
   const [draft, setDraft] = useState<string | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
-  // It is about what was typed, and that can go away while it is being saved.
-  const error = draft === null ? null : refused
+  // It is about what was typed, and a saved value never has one.
+  const error = draft === null || draft.trim() === status.model.trim() ? null : refused
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
   const listId = useId()
@@ -128,6 +128,7 @@ export function ModelField({ status, onSave }: Props) {
               }}
               onChange={(e) => {
                 setDraft(e.target.value)
+                setRefused(null)
                 show()
               }}
               onBlur={() => {

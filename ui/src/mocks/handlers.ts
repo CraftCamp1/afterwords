@@ -2812,8 +2812,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       }
       if (name === 'openai') {
         const { baseUrl } = db.engines.openai
-        if (!body.base_url || !baseUrl) return problem(409, "Set the service's address before its key.")
-        if (!URL.canParse(body.base_url) || new URL(body.base_url).origin !== new URL(baseUrl).origin) {
+        if (!baseUrl) return problem(409, "Set the service's address before its key.")
+        const given = body.base_url ?? ''
+        if (!URL.canParse(given) || new URL(given).origin !== new URL(baseUrl).origin) {
           return problem(409, "The service's address has changed or is not saved. Check it, and save the key again.")
         }
       }

@@ -4,7 +4,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { delay, http, HttpResponse } from 'msw'
 import { resetClient } from '../api/client'
 import { MOCK_CONNECTION } from '../api/connection'
-import type { Scenario } from '../mocks/data'
+import { engineStatuses, type Scenario } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
@@ -119,7 +119,14 @@ describe('where the text goes', () => {
 
 describe('the key field', () => {
   it('is never prefilled, clears after saving and keeps the key out of the page and the caches', async () => {
-    const { db, client, user } = renderApp('default', '#/settings')
+    const sent: unknown[] = []
+    const { db, client, user } = renderApp(
+      'default',
+      '#/settings',
+      http.put(url('/engines/claude_api/key'), async ({ request }) => {
+        sent.push(await request.clone().json())
+      }),
+    )
     const section = await card('Claude (API key)')
     const input = within(section).getByLabelText('API key')
     expect(input).toHaveAttribute('type', 'password')
@@ -132,6 +139,7 @@ describe('the key field', () => {
     expect(within(section).getByRole('button', { name: 'Replace' })).toHaveFocus()
     expect(await within(section).findByText('The key works.')).toBeInTheDocument()
     expect(db.engines.claudeApi.keySet).toBe(true)
+    expect(sent).toEqual([{ key: FAKE_KEY }])
     expect(document.body.innerHTML).not.toContain(FAKE_KEY)
     expect(cached(client)).not.toContain(FAKE_KEY)
     expect(JSON.stringify(localStorage)).not.toContain(FAKE_KEY)
@@ -528,12 +536,40 @@ describe('the steps and the models of a service', () => {
       const { user, arrive, sent } = await startWithOwn()
       await user.type(screen.getByLabelText('Address'), `{Control>}a{/Control}${OWN}`)
       await user.type(screen.getByLabelText('API key'), `${KEY}{Enter}`)
-      // Long enough for the key to come first, if it did not wait.
+      // Long enough for the key to be sent, if it did not wait.
       await delay(100)
       expect(sent).toEqual([OWN])
       arrive()
       expect(await screen.findByText('A key is saved.')).toBeVisible()
       expect(sent).toEqual([OWN, { key: KEY, base_url: OWN }])
+    })
+
+    it('saves it when the address was changed and set back', async () => {
+      const { user, sent } = await startWithOwn()
+      await user.type(screen.getByLabelText('Address'), `{Control>}a{/Control}${OWN}{Control>}a{/Control}${FIRST}`)
+      await user.type(screen.getByLabelText('API key'), `${KEY}{Enter}`)
+      expect(await screen.findByText('A key is saved.')).toBeVisible()
+      expect(sent).toEqual([{ key: KEY, base_url: FIRST }])
+    })
+
+    it('shows the service that is chosen while it is being saved', async () => {
+      let answered = false
+      const { db, user } = await startWithOwn(
+        http.put(url('/engines/openai/key'), async () => {
+          const own = engineStatuses(db.settings, db.engines).find((e) => e.name === 'openai')
+          await delay(300)
+          answered = true
+          return HttpResponse.json({ ...own, key_set: true })
+        }),
+      )
+      await user.type(screen.getByLabelText('API key'), `${KEY}{Enter}`)
+      await user.click(screen.getByRole('button', { name: 'Groq' }))
+      await waitFor(() => expect(screen.getByLabelText('Address')).toHaveValue('https://api.groq.com/openai/v1'))
+      expect(answered).toBe(false)
+      await waitFor(() => expect(answered).toBe(true))
+      await delay(50)
+      expect(screen.getByRole('button', { name: 'Groq' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.queryByText('A key is saved.')).not.toBeInTheDocument()
     })
 
     it.each([
@@ -565,7 +601,7 @@ describe('the steps and the models of a service', () => {
     })
 
     /** With an own service stored; the answer to the next change waits for `arrive`. */
-    async function startWithOwn() {
+    async function startWithOwn(...overrides: Handlers) {
       let arrive: () => void = () => undefined
       const held = new Promise<void>((resolve) => {
         arrive = resolve
@@ -574,9 +610,10 @@ describe('the steps and the models of a service', () => {
       const { db, user } = renderApp(
         'firstrun',
         '#/',
+        ...overrides,
         http.patch(url('/engines/openai'), async ({ request }) => {
           const { base_url } = (await request.clone().json()) as { base_url: string }
-          if (base_url === FIRST) return
+          if (base_url === FIRST || overrides.length > 0) return
           sent.push(base_url)
           await held
         }),

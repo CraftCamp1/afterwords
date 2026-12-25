@@ -122,6 +122,7 @@ export function KeyField({ status, name, announce, onSave, onRemoved }: Props) {
             variant="secondary"
             onClick={() => {
               setReplacing(true)
+              setError(null)
               focusNext.current = 'input'
             }}
           >
@@ -192,6 +193,7 @@ export function KeyField({ status, name, announce, onSave, onRemoved }: Props) {
           aria-invalid={error ? true : undefined}
           value={value}
           disabled={needsAddress}
+          readOnly={busy}
           placeholder="Paste the key"
           autoComplete="off"
           spellCheck={false}
