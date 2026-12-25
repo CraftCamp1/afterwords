@@ -2443,32 +2443,33 @@ def _paired(
             if pairs[i] is None and (same := waiting.get(wanted)):
                 pairs[i] = left.pop(same.pop(0))
 
-    def said(key: str, owner: str | None, due_text: str | None) -> tuple[str, str, str]:
-        return names.key(key), names.person(owner or ""), names.in_text(due_text or "")
-
-    def words(read_from: str) -> str:
-        return names.key(action_items.match_key(plain_text(read_from.partition("\n")[2])))
-
     pair({row_id: row["read_from"] for row_id, row in left.items()}, [item.read_from for item in items])
-    # The line under another label. The earlier versions of the app kept no line, but often took the whole of
-    # it as the task.
-    by_words = {
-        row_id: words(row["read_from"]) if row["read_from"] else names.key(row["match_key"])
-        for row_id, row in left.items()
-    }
-    pair(by_words, [words(item.read_from) for item in items])
     if not left or all(pairs):
         return pairs
-    by_row = {}
+
+    def said(key: str, owner: str | None, due_text: str | None, line: str) -> tuple[str, str, str, str]:
+        return names.key(key), names.person(owner or ""), names.in_text(due_text or ""), names.key(line)
+
+    def words(read_from: str) -> str:
+        return action_items.match_key(plain_text(read_from.partition("\n")[2]))
+
+    def of_item(item: action_items.ExtractedItem, read_from: str) -> tuple[str, str, str, str]:
+        return said(action_items.match_key(item.task), item.owner, item.due_text, words(read_from))
+
+    of_rows = {}
     for row_id, row in left.items():
-        now = action_items.read_again(row["read_from"], day, people) if row["read_from"] else None
-        by_row[row_id] = (
-            said(action_items.match_key(now.task), now.owner, now.due_text) if now
-            else said(row["match_key"], row["owner"], row["due_text"])
+        read_from = row["read_from"]
+        now = action_items.read_again(read_from, day, people) if read_from else None
+        # The earlier versions of the app kept no line, but often took the whole of it as the task.
+        line = words(read_from) if read_from else row["match_key"]
+        of_rows[row_id] = (
+            of_item(now, read_from) if now else said(row["match_key"], row["owner"], row["due_text"], line)
         )
-    by_item = [said(action_items.match_key(item.task), item.owner, item.due_text) for item in items]
-    for parts in (itemgetter(0, 1, 2), itemgetter(0, 1), itemgetter(0, 2), itemgetter(0)):
-        pair({row_id: parts(said) for row_id, said in by_row.items()}, [parts(said) for said in by_item])
+    of_items = [of_item(item, item.read_from) for item in items]
+    task, owner, due, line = range(4)
+    for parts in ((line, owner), (task, owner, due), (task, owner), (task, due), (line,), (task,)):
+        alike = itemgetter(*parts)
+        pair({row_id: alike(said) for row_id, said in of_rows.items()}, [alike(said) for said in of_items])
     return pairs
 
 

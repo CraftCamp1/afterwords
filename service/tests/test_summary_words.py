@@ -738,9 +738,33 @@ def test_the_head_of_a_table_is_part_of_its_lines(tmp_path, monkeypatch):
     summary = store.add_summary(
         conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=table.format("Owner")
     )
-    assert [(i.task, i.owner) for i in items(conn, meeting.id)] == [("Send TASK-A", "Kari")]
-    store.rewrite_summary(conn, summary, table.format("Asked by"))
-    assert [(i.task, i.owner) for i in items(conn, meeting.id)] == [("Send TASK-A", None)]
+    (item,) = items(conn, meeting.id)
+    store.update_action_item(conn, meeting.id, item.id, done=True)
+    # A row that changed is still the same task.
+    for head, owner, text in (
+        ("Owner", "Lars", table.replace("Kari", "Lars")), ("Asked by", None, table),
+        ("Deadline", None, table.replace("Kari", "Friday")),
+    ):
+        store.rewrite_summary(conn, summary, text.format(head))
+        assert [(i.task, i.owner, i.done, i.in_summary) for i in items(conn, meeting.id)] == [
+            ("Send TASK-A", owner, True, True)
+        ]
+    conn.close()
+
+
+def test_a_line_of_someone_else_with_the_same_words_does_not_take_the_tick(tmp_path, monkeypatch):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    for lines in ("### Kari\n- Fill in it", "### Lars\n- Fill in it\n### Kari\n- Fill in it - Friday"):
+        store.add_summary(
+            conn, meeting.id, engine="e", model="m", template_id=None,
+            body_markdown=f"## Action items\n{lines}",
+        )
+        if "Lars" not in lines:
+            store.update_action_item(conn, meeting.id, items(conn, meeting.id)[0].id, done=True)
+    assert {(i.owner, i.due_text, i.done) for i in items(conn, meeting.id)} == {
+        ("Lars", None, False), ("Kari", "Friday", True)
+    }
     conn.close()
 
 

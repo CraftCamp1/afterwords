@@ -181,9 +181,10 @@ def extract(
 
 def read_again(read_from: str, day: date, people: frozenset[str]) -> ExtractedItem | None:
     """How the line of an item is read now, without the other lines of its group: a label that is no owner
-    because another line names someone is one here. None for a table row, which reads the same always."""
+    because another line names someone is one here. None for the row of a table, whose cells say what they
+    are."""
     label, _, text = read_from.partition("\n")
-    if _TABLE_ROW.match(text):
+    if "\n" in text or _TABLE_ROW.match(text):
         return None
     heading = f"### {label}\n" if label else ""
     items = extract(f"## Action items\n{heading}- {text}", day, people).items
