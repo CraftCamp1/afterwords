@@ -8,7 +8,7 @@ import sqlite3
 import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, date, datetime
 
 from meetingnotes.core import action_items, compare, summary_words
@@ -1158,13 +1158,15 @@ def add_summary(
 
 def rewrite_summary(conn: sqlite3.Connection, summary: Summary, body_markdown: str) -> Summary:
     """The same version with new text, for a version the person is still editing."""
+    _read_what_was_read(conn, summary.meeting_id)
     with transaction(conn):
         conn.execute("UPDATE summaries SET body_markdown = ? WHERE id = ?", (body_markdown, summary.id))
         # What the list has of the old text says nothing about the new one. When taking the items fails, the
         # next start does it.
-        conn.execute("DELETE FROM action_item_runs WHERE summary_id = ?", (summary.id,))
+        run = conn.execute("DELETE FROM action_item_runs WHERE summary_id = ?", (summary.id,))
+    edited_from = summary.body_markdown if run.rowcount else ""
     try:
-        sync_action_items(conn, summary.meeting_id, summary.id, body_markdown)
+        sync_action_items(conn, summary.meeting_id, summary.id, body_markdown, edited_from=edited_from)
     except Exception as exc:
         log.warning("meeting %d action items not taken: %s", summary.meeting_id, type(exc).__name__)
     return get_summary(conn, summary.meeting_id, summary.id)
@@ -2309,39 +2311,14 @@ def transaction(conn: sqlite3.Connection) -> Iterator[None]:
 
 
 _ACTION_ITEM_SELECT = (
-    "SELECT a.*, g.title AS meeting_title, g.started_at AS meeting_started_at, g.space AS meeting_space,"
-    " r.words FROM action_items a JOIN meetings g ON g.id = a.meeting_id"
-    " LEFT JOIN action_item_runs r ON r.meeting_id = a.meeting_id"
+    "SELECT a.*, g.title AS meeting_title, g.started_at AS meeting_started_at, g.space AS meeting_space"
+    " FROM action_items a JOIN meetings g ON g.id = a.meeting_id"
 )
 
 
-def _owner_on_page(row: sqlite3.Row, words: int | None) -> str | None:
-    """The owner of an item in a meeting whose items were read with that version of the words. An earlier app
-    took anything for an owner, also "Kari took the lead"."""
-    if row["source"] != "summary" or row["edited"] or (words or 0) >= action_items.SURE_OWNERS:
-        return row["owner"]
-    return action_items.sure_owner(row["owner"] or "")
-
-
-def _drop_unsure_owners(conn: sqlite3.Connection, meeting_id: int, people: frozenset[str]) -> None:
-    """Once a meeting is read with the words of now, what is stored is what is shown. So take away what an
-    earlier app took for an owner on items that are kept from an earlier summary."""
-    run = conn.execute("SELECT words FROM action_item_runs WHERE meeting_id = ?", (meeting_id,)).fetchone()
-    if run and run["words"] >= action_items.SURE_OWNERS:
-        return
-    rows = conn.execute(
-        "SELECT id, owner FROM action_items WHERE meeting_id = ? AND source = 'summary' AND edited = 0"
-        " AND owner IS NOT NULL",
-        (meeting_id,),
-    ).fetchall()
-    unsure = [(row["id"],) for row in rows if action_items.sure_owner(row["owner"], people) is None]
-    conn.executemany("UPDATE action_items SET owner = NULL WHERE id = ?", unsure)
-
-
 def _action_item(row: sqlite3.Row, names: SpeakerNames, people: set[str]) -> ActionItem:
-    data = {k: row[k] for k in row.keys() if k not in ("match_key", "words")}
+    data = {k: row[k] for k in row.keys() if k != "match_key"}
     data["task"] = names.in_text(data["task"])
-    data["owner"] = _owner_on_page(row, row["words"])
     if data["owner"] is not None:
         data["owner"] = action_items.each_person(data["owner"], names.person, people)
         # Someone who had several labels is there once.
@@ -2378,56 +2355,55 @@ def _due_columns(due_text: str | None, day: date) -> tuple[str | None, str | Non
 
 
 def sync_action_items(
-    conn: sqlite3.Connection, meeting_id: int, summary_id: int, body_markdown: str, only_latest: bool = False
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    summary_id: int,
+    body_markdown: str,
+    only_latest: bool = False,
+    edited_from: str = "",
 ) -> bool:
-    """Take the items of a new summary version. Items found again (same task once normalised) keep
-    their tick; old items that are gone are removed unless done or edited, which stay marked as no
-    longer in the summary. Items added or edited by hand are never changed. With only_latest, nothing
-    is done (False) when a newer summary came meanwhile, or another run took these items already."""
+    """Take the items of a new summary version. Items found again (see _paired) keep their tick; old items
+    that are gone are removed unless done or edited, which stay marked as no longer in the summary. Items
+    added or edited by hand are never changed, and neither are those of lines that are the same in
+    edited_from, the text they were taken from before the person edited it. With only_latest, nothing is
+    done (False) when a newer summary came meanwhile, or another run took these items already."""
     meeting = get_meeting(conn, meeting_id)
     day = action_items.meeting_date(meeting.started_at)
     people = _line_starts(conn)
-    read = action_items.extract(body_markdown, day, people)
-    found = read.items
     now = now_iso()
     with transaction(conn):
+        _read_what_was_read(conn, meeting_id)
         if only_latest:
             latest = conn.execute(
                 "SELECT MAX(id) FROM summaries WHERE meeting_id = ?", (meeting_id,)
             ).fetchone()[0]
             if latest != summary_id or action_items_taken_from(conn, meeting_id) == summary_id:
                 return False
-        _drop_unsure_owners(conn, meeting_id, people)
         rows = conn.execute(
             "SELECT * FROM action_items WHERE meeting_id = ? AND source = 'summary' ORDER BY position, id",
             (meeting_id,),
         ).fetchall()
         # The new summary may have names where the one before had labels.
         names = speaker_names(conn, meeting_id)
-        waiting: dict[str, list[sqlite3.Row]] = {}
-        for row in rows:
-            waiting.setdefault(names.key(row["match_key"]), []).append(row)
-        kept: set[int] = set()
-        for position, item in enumerate(found):
-            key = action_items.match_key(item.task)
-            same = waiting.get(names.key(key))
-            row = same.pop(0) if same else None
-            due_date = item.due.date.isoformat() if item.due.date else None
+        read, pairs = _paired(body_markdown, day, people, rows, names)
+        found = read.items
+        before = _with_lines(edited_from, action_items.extract(edited_from, day, people).items)
+        same = [line in before for line in _with_lines(body_markdown, found)]
+        kept = {row["id"] for row in pairs if row}
+        for position, (item, row) in enumerate(zip(found, pairs, strict=True)):
             if row is None:
                 _insert_found(conn, meeting_id, summary_id, position, item, now)
                 continue
-            kept.add(row["id"])
-            if row["edited"]:
+            conn.execute(
+                "UPDATE action_items SET position = ?, match_key = ?, summary_id = ?, in_summary = 1"
+                " WHERE id = ?",
+                (position, action_items.match_key(item.task), summary_id, row["id"]),
+            )
+            if not row["edited"] and not same[position]:
                 conn.execute(
-                    "UPDATE action_items SET position = ?, summary_id = ?, in_summary = 1 WHERE id = ?",
-                    (position, summary_id, row["id"]),
-                )
-            else:
-                conn.execute(
-                    "UPDATE action_items SET position = ?, task = ?, owner = ?, due_text = ?, due_date = ?,"
-                    " due_approximate = ?, summary_id = ?, in_summary = 1, updated_at = ? WHERE id = ?",
-                    (position, item.task, item.owner, item.due_text, due_date, int(item.due.approximate),
-                     summary_id, now, row["id"]),
+                    "UPDATE action_items SET task = ?, owner = ?, due_text = ?, due_date = ?,"
+                    " due_approximate = ?, updated_at = ? WHERE id = ?",
+                    (item.task, item.owner, *_due_columns_of(item), now, row["id"]),
                 )
         for row in rows:
             if row["id"] in kept:
@@ -2453,6 +2429,53 @@ def sync_action_items(
              json.dumps(_listed_sections(conn, meeting_id, read, names))),
         )
     return True
+
+
+def _with_lines(
+    body_markdown: str, items: list[action_items.ExtractedItem]
+) -> list[tuple[str, action_items.ExtractedItem]]:
+    lines = body_markdown.splitlines()
+    return [(lines[item.line], replace(item, line=-1)) for item in items]
+
+
+def _paired(
+    body_markdown: str, day: date, people: frozenset[str], rows: list[sqlite3.Row], names: SpeakerNames
+) -> tuple[action_items.Extraction, list[sqlite3.Row | None]]:
+    """The items of a summary, and for each the row that has it already, if any. How a line is read depends
+    on who the app knows, and people get a name, or another one, after a summary. So a line that no row has is
+    also read as it was before: with those who own the items as known people, and with nobody known."""
+    read = action_items.extract(body_markdown, day, people)
+    items = list(read.items)
+    pairs: list[sqlite3.Row | None] = [None] * len(items)
+    waiting: dict[str, list[sqlite3.Row]] = {}
+    for row in rows:
+        waiting.setdefault(names.key(row["match_key"]), []).append(row)
+
+    def owner_of(owner: str | None) -> str:
+        return names.person(owner or "")
+
+    def pair(known: frozenset[str], same_owner: bool, as_it_was: bool = False) -> None:
+        if all(pairs) or not any(waiting.values()):
+            return
+        before = read if known == people else action_items.extract(body_markdown, day, known)
+        by_line = {item.line: item for item in before.items}
+        for i, item in enumerate(read.items):
+            if pairs[i] or (reading := by_line.get(item.line)) is None:
+                continue
+            same = waiting.get(names.key(action_items.match_key(reading.task)), [])
+            owned = [row for row in same if owner_of(row["owner"]) == owner_of(reading.owner)]
+            if row := next(iter(owned if same_owner else same), None):
+                same.remove(row)
+                pairs[i] = row
+                items[i] = reading if as_it_was else item
+
+    pair(people, same_owner=True)
+    # "Kari - Send it" was Kari's before they got the name Karin, and "Send it - Kari (Sales)" too.
+    pair(people | {row["owner"] for row in rows if row["owner"]}, same_owner=True, as_it_was=True)
+    pair(people, same_owner=False)
+    # The whole of "Kari - Send it" was the task before someone was called Kari.
+    pair(frozenset(), same_owner=False)
+    return replace(read, items=items), pairs
 
 
 def _listed_sections(
@@ -2500,6 +2523,23 @@ def _insert_found(
          item.due.date.isoformat() if item.due.date else None, int(item.due.approximate), summary_id,
          action_items.match_key(item.task), now, now),
     )
+
+
+def _read_what_was_read(conn: sqlite3.Connection, meeting_id: int) -> None:
+    """Before a meeting gets another summary: read the one its items are from again, if an earlier version of
+    the app read it. Otherwise the new summary's lines are not known as the items that are there."""
+    row = conn.execute(
+        "SELECT s.id, s.body_markdown FROM action_item_runs r JOIN summaries s ON s.id = r.summary_id"
+        " WHERE r.meeting_id = ? AND r.words < ?",
+        (meeting_id, summary_words.VERSION),
+    ).fetchone()
+    if row is None:
+        return
+    try:
+        reread_action_items(conn, meeting_id, row["id"], row["body_markdown"])
+    except Exception as exc:
+        # The new summary is still taken.
+        log.warning("meeting %d action items not read again: %s", meeting_id, type(exc).__name__)
 
 
 def reread_action_items(
@@ -2557,8 +2597,7 @@ def reread_action_items(
             _insert_found(conn, meeting_id, summary_id, position, item, now)
             position += 1
         for row, item in updates:
-            _update_found(conn, row, summary_id, item, now, people)
-        _drop_unsure_owners(conn, meeting_id, people)
+            _update_found(conn, row, summary_id, item, now)
         conn.execute(
             "UPDATE action_item_runs SET words = ?, listed_lines = ? WHERE meeting_id = ?",
             (summary_words.VERSION, json.dumps(_listed_sections(conn, meeting_id, read, names)), meeting_id),
@@ -2593,9 +2632,9 @@ def _update_found(
     summary_id: int,
     item: action_items.ExtractedItem,
     now: str,
-    people: frozenset[str],
 ) -> None:
-    """Give an item what the app reads from its line now. One that the person changed keeps its texts."""
+    """Give an item what the app reads from its line now. One that the person changed keeps its texts, and
+    nothing that an item said is taken away."""
     conn.execute(
         "UPDATE action_items SET match_key = ?, summary_id = ?, in_summary = 1 WHERE id = ?",
         (action_items.match_key(item.task), summary_id, row["id"]),
@@ -2603,10 +2642,13 @@ def _update_found(
     if row["edited"]:
         return
     owner, due = item.owner, _due_columns_of(item)
-    if item.task == row["task"]:
-        # An owner or a deadline that it had is not taken away.
-        owner = owner or action_items.sure_owner(row["owner"] or "", people)
-        due = due if item.due_text else (row["due_text"], row["due_date"], row["due_approximate"])
+    if row["owner"] and (owner is None or item.task.startswith(owner)):
+        # The label over "Kari gets the list" said whose it is.
+        owner = row["owner"]
+    if item.task == row["task"] and not item.due_text:
+        due = row["due_text"], row["due_date"], row["due_approximate"]
+    if not action_items.says_all(f"{row['task']} - {row['due_text'] or ''}", item.task, owner, due[0]):
+        return
     texts = (item.task, owner, *due)
     if texts == tuple(row[c] for c in ("task", "owner", "due_text", "due_date", "due_approximate")):
         return

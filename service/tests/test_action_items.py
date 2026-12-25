@@ -1010,7 +1010,7 @@ def test_a_line_that_starts_with_someone_the_app_knows_is_theirs(line, expected)
     ("Send it - Speaker 2 - 12 January", ("Send it", "Speaker 2", "12 January")),
     ("Send it - Speaker 2 - 10 - 12 January", ("Send it", "Speaker 2", "10 - 12 January")),
     ("Send it - Speaker 1 and 2 - 12 January", ("Send it", None, "12 January")),
-    ("Send it - Team 2 - 12 January", ("Send it", None, "12 January")),
+    ("Send it - Team 2 - 12 January", ("Send it", "Team 2", "12 January")),
     ("Send it - Tor - fre", ("Send it", "Tor", "fre")),
     ("Send it - Jan - mars", ("Send it", "Jan", "mars")),
     ("Send the budget for May - Jan - Friday", ("Send the budget for May", "Jan", "Friday")),
@@ -1039,6 +1039,44 @@ def test_the_end_of_a_span_is_not_the_deadline(span):
         assert split_line(task) == (task, None, None)
     line = f"Kari - Cover the desk {span}"
     assert split_line(line, name_starts(["Kari"])) == (f"Cover the desk {span}", "Kari", None)
+
+
+@pytest.mark.parametrize("line, expected", [
+    ("Send it - Friday - Kari", ("Send it", "Kari", "Friday")),
+    ("Send it - 12 January - Kari og Lars", ("Send it", "Kari og Lars", "12 January")),
+    ("Send it - Friday - Speaker 2", ("Send it", "Speaker 2", "Friday")),
+    ("Send it - not stated - Kari", ("Send it", "Kari", None)),
+    ("Send it - deadline: when ready - owner: Kari", ("Send it", "Kari", "when ready")),
+    ("Send it - to Berg only - Friday - Kari", ("Send it - to Berg only", "Kari", "Friday")),
+    ("Cover the desk - Monday - Friday - Kari", ("Cover the desk", "Kari", "Monday - Friday")),
+    ("Book it - 10 - 12 January - Kari", ("Book it", "Kari", "10 - 12 January")),
+    ("Budget - Friday - Kari", ("Budget", "Kari", "Friday")),
+    # What is no day is more about the task.
+    ("Send it - to the customer - Kari", ("Send it - to the customer", "Kari", None)),
+    # Nobody the app knows: it is a name where the owner is, but "Jonas" at the start may be one too.
+    ("Send it - Friday - Ida", ("Send it", "Ida", "Friday")),
+    ("Jonas - Friday - Budget", ("Jonas - Friday - Budget", None, None)),
+    ("Jonas - Send it to them - Kari", ("Jonas - Send it to them - Kari", None, None)),
+    ("Ida og Jonas - Send it to them - Friday", ("Ida og Jonas - Send it to them", None, "Friday")),
+])
+def test_the_owner_can_be_the_last_part(line, expected):
+    assert split_line(line, name_starts(["Kari", "Lars"])) == expected
+
+
+@pytest.mark.parametrize("line, expected", [
+    ("Budget - Team 2 - 12 January", ("Budget", "Team 2", "12 January")),
+    ("Kari - Upgrade to Postgres 16.2 - 20 January", ("Upgrade to Postgres 16.2", "Kari", "20 January")),
+    ("Kari - Upgrade to Postgres 9.6 - 20 June", ("Upgrade to Postgres 9.6", "Kari", "20 June")),
+    ("Kari - Plan the trip 20 January - 15 January", ("Plan the trip 20 January", "Kari", "15 January")),
+    ("Kari - Plan the meeting 20.01. - 15.01.", ("Plan the meeting 20.01.", "Kari", "15.01")),
+    ("Kari - Plan week 6 - week 4", ("Plan week 6", "Kari", "week 4")),
+    # These run over the new year.
+    ("Kari - Book it 28 December - 3 January", ("Book it 28 December - 3 January", "Kari", None)),
+    ("Kari - Book it 28.12. - 03.01.", ("Book it 28.12. - 03.01.", "Kari", None)),
+    ("Kari - Plan week 52 - week 2", ("Plan week 52 - week 2", "Kari", None)),
+])
+def test_a_deadline_that_cannot_be_the_end_of_a_span(line, expected):
+    assert split_line(line, name_starts(["Kari"])) == expected
 
 
 def test_a_participant_is_an_owner_whatever_the_name_is_like():
@@ -1093,15 +1131,16 @@ def test_a_label_over_the_items_is_the_owner_of_each_of_them():
     # Berg may be a customer.
     found = extract("## Action items\n### Berg\n- Send TASK-AX - Kari Berg - Friday\n", DAY, people)
     assert (found.items[0].owner, left_out(found)) == ("Kari Berg", [])
-    # Here the label and the line say two different things, and nobody is lost.
+    # Here the label and the line say two different things, and nobody is lost: the label is the owner where
+    # no line says who, and is still shown when a line has not all of it.
     for label, owner in (("Kari", "Kari og Lars"), ("Kari og Lars", "Kari"), ("Kari", "Kari Lie")):
         for line in (f"Send TASK-AX - {owner} - Friday", f"{owner}: send TASK-AX"):
             summary = f"## Action items\n### {label}\n- {line}\n- Book TASK-AY\n"
             found = extract(summary, DAY, name_starts(["Kari Lie", "Lars"]))
-            assert [i.owner for i in found.items] == [owner, None], line
-            assert left_out(found) == []
+            assert [i.owner for i in found.items] == [owner, label], line
+            assert left_out(found) == ([] if label == "Kari og Lars" else [(0, 4)])
     summary = "## Action items\n### Lars\n- Send TASK-AX - Kari - Friday\n- Book TASK-AY\n"
-    assert [i.owner for i in extract(summary, DAY, people).items] == ["Kari", None]
+    assert [i.owner for i in extract(summary, DAY, people).items] == ["Kari", "Lars"]
     assert left_out(extract(summary, DAY, people)) == []
     summary = "## Action items\n### Lars\n- Kari: send TASK-AX\n- Book TASK-AY\n"
     assert left_out(extract(summary, DAY, people)) == []
@@ -1141,7 +1180,7 @@ def test_shared_owners_are_named_and_found_one_by_one(deps):
             "Write TASK-AS": ("Ola", ["Ola"]),
             # The app does not know a Kari, so the text stays whole.
             "Book TASK-AT - Kari": (None, []),
-            "Old TASK-AU": (None, []),
+            "Old TASK-AU": ("Kari took the lead", ["Kari took the lead"]),
             "Plan TASK-AV": ("Siri (Sales) og Ola", ["Siri (Sales)", "Ola"]),
         }
         found = client.get("/action-items", params={"owner": "ola"}).json()

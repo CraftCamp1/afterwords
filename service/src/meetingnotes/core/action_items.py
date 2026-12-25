@@ -78,7 +78,7 @@ _GENERIC_LABELS = frozenset(every("group"))
 _MARKS = re.compile(r"[*_`~\[\]()\"“”«»]")
 _UNCLEAR = re.compile(rf"[(?]|\b(?:{pattern('unsure_pattern')})\b", re.IGNORECASE)
 _SPEAKER_LABEL = re.compile(rf"{pattern('me_pattern')}|{pattern('speaker_pattern')}", re.IGNORECASE)
-_TEAM = re.compile(pattern("team_pattern"), re.IGNORECASE)
+_TEAM = re.compile(rf"(?:{pattern('team_pattern')})(?:\s+\d{{1,2}})?", re.IGNORECASE)
 _NOT_A_TEAM = re.compile(rf"\b(?:{pattern('not_team_pattern')})\b", re.IGNORECASE)
 _BRACKET_SEPARATOR = re.compile(r"\s+[-–—|]\s+|\s*[,;]\s*")
 _AND = re.compile(rf"\s*[,/]\s*|\s+[&+]\s+|\s+(?:{pattern('and_pattern')})\s+", re.IGNORECASE)
@@ -86,9 +86,8 @@ _AND = re.compile(rf"\s*[,/]\s*|\s+[&+]\s+|\s+(?:{pattern('and_pattern')})\s+", 
 _NAME_PARTICLES = frozenset("af al av bin da de del den der di dos du el la le ten ter van von zu".split())
 _NO_WORDS = frozenset({"", "-", "--", "—", "–", "?"})
 MISSING = frozenset({*every("missing"), *_NO_WORDS} - {""})
-# The first version of the words from which a line is read in more shapes than "task - owner - deadline", and
-# from which every owner is one that the summary was sure of.
-_MORE_SHAPES = SURE_OWNERS = 3
+# The first version of the words from which a line is read in more shapes than "task - owner - deadline".
+_MORE_SHAPES = 3
 # A day that says nothing, to find out whether a text names a date at all. Its year has a 29 February and a
 # week 53.
 _ANY_DAY = date(2020, 1, 6)
@@ -212,10 +211,12 @@ def _section_items(
             return
         # "Kari gets the list" under the label "Ola" is Ola's; "Send the list - Kari - Friday" is not.
         others = {item.line for item in group if item.owner and not _is_first_name(item.owner, owner)}
-        # The label may be a topic, such as "Budget": someone the app knows comes before that.
-        if others - said:
+        known = _is_known(owner, people)
+        # The label may be a topic, such as "Budget", and is one when a line under it names someone else. The
+        # items that nobody is named for are still theirs when it is someone the app knows.
+        if others - said and not known:
             return
-        kept = set() if _is_known(owner, people) else others
+        kept = others - said if known else others
         items[group_start:] = [item if item.line in kept else replace(item, owner=owner) for item in group]
 
     for line in lines:
@@ -284,6 +285,11 @@ class OnPage:
         names = [owner, *(part for name in _AND.split(owner) for part in (name, name.partition(" ")[0]))]
         is_owner = not label or any(label == _words(name) for name in names)
         return is_owner and words <= _words(f"{self.task} {owner} {due}")
+
+
+def says_all(text: str, task: str, owner: str | None, due_text: str | None) -> bool:
+    """Whether an item with these parts has every word that the text says."""
+    return OnPage(task, owner, due_text, Due(None)).says(_words_said(text), Counter())
 
 
 def _is_day_alone(text: str, day: date) -> bool:
@@ -545,8 +551,9 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
         return None
     first, last = parts[0], parts[-1]
     starts = _is_known(first, people)
+    names_first = all(_is_name(name) for name in _AND.split(first))
     if len(parts) == 2:
-        if _OWNER_LABEL.match(last) or _is_known(last, people):
+        if _is_owner(last, people):
             return _in_order(first, last, "", people)
         if starts:
             # "Kari - Friday" has no task.
@@ -561,9 +568,20 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
         closed = closed or (len(parts) == 3 and short)
         rest = (before_last if closed else plain)[dashes[0].end() :]
         return _in_order(rest, first, last if closed else "", people)
+    is_owner = sure_owner(middle, people) or _is_missing(middle) or _UNCLEAR.search(middle)
+    if not starts and not _OWNER_LABEL.match(parts[-2]):
+        is_day = _is_clear_day(middle) or _is_day_span(middle)
+        if _is_owner(last, people):
+            if is_day or _is_missing(middle) or _DUE_LABEL.match(middle):
+                # "Send the offer - Friday - Kari".
+                return _in_order(plain[: dashes[-2].start()], last, middle, people)
+            if not is_owner and not names_first:
+                # "Send the offer - to the customer - Kari".
+                return _in_order(before_last, last, "", people)
+        elif is_day and len(parts) == 3 and not names_first and sure_owner(last, people):
+            return _in_order(first, last, middle, people)
     if len(parts) == 3:
-        is_owner = sure_owner(middle, people) or _is_missing(middle) or _UNCLEAR.search(middle)
-        if _is_name(first) and not is_owner:
+        if names_first and not is_owner:
             # "Jonas - Send the offer - Friday": Jonas may be a person or a topic, so both stay in the task.
             return _in_order(before_last, "", last, people) if closed else None
         return _in_order(*parts, people)
@@ -607,10 +625,26 @@ def _is_span(part: str, after: str, people: frozenset[str], in_owner_place: bool
     if _ENDS_WITH_SPEAKERS.search(end) or _OWNER_LABEL.sub("", part) in _MONTHS_AND_NAMES:
         # "Send it - Speaker 1 and 2 - 12 January", and "Send it - Jan - mars".
         return False
-    if any(first.search(end) and last.match(after) for first, last in _DAY_SPANS):
+    if _TEAM.fullmatch(part) and _is_clear_day(who):
+        # "Budget - Team 2 - 12 January".
+        return False
+    days = [(first.search(end), last.match(after)) for first, last in _DAY_SPANS]
+    if any(first and last and _runs_forward(first[0], last[0]) for first, last in days):
         return True
     numbers = [first.search(end) for first, last in _NUMBER_SPANS if last.match(after)]
     return any(number and (not in_owner_place or number.start() == 0) for number in numbers)
+
+
+def _runs_forward(first: str, last: str) -> bool:
+    """Whether a span can go from the one day to the other: "28 December - 3 January" does, but the deadline
+    in "the meeting 20 January - 15 January" and "version 16.2 - 20 January" is no end of a span."""
+    if re.fullmatch(r"\d{1,2}\.\d{1,2}", first) and re.search(r"[^\W\d_]", last):
+        return False
+    start, end = (parse_due(day, _ANY_DAY).date for day in (first, last))
+    if not start or not end:
+        return True
+    days = (end.timetuple().tm_yday - start.timetuple().tm_yday) % 366
+    return 0 < days < 183
 
 
 def _starts_with_owner(plain: str, people: frozenset[str], sentence: bool = False) -> _Line | None:
@@ -645,6 +679,10 @@ def _is_known(value: str, people: frozenset[str]) -> bool:
     return value in people or all(n in people or _SPEAKER_LABEL.fullmatch(n) for n in _AND.split(value))
 
 
+def _is_owner(value: str, people: frozenset[str]) -> bool:
+    return bool(_OWNER_LABEL.match(value)) or _is_known(value, people)
+
+
 def _is_missing(value: str) -> bool:
     return bool(value.strip()) and _present(value) is None
 
@@ -656,6 +694,12 @@ def _is_clear_day(value: str) -> bool:
     whole = value.count("(") == value.count(")") and len(value.split()) <= MAX_DUE_WORDS
     bare = _simple(without_note(value) or value)
     return whole and parse_due(value, _ANY_DAY).date is not None and not _MAYBE_A_DAY.match(bare)
+
+
+def _is_day_span(value: str) -> bool:
+    """ "Monday - Friday" and "10 - 12 January", and nothing more than that."""
+    first, *rest = _SEPARATOR.split(value, maxsplit=1)
+    return bool(rest) and _is_clear_day(rest[0]) and (first.isdigit() or _is_clear_day(first))
 
 
 def _is_sample(text: str) -> bool:

@@ -217,6 +217,50 @@ NORWEGIAN = Words(
     before_christmas_pattern="(?:før|innen) jul(?:en|a)?",
 )
 
+# Only what differs from NORWEGIAN, which has the rest. Its "anna" (other) and "helga" (the weekend) are left
+# out, since they are first names too.
+NYNORSK = Words(
+    version=3,
+    action="oppgåver | oppgåve | oppgåveliste | gjeremål | oppfølgingspunkt | aksjonar",
+    decision="avgjersler | slutningar | konklusjonar | vedtekne avgjerder | viktige avgjerder",
+    question="opne spørsmål | uavklara spørsmål | uavklara | spørsmål som står att",
+    topic="emne | diskusjonspunkt | hovudpunkt | hovudtema | diskuterte tema | drøfting",
+    other="samandrag | oversyn | deltakarar",
+    owner_label="ansvarleg | ansvarlege | eigar | eigarar",
+    task_column="oppgåve | kva",
+    owner_column="ansvarleg | eigar | kven",
+    missing="""ikkje oppgitt | ikkje oppgjeve | ikkje gitt opp | ikkje nemnt | ikkje nemnd |
+        ikkje spesifisert | ikkje bestemt | ikkje sett | ikkje fastsett | ukjend | ikkje avklart |
+        ikkje avklara | ikkje tydeleg""",
+    none="ikkje oppgitt",
+    none_rest="oppgåver | gjeremål | aksjonspunkt | handlingspunkt | oppfølgingspunkt | vart | blei | nemnt",
+    unsure_pattern=r"truleg|kanskje|moglegvis|usikker|uklart|føresl\S*|ikkje|eller",
+    team_pattern=r"alle saman|(?:heile )(?:\w+ )?\w*(?:teamet|gruppa|avdelinga)",
+    not_team_pattern="frå",
+    does_pattern=(
+        "tek|følgjer|sjekkar|tingar|kontaktar|ringjer|lagar|skriv|avklarar|undersøkjer|oppdaterer|"
+        "førebur|snakkar|spør|gjer|hentar|bookar|kallar|ordnar|organiserer|koordinerer|testar|rettar|innkallar"
+    ),
+    group="øvrige | ymse",
+    not_owner_pattern="innan|frå",
+    # As the summary writes it, but not the company EG.
+    me_pattern="(?-i:[Ee]g)",
+    weekdays="måndag | tysdag | onsdag | torsdag | fredag | laurdag | sundag",
+    by="innan | seinast",
+    this_pattern="komande|førstkomande",
+    part_of_today="i føremiddag",
+    tomorrow="i morgon | imorgon",
+    day_after_tomorrow="i overmorgon | overmorgon",
+    numbers="ein ei eitt | to | tre | fire",
+    day_unit="dag | dagar",
+    week_unit="veke | veker",
+    time_pattern="tidleg|seint|morgon|føremiddag|(?:på |om )?(?:morgonen|føremiddagen)",
+    next_week_pattern="i neste veke",
+    this_week_pattern="i helga",
+    end_of_month_pattern="slutten av (?:månaden|denne månaden)|månadsslutt|utgangen av månaden",
+    before_christmas_pattern="innan jul(?:a)?",
+)
+
 SWEDISH = Words(
     version=2,
     action="""åtgärder | åtgärd | åtgärdspunkter | åtgärdspunkt | åtgärdslista | uppgifter | uppgift |
@@ -450,7 +494,7 @@ LATER_WORDS = Words(
     owner_label="owners | eiere | ansvariga | ansvarlige | verantwortliche personen",
 )
 
-LANGUAGES = (ENGLISH, NORWEGIAN, SWEDISH, DANISH, GERMAN, LATER_WORDS)
+LANGUAGES = (ENGLISH, NORWEGIAN, SWEDISH, DANISH, GERMAN, NYNORSK, LATER_WORDS)
 CODES = frozenset({"en", "no", "sv", "da", "de"})
 VERSION = max(words.version for words in LANGUAGES)
 

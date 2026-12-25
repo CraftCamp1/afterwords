@@ -665,28 +665,31 @@ wrote, stops the export with 409.
 ## Action items
 
 Action items come from the latest summary's own section, with no engine call. Any heading level and
-numbering counts, in English, Norwegian, Swedish, Danish or German (`Action items`, `Next steps`,
-`Oppgaver`, `Åtgärder`, `Aufgaben` and the like, also with a note in brackets after the name). All
-words that action items and decisions are recognised by are in `core/summary_words.py`, language by
-language, and count in every summary, whatever the meeting's language is. Each bullet, numbered line
-or table row with a task column is one item; a line such as `None` or `Ingen` means there are none,
-and the template's own `task - owner - deadline` is left out.
+numbering counts, in English, Norwegian (both forms), Swedish, Danish or German (`Action items`,
+`Next steps`, `Oppgaver`, `Åtgärder`, `Aufgaben` and the like, also with a note in brackets after
+the name). All words that action items and decisions are recognised by are in
+`core/summary_words.py`, language by language, and count in every summary, whatever the meeting's
+language is. Each bullet, numbered line or table row with a task column is one item; a line such as
+`None` or `Ingen` means there are none, and the template's own `task - owner - deadline` is left
+out.
 
 A line is split as `task - owner - deadline` (also with `–`, `—` or `|`), with more dashes in the
 task when the last two parts are an owner and a deadline. `not stated`, `ikke oppgitt` and empty
 count as missing. The other shapes are `task (Owner: x, Deadline: y)`, `task - deadline`, and these,
-which need someone the app knows: a participant of any meeting, `me` or `Speaker 1`. They are
-`Kari - Send the list - Friday`, `Send the list - Kari`, `Send the list (Kari, Friday)`, `Kari: send
-the list` and `Kari sends the list`, the last only with a word from `does_pattern` after the name;
-these two may end with ` - Friday` too. A dash within a span (`10 - 12 January`, `Monday - Friday`,
-`week 2 - week 4`, `50 - 100 people`) splits nothing. A line of any other shape is all task: nothing
-is guessed. An owner is a name, several (`Ola og Kari`, `Ola/Kari`, each of them in `owners`) or a
-team (`designteamet`); an unsure one (`Kari?`, `Ola or Kari`) or anything else is left out.
+which need someone the app knows: a participant of any meeting, `me` or `Speaker 1`. They are `Kari
+- Send the list - Friday`, `Send the list - Friday - Kari`, `Send the list - Kari`, `Send the list
+(Kari, Friday)`, `Kari: send the list` and `Kari sends the list`, the last only with a word from
+`does_pattern` after the name; these two may end with ` - Friday` too. A dash within a span (`10 -
+12 January`, `Monday - Friday`, `week 2 - week 4`, `50 - 100 people`) splits nothing, unless the
+second day comes before the first. A line of any other shape is all task: nothing is guessed. An
+owner is a name, several (`Ola og Kari`, `Ola/Kari`, each of them in `owners`) or a team
+(`designteamet`); an unsure one (`Kari?`, `Ola or Kari`) or anything else is left out.
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). Such a
 label becomes the owner of the items under it when it is an owner as above, not a generic word
-(`Other`, `Annet`) or a time (`Next week`), and none of the items is someone else's. `Kari gets the
+(`Other`, `Annet`) or a time (`Next week`), and none of the items is someone else's. When the app
+knows the person on the label, the items that name nobody are theirs in any case. `Kari gets the
 list` under `Ola` is Ola's when the app knows an Ola; under a topic such as `Budget` it is Kari's. A
 label is never made a task.
 
@@ -712,15 +715,19 @@ Items are filled in when a summary is stored. Meetings summarized before this ex
 filling-in failed, are filled in by a background thread the service starts, one short transaction
 per meeting, so the start does not wait for it and the lists fill in through the revision
 (`action_item_runs` records which summary each meeting was read from, so this happens once, and a
-newer summary is never overwritten by an older one).
+newer summary is never overwritten by an older one). An item is known again by its task. A line can
+be read in another way than before because someone was named, or renamed, so it is also compared as
+it was read then. When the person edits a summary, the items of the lines they left alone stay as
+they are.
 
 The run also says which version of the words it went by. When the app reads more than that, the
 summary is read once more at the next start, both as that version did and as the app does now. An
 item that the earlier reading did not have is added. One that it had gets the task, owner and
-deadline that the app reads now, unless the person changed it; when it is gone, the person deleted
-it, and it stays away. Nothing is removed, and ticks stay. When several lines gave the same task and
-it can't be told which of them was deleted, the meeting is left as it is, and its summary goes on
-showing its own lines.
+deadline that the app reads now, unless the person changed it or it would then say less than before;
+when it is gone, the person deleted it, and it stays away. An owner it had is replaced only by one
+that the line itself names. Nothing is removed, and ticks stay. When several lines gave the same
+task and it can't be told which of them was deleted, the meeting is left as it is, and its summary
+goes on showing its own lines.
 
 A summary's `action_item_lines` names the lines (0-based, end exclusive, lines split on LF or CRLF)
 of each action item section that the list can stand in for, so the interface can show the items in

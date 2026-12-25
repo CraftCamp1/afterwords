@@ -16,6 +16,7 @@ from meetingnotes.core.summary_words import (
     GERMAN,
     LANGUAGES,
     LATER_WORDS,
+    NYNORSK,
     SWEDISH,
     VERSION,
     numbered,
@@ -74,6 +75,21 @@ Lanceringen flyttes.
 ## Åbne spørgsmål
 - Hvad koster licenserne?
 """,
+    "nn": """## Samandrag
+Opninga er flytta.
+
+## Vedtak
+- Opninga blir flytta til 26. januar.
+
+## Oppgåver
+- Ringje leverandøren - Lena - i morgon
+- **Tala** blir sende – eg – innan fredag
+- Førebu materialet - Ansvarleg: Jonas - Frist: slutten av månaden
+- Sende invitasjonar - ikkje oppgitt - ikkje oppgitt
+
+## Opne spørsmål
+- Kva kostar lisensane?
+""",
 }
 
 
@@ -83,7 +99,7 @@ def test_action_items_and_decisions_are_found_with_owner_and_deadline(language):
     found = extract(summary, DAY)
     assert [(i.owner, i.due.date) for i in found.items] == [
         ("Lena", date(2026, 12, 4)),
-        ({"de": "ich", "sv": "jag", "da": "jeg"}[language], date(2026, 12, 4)),
+        ({"de": "ich", "sv": "jag", "da": "jeg", "nn": "eg"}[language], date(2026, 12, 4)),
         ("Jonas", date(2026, 12, 31)),
         (None, None),
     ]
@@ -102,12 +118,12 @@ def test_the_person_who_recorded_is_named_in_each_language():
     assert [names.person(name) for name in ("Lena", "Jag", "Mig")] == ["Lena", "Jag", "Mig"]
 
 
-@pytest.mark.parametrize("words", LANGUAGES, ids=("en", "no", "sv", "da", "de", "later"))
+@pytest.mark.parametrize("words", LANGUAGES, ids=("en", "no", "sv", "da", "de", "nn", "later"))
 def test_every_heading_of_a_language_is_known_as_what_it_is(words):
     for kind in ("action", "decision", "question", "topic", "other"):
         for name in words.listed(kind):
             assert section_kind(name) == (None if kind == "other" else kind), name
-    if words is not LATER_WORDS:
+    if words not in (NYNORSK, LATER_WORDS):
         assert len(words.listed("months")) == 12 and len(words.listed("weekdays")) == 7
         empty = {f.name for f in fields(words) if not getattr(words, f.name)}
         assert empty <= {"ordinal_pattern", "part_of_today", "period_pattern"}
@@ -311,7 +327,8 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
     # labels over a part of the section, or lines of it.
     known = [f"## {' '.join(name.split()).capitalize()}" for name in KNOWN_BEFORE.split("|")]
     known += [
-        "## Action items\n### Aufgaben", "## Oppgaver\n### Handlinger", "## Action items\n**To-do**",
+        "## Action items\n### Aufgaben", "## Oppgaver\n### Handlinger", "## Tiltak\n### Oppgåver",
+        "## Action items\n**To-do**",
         "**Action items**\nTo-do:", "# Follow up\n## Zusammenfassung\nText.\n## Aufgaben",
         # The same tasks in both.
         "## Next steps\n- Planen - me - Friday\n- Testen (Verantwortlich: Lena, Frist: Freitag)\n## Aufgaben",
@@ -319,13 +336,14 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
     deleted = "- Testen (Verantwortlich: Lena, Frist: Freitag)\n- Planen - Lena - Freitag\n"
     for meeting_id, heading in enumerate(known, start=10):
         add(meeting_id, f"{heading}\n{deleted}")
+    add(9, "## Oppgåver\n- Teste - Lena - fredag\n")
     before = {row[0]: tuple(row) for row in old.execute("SELECT * FROM action_items")}
     old.close()
 
     conn = connect(deps.db_path)
     assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
-    assert store.backfill_action_items(conn) == 8 + len(known)
+    assert store.backfill_action_items(conn) == 9 + len(known)
     assert store.backfill_action_items(conn) == 0
     conn.close()
 
@@ -334,7 +352,7 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
         for item in client.get("/action-items").json():
             found.setdefault(item["meeting_id"], set()).add((item["task"], item["source"], item["done"]))
         # The interface leaves a section out of the summary only when its items are in the list.
-        sections = {n: client.get(f"/meetings/{n}").json()["summary"] for n in range(1, 9)}
+        sections = {n: client.get(f"/meetings/{n}").json()["summary"] for n in range(1, 10)}
     assert found == {
         1: {("Testen", "summary", False), ("Follow-up planen", "summary", False)},
         2: {("Testen", "summary", False)},
@@ -344,6 +362,7 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
         6: {("Testa", "summary", True)},
         7: {("Neu", "summary", False)},
         8: {("Send it", "summary", False), ("Testen", "summary", False)},
+        9: {("Teste", "summary", False)},
     }
     assert [n for n, section in sections.items() if not section["action_item_lines"]] == [4, 7]
 
@@ -489,6 +508,155 @@ def test_an_owner_stays_on_the_page_when_the_participant_gets_another_name(tmp_p
     conn.close()
 
 
+def test_an_older_item_keeps_the_owner_that_the_app_would_not_take_now(tmp_path, monkeypatch):
+    # 0.3.1 took any label for an owner. The second item is done and gone from the summary.
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    lines = "- Send TASK-A\n- Call TASK-B - Friday\n- Pay TASK-C - Kari/Ola - Friday"
+    body = f"## Action items\n### de Vries\n{lines}"
+    read_by_0_3_1(
+        conn, meeting.id, body, ("Send TASK-A", "de Vries", None, 0), ("Order TASK-D", "de Vries", None, 1),
+        ("Call TASK-B - Friday", "de Vries", None, 0), ("Pay TASK-C", "de Vries", "Friday", 0),
+    )
+    conn.execute("UPDATE action_items SET in_summary = 0 WHERE done = 1")
+    assert store.backfill_action_items(conn) == 1
+
+    def owners():
+        return {i.task: (i.owner, i.done) for i in items(conn, meeting.id)}
+
+    expected = {
+        "Send TASK-A": ("de Vries", False), "Call TASK-B": ("de Vries", False),
+        "Order TASK-D": ("de Vries", True),
+        # The line itself says who.
+        "Pay TASK-C": ("Kari/Ola", False),
+    }
+    assert owners() == expected
+    # An edit elsewhere in the text leaves them alone, and the new line is read as it is.
+    summary = store.latest_summary(conn, meeting.id)
+    new = f"Intro.\n\x0b\n{body}\n- Try TASK-E - Ida - Monday"
+    store.rewrite_summary(conn, summary, new.replace("\n", "\r\n"))
+    assert owners() == {**expected, "Try TASK-E": ("Ida", False)}
+    # An edit of the line is what the person wants.
+    summary = store.latest_summary(conn, meeting.id)
+    store.rewrite_summary(conn, summary, "## Action items\n- Send TASK-A - Ida - Friday")
+    assert owners() == {"Send TASK-A": ("Ida", False), "Order TASK-D": ("de Vries", True)}
+    conn.close()
+
+
+def test_an_older_item_never_loses_words_that_are_not_read_as_owner_or_deadline(tmp_path, monkeypatch):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    line = "Send TASK-A - to Berg only - probably Kari - Friday"
+    body = f"## Action items\n- {line}\n- Send TASK-B - to Berg only - not stated - Friday"
+    read_by_0_3_1(conn, meeting.id, body, (line, None, None, 1), (body.splitlines()[2][2:], None, None, 0))
+    assert store.backfill_action_items(conn) == 1
+    assert {(i.task, i.owner, i.due_text, i.done) for i in items(conn, meeting.id)} == {
+        (line, None, None, True), ("Send TASK-B - to Berg only", None, "Friday", False)
+    }
+    conn.close()
+
+
+def test_a_new_summary_of_an_older_meeting_keeps_the_ticks(tmp_path, monkeypatch):
+    # The start did not get to this meeting before the person wrote in it.
+    body = "## Action items\n- Kari - Send TASK-A - Friday\n- Send TASK-B - to Berg - Kari - Monday"
+    for again in ("edit", "redo"):
+        conn = connect(make_deps(tmp_path / again, monkeypatch).db_path)
+        meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+        store.add_speaker(conn, meeting.id, "Kari")
+        summary = read_by_0_3_1(
+            conn, meeting.id, body,
+            ("Kari", None, "Friday", 1), ("Send TASK-B - to Berg - Kari - Monday", None, None, 1),
+        )
+        if again == "edit":
+            store.rewrite_summary(conn, summary, f"Intro.\n\n{body}")
+        else:
+            store.add_summary(
+                conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body
+            )
+        assert {(i.task, i.owner, i.done, i.in_summary) for i in items(conn, meeting.id)} == {
+            ("Send TASK-A", "Kari", True, True), ("Send TASK-B - to Berg", "Kari", True, True)
+        }
+        conn.close()
+
+
+def test_an_edit_after_one_whose_items_were_not_taken_gives_the_items_of_the_text(tmp_path, monkeypatch):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    text = "## Action items\n- Send TASK-A - Kari - {}\n"
+    summary = store.add_summary(
+        conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=text.format("Friday")
+    )
+    with monkeypatch.context() as broken:
+        broken.setattr(store, "sync_action_items", lambda *args, **kwargs: 1 / 0)
+        summary = store.rewrite_summary(conn, summary, text.format("Monday"))
+    assert [i.due_text for i in items(conn, meeting.id)] == ["Friday"]
+    store.rewrite_summary(conn, summary, f"Intro.\n{text.format('Monday')}")
+    assert [i.due_text for i in items(conn, meeting.id)] == ["Monday"]
+    conn.close()
+
+
+def test_a_new_summary_is_taken_also_when_the_one_before_cannot_be_read_again(tmp_path, monkeypatch, caplog):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    read_by_0_3_1(conn, meeting.id, "## Action items\n- Send TASK-A", ("Send TASK-A", None, None, 1))
+    monkeypatch.setattr(store, "reread_action_items", lambda *args: 1 / 0)
+    store.add_summary(
+        conn, meeting.id, engine="e", model="m", template_id=None,
+        body_markdown="## Action items\n- Send TASK-A - Kari - Friday",
+    )
+    assert [(i.task, i.owner, i.done) for i in items(conn, meeting.id)] == [("Send TASK-A", "Kari", True)]
+    assert "not read again: ZeroDivisionError" in caplog.text
+    conn.close()
+
+
+@pytest.mark.parametrize("again", ["edit", "redo"])
+def test_a_tick_and_an_owner_stay_when_someone_gets_another_name(tmp_path, monkeypatch, again):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    speaker = store.add_speaker(conn, meeting.id, "Kari (Sales)")
+    lines = [
+        "- Kari (Sales) - Send TASK-A - Friday", "- Send TASK-B - Kari (Sales) - Friday",
+        "- Lars - Send the TASK-C - Friday", "- Send TASK-D - Lars - Friday",
+    ]
+
+    def write(text):
+        if again == "edit" and (summary := store.latest_summary(conn, meeting.id)):
+            store.rewrite_summary(conn, summary, text)
+        else:
+            store.add_summary(
+                conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=text
+            )
+
+    def found():
+        return {i.task: (i.owner, i.done, i.in_summary) for i in items(conn, meeting.id)}
+
+    write("\n".join(["## Action items", *lines]))
+    # Nobody knows a Lars yet, so the third line is all task.
+    assert found() == {
+        "Send TASK-A": ("Kari (Sales)", False, True), "Send TASK-B": ("Kari (Sales)", False, True),
+        "Lars - Send the TASK-C": (None, False, True), "Send TASK-D": ("Lars", False, True),
+    }
+    for item in items(conn, meeting.id):
+        store.update_action_item(conn, meeting.id, item.id, done=True)
+    store.rename_speaker(conn, meeting.id, speaker.label, "Karin")
+    store.add_speaker(conn, meeting.id, "Lars")
+    for intro in ("Once.", "Twice."):
+        write("\n".join([intro, "## Action items", *lines]))
+        read = found()
+        third = read.pop("Send the TASK-C" if again == "redo" else "Lars - Send the TASK-C")
+        assert third == ("Lars" if again == "redo" else None, True, True)
+        assert read == {
+            "Send TASK-A": ("Kari (Sales)", True, True), "Send TASK-B": ("Kari (Sales)", True, True),
+            "Send TASK-D": ("Lars", True, True),
+        }
+    write("## Action items\n- None")
+    assert {(owner, done, there) for owner, done, there in found().values()} <= {
+        ("Kari (Sales)", True, False), ("Lars", True, False), (None, True, False)
+    }
+    assert len(found()) == 4
+    conn.close()
+
+
 def test_a_section_stays_shown_until_its_items_are_in_the_list(tmp_path, monkeypatch):
     conn = connect(make_deps(tmp_path, monkeypatch).db_path)
     meeting = store.create_notes_meeting(
@@ -518,24 +686,24 @@ def listed(conn, meeting_id):
 
 
 def test_naming_someone_later_never_hides_a_task_that_the_list_does_not_have(tmp_path, monkeypatch):
-    # Read with these names known, each of them is a whole line. In the list they are only a name, or no name.
+    # Read with these names known, each of them is a whole line. In the list they have no owner, or another.
     for body, stored in (
-        ("## Action items\n- Lars og Kari - Send the budget - Friday", ("Lars og Kari", None)),
+        ("## Action items\n- Lars og Kari - Send the budget", ("Lars og Kari - Send the budget", None)),
         ("## Action items\n### Lars\n- Kari gets the list", ("Kari gets the list", "Lars")),
     ):
         conn = connect(make_deps(tmp_path / stored[0], monkeypatch).db_path)
         meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
         store.add_summary(conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body)
         before = listed(conn, meeting.id)
+        assert before == body.split("\n")
         for name in ("Lars", "Kari"):
             store.add_speaker(conn, meeting.id, name)
             store.backfill_action_items(conn)
             assert [(i.task, i.owner) for i in items(conn, meeting.id)] == [stored]
             assert listed(conn, meeting.id) == before
-        assert not any("budget" in line for line in before)
         # Written again, the app knows them.
         store.add_summary(conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body)
-        if stored[0] == "Lars og Kari":
+        if "budget" in stored[0]:
             (item,) = items(conn, meeting.id)
             assert (item.task, item.owner) == ("Send the budget", "Lars og Kari")
             assert listed(conn, meeting.id) == body.split("\n")
