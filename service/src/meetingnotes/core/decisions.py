@@ -20,8 +20,11 @@ MAX_PERSON_CHARS = 100
 _SAME, _RELATED = 0.85, 0.5
 _MIN_SHARED = 3
 _MARKS = re.compile(r"\*\*|__|`")
-# Thai, Lao, Burmese, Khmer, Japanese and Chinese are written without spaces between the words.
-_NO_SPACES = re.compile("[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff]")
+# Scripts in which words can't be told apart or compared by how they start: those of South and Southeast
+# Asia, Korean, Japanese and Chinese.
+_NOT_BY_WORDS = re.compile(
+    "[\u0900-\u109f\u1100-\u11ff\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]"
+)
 
 
 @dataclass(frozen=True)
@@ -137,12 +140,14 @@ def most_likely(lines: Sequence[str], standing: Sequence[str], most: int) -> set
 
 def about_none(lines: Sequence[str], bodies: Sequence[str]) -> set[int]:
     """Which of the lines share no word with any of the decisions. A line of only filler words does not
-    say what it is about, and one in a script without spaces has no words to compare, so they are not
-    among them."""
+    say what it is about, so it is not among them. None is when a text is in a script whose words can't be
+    compared."""
     if not bodies:
         return set(range(len(lines)))
+    if any(_NOT_BY_WORDS.search(body) for body in bodies):
+        return set()
     held = _by_word(bodies)
-    topics = [set() if _NO_SPACES.search(line) else _topics(line) for line in lines]
+    topics = [set() if _NOT_BY_WORDS.search(line) else _topics(line) for line in lines]
     return {i for i, mine in enumerate(topics) if mine and not any(_holding(word, held) for word in mine)}
 
 

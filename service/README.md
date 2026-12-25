@@ -628,10 +628,11 @@ don't count, and a word with most other endings is the same word. A line that sh
 decision is not taken as new, whatever the engine says; one that shares none is new when the engine says
 so, or when there is nothing to show the engine, which is then not asked. Words say nothing across
 languages: when the engine may not see a decision from a meeting that is known to be in another language,
-no line is taken as new. A line in a script without spaces, such as Japanese, has no words to compare and
-is not either. Lines without a usable answer wait. Shared words then decide the suggestion, and
-`unchecked` is true for a line without one that the engine has not compared with every earlier decision.
-A meeting put in a series after its summary gets the word matching until its summary is redone.
+no line is taken as new. The same goes for a line or a decision in a script whose words can't be compared
+this way, such as Japanese or Korean. Lines without a usable answer wait. Shared words then decide the
+suggestion, and `unchecked` is true for a line without one that the engine has not compared with every
+earlier decision. A meeting put in a series after its summary gets the word matching until its summary is
+redone.
 Lines of a meeting without a series are listed too,
 and `GET /decisions/pending`
 lists the newest meetings with lines nobody answered. `GET /meetings/{id}/earlier` lists the meetings held

@@ -797,8 +797,10 @@ def test_a_line_is_about_none_of_the_decisions_only_when_no_word_is_shared():
     # Only filler words.
     assert not about_none("We will not do this") and not about_none("We will do it")
     assert text.about_none(["We will do it", "Coffee"], []) == {0, 1}
-    # Words that are written together can't be compared one by one.
-    assert not about_none("バスは月曜日に出る") and not about_none("预算是五万") and about_none("커피는 무료")
+    # In some scripts words are written together, or are too short to compare without their ending.
+    for line in ("バスは月曜日に出る", "预算是五万", "예산은 5만", "बजट तय है"):
+        assert not about_none(line), line
+    assert text.about_none(["KPI 120"], ["来期のKPIを見直す"]) == set()
 
 
 class Reader(FakeEngine):
