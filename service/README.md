@@ -56,8 +56,9 @@ the model's 448-token window with the text. The first 150 tokens are kept: about
 40 to 50 product names or acronyms, 25 Norwegian compound words or ids. A word list can make the model
 repeat a listed word in a loop, or answer with listed words that nobody said when the speech is drowned by
 music. So a line of only listed words is checked with the list turned around and one more word in it: words
-that were said stay, the others change. Such a part, and a loop, is transcribed again without the list. A
-list the model refuses is left out for the rest of that track. All of this is logged.
+that were said stay, the others change. The sound up to the lines around it is then transcribed again without
+the list, and for a loop the whole part. A list the model refuses is left out for the rest of that track. All
+of this is logged.
 
 On loudspeakers, or with a headset that leaks, the microphone hears the others in the call too. Before
 voice detection and the speech model, `core/echo.py` takes out of `mic.wav` what `system.wav` left in it:

@@ -28,6 +28,7 @@ from meetingnotes.transcribe_openvino import (
     is_repo_id,
     language_code,
     missing_model_files,
+    only_listed_words,
     resolve_model_path,
     silero_regions,
 )
@@ -822,9 +823,10 @@ def test_a_window_stuck_in_a_loop_with_hotwords_is_redone_without_them(wav):
     [
         # Talk under loud music: with the list turned around the answer is another one.
         (["API, KPI", "The", "Okay, are you ready?"], ["Okay, are you ready?"], [LIST, TURNED, None]),
-        (["KPI", "umbrella"], [], [LIST, TURNED, None]),
         (["API, KPI", "Kari Nordmann, KPI, API, umbrella", "So."], ["So."], [LIST, TURNED, None]),
-        (["API", "Kari Nordmann, KPI, API"], [], [LIST, TURNED, None]),
+        (["API", "Kari Nordmann, KPI, API", "So."], ["So."], [LIST, TURNED, None]),
+        (["KPI", "umbrella", ""], [], [LIST, TURNED, None]),
+        (["KPI", "The KPI is late.", "The KPI is late."], ["The KPI is late."], [LIST, TURNED, None]),
         # One of the two was said.
         (["Kari Nordmann, KPI", "Kari Nordmann?", "Kari Nordman?"], ["Kari Nordman?"], [LIST, TURNED, None]),
         # Really said alone.
@@ -844,23 +846,68 @@ def test_a_line_of_only_listed_words_stays_when_it_was_said(wav, answers, writte
     assert [kwargs.get("hotwords") for _, kwargs in pipeline.calls] == lists
 
 
-def test_a_listed_word_said_between_other_lines_is_checked_by_itself(wav):
-    said = [chunk(0, 1, "Which one?"), chunk(1, 2, "The API."), chunk(2, 3, "KPI.")]
-    heard_again = [chunk(0, 2, "Which one, the API?"), chunk(2, 3, "KPI")]
-    pipeline = FakePipeline(chunks=[said, heard_again])
-    result = make(Factory(pipeline)).transcribe(wav(), "mic", language="en", hotwords=LIST.split(", "))
+def test_only_the_stretch_of_a_doubtful_line_is_written_again(wav):
+    """The rest of a long window keeps its text, a listed word that was said between other lines too."""
+    window = [
+        chunk(0, 9, "Which one?"),
+        chunk(10, 10.4, "KPI."),
+        chunk(11, 20, "Not the API."),
+        chunk(22, 23, "API"),
+        chunk(23, 24, "API, KPI"),
+        chunk(40, 50, "Bye."),
+    ]
+    first_again = [chunk(0, 5, "Which one?"), chunk(5, 6, "KPI"), chunk(6, 12, "Not the API.")]
+    second_again = [chunk(0, 5, "The API."), chunk(5, 20, "KPI, API, umbrella"), chunk(25, 30, "Bye.")]
+    talk = [chunk(1, 4, "What about"), chunk(5, 9, "the budget?")]
+    pipeline = FakePipeline(chunks=[window, first_again, second_again, talk])
+    words = LIST.split(", ")
+    result = make(Factory(pipeline), [(5.0, 55.0)]).transcribe(wav(60), "mic", language="en", hotwords=words)
 
-    assert [s.text for s in result.segments] == ["Which one?", "The API.", "KPI."]
+    assert [(s.start_ms, s.end_ms, s.text) for s in result.segments] == [
+        (5_000, 14_000, "Which one?"),
+        (15_000, 15_400, "KPI."),
+        (16_000, 25_000, "Not the API."),
+        (26_000, 29_000, "What about"),
+        (30_000, 34_000, "the budget?"),
+        (45_000, 55_000, "Bye."),
+    ]
+    # The check listens wider than from the line before to the line after, and only that is written again.
+    assert [samples / RATE for samples, _ in pipeline.calls] == [50, 12, 30, 20]
+
+
+@pytest.mark.parametrize(
+    ("again", "last"), [("Which one? KPI.", "KPI."), ("Which one? KPI, umbrella, and the", "Yes.")]
+)
+def test_a_listed_word_can_join_the_line_next_to_it(wav, again, last):
+    window = [chunk(0, 2, "Which one?"), chunk(2, 3, "KPI.")]
+    pipeline = FakePipeline(chunks=[window, [chunk(0, 3, again)], [chunk(0, 1, "Yes.")]])
+    result = make(Factory(pipeline), [(0.0, 6.0)]).transcribe(
+        wav(10), "mic", language="en", hotwords=["API", "KPI"]
+    )
+    assert [s.text for s in result.segments] == ["Which one?", last]
+
+
+def test_a_doubtful_line_without_length_is_left_out(wav):
+    window = [chunk(0, 2, "Our"), chunk(2, 2, "KPI"), chunk(2, 5, "plan")]
+    pipeline = FakePipeline(chunks=[window, [chunk(0, 5, "Our plan")]])
+    result = make(Factory(pipeline), [(0.0, 6.0)]).transcribe(
+        wav(10), "mic", language="en", hotwords=["API", "KPI"]
+    )
+    assert [s.text for s in result.segments] == ["Our", "plan"]
 
 
 def test_live_text_of_only_listed_words_is_checked_too():
-    answers = ["API, KPI", "The", "Okay, ready?"]
+    answers = ("API, KPI", "The", "Okay, ready?")
     pipeline = FakePipeline(chunks=[[chunk(0, 1, answer)] for answer in answers])
     transcriber = make(Factory(pipeline), [(0.0, 2.0)])
     audio = np.full(10 * RATE, 0.1, dtype=np.float32)
     piece = transcriber.transcribe_next(audio, "mic", language="en", hotwords=["API", "KPI"])
 
     assert [s.text for s in piece.segments] == ["Okay, ready?"]
+
+
+def test_accents_written_in_two_ways_are_the_same_word():
+    assert only_listed_words("Årsm\u00f8te", "A\u030arsm\u00f8te, KPI")
 
 
 def test_a_loop_without_hotwords_is_kept_and_runs_to_the_window_end(wav):

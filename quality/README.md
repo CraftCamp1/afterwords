@@ -69,13 +69,14 @@ the clock again.
 
 When music drowns the talk, the model can answer with the word list itself. `music.py` puts invented music over
 the English samples and counts how often that is written, without and with the app's check of such lines. The
-words that were really said must stay, so `--alone` counts those: put recordings of single words in
-`data/alone/`, named after the word. Those in the results are utterances of one word cut from the
+words that were really said must stay, so `--alone` and `--between` count those, with and without other talk
+around them: put recordings of single words in `data/alone/`, named after the word. Those in the results are utterances of one word cut from the
 [AMI headsets](https://huggingface.co/datasets/edinburghcstr/ami).
 
 ```
 uv run python music.py --louder 15
 uv run python music.py --alone
+uv run python music.py --between
 ```
 
 ## Reasons
