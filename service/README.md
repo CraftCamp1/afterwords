@@ -329,7 +329,8 @@ API keys are checked at the first summary or by `POST /engines/{name}/test`. A
 queued job keeps the address its engine had when it was queued and fails rather than send elsewhere;
 `POST /meetings/{id}/retry` is the person's own choice, so it takes the address the engine has now
 and the job it returns names it (`destination`). An API key belongs to one address (scheme, host and
-port) and is never sent to a server on this PC just to see whether it answers.
+port) and is never sent to a server on this PC just to see whether it answers. `PUT /engines/openai/key`
+takes that address as `base_url` and answers 409 when it is not the one in use.
 A summary or comparison keeps the engine's name and destination as they were when it was written
 (`engine_display_name`, `destination`; null on older ones). An engine's `reason` is a plain sentence;
 a command that fixes it, if any, is in `hint`.
