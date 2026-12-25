@@ -6,14 +6,15 @@ _NAMES = {"da": "Danish", "de": "German", "en": "English", "no": "Norwegian", "s
 # How the languages that people may ask for start, in their own instructions: in English, the Scandinavian
 # languages, German, French, Dutch and the language itself.
 _STEMS = """
-english engelsk englisch anglais engels norwegian norsk norwegisch norvégien noors bokmål nynorsk
-swedish svensk schwedisch suédois zweeds danish dansk dänisch danois deens german tysk deutsch allemand duits
+english engelsk englisch anglais engels norwegian norsk norwegisch norvégien noors bokmål nynorsk swedish
+svensk schwedisch suédois zweeds danish dansk dänisch danois deens german tysk deutsch allemand duits
 french fransk französisch français frans dutch nederland nederländsk niederländisch néerlandais hollandsk
 holländsk spanish spansk spanisch espagnol spaans español italian italien polish polsk polnisch polski
 portuguese portugisisk portugiesisch português finnish finsk finnisch suomi suomeksi icelandic islandsk
-isländsk isländisch íslensk faroese færøysk sami samisk ukrainian ukrainsk ukrainisch russian russisk rysk
-russisch lithuanian litauisk latvian latvisk estonian estisk romanian rumensk czech tsjekkisk hungarian ungarsk
-greek gresk turkish tyrkisk arabic arabisk persian somali tigrinya chinese kinesisk japanese japansk hindi urdu
+isländsk isländisch íslensk faroese færøysk sami samisk ukrainian ukrainsk ukrainisch russian russisk
+rysk russisch lithuanian litauisk latvian latvisk estonian estisk romanian rumensk czech tsjekkisk
+hungarian ungarsk greek gresk turkish tyrkisk arabic arabisk persian somali tigrinya chinese kinesisk
+japanese japansk hindi urdu
 """
 _NAMED = re.compile(rf"\b(?:{'|'.join(_STEMS.split())})", re.IGNORECASE)
 
