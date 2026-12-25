@@ -3,13 +3,17 @@
   uv run python summaries/measure.py --name new                   every meeting that is not kept apart
   uv run python summaries/measure.py --name new no-booking        only this one
   uv run python summaries/measure.py --name redo --seed 2         again, as Redo summary does
+  uv run python summaries/measure.py --name paid --claude         with Claude, which costs money
 
 Needs Ollama, running and with the model. Each answer is saved in summaries/out/<name>/ as soon as it is
-there, and is not asked for again: use a new name after a change. Nothing is sent to another computer."""
+there, and is not asked for again: use a new name after a change. Nothing is sent to another computer, except
+with --claude: then the test meetings go to the Claude API, with the key in CLAUDE_API_KEY. All such runs on
+this computer together stop before --stop-at dollars."""
 
 import argparse
 import json
 import logging
+import os
 import tempfile
 import time
 from pathlib import Path
@@ -17,15 +21,62 @@ from pathlib import Path
 import httpx
 from meetingnotes import pipeline, store
 from meetingnotes.config import Settings
+from meetingnotes.core.prices import CLAUDE_PRICES, CallUsage, Tokens, cost
 from meetingnotes.core.summarize import SummarizeError
-from meetingnotes.engines import AnswerCutOff, EngineError
+from meetingnotes.engines import AnswerCutOff, EngineError, claude_api
 from meetingnotes.engines.catalog import RECOMMENDED_OLLAMA
 from meetingnotes.engines.ollama import OllamaEngine
+from meetingnotes.ports import SummaryEngine
 
 from meetings import AMI, APART, HERE, INVENTED, Meeting, add_to_app, all_in
 
 OUT = HERE / "out"
 MEASURED = "afterwords-measure"
+KEY = "CLAUDE_API_KEY"
+
+
+class ClaudeWithALimit(claude_api.ClaudeApiEngine):
+    """The app's own Claude engine, which asks nothing that could bring the cost over a limit.
+
+    Each request is first written down at the most it can cost, and at what it did cost when the answer is
+    there. One that failed keeps the most, since nobody knows. The file outlives the program, so that a
+    second run goes on from the same sum."""
+
+    def __init__(self, api_key: str, stop_at: float, spent_file: Path, *, http_client=None) -> None:
+        super().__init__(claude_api.DEFAULT_MODEL, api_key, http_client=http_client)
+        self.stop_at = stop_at
+        self.spent_file = spent_file
+
+    @property
+    def spent(self) -> float:
+        return json.loads(self.spent_file.read_text(encoding="utf-8")) if self.spent_file.exists() else 0.0
+
+    def _write_down(self, dollars: float) -> None:
+        self.spent_file.parent.mkdir(parents=True, exist_ok=True)
+        self.spent_file.write_text(json.dumps(dollars), encoding="utf-8")
+
+    def complete(self, system: str, user: str, **limits) -> str:
+        before = self.spent
+        # No text has more tokens than bytes.
+        most = Tokens(self.model, len((system + user).encode()), claude_api.MAX_TOKENS)
+        dearest = before + cost(CLAUDE_PRICES, [most])
+        if dearest > self.stop_at:
+            # Not an EngineError: the app goes on without a title or judged decisions after one of those.
+            raise SystemExit(f"Stopped at {before:.2f} dollars: one more answer could cost too much.")
+        self._write_down(dearest)
+        tell = self.on_usage
+
+        def settle(used: CallUsage) -> None:
+            if used.cost_usd is not None:
+                self._write_down(before + used.cost_usd)
+            if tell is not None:
+                tell(used)
+
+        self.on_usage = settle
+        try:
+            return super().complete(system, user, **limits)
+        finally:
+            self.on_usage = tell
 
 
 def prepare_model(client: httpx.Client, model: str, seed: int) -> str:
@@ -45,7 +96,7 @@ def prepare_model(client: httpx.Client, model: str, seed: int) -> str:
     return digest
 
 
-def summarize(meeting: Meeting, engine: OllamaEngine, settings: Settings) -> tuple[str, dict]:
+def summarize(meeting: Meeting, engine: SummaryEngine, settings: Settings) -> tuple[str, dict]:
     """The summary as the app would store it, and what it took."""
     with tempfile.TemporaryDirectory() as scratch:
         conn, meeting_id = add_to_app(meeting, Path(scratch) / "meetingnotes.db")
@@ -57,12 +108,13 @@ def summarize(meeting: Meeting, engine: OllamaEngine, settings: Settings) -> tup
             pipeline.summarize(context, meeting_id, lambda share: None)
             seconds = round(time.monotonic() - began)
             used = conn.execute(
-                "SELECT COUNT(*), SUM(input_tokens), SUM(output_tokens) FROM engine_usage"
+                "SELECT COUNT(*), SUM(input_tokens), SUM(output_tokens), SUM(cost_usd) FROM engine_usage"
             ).fetchone()
             body = store.latest_summary(conn, meeting_id).body_markdown
         finally:
             conn.close()
-    return body, {"seconds": seconds, "answers": used[0], "tokens_in": used[1], "tokens_out": used[2]}
+    spent = {"seconds": seconds, "answers": used[0], "tokens_in": used[1], "tokens_out": used[2]}
+    return body, spent if engine.is_local else spent | {"dollars": used[3]}
 
 
 def is_the_models_fault(exc: Exception) -> bool:
@@ -80,6 +132,30 @@ def is_there(out: Path, name: str, how: dict) -> bool:
     return True
 
 
+def with_ollama(model: str, seed: int) -> tuple[Settings, OllamaEngine, dict]:
+    # A processor alone can take longer than the app would wait for a graphics card.
+    settings = Settings(ollama_model=MEASURED, ollama_timeout_s=3 * 3600)
+    engine = OllamaEngine(
+        settings.ollama_url, MEASURED, num_ctx=settings.ollama_num_ctx, timeout_s=settings.ollama_timeout_s
+    )
+    with httpx.Client(base_url=engine.base_url, timeout=600, trust_env=False) as client:
+        digest = prepare_model(client, model, seed)
+        version = client.get("/api/version").raise_for_status().json()["version"]
+    how = {
+        "model": model, "digest": digest, "ollama": version, "seed": seed,
+        "context": settings.ollama_num_ctx,
+    }  # fmt: skip
+    return settings, engine, how
+
+
+def with_claude(stop_at: float) -> tuple[ClaudeWithALimit, dict]:
+    key = os.environ.get(KEY, "").strip()
+    if not key:
+        raise SystemExit(f"There is no key in {KEY}.")
+    engine = ClaudeWithALimit(key, stop_at, OUT / "dollars.json")
+    return engine, {"model": engine.model, "effort": claude_api.EFFORT}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument("meetings", nargs="*", help="names; without any, all that are not kept apart")
@@ -87,6 +163,10 @@ def main() -> None:
     parser.add_argument("--apart", action="store_true", help="the meetings kept apart, before a release")
     parser.add_argument("--model", default=RECOMMENDED_OLLAMA, help="a model in Ollama")
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument(
+        "--claude", action="store_true", help=f"with Claude and the key in {KEY}: costs money"
+    )
+    parser.add_argument("--stop-at", type=float, default=2.0, help="the most dollars, all runs together")
     args = parser.parse_args()
 
     found = {m.name: m for folder in (INVENTED, AMI, APART) for m in all_in(folder)}
@@ -96,22 +176,15 @@ def main() -> None:
     if unknown := [name for name in names if name not in found]:
         parser.error(f"no such meeting: {', '.join(unknown)}")
 
-    # A processor alone can take longer than the app would wait for a graphics card.
-    settings = Settings(ollama_model=MEASURED, ollama_timeout_s=3 * 3600)
-    engine = OllamaEngine(
-        settings.ollama_url, MEASURED, num_ctx=settings.ollama_num_ctx, timeout_s=settings.ollama_timeout_s
-    )
-    with httpx.Client(base_url=engine.base_url, timeout=600, trust_env=False) as client:
-        digest = prepare_model(client, args.model, args.seed)
-        version = client.get("/api/version").raise_for_status().json()["version"]
+    if args.claude:
+        settings = Settings()
+        engine, how = with_claude(args.stop_at)
+    else:
+        settings, engine, how = with_ollama(args.model, args.seed)
 
     logging.basicConfig(level=logging.WARNING)
     out = OUT / args.name
     out.mkdir(parents=True, exist_ok=True)
-    how = {
-        "model": args.model, "digest": digest, "ollama": version, "seed": args.seed,
-        "context": settings.ollama_num_ctx,
-    }  # fmt: skip
     stopped = []
     for name in names:
         if is_there(out, name, how):
@@ -122,10 +195,13 @@ def main() -> None:
             facts = how | {"spent": spent}
         except (EngineError, SummarizeError) as exc:
             if not is_the_models_fault(exc):
-                # Ollama itself stopped. That says nothing about the summary, so nothing is kept.
+                # Ollama or Claude itself stopped. That says nothing about the summary, so nothing is kept.
                 (out / f"{name}.json").unlink(missing_ok=True)
                 stopped.append(f"{name}: {exc}")
                 print(stopped[-1], flush=True)
+                if args.claude:
+                    # Nobody knows what it cost, and the next one may go the same way.
+                    break
                 continue
             # The app would have no summary either, so it counts as one that misses everything.
             body, facts = "", how | {"error": str(exc)}
