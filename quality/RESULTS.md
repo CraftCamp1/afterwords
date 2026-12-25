@@ -33,6 +33,65 @@ around, that word at the end was enough in the 19 pieces tried.
 Voice detection stops most such sound before the model, and these pieces went past it, so 28 of 75 is not how
 often it happens in a meeting.
 
+## 2026-12-25, summaries of Claude, and of qwen3:14b told the language
+
+Measured with [`summaries/`](summaries/README.md). Claude Sonnet 5.6 is what the app recommends, run once at `dev`
+9e18866 for 1.13 dollars (#259). qwen3:14b ran on GitHub's processors at da75763, the first version that tells the
+model which language the meeting was held in (#228). What a model is asked is the same in both. "Redo" is the same
+meetings once more.
+
+| | Claude, invented (9) | Redo (9) | AMI (8) | qwen3:14b, invented (9) | Redo (9) | AMI (8) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Decisions found | 29 of 29 | 29 of 29 | 28 of 48 | 25 of 29 | 26 of 29 | 30 of 48 |
+| Tasks found | 40 of 44 | 39 of 44 | 30 of 34 | 35 of 44 | 36 of 44 | 17 of 34 |
+| Not in its list, but a word of it in the text | 4 | 5 | 22 | 10 | 8 | 21 |
+| Items not on the list | 2 | 2 | 18 | 1 | 1 | 14 |
+| Items in the other list | 0 | 2 | 3 | 8 | 12 | 4 |
+| Fell for a trap, of 36 | 0 | 0 | | 1 | 0 | |
+| Owner right in the app | 32 of 40 | 31 of 39 | | 17 of 35 | 18 of 36 | |
+| Owner in its place, elsewhere, wrong in the model's line | 40, 0, 0 | 39, 0, 0 | | 20, 13, 1 | 21, 14, 1 | |
+| Deadline right in the app | 19 of 29 | 19 of 28 | | 8 of 29 | 9 of 29 | |
+| Deadline in its place, elsewhere, wrong in the model's line | 29, 0, 0 | 28, 0, 0 | | 16, 8, 1 | 20, 5, 0 | |
+| Owner or deadline wrong in the app | 0 | 0 | | 1 | 0 | |
+| In the meeting's language | 9 of 9 | 9 of 9 | 8 of 8 | 9 of 9 | 9 of 9 | 8 of 8 |
+| Ticks kept after Redo summary | 23 of 39 | | | 7 of 34 | | |
+| Time for each | 14 s | 15 s | 37 s | 8 min | 5 min | 39 min |
+| Tokens in, out for each | 2,230, 2,270 | 2,230, 2,250 | 10,680, 5,880 | 1,780, 710 | 1,780, 720 | 10,070, 1,910 |
+| Cents for each | 2.7 | 2.7 | 8.0 | | | |
+
+**With Claude, what is missing is lost by the app.** It wrote every task of the invented meetings in the right
+list, each with the right owner and deadline where they belong. (The one more that Redo misses stands in one line
+with another.) The app then loses three things:
+
+- All four tasks of the meeting in Nynorsk, since it doesn't know the heading "Oppgåver" (#269).
+- Seven of the eight owners missing in each run are two people who share a task. The eighth is the
+  person who recorded, written as "Jeg (møteopptaker)" or "Jeg («me»)".
+- All ten and nine missing deadlines are words such as "før jul" and "uke 3".
+
+Read with the code of pull request #239 (at 0251e5f), which is for the last two, the same answers give 39 of 40 and
+38 of 39 owners, and every deadline.
+
+**The language is right now**, in every meeting with both models. Before, it was 3 of 9 with qwen3:14b. The count
+takes the two forms of Norwegian as one: qwen3:14b answers the meeting in Nynorsk mostly in Bokmål, Claude in
+Nynorsk.
+
+**In the meeting's language the small model keeps less to the form.** The owner stands in its place for 20 tasks
+now, and for 33 when most summaries were in English. Outside the two English meetings it writes a sentence, such as
+"Elin säger till tidningen om det nya öppningsdatumet redan i morgon", about as often as task, owner and deadline.
+The app doesn't read an owner or a day from that. So it shows fewer of them than before: 17 of 35 owners instead of
+29 of 38, and 8 of 29 deadlines instead of 15 of 32. With the code of #239 it is 28 of 35 and 15 of 29.
+
+**Remarks among the action items.** In the AMI meetings both models put a remark in that list now and then, such as
+"Rose said each person will get specific instructions from their personal coach". The app shows it as a task. That
+is part of the items not on the list. The next meeting's date is another part, listed as a decision.
+
+**Redo summary still loses ticks (#222)**, with Claude 16 of 39.
+
+**What was read by hand:** every item of Claude's first run, and what was missing or not on the list in the others.
+The count called three and two good Norwegian summaries of Claude Danish, since "at" was only on the Danish list,
+and took "the sister can't help" for a trap. Both are mended. The limits are the same as in the first run below: one
+to three more or fewer means nothing, and AMI's notes are not a mark.
+
 ## 2026-12-25, summaries of qwen3:14b
 
 Measured with [`summaries/`](summaries/README.md) on GitHub's processors, `dev` at fc1f319. "Redo" is the same
